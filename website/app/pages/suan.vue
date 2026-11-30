@@ -10,5 +10,5 @@ const t = useT()
 const story = buildSuanStory(t as unknown as T)
 const graph = buildSuanGraph(t as unknown as T)
 
-useSeoMeta({ title: t('suan:seo_title'), description: t('suan:seo_description') })
+usePageSeo({ title: t('suan:seo_title'), description: t('suan:seo_description') })
 </script>

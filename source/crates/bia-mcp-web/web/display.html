@@ -25,11 +25,15 @@
 <body>
 <div id="view">
   <div id="stage"></div>
-  <div id="hint" hidden>Tap clicks. Hold for a right click, hold and drag to drag (or press Drag below first). Pinch zooms, two fingers scroll.</div>
-  <div id="status"><span id="statusText">Connecting to bia's screen…</span><br><button id="retry" hidden>Try again</button></div>
+  <div id="hint" hidden data-tr>Tap clicks. Hold for a right click, hold and drag to drag (or press Drag below first). Pinch zooms, two fingers scroll.</div>
+  <div id="status"><span id="statusText" data-tr>Connecting to bia's screen…</span><br><button id="retry" hidden data-tr>Try again</button></div>
 </div>
 <div id="bar"></div>
 <textarea id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Keyboard for bia's screen"></textarea>
+<script src="/i18n-en.js"></script>
+<script src="/i18n-es.js"></script>
+<script src="/i18n-ca.js"></script>
+<script src="/i18n.js"></script>
 <script src="/term.js"></script>
 <script>
 // noVNC 1.6 tries a real H.264 decode while its modules load, and every module waits for that.
@@ -38,6 +42,7 @@
 try { delete window.VideoDecoder; } catch (e) {}
 if ('VideoDecoder' in window) window.VideoDecoder = { isConfigSupported: async () => ({ supported: false }) };
 </script>
+<script>for (const el of document.querySelectorAll('[data-tr]')) el.textContent = tr(el.textContent.trim());</script>
 <script type="module">
 const $ = id => document.getElementById(id);
 const view = $('view'), stage = $('stage'), kbd = $('kbd');
@@ -53,12 +58,12 @@ $('retry').onclick = () => location.reload();
 
 // ---- connection ----
 let RFB, releaseCapture;
-const late = setTimeout(() => status("The display viewer is taking too long to load. The connection to bia may be slow.", true), 20000);
+const late = setTimeout(() => status(tr('THE_DISPLAY_VIEWER_IS_TAKING_TOO'), true), 20000);
 try {
   RFB = (await import('/gui/novnc/core/rfb.js')).default;
   ({ releaseCapture } = await import('/gui/novnc/core/util/events.js'));
 } catch (e) {
-  status(`The display viewer did not load: ${e.message}`, true);
+  status(tr('THE_DISPLAY_VIEWER_DID_NOT_LOAD', { why: e.message }), true);
   throw e;
 } finally {
   clearTimeout(late);
@@ -78,11 +83,11 @@ function connect() {
     if (touchy) { $('hint').hidden = false; setTimeout(() => { $('hint').hidden = true; }, 6000); } else rfb.focus();
   });
   rfb.addEventListener('disconnect', () => {
-    status(up ? 'The connection to bia\'s screen was lost. Trying again…' : 'bia\'s screen is not answering: its graphical session or x11vnc may be down. Trying again…', true);
+    status(up ? tr('THE_CONNECTION_TO_BIA_S_SCREEN') : tr('BIA_S_SCREEN_IS_NOT_ANSWERING'), true);
     up = false;
     retryTimer = setTimeout(connect, 3000);
   });
-  rfb.addEventListener('securityfailure', e => status(`The screen refused the connection: ${e.detail.reason || e.detail.status}`, true));
+  rfb.addEventListener('securityfailure', e => status(tr('THE_SCREEN_REFUSED_THE_CONNECTION', { why: e.detail.reason || e.detail.status }), true));
 }
 connect();
 
@@ -270,9 +275,9 @@ function renderBar() {
     return b;
   };
   bar.replaceChildren(
-    btn('Keyboard', () => { if (document.activeElement === kbd) kbd.blur(); else kbd.focus({ preventScroll: true }); renderBar(); }, document.activeElement === kbd),
-    btn('Fit', () => { z = 1; tx = ty = 0; place(); }),
-    btn('Drag', () => { dragArmed = !dragArmed; renderBar(); }, dragArmed),
+    btn(tr('KEYBOARD'), () => { if (document.activeElement === kbd) kbd.blur(); else kbd.focus({ preventScroll: true }); renderBar(); }, document.activeElement === kbd),
+    btn(tr('FIT'), () => { z = 1; tx = ty = 0; place(); }),
+    btn(tr('DRAG'), () => { dragArmed = !dragArmed; renderBar(); }, dragArmed),
     ...['Esc', 'Tab'].map(k => btn(k, () => press(XK[k]))),
     ...Object.keys(MODS).map(m => btn(m, () => {
       if (!rfb || !up) return;
@@ -282,8 +287,8 @@ function renderBar() {
       renderBar();
     }, held.has(m))),
     ...['←', '↑', '↓', '→', 'Home', 'End', 'PgUp', 'PgDn', 'Enter', 'Bksp', 'Del'].map(k => btn(k, () => press(XK[k]))),
-    btn('Paste', async () => { try { type(await navigator.clipboard.readText()); } catch { status('This browser will not share its clipboard here.', false); setTimeout(() => { if (up) $('status').hidden = true; }, 2500); } }),
-    btn('Ctrl+Alt+Del', () => { if (rfb && up) rfb.sendCtrlAltDel(); }),
+    btn(tr('PASTE'), async () => { try { type(await navigator.clipboard.readText()); } catch { status(tr('THIS_BROWSER_WILL_NOT_SHARE_ITS'), false); setTimeout(() => { if (up) $('status').hidden = true; }, 2500); } }),
+    btn(tr('CTRL_ALT_DEL'), () => { if (rfb && up) rfb.sendCtrlAltDel(); }),
   );
 }
 kbd.addEventListener('focus', renderBar);

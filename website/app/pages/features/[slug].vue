@@ -89,7 +89,7 @@ const index = computed(() => features.findIndex((f) => f.slug === feature.value?
 const prev = computed(() => (index.value > 0 ? features[index.value - 1] : undefined))
 const next = computed(() => (index.value < features.length - 1 ? features[index.value + 1] : undefined))
 
-useSeoMeta({
+usePageSeo({
   title: () => `${feature.value?.name} — bia`,
   description: () => feature.value?.tagline,
 })

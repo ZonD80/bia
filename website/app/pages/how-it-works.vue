@@ -83,7 +83,7 @@
 
 <script setup lang="ts">
 const t = useT()
-useSeoMeta({
+usePageSeo({
   title: t('how:how_bia_works_in_plain_words_2'),
   description:
     t('how:how_bia_turns_a_usb_stick'),

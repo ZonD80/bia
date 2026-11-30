@@ -217,7 +217,7 @@
 
 <script setup lang="ts">
 const t = useT()
-useSeoMeta({
+usePageSeo({
   title: t('download:get_bia_in_the_cloud_on'),
   description: t('download:where_a_bia_can_live_and'),
 })

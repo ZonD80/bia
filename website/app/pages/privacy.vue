@@ -35,7 +35,7 @@ import { REPO_URL } from '~/composables/useLatestRelease'
 
 const UPDATED = longDate('2026-10-28', useLocale().value)
 
-useSeoMeta({
+usePageSeo({
   title: t('privacy:privacy_policy_bia'),
   description: t('privacy:bia_the_bia_deploy_apps_mac'),
 })

@@ -272,7 +272,7 @@ const t = useT()
 import { LAND_ASSETS, type LandArch } from '~/composables/useLatestRelease'
 
 
-useSeoMeta({
+usePageSeo({
   title: t('servers:bia_on_servers_vps_and_virtual'),
   description:
     t('servers:turn_a_running_linux_server_or'),

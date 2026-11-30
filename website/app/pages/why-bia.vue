@@ -72,7 +72,7 @@
 
 <script setup lang="ts">
 const t = useT()
-useSeoMeta({
+usePageSeo({
   title: t('why:why_bia_is_different_from_typical'),
   description:
     t('why:how_bia_differs_from_ai_assistants'),

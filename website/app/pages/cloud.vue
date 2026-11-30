@@ -84,7 +84,7 @@
 const t = useT()
 const CLOUD = 'https://cloud.ownbia.com'
 
-useSeoMeta({
+usePageSeo({
   title: t('cloud:bia_cloud_a_bia_on_its'),
   description:
     t('cloud:bia_cloud_gives_a_bia_its'),

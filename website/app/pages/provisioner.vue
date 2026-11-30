@@ -10,5 +10,5 @@ const t = useT()
 const story = buildProvisionerStory(t as unknown as T)
 const graph = buildProvisionerGraph(t as unknown as T)
 
-useSeoMeta({ title: t('provisioner:seo_title'), description: t('provisioner:seo_description') })
+usePageSeo({ title: t('provisioner:seo_title'), description: t('provisioner:seo_description') })
 </script>

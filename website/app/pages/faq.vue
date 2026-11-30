@@ -28,7 +28,7 @@
 
 <script setup lang="ts">
 const t = useT()
-useSeoMeta({
+usePageSeo({
   title: t('faq:faq_questions_about_bia'),
   description: t('faq:answers_about_bia_what_it_is'),
 })

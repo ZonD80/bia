@@ -978,6 +978,9 @@ fn seed_language(boot: &std::path::Path, files: &std::path::Path) -> Vec<String>
 
 /// What the model says the very first time this machine starts: a short tour that ends with
 /// questions, in the owner's language (the system prompt names it).
+/// Every chat app bia can have its own account on (one bus each): the greetings name them all.
+pub const CHAT_APPS: &str = "Telegram, WhatsApp, Messenger (Facebook), Instagram and MAX";
+
 fn welcome(web: Option<String>, cloud: bool, me: &me::Me) -> String {
     let code = bia_speech::registry::current().default_lang.clone();
     let lang = if code.is_empty() || code == "en" {
@@ -1010,11 +1013,12 @@ fn welcome(web: Option<String>, cloud: bool, me: &me::Me) -> String {
             "End by asking what your name should be, whether you are male, female or neutral, and what they would like to start with.",
         ),
     };
+    let chat_apps = CHAT_APPS;
     format!(
         "This is the very first start of this machine, and the user is meeting you now. Write in {lang}. Greet them warmly and say who you are: {who}. Then tell them, briefly, one line each:\n\
 {ask_line}\
 - {web}.\n\
-- you can have your own Telegram, WhatsApp and MAX accounts, so they can write and call you there, and your own Messenger and Instagram. Each needs a separate account with its own phone number, not theirs: they create it in the app on a phone with that number and scan a QR code to log you in; ask whether they want that.\n\
+- you can have your own account on every chat app you work with: {chat_apps} — name all five — so they can write to you there, and call you on Telegram, WhatsApp and MAX. Each needs a separate account with its own phone number, not theirs: they create it in the app on a phone with that number and scan a QR code to log you in; ask whether they want that.\n\
 - you can create your own accounts on websites and services (e-mail and others) in your own browser, keep the passwords and one-time codes in your password store, and ask them for help when a captcha or a phone check comes up.\n\
 - you can schedule jobs, run commands, learn languages and talk by voice.{brain}\n\
 {end} Do not call tools for this greeting. It shows only on the screen: the first time root connects on web or writes in a chat after it, give this greeting again there with say, once per channel."
@@ -1179,8 +1183,8 @@ mod welcome_tests {
             "very first start",
             "Write in English",
             "https://10.0.0.5/",
-            "Telegram, WhatsApp and MAX",
-            "Messenger and Instagram",
+            "Telegram, WhatsApp, Messenger (Facebook), Instagram and MAX",
+            "name all five",
             "its own phone number",
             "scan a QR code",
             "own accounts",

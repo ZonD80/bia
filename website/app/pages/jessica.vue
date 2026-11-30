@@ -10,5 +10,5 @@ const t = useT()
 const story = buildJessicaStory(t as unknown as T)
 const graph = buildJessicaGraph(t as unknown as T)
 
-useSeoMeta({ title: t('jessica:seo_title'), description: t('jessica:seo_description') })
+usePageSeo({ title: t('jessica:seo_title'), description: t('jessica:seo_description') })
 </script>

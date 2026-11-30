@@ -81,7 +81,7 @@ const { features } = useFeatures()
 const { ownUses, useCaseGroups } = useUseCases()
 
 
-useSeoMeta({
+usePageSeo({
   title: t('usecases:use_cases_one_bia_for_a'),
   description:
     t('usecases:what_a_bia_changes_for_a'),

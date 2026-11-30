@@ -188,7 +188,7 @@ const t = useT()
 const { ownUses, useCaseGroups } = useUseCases()
 
 
-useSeoMeta({
+usePageSeo({
   title: t('home:bia_a_social_harness_agent_turn'),
   description:
     t('home:bia_is_an_ai_agent_with_2'),

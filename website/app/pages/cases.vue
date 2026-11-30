@@ -89,7 +89,7 @@ const cases = [
   },
 ]
 
-useSeoMeta({ title: t('cases:seo_title'), description: t('cases:seo_description') })
+usePageSeo({ title: t('cases:seo_title'), description: t('cases:seo_description') })
 </script>
 
 <style scoped>

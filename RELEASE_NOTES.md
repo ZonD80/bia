@@ -5,6 +5,15 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.5.8
+
+### Changes
+- The web app speaks Spanish and Catalan as well as English. It follows the language bia knows for the signed-in person (its addressbook), else the browser's, else bia's own; the sign-in page has a language menu.
+- Signing in is simpler: one big password field comes first. A bia cloud link (with its .biaconfig) shows only that field, and a password like the ones bia and bia cloud make opens the key as soon as it is fully typed, with no button to press. The file drop and the other ways in are below it, and the note for AI agents is at the bottom.
+- The web app's side list puts Human tasks, Files, Settings and Display first; Console and Root shell are in an "Advanced" group and warn before opening that they are for advanced users.
+- iPhone and iPad: with the keyboard open, the app no longer slides up out of view, and dragging no longer gets stuck.
+- bia's first greeting names every chat app it can have its own account on: Telegram, WhatsApp, Messenger, Instagram and MAX.
+
 ## 2.5.7
 
 ### Changes

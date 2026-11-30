@@ -178,9 +178,9 @@
 
 <body>
   <div id="bar">
-    <h1 id="title">human task</h1>
-    <a id="ext" hidden target="_blank" rel="noopener">open URL</a>
-    <a href="/gui" target="_blank" rel="noopener">machine display /gui</a>
+    <h1 id="title" data-tr>human task</h1>
+    <a id="ext" hidden target="_blank" rel="noopener" data-tr>open URL</a>
+    <a href="/gui" target="_blank" rel="noopener" data-tr>machine display</a>
   </div>
   <div id="msg"></div>
   <div id="gpt" hidden>
@@ -188,20 +188,25 @@
     <div id="gerr"></div>
   </div>
   <div id="view">
-    <div class="hint" id="hint">loading…</div>
+    <div class="hint" id="hint" data-tr>loading…</div>
   </div>
   <div id="st"></div>
   <div id="foot">
     <textarea id="note" placeholder="optional note back to bia"></textarea>
-    <button id="done">Done</button>
-    <button id="fail">Failed</button>
+    <button id="done" data-tr>Done</button>
+    <button id="fail" data-tr>Failed</button>
   </div>
   <script src="/pki.js"></script>
+  <script src="/i18n-en.js"></script>
+  <script src="/i18n-es.js"></script>
+  <script src="/i18n-ca.js"></script>
+  <script src="/i18n.js"></script>
   <script src="/keys.js"></script>
   <script>
     const cred = { credentials: 'include' };
     const id = location.pathname.split('/').filter(Boolean)[1];
     const $ = k => document.getElementById(k);
+    for (const n of document.querySelectorAll('[data-tr]')) n.textContent = tr(n.textContent.trim());
 
     function status(s) { $('st').textContent = s || ''; }
 
@@ -236,7 +241,7 @@
       $('gpt').hidden = false;
       $('done').hidden = true;
       $('note').hidden = true;
-      $('fail').textContent = 'Cancel';
+      $('fail').textContent = tr('CANCEL');
       $('gerr').textContent = t.error || '';
       const sig = [t.stage, t.auth_url, (t.models || []).length].join('|');
       if (sig === gptShown) return;
@@ -250,29 +255,29 @@
           if (m.ctx) label += ' (' + Math.round(m.ctx / 1000) + 'k context)';
           sel.append(el('option', { value: m.id, textContent: label, selected: m.id === t.model }));
         }
-        const use = el('button', { textContent: 'Continue' });
+        const use = el('button', { textContent: tr('CONTINUE') });
         use.onclick = async () => {
           use.disabled = true;
           gptPicked = true;
           await finish(true, sel.value);
-          status('bia is switching to ' + sel.value + '…');
+          status(tr('BIA_IS_SWITCHING_TO', { model: sel.value }));
         };
-        box.append(el('div', { textContent: 'Signed in to ChatGPT' + (t.email ? ' as ' + t.email : '') + '. Which model should bia think with?' }),
+        box.append(el('div', { textContent: (t.email ? tr('SIGNED_IN_TO_CHATGPT_AS', { email: t.email }) : tr('SIGNED_IN_TO_CHATGPT')) + ' ' + tr('WHICH_MODEL_SHOULD_BIA_THINK_WITH') }),
           el('div', { className: 'row' }, sel, use));
         return;
       }
       if (t.stage === 'signing') {
-        box.append(el('div', { textContent: 'Finishing the sign-in…' }));
+        box.append(el('div', { textContent: tr('FINISHING_THE_SIGN_IN') }));
         return;
       }
-      box.append(el('div', { textContent: 'In Chrome on bia\'s screen below, press Login with ChatGPT and sign in. Then pick the model here or there.' }));
+      box.append(el('div', { textContent: tr('IN_CHROME_ON_BIA_S_SCREEN') }));
     }
 
     async function poll() {
       const r = await fetch('/v1/hitl/' + id, cred).catch(() => null);
       if (r && r.status === 404) {
         $('gerr').textContent = '';
-        $('gbody').textContent = gptPicked ? 'Done. bia switched its brain to your ChatGPT plan; you can close this page.' : 'This task is closed.';
+        $('gbody').textContent = gptPicked ? tr('DONE_BIA_SWITCHED_ITS_BRAIN_TO') : tr('THIS_TASK_IS_CLOSED');
         $('done').disabled = $('fail').disabled = true;
         status('');
         return;
@@ -299,14 +304,14 @@
         try { await BiaKeys.enrollWithToken(token); if (await ok()) return true; }
         catch (e) {
           $('hint').textContent = e.kind === 'link'
-            ? 'This link has expired or was already used. Ask bia to send it again.'
-            : 'This link could not sign you in: ' + e.message;
+            ? tr('THIS_LINK_HAS_EXPIRED_OR_WAS')
+            : tr('THIS_LINK_COULD_NOT_SIGN_YOU', { why: e.message });
           return false;
         }
       }
       $('hint').textContent = '';
-      $('hint').append('This browser has no key for this bia yet. Open the link bia sent you again, or ',
-        el('a', { href: '/', textContent: 'sign in here' }), ' first.');
+      $('hint').append(tr('THIS_BROWSER_HAS_NO_KEY_FOR'), ' ',
+        el('a', { href: '/', textContent: tr('SIGN_IN_HERE') }));
       return false;
     }
 
@@ -314,18 +319,18 @@
       if (!(await signIn())) { $('done').disabled = $('fail').disabled = true; return; }
       const r = await fetch('/v1/hitl/' + id, cred);
       if (r.status === 401) { location.href = '/'; return; }
-      if (!r.ok) { $('hint').textContent = 'no such task'; return; }
+      if (!r.ok) { $('hint').textContent = tr('NO_SUCH_TASK'); return; }
       const t = await r.json();
       document.title = 'bia · ' + (t.title || id);
       $('title').textContent = t.title || id;
       $('msg').textContent = t.message || '';
-      if (t.done) { status('already finished'); $('done').disabled = $('fail').disabled = true; }
+      if (t.done) { status(tr('ALREADY_FINISHED')); $('done').disabled = $('fail').disabled = true; }
       const url = (t.url || '').trim();
       const local = /^(https?:\/\/)?(127\.0\.0\.1|localhost|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(url);
       if (url && !local) {
         $('ext').hidden = false;
         $('ext').href = url;
-        $('ext').textContent = 'open URL';
+        $('ext').textContent = tr('OPEN_URL');
       }
       if (t.kind === 'chatgpt') {
         gptRender(t);
@@ -334,7 +339,7 @@
         return;
       }
       showFrame('/gui');
-      status('machine display. Do the action in the view, then Done.');
+      status(tr('MACHINE_DISPLAY_DO_THE_ACTION_IN'));
     }
     boot();
   </script>

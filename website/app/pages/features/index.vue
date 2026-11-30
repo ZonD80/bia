@@ -34,7 +34,7 @@ import type { Feature } from '~/data/features'
 const { features, groups } = useFeatures()
 
 
-useSeoMeta({
+usePageSeo({
   title: t('features:features_everything_bia_can_do'),
   description:
     t('features:all_of_bias_abilities_messengers_voice'),

@@ -23,6 +23,11 @@ const PKI_JS: &str = include_str!("../web/pki.js");
 const MD_JS: &str = include_str!("../web/md.js");
 const LINK_JS: &str = include_str!("../web/link.js");
 const KEYS_JS: &str = include_str!("../web/keys.js");
+/// The app's languages: t() and the Spanish and Catalan texts (English is the key).
+const I18N_JS: &str = include_str!("../web/i18n.js");
+const I18N_EN_JS: &str = include_str!("../web/i18n-en.js");
+const I18N_ES_JS: &str = include_str!("../web/i18n-es.js");
+const I18N_CA_JS: &str = include_str!("../web/i18n-ca.js");
 /// node-forge 1.3.1 (BSD-3-Clause), only for reading .p12 files on the no-key page.
 const FORGE_JS: &str = include_str!("../web/vendor/forge.min.js");
 /// markdown-it 14.3.3 (MIT), only for showing a Markdown file in the viewer.
@@ -268,6 +273,10 @@ fn is_public(method: &str, path: &str) -> bool {
             | "/md.js"
             | "/link.js"
             | "/keys.js"
+            | "/i18n.js"
+            | "/i18n-en.js"
+            | "/i18n-es.js"
+            | "/i18n-ca.js"
             | "/vendor/forge.min.js"
             | "/vendor/markdown-it.min.js"
             | "/icon.svg"
@@ -1096,6 +1105,10 @@ impl Web {
             ("GET", "/md.js") => asset(stream, "text/javascript; charset=utf-8", MD_JS),
             ("GET", "/link.js") => asset(stream, "text/javascript; charset=utf-8", LINK_JS),
             ("GET", "/keys.js") => asset(stream, "text/javascript; charset=utf-8", KEYS_JS),
+            ("GET", "/i18n.js") => asset(stream, "text/javascript; charset=utf-8", I18N_JS),
+            ("GET", "/i18n-en.js") => asset(stream, "text/javascript; charset=utf-8", I18N_EN_JS),
+            ("GET", "/i18n-es.js") => asset(stream, "text/javascript; charset=utf-8", I18N_ES_JS),
+            ("GET", "/i18n-ca.js") => asset(stream, "text/javascript; charset=utf-8", I18N_CA_JS),
             ("GET", "/vendor/forge.min.js") => asset(stream, "text/javascript; charset=utf-8", FORGE_JS),
             ("GET", "/vendor/markdown-it.min.js") => asset(stream, "text/javascript; charset=utf-8", MDIT_JS),
             ("GET", "/app.css") => asset(stream, "text/css; charset=utf-8", APP_CSS),
@@ -1157,6 +1170,8 @@ impl Web {
                     "ca": "/v1/pki/ca",
                     "ca_sha256": self.ca_sha256(),
                     "ca_name": self.pki.ca_name(),
+                    // bia's own language: the sign-in page's when the browser asks for none it has
+                    "lang": bia_speech::registry::current().default_lang.clone(),
                     "origins": self.origins(),
                     // the certificate this browser presented and why it was refused
                     "cert_problem": problem.map(|p| json!({"kind": p.kind, "identity": p.identity})),
@@ -1256,6 +1271,10 @@ impl Web {
                     "version": env!("CARGO_PKG_VERSION"),
                     "inbox": crate::chat::inbox_rel(&id.identity),
                     "files": self.files.to_string_lossy(),
+                    // the app's language: this person's from the addressbook (null: not known), then
+                    // the browser's, then bia's own
+                    "lang": bia_speech::contacts::lang_for_identity(&id.identity),
+                    "bia_lang": bia_speech::registry::current().default_lang.clone(),
                 }),
             ),
             ("GET", "/v1/status") => {

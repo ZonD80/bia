@@ -10,5 +10,5 @@ const t = useT()
 const story = buildBobbyStory(t as unknown as T)
 const graph = buildBobbyGraph(t as unknown as T)
 
-useSeoMeta({ title: t('bobby:seo_title'), description: t('bobby:seo_description') })
+usePageSeo({ title: t('bobby:seo_title'), description: t('bobby:seo_description') })
 </script>

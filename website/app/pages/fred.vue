@@ -97,7 +97,7 @@ const fredNowWritten = longDate(nowIso, locale)
 const fredNowFirst = longDate(nowFirstIso, locale)
 const fredWritten = t('fred:written_updated', { first: longDate(firstIso.first, locale), updated: longDate(firstIso.updated, locale) })
 
-useSeoMeta({
+usePageSeo({
   title: t('fred:freds_story_a_real_bia_in'),
   description:
     t('fred:fred_the_developers_own_bia_in'),

@@ -4,6 +4,8 @@
 // .biaconfig or .p12 (opened here, never sent anywhere) and enrolling a key of its own with
 // it: the imported key is only used once, to ask bia for this browser's certificate.
 'use strict';
+// messages people see go through tr() (i18n.js); a page without it shows them in English
+const keyMsg = (k) => (window.tr ? window.tr(k) : k);
 const BiaKeys = (() => {
   const subtle = (globalThis.crypto || {}).subtle;
   const enc = new TextEncoder();
@@ -87,9 +89,9 @@ const BiaKeys = (() => {
   /** Open a .biaconfig: {name, addresses, ca, p12 (bytes)}. Throws 'password' on a wrong one. */
   async function openBiaconfig(bytes, password) {
     const v = JSON.parse(new TextDecoder().decode(bytes));
-    if (v.fmt !== 'biaconfig') throw new Error('this is not a .biaconfig file');
-    if (v.v !== 1 || v.alg !== 'aes-256-gcm' || v.kdf !== 'pbkdf2-sha256') throw new Error('this .biaconfig was made by a newer bia');
-    if (!(v.iter >= 100000 && v.iter <= 10000000)) throw new Error('this .biaconfig is damaged');
+    if (v.fmt !== 'biaconfig') throw new Error(keyMsg('THIS_IS_NOT_A_BIACONFIG_FILE'));
+    if (v.v !== 1 || v.alg !== 'aes-256-gcm' || v.kdf !== 'pbkdf2-sha256') throw new Error(keyMsg('THIS_BIACONFIG_WAS_MADE_BY_A'));
+    if (!(v.iter >= 100000 && v.iter <= 10000000)) throw new Error(keyMsg('THIS_BIACONFIG_IS_DAMAGED'));
     const base = await subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
     const key = await subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: fromB64(v.salt), iterations: v.iter },
       base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
@@ -105,7 +107,7 @@ const BiaKeys = (() => {
   /** Read a .p12 with the vendored PKCS#12 reader: {pkcs8, chain: [DER], extra: [DER]}.
    *  `chain[0]` is the certificate that matches the key. Throws 'password' on a wrong one. */
   function readP12(bytes, password) {
-    if (!globalThis.forge) throw new Error('the PKCS#12 reader did not load');
+    if (!globalThis.forge) throw new Error(keyMsg('THE_PKCS_12_READER_DID_NOT'));
     const f = globalThis.forge;
     let p;
     try {
@@ -114,17 +116,17 @@ const BiaKeys = (() => {
       p = f.pkcs12.pkcs12FromAsn1(f.asn1.fromDer(bin), false, password);
     } catch (e) {
       if (/mac|password|decrypt|Invalid/i.test(String(e && e.message))) throw Object.assign(new Error('wrong password'), { kind: 'password' });
-      throw new Error('this is not a .p12 file');
+      throw new Error(keyMsg('THIS_IS_NOT_A_P12_FILE'));
     }
     const bags = (type) => p.getBags({ bagType: type })[type] || [];
     const derOf = asn => Uint8Array.from(f.asn1.toDer(asn).getBytes(), c => c.charCodeAt(0));
     // forge parses RSA keys only; for EC keys (what bia issues) it leaves the decrypted
     // PrivateKeyInfo in `asn1`, which is PKCS#8 already
     const keyBag = [...bags(f.pki.oids.pkcs8ShroudedKeyBag), ...bags(f.pki.oids.keyBag)].find(b => b.key || b.asn1);
-    if (!keyBag) throw new Error('this .p12 has no private key');
+    if (!keyBag) throw new Error(keyMsg('THIS_P12_HAS_NO_PRIVATE_KEY'));
     const pkcs8 = keyBag.key ? derOf(f.pki.wrapRsaPrivateKey(f.pki.privateKeyToAsn1(keyBag.key))) : derOf(keyBag.asn1);
     const certs = bags(f.pki.oids.certBag).filter(b => b.cert || b.asn1);
-    if (!certs.length) throw new Error('this .p12 has no certificate');
+    if (!certs.length) throw new Error(keyMsg('THIS_P12_HAS_NO_CERTIFICATE'));
     const certDer = b => b.cert ? derOf(f.pki.certificateToAsn1(b.cert)) : derOf(b.asn1);
     const idOf = b => b.attributes && b.attributes.localKeyId && b.attributes.localKeyId[0];
     // the key's certificate shares its localKeyId; else the first one (bia writes it first)
@@ -142,7 +144,7 @@ const BiaKeys = (() => {
         return await subtle.importKey('pkcs8', pkcs8, params, false, ['sign']);
       } catch {}
     }
-    throw new Error('this key type is not supported');
+    throw new Error(keyMsg('THIS_KEY_TYPE_IS_NOT_SUPPORTED'));
   }
 
   /**
@@ -177,7 +179,7 @@ const BiaKeys = (() => {
     if (caPem) cas.push(...BiaPki.pemCerts(caPem));
     if (cas.length) {
       const shas = await Promise.all(cas.map(sha256hex));
-      if (!shas.includes(ch.ca_sha256)) throw Object.assign(new Error('this file is for another bia'), { kind: 'other_ca' });
+      if (!shas.includes(ch.ca_sha256)) throw Object.assign(new Error(keyMsg('THIS_FILE_IS_FOR_ANOTHER_BIA')), { kind: 'other_ca' });
     }
     const imported = { key: await importPkcs8(parsed.pkcs8), chain: parsed.chain.map(b64u) };
     const who = await signin(imported);

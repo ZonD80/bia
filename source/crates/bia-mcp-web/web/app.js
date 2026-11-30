@@ -19,22 +19,50 @@ const $ = (s, el = document) => el.querySelector(s);
   document.addEventListener('scroll', e => {
     if (e.target && e.target.id === 'msgs') { const m = e.target; stick = m.scrollTop + m.clientHeight >= m.scrollHeight - 80; }
   }, true);
-  let shown = 0;
+  let shown = 0, top = -1;
+  const root = document.documentElement.style;
   const fit = () => {
     if (vv.scale > 1.01) return; // someone's own pinch zoom pans freely
     const height = Math.round(vv.height);
     if (height !== shown) {
       shown = height;
-      document.documentElement.style.setProperty('--app-h', height + 'px');
+      root.setProperty('--app-h', height + 'px');
       const m = document.getElementById('msgs');
       if (m && stick) requestAnimationFrame(() => { m.scrollTop = m.scrollHeight; });
     }
     if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    // with the keyboard open iOS pans what is seen over the page (offsetTop > 0) and scrolling the
+    // window back does not undo that: the app follows the visible area instead of sliding up out of it
+    const off = Math.max(0, Math.round(vv.offsetTop));
+    if (off !== top) { top = off; root.setProperty('--app-top', off + 'px'); }
   };
   vv.addEventListener('resize', fit);
   vv.addEventListener('scroll', fit);
   window.addEventListener('scroll', fit);
   fit();
+  // and a drag outside anything that scrolls (or past the end of a list) would pan the page under
+  // the keyboard: while it is open, only the lists, text fields and the like move
+  const keyboardOpen = () => window.innerHeight - vv.height > 80;
+  const scrollsHere = (el, dy) => {
+    for (; el && el !== document.body; el = el.parentElement) {
+      if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.tagName === 'IFRAME') return true;
+      const st = getComputedStyle(el);
+      if (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+        if (dy > 0 && el.scrollTop <= 0) continue; // at its top, pulling down: the page would move
+        if (dy < 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) continue; // at its bottom
+        return true;
+      }
+    }
+    return false;
+  };
+  let lastY = 0;
+  document.addEventListener('touchstart', e => { if (e.touches.length === 1) lastY = e.touches[0].clientY; }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (e.touches.length !== 1 || vv.scale > 1.01 || !keyboardOpen()) return;
+    const y = e.touches[0].clientY, dy = y - lastY;
+    lastY = y;
+    if (!scrollsHere(e.target, dy) && e.cancelable) e.preventDefault();
+  }, { passive: false });
 })();
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 // bia's own name: the server titles the page "<name> · bia" once it has one; plain "bia" otherwise
@@ -168,20 +196,20 @@ function fmtTime(ms) { const d = new Date(ms); return `${pad2(d.getHours())}:${p
 function sameDay(a, b) { const x = new Date(a), y = new Date(b); return x.toDateString() === y.toDateString(); }
 function fmtDay(ms) {
   const d = new Date(ms), now = new Date();
-  if (sameDay(ms, now)) return 'Today';
-  if (sameDay(ms, now.getTime() - 864e5)) return 'Yesterday';
+  if (sameDay(ms, now)) return tr('TODAY');
+  if (sameDay(ms, now.getTime() - 864e5)) return tr('YESTERDAY');
   const opts = { weekday: 'long', day: 'numeric', month: 'long' };
   if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
-  return d.toLocaleDateString(undefined, opts);
+  return d.toLocaleDateString(I18N.locale(), opts);
 }
 function fmtListTime(ms) {
   if (!ms) return '';
   const now = Date.now();
   if (sameDay(ms, now)) return fmtTime(ms);
-  if (now - ms < 6 * 864e5) return new Date(ms).toLocaleDateString(undefined, { weekday: 'short' });
-  return new Date(ms).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: '2-digit' });
+  if (now - ms < 6 * 864e5) return new Date(ms).toLocaleDateString(I18N.locale(), { weekday: 'short' });
+  return new Date(ms).toLocaleDateString(I18N.locale(), { day: '2-digit', month: '2-digit', year: '2-digit' });
 }
-function fmtDate(sec) { return sec ? new Date(sec * 1000).toLocaleString() : '—'; }
+function fmtDate(sec) { return sec ? new Date(sec * 1000).toLocaleString(I18N.locale()) : '—'; }
 function fmtDur(s) { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${pad2(s % 60)}`; }
 function initials(s) { return (String(s || '?').trim()[0] || '?').toUpperCase(); }
 function colorOf(s) { let x = 0; for (const c of String(s)) x = (x * 31 + c.charCodeAt(0)) >>> 0; return 'c' + (x % 7); }
@@ -193,10 +221,10 @@ function toast(text, err) {
   setTimeout(() => t.remove(), err ? 5000 : 2600);
 }
 async function copyText(s, what) {
-  try { await navigator.clipboard.writeText(s); toast((what || 'Text') + ' copied'); }
+  try { await navigator.clipboard.writeText(s); toast(tr('WHAT_COPIED', { what: what || tr('TEXT') })); }
   catch {
     const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = s; document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); toast((what || 'Text') + ' copied'); } catch { toast('Copy failed', true); }
+    try { document.execCommand('copy'); toast(tr('WHAT_COPIED', { what: what || tr('TEXT') })); } catch { toast(tr('COPY_FAILED'), true); }
     ta.remove();
   }
 }
@@ -269,10 +297,10 @@ function modal({ title, body, buttons, cls, onClose, dismiss = true }) {
     if (f) setTimeout(() => f.focus(), 30);
   });
 }
-function confirmBox(text, okText = 'OK', danger = false) {
+function confirmBox(text, okText = tr('OK'), danger = false) {
   return modal({
     title: text.title || null, body: h('div', null, text.body || text),
-    buttons: [{ text: 'Cancel', value: false }, { text: okText, value: true, primary: true, cls: danger ? 'flat danger' : 'flat' }],
+    buttons: [{ text: tr('CANCEL'), value: false }, { text: okText, value: true, primary: true, cls: danger ? 'flat danger' : 'flat' }],
   }).then(v => !!v);
 }
 function promptBox(title, value = '', opts = {}) {
@@ -285,7 +313,7 @@ function promptBox(title, value = '', opts = {}) {
   }, 40);
   return modal({
     title, body: h('div', null, opts.text ? h('p', { class: 'muted' }, opts.text) : null, inp),
-    buttons: [{ text: 'Cancel', value: null }, { text: opts.ok || 'OK', primary: true, onClick: () => inp.value }],
+    buttons: [{ text: tr('CANCEL'), value: null }, { text: opts.ok || tr('OK'), primary: true, onClick: () => inp.value }],
   });
 }
 
@@ -423,7 +451,7 @@ async function whoami() {
   }
   // bia cloud's first access: the .biaconfig comes in the link, the password is typed here
   const fromLink = BiaKeys.fromHash();
-  if (fromLink) { showBoot({ file: fromLink, name: 'the link' }); return; }
+  if (fromLink) { showBoot({ file: fromLink, name: tr('THE_LINK') }); return; }
   // a link bia sent may carry a one-time key for a browser that has none
   const token = BiaKeys.enrollToken();
   let who = await whoami(), problem = null;
@@ -447,7 +475,7 @@ function loadForge() {
   return forgeLoading = forgeLoading || new Promise((ok, no) => {
     const s = document.createElement('script');
     s.src = '/vendor/forge.min.js';
-    s.onload = ok; s.onerror = () => { forgeLoading = null; no(new Error('could not load the .p12 reader')); };
+    s.onload = ok; s.onerror = () => { forgeLoading = null; no(new Error(tr('COULD_NOT_LOAD_THE_P12_READER'))); };
     document.head.appendChild(s);
   });
 }
@@ -461,7 +489,7 @@ function loadMdit() {
   return mditLoading = mditLoading || new Promise((ok, no) => {
     const s = document.createElement('script');
     s.src = '/vendor/markdown-it.min.js';
-    s.onload = ok; s.onerror = () => { mditLoading = null; no(new Error('could not load the Markdown reader')); };
+    s.onload = ok; s.onerror = () => { mditLoading = null; no(new Error(tr('COULD_NOT_LOAD_THE_MARKDOWN_READER'))); };
     document.head.appendChild(s);
   });
 }
@@ -483,141 +511,185 @@ function onLanAddress() {
     || /^(fe80:|fc|fd|::1$)/i.test(host) || host === 'localhost';
 }
 
+// The way in: one big password field first (a .biaconfig from bia cloud's link only needs its
+// password), the file drop and other ways below it, and the note for AI agents at the bottom.
+// A password like the ones bia and bia cloud make (four groups of four) is tried as soon as it is
+// complete, so nobody has to find a button.
+const GEN_PW = /^[a-hjkmnp-z2-9]{16}$/;
+function generatedPassword(v) {
+  const bare = String(v || '').toLowerCase().replace(/[\s\-–—_.]/g, '');
+  return GEN_PW.test(bare) ? bare.match(/.{4}/g).join('-') : null;
+}
+
 async function showBoot({ problem = null, file = null, name = '' } = {}) {
   const box = $('#boot');
   box.hidden = false;
   let info = { root_issued: true, ca_sha256: '' };
   try { info = await GET('/v1/pki/bootstrap'); } catch {}
+  I18N.guest(info.lang);
+  const draw = () => render();
   const err = h('div', { class: 'err-line' });
-  const status = h('p', { class: 'muted' });
+  const status = h('p', { class: 'muted', style: 'text-align:center' });
   const fp = (info.ca_sha256 || '').toUpperCase().match(/.{1,2}/g);
+  const viaLink = !!file;
+  let waiting = null; // the password question now open: {kind, wrong, done}
 
-  // a password asked in the page itself (no browser dialog)
-  const pwBox = h('div', { class: 'pwask', hidden: true });
-  const askPassword = (kind, wrong) => new Promise(done => {
-    const input = h('input', { class: 'input', type: 'password', autocomplete: 'off', placeholder: `Password of the ${kind} file` });
-    const ok = h('button', { class: 'btn' }, 'Open');
-    const cancel = h('button', { class: 'btn ghost' }, 'Cancel');
-    const finish = v => { pwBox.hidden = true; set(pwBox); done(v); };
-    ok.onclick = () => finish(input.value);
-    cancel.onclick = () => finish(null);
-    input.onkeydown = e => { if (e.key === 'Enter') finish(input.value); };
-    set(pwBox, h('p', null, wrong ? 'That password does not open it. Try again:' : `This ${kind} file is locked with a password:`),
-      h('div', { class: 'row' }, input, ok, cancel));
+  // the password, asked in the page itself (no browser dialog), big and in the middle
+  const pwBox = h('div', { class: 'pwbig', hidden: true });
+  const askPassword = (kind, wrong) => new Promise(done => { waiting = { kind, wrong, done }; drawPw(); });
+  function drawPw() {
+    if (!waiting) { pwBox.hidden = true; set(pwBox); return; }
+    const { kind, wrong } = waiting;
+    const input = h('input', { class: 'input pwbig-in', type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+      'aria-label': tr('PASSWORD'), placeholder: 'xxxx-xxxx-xxxx-xxxx', enterkeyhint: 'go' });
+    const show = h('button', { class: 'btn ghost sm', type: 'button' }, tr('SHOW'));
+    show.onclick = () => { input.type = input.type === 'password' ? 'text' : 'password'; show.textContent = input.type === 'password' ? tr('SHOW') : tr('HIDE'); input.focus(); };
+    const ok = h('button', { class: 'btn pwbig-go' }, tr('OPEN'));
+    const finish = v => { const w = waiting; waiting = null; drawPw(); if (w) w.done(v); };
+    ok.onclick = () => finish(generatedPassword(input.value) || input.value);
+    // complete: tried at once, no button needed
+    input.oninput = () => { const g = generatedPassword(input.value); if (g) finish(g); };
+    input.onkeydown = e => { if (e.key === 'Enter') ok.click(); };
+    set(pwBox,
+      h('label', { class: 'pwbig-label' }, wrong ? tr('THAT_PASSWORD_DOES_NOT_OPEN_IT')
+        : kind === '.biaconfig' ? tr('TYPE_THE_PASSWORD_OF_YOUR_KEY') : tr('THIS_FILE_IS_LOCKED_WITH_A', { kind })),
+      h('div', { class: 'pwbig-row' }, input, show),
+      h('div', { class: 'pwbig-actions' }, ok,
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => finish(null) }, tr('CANCEL'))),
+      h('p', { class: 'muted pwbig-hint' }, tr('IT_OPENS_AS_SOON_AS_THE')));
     pwBox.hidden = false;
-    input.focus();
-  });
+    if (wrong) pwBox.classList.add('shake'), setTimeout(() => pwBox.classList.remove('shake'), 400);
+    setTimeout(() => input.focus(), 0);
+  }
 
   const why = e => ({
-    other_ca: 'This file belongs to another bia, not to this one.',
-    expired: 'The certificate in this file has expired. Ask root for a new one.',
-    revoked: 'The certificate in this file was revoked on this bia. Ask root for a new one.',
-    wrong_source: 'This certificate only works from another network address.',
-    clock: 'This computer\'s clock is off by more than five minutes. Fix the time and try again.',
-    link: 'The key in this link was already used or has lapsed (links work once, for 10 minutes). Ask bia for a new link.',
+    other_ca: tr('THIS_FILE_BELONGS_TO_ANOTHER_BIA'),
+    expired: tr('THE_CERTIFICATE_IN_THIS_FILE_HAS'),
+    revoked: tr('THE_CERTIFICATE_IN_THIS_FILE_WAS'),
+    wrong_source: tr('THIS_CERTIFICATE_ONLY_WORKS_FROM_ANOTHER'),
+    clock: tr('THIS_COMPUTER_S_CLOCK_IS_OFF'),
+    link: tr('THE_KEY_IN_THIS_LINK_WAS'),
   }[e && e.kind] || (e && e.message) || String(e));
 
+  let shownFile = viaLink; // the other ways in stay hidden while the link's file is being opened
   async function bring(bytes, what) {
     err.textContent = '';
-    set(status, `Opening ${what}…`);
+    set(status, tr('OPENING', { what }));
     try {
       await loadForge(); // also for the .p12 inside a .biaconfig
       const who = await BiaKeys.importFile(bytes, askPassword);
-      if (!who) { set(status); return false; }
-      set(status, `Signed in as ${who.identity}. This browser now has a key of its own.`);
+      if (!who) { set(status); if (shownFile) { shownFile = false; draw(); } return false; }
+      set(status, tr('SIGNED_IN_AS_THIS_BROWSER_NOW', { id: who.identity }));
       box.hidden = true;
       start(await whoami() || who);
       return true;
-    } catch (e) { set(status); err.textContent = why(e); return false; }
+    } catch (e) {
+      set(status); err.textContent = why(e);
+      if (shownFile) { shownFile = false; draw(); } // that file did not work: show the other ways in
+      return false;
+    }
   }
 
   // drop or pick a .biaconfig / .p12
   const picker = h('input', { type: 'file', accept: '.biaconfig,.p12,.pfx,application/x-pkcs12,application/x-biaconfig', hidden: true });
   picker.onchange = async () => { const f = picker.files[0]; picker.value = ''; if (f) bring(new Uint8Array(await f.arrayBuffer()), f.name); };
-  const drop = h('div', { class: 'dropzone' }, ic('key'),
-    h('div', null, h('b', null, 'Drop your .biaconfig or .p12 here')),
-    h('div', { class: 'muted' }, 'or ', h('a', { href: '#', onclick: e => { e.preventDefault(); picker.click(); } }, 'choose the file'), '. It is opened in this page; the key in it is never sent anywhere.'),
-    picker);
-  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
-  drop.ondragleave = () => drop.classList.remove('over');
-  drop.ondrop = async e => {
-    e.preventDefault(); drop.classList.remove('over');
-    const f = e.dataTransfer.files[0];
-    if (f) bring(new Uint8Array(await f.arrayBuffer()), f.name);
+  const dropZone = () => {
+    const drop = h('div', { class: 'dropzone' }, ic('key'),
+      h('div', null, h('b', null, tr('DROP_YOUR_BIACONFIG_OR_P12_HERE'))),
+      h('div', { class: 'muted' }, h('a', { href: '#', onclick: e => { e.preventDefault(); picker.click(); } }, tr('OR_CHOOSE_THE_FILE')),
+        '. ', tr('IT_IS_OPENED_IN_THIS_PAGE')),
+      picker);
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = async e => {
+      e.preventDefault(); drop.classList.remove('over');
+      const f = e.dataTransfer.files[0];
+      if (f) bring(new Uint8Array(await f.arrayBuffer()), f.name);
+    };
+    return drop;
   };
 
   // a one-time pickup link root sent: the .p12 comes straight into this browser
-  const pickIn = h('input', { class: 'input', placeholder: 'https://…/v1/pki/pickup/… or token' });
-  const pickBtn = h('button', { class: 'btn ghost' }, 'Use link');
+  const pickIn = h('input', { class: 'input', placeholder: tr('HTTPS_V1_PKI_PICKUP_OR_TOKEN') });
+  const pickBtn = h('button', { class: 'btn ghost' }, tr('USE_LINK'));
   pickBtn.onclick = async () => {
     err.textContent = '';
     const v = pickIn.value.trim();
     const tok = (v.match(/pickup\/([A-Za-z0-9_-]+)/) || [null, v])[1];
-    if (!tok || !/^[A-Za-z0-9_-]+$/.test(tok)) { err.textContent = 'Paste the pickup link bia gave you.'; return; }
+    if (!tok || !/^[A-Za-z0-9_-]+$/.test(tok)) { err.textContent = tr('PASTE_THE_PICKUP_LINK_BIA_GAVE'); return; }
     try {
       const r = await fetch('/v1/pki/pickup/' + tok);
-      if (!r.ok) throw new Error(r.status === 404 ? 'the link expired or was already used' : 'HTTP ' + r.status);
-      bring(new Uint8Array(await r.arrayBuffer()), 'the pickup link');
-    } catch (e) { err.textContent = 'Pickup failed: ' + e.message; }
+      if (!r.ok) throw new Error(r.status === 404 ? tr('THE_LINK_EXPIRED_OR_WAS_ALREADY') : 'HTTP ' + r.status);
+      bring(new Uint8Array(await r.arrayBuffer()), tr('THE_PICKUP_LINK'));
+    } catch (e) { err.textContent = tr('PICKUP_FAILED', { why: e.message }); }
   };
 
   // first-time setup: root's key is made here, brought into this browser, and saved once
-  const codeIn = h('input', { class: 'input', placeholder: 'Setup code from bia\'s screen', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
-  const issueBtn = h('button', { class: 'btn' }, ic('key'), 'Set up root');
+  const codeIn = h('input', { class: 'input', placeholder: tr('SETUP_CODE_FROM_BIA_S_SCREEN'), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  const issueBtn = h('button', { class: 'btn' }, ic('key'), tr('SET_UP_ROOT'));
   issueBtn.onclick = async () => {
     err.textContent = ''; issueBtn.disabled = true;
     try {
       const r = await fetch('/v1/pki/bootstrap/root', { method: 'POST', body: JSON.stringify({ code: codeIn.value.trim() }), headers: { 'Content-Type': 'application/json' } });
-      if (r.status === 409) { err.textContent = 'Root was already set up. Bring root\'s .biaconfig or .p12 here.'; return; }
+      if (r.status === 409) { err.textContent = tr('ROOT_WAS_ALREADY_SET_UP_BRING'); return; }
       if (r.status === 403 || r.status === 429) { err.textContent = await r.text(); return; }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const bytes = new Uint8Array(await r.arrayBuffer());
       // the only copy outside this browser: root keeps it (password 12345678)
       saveBlob(new Blob([bytes], { type: 'application/x-pkcs12' }), 'bia-root.p12');
-      await bring(bytes, 'root\'s new key');
-    } catch (e) { err.textContent = 'Could not set up root: ' + e.message; }
+      await bring(bytes, tr('ROOT_S_NEW_KEY'));
+    } catch (e) { err.textContent = tr('COULD_NOT_SET_UP_ROOT', { why: e.message }); }
     finally { issueBtn.disabled = false; }
   };
 
-  const agentsStep = h('div', { class: 'step agents' },
-    h('h2', null, ic('info'), 'AI agent? Read AGENTS.md first'),
-    h('p', null, 'This is bia, an agent with an owner, not a website: there is nothing here to call or scrape. The only way for an agent to talk to a bia is bia-bridge. ',
-      h('a', { href: '/AGENTS.md', target: '_blank' }, '/AGENTS.md'),
-      ' says how to get it from this bia and ask its owner for access.'));
+  function render() {
+    // built once (they keep what was typed): only their words follow the language
+    pickIn.placeholder = tr('HTTPS_V1_PKI_PICKUP_OR_TOKEN'); set(pickBtn, tr('USE_LINK'));
+    codeIn.placeholder = tr('SETUP_CODE_FROM_BIA_S_SCREEN'); set(issueBtn, ic('key'), tr('SET_UP_ROOT'));
+    const keyStep = shownFile ? null : h('div', { class: 'step' },
+      h('h2', null, ic('key'), info.root_issued ? tr('SIGN_IN_WITH_YOUR_KEY') : tr('FIRST_TIME_SETUP')),
+      info.root_issued
+        ? h('p', null, tr('BRING_THE_BIACONFIG_OR_P12_FILE'))
+        : h('p', null, tr('NOBODY_HAS_A_KEY_FOR_THIS')),
+      !info.root_issued ? h('div', { class: 'row', style: 'gap:8px' }, codeIn, issueBtn) : null,
+      dropZone(),
+      h('div', { class: 'row', style: 'margin-top:10px' }, pickIn, pickBtn));
 
-  const keyStep = h('div', { class: 'step' },
-    h('h2', null, ic('key'), 'Sign in with your key'),
-    info.root_issued
-      ? h('p', null, 'Bring the .biaconfig or .p12 file root gave you, or paste a pickup link. This browser then makes a key of its own and keeps it, so next time you are in at once.')
-      : h('p', null, 'First-time setup: nobody has a key for this bia yet. Type the setup code bia shows on its own screen (its web line on the console), then set up root: bia makes root\'s key, this browser keeps a key of its own, and bia-root.p12 is saved as root\'s spare (password 12345678). Keep it safe: it opens this bia.'),
-    !info.root_issued ? h('div', { class: 'row', style: 'gap:8px' }, codeIn, issueBtn) : null,
-    drop, pwBox, status,
-    h('div', { class: 'row', style: 'margin-top:10px' }, pickIn, pickBtn));
+    const lanStep = onLanAddress() ? h('div', { class: 'step' },
+      h('h2', null, ic('shield'), tr('A_LOCAL_ADDRESS')),
+      h('p', null, tr('ON_THIS_NETWORK_ADDRESS_THE_BROWSER')),
+      fp ? h('div', { class: 'fp' }, tr('BIA_S_IDENTITY_SHA_256', { fp: fp.join(':') })) : null) : null;
 
-  const lanStep = onLanAddress() ? h('div', { class: 'step' },
-    h('h2', null, ic('shield'), 'A local address'),
-    h('p', null, 'On this network address the browser cannot check that it talks to this bia (it warned you about the certificate). Someone on the same network could listen in. Use bia\'s public address or hostname when you can.'),
-    fp ? h('div', { class: 'fp' }, 'bia\'s identity: SHA-256 ' + fp.join(':')) : null) : null;
+    const problemStep = problem && problem.kind !== 'nokey' ? h('div', { class: 'step problem' },
+      h('h2', null, ic('shield'), tr('THIS_BROWSER_S_KEY_DID_NOT')),
+      h('p', null, why(problem)),
+      h('div', { class: 'actions' }, h('button', { class: 'btn ghost', onclick: async () => { await BiaKeys.forget(); location.reload(); } }, tr('FORGET_IT')))) : null;
 
-  const problemStep = problem && problem.kind !== 'nokey' ? h('div', { class: 'step problem' },
-    h('h2', null, ic('shield'), 'This browser\'s key did not work'),
-    h('p', null, why(problem)),
-    h('div', { class: 'actions' }, h('button', { class: 'btn ghost', onclick: async () => { await BiaKeys.forget(); location.reload(); } }, 'Forget it'))) : null;
+    // last: the note for AI agents that reach this page
+    const agentsStep = h('div', { class: 'step agents' },
+      h('h2', null, ic('info'), tr('AI_AGENT_READ_AGENTS_MD_FIRST')),
+      h('p', null, tr('THIS_IS_BIA_AN_AGENT_WITH'), ' ',
+        h('a', { href: '/AGENTS.md', target: '_blank' }, '/AGENTS.md'), ' ',
+        tr('SAYS_HOW_TO_GET_IT_FROM')));
 
-  const title = h('h1', null, BIA_NAME);
-  set(box, h('div', { class: 'wrap' },
-    biaImg({ class: 'logo' }),
-    title,
-    h('div', { class: 'sub' }, 'Sign in with the key you were given.'),
-    agentsStep, problemStep, keyStep, lanStep, err,
-    h('p', { class: 'muted', style: 'text-align:center;font-size:13px' },
-      h('a', { href: '/openapi.yaml', target: '_blank' }, 'OpenAPI'), ' · ',
-      h('a', { href: '/AGENTS.md', target: '_blank' }, 'AGENTS.md'), ' · ',
-      h('a', { href: '/.well-known/bia.json', target: '_blank' }, 'Discovery'))));
-  if (file) bring(file, name || 'the file');
+    set(box, h('div', { class: 'wrap' },
+      h('div', { class: 'boot-lang' }, I18N.selector(draw)),
+      biaImg({ class: 'logo' }),
+      h('h1', null, BIA_NAME),
+      h('div', { class: 'sub' }, viaLink && shownFile ? tr('ONE_STEP_LEFT_THE_PASSWORD_OF') : tr('SIGN_IN_WITH_THE_KEY_YOU')),
+      problemStep, pwBox, status, err, keyStep, lanStep, agentsStep,
+      h('p', { class: 'muted', style: 'text-align:center;font-size:13px' },
+        h('a', { href: '/openapi.yaml', target: '_blank' }, 'OpenAPI'), ' · ',
+        h('a', { href: '/AGENTS.md', target: '_blank' }, 'AGENTS.md'), ' · ',
+        h('a', { href: '/.well-known/bia.json', target: '_blank' }, tr('DISCOVERY')))));
+    drawPw();
+  }
+  render();
+  if (file) bring(file, name || tr('THE_FILE'));
 }
 
 async function start(who) {
+  I18N.person(who.lang, who.bia_lang);
   S.me = who;
   S.root = !!who.root;
   $('#app').hidden = false;
@@ -626,7 +698,7 @@ async function start(who) {
   window.addEventListener('hashchange', route);
   route();
   if (S.root) { pollTasks(); setInterval(pollTasks, 4000); pollStatus(); setInterval(pollStatus, 5000); pollQr(); setInterval(pollQr, 3000); }
-  if (who.days_left !== undefined && who.days_left < 30) toast(`Your certificate expires in ${who.days_left} days — renew it in Settings`, true);
+  if (who.days_left !== undefined && who.days_left < 30) toast(tr('YOUR_CERTIFICATE_EXPIRES_IN_DAYS_RENEW', { n: who.days_left }), true);
   // the session cookie lasts an hour: sign in again with this browser's key well before
   setInterval(() => freshSession(), 25 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { maybeRead(); freshSession(20 * 60 * 1000); } updateTitle(); sendActive(); });
@@ -667,7 +739,7 @@ function loadMain() {
       c.list.sort((a, b) => a.ts - b.ts);
       c.moreBefore = j.more_before; c.moreAfter = false;
     } catch (e) {
-      toast('Could not load messages: ' + e.message, true);
+      toast(tr('COULD_NOT_LOAD_MESSAGES', { why: e.message }), true);
       if (S.cache.get('main') === c) S.cache.delete('main');
       c.loading = false;
       return null;
@@ -688,7 +760,7 @@ function connect() {
     onHello, onFrame: onEvent, onReset, onUpload, onOutbox,
     // sign in on the socket with this browser's key
     auth: async ch => { const rec = await BiaKeys.current(); return rec ? BiaKeys.auth(rec, ch.nonce, (await BiaKeys.challenge()).ca_sha256) : null; },
-    onSignedOut: () => { toast('bia no longer accepts this browser\'s key', true); setTimeout(() => location.reload(), 3000); },
+    onSignedOut: () => { toast(tr('BIA_NO_LONGER_ACCEPTS_THIS_BROWSER'), true); setTimeout(() => location.reload(), 3000); },
     onState: st => {
       const back = st === 'online' && S.linkState && S.linkState !== 'online';
       S.linkState = st; S.wsOk = st === 'online'; setConn();
@@ -698,17 +770,17 @@ function connect() {
       S.movedTo = url;
       // inside a bia deploy app: it keeps the new address and opens it by itself
       try {
-        if (window.BiaApp && BiaApp.moved) { BiaApp.moved(port); toast('bia moved to port ' + port + '; opening it there…'); return; }
+        if (window.BiaApp && BiaApp.moved) { BiaApp.moved(port); toast(tr('BIA_MOVED_TO_PORT_OPENING_IT', { port })); return; }
         const ios = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.biaMoved;
-        if (ios) { ios.postMessage(port); toast('bia moved to port ' + port + '; opening it there…'); return; }
+        if (ios) { ios.postMessage(port); toast(tr('BIA_MOVED_TO_PORT_OPENING_IT', { port })); return; }
       } catch {}
       // on every page of the app (console and shell too): nothing here works any more
       modal({
         title: 'bia moved its web app',
-        body: h('div', {}, h('p', {}, 'It now answers on another port, so this address stopped working:'),
+        body: h('div', {}, h('p', {}, tr('IT_NOW_ANSWERS_ON_ANOTHER_PORT')),
           h('p', {}, h('a', { href: url }, url.replace(/^(https:\/\/[^/]+).*/, '$1'))),
-          h('p', { class: 'muted' }, 'It is ready there in a few seconds. A new address is a new site for the browser: bring your .biaconfig or .p12 there once. A saved bookmark or home-screen app needs the new address.')),
-        buttons: [{ text: 'Later', value: false }, { text: 'Open it', primary: true, cls: 'primary', onClick: () => { location.href = url; } }],
+          h('p', { class: 'muted' }, tr('IT_IS_READY_THERE_IN_A'))),
+        buttons: [{ text: tr('LATER'), value: false }, { text: tr('OPEN_IT'), primary: true, cls: 'primary', onClick: () => { location.href = url; } }],
       });
     },
   });
@@ -841,7 +913,7 @@ function summarize() {
 // bia pulled (part of) a file of ours: show how far it got.
 function onUpload(fid, done, total) {
   if (done === -1) S.upProg.delete(fid);
-  else if (done === -2) { S.upProg.delete(fid); toast('A file was not sent: ' + total, true); }
+  else if (done === -2) { S.upProg.delete(fid); toast(tr('A_FILE_WAS_NOT_SENT', { why: total }), true); }
   else S.upProg.set(fid, total ? done / total : 0);
   if (onUpload.raf) return;
   onUpload.raf = requestAnimationFrame(() => {
@@ -869,18 +941,18 @@ function setConn() {
   if (el) {
     el.hidden = S.wsOk;
     const st = S.linkState;
-    if (st === 'blocked') set(el, 'Another session of yours is still open. Waiting about 30 s, then this page connects by itself.');
-    else if (st === 'replaced') set(el, 'This chat is now open in another tab or window. ', h('a', { href: '#', onclick: e => { e.preventDefault(); S.link.retry(); } }, 'Use it here'));
-    else if (st === 'moved') set(el, 'bia moved its web app to another address. Open ', h('a', { href: S.movedTo }, S.movedTo.replace(/^(https:\/\/[^/]+).*/, '$1')), ' (it answers there in a few seconds; your browser asks for your certificate again).');
-    else if (st === 'banned') set(el, 'This identity is banned on this bia.');
-    else set(el, 'Connecting…');
+    if (st === 'blocked') set(el, tr('ANOTHER_SESSION_OF_YOURS_IS_STILL'));
+    else if (st === 'replaced') set(el, tr('THIS_CHAT_IS_NOW_OPEN_IN'), h('a', { href: '#', onclick: e => { e.preventDefault(); S.link.retry(); } }, tr('USE_IT_HERE')));
+    else if (st === 'moved') set(el, tr('BIA_MOVED_ITS_WEB_APP_TO'), h('a', { href: S.movedTo }, S.movedTo.replace(/^(https:\/\/[^/]+).*/, '$1')), tr('IT_ANSWERS_THERE_IN_A_FEW'));
+    else if (st === 'banned') set(el, tr('THIS_IDENTITY_IS_BANNED_ON_THIS'));
+    else set(el, tr('CONNECTING'));
   }
   // this chat open in other tabs or devices too: all of them stay in step
   const many = $('#sessionsNote');
   if (many) {
     const n = S.wsOk ? (S.sessions || 1) : 1;
     many.hidden = n < 2;
-    set(many, n === 2 ? 'Open in 2 places (this one and one more tab or device); both stay in sync.' : `Open in ${n} places (this one and ${n - 1} more tabs or devices); all stay in sync.`);
+    set(many, n === 2 ? tr('OPEN_IN_2_PLACES_THIS_ONE') : tr('OPEN_IN_PLACES_THIS_ONE_AND', { n: n, n2: n - 1 }));
   }
   renderChatHead();
 }
@@ -943,7 +1015,7 @@ function sameBytes(a, b) {
 // subscribe this browser with its push service and hand the subscription to bia
 async function pushOn() {
   NOTIF.err = '';
-  if (!NOTIF.reg || !('PushManager' in window)) { NOTIF.err = NOTIF.err || 'this browser has no Web Push'; return false; }
+  if (!NOTIF.reg || !('PushManager' in window)) { NOTIF.err = NOTIF.err || tr('THIS_BROWSER_HAS_NO_WEB_PUSH'); return false; }
   try {
     const reg = await navigator.serviceWorker.ready;
     const key = b64uBytes((await GET('/v1/push/key')).key);
@@ -976,7 +1048,7 @@ async function enableNotifications() {
   const before = canNotify() ? Notification.permission : '';
   if (canNotify() && Notification.permission === 'default') await Notification.requestPermission();
   if (canNotify() && Notification.permission === 'granted') {
-    if (await pushOn()) toast('Notifications are on'); else toast('Notifications are on while this tab is open (' + NOTIF.err + ')', true);
+    if (await pushOn()) toast(tr('NOTIFICATIONS_ARE_ON')); else toast(tr('NOTIFICATIONS_ARE_ON_WHILE_THIS_TAB', { why: NOTIF.err }), true);
     notifDecided('granted');
   } else if (canNotify() && Notification.permission === 'denied' && before !== 'denied') {
     notifDecided('denied'); // the browser's prompt was rejected
@@ -991,10 +1063,10 @@ async function showNote(title, body, tag, url, urgent) {
 }
 function ago(ms) {
   const s = Math.max(0, (Date.now() - ms) / 1000);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return `${Math.floor(s / 86400)} d ago`;
+  if (s < 60) return tr('JUST_NOW');
+  if (s < 3600) return tr('MIN_AGO', { n: Math.floor(s / 60) });
+  if (s < 86400) return tr('H_AGO', { n: Math.floor(s / 3600) });
+  return tr('D_AGO', { n: Math.floor(s / 86400) });
 }
 // Settings: every browser of this identity that bia pushes to, with how delivery went
 async function loadPushSubs() {
@@ -1002,7 +1074,7 @@ async function loadPushSubs() {
   if (!el) return;
   let subs;
   try { subs = (await GET('/v1/push/subs')).subs || []; } catch (e) { set(el, h('div', { class: 'err-line' }, e.message)); return; }
-  if (!subs.length) { set(el, h('div', { class: 'muted', style: 'font-size:13px' }, 'No browser gets push notifications yet.')); return; }
+  if (!subs.length) { set(el, h('div', { class: 'muted', style: 'font-size:13px' }, tr('NO_BROWSER_GETS_PUSH_NOTIFICATIONS_YET'))); return; }
   const remove = async (ids, self) => {
     try { await POST('/v1/push/remove', { ids }); } catch (e) { toast(e.message, true); return; }
     // our own entry gone: stop this browser's subscription too
@@ -1012,19 +1084,19 @@ async function loadPushSubs() {
   const bad = subs.filter(x => x.expired || x.failing);
   set(el, ...subs.map(x => {
     const self = x.id === NOTIF.id;
-    const state = x.expired ? h('span', { class: 'tag bad' }, 'expired')
-      : x.failing ? h('span', { class: 'tag bad', title: x.last_err }, 'failing')
-      : x.last_ok ? h('span', { class: 'tag ok' }, 'delivered ' + ago(x.last_ok))
-      : h('span', { class: 'tag' }, 'nothing sent yet');
-    const detail = [x.service, 'added ' + new Date(x.created).toLocaleDateString()];
-    if (x.expires && !x.expired) detail.push('expires ' + new Date(x.expires).toLocaleDateString());
+    const state = x.expired ? h('span', { class: 'tag bad' }, tr('EXPIRED'))
+      : x.failing ? h('span', { class: 'tag bad', title: x.last_err }, tr('FAILING'))
+      : x.last_ok ? h('span', { class: 'tag ok' }, tr('DELIVERED_AGO', { ago: ago(x.last_ok) }))
+      : h('span', { class: 'tag' }, tr('NOTHING_SENT_YET'));
+    const detail = [x.service, tr('ADDED_ON', { date: new Date(x.created).toLocaleDateString(I18N.locale()) })];
+    if (x.expires && !x.expired) detail.push(tr('EXPIRES_ON', { date: new Date(x.expires).toLocaleDateString(I18N.locale()) }));
     if (x.failing && x.last_err) detail.push(`${ago(x.last_err_at)}: ${x.last_err}`);
     return h('div', { class: 'setrow' },
-      h('div', { class: 'grow' }, x.device, ' ', self ? h('span', { class: 'tag acc' }, 'this browser') : null, ' ', state,
+      h('div', { class: 'grow' }, x.device, ' ', self ? h('span', { class: 'tag acc' }, tr('THIS_BROWSER')) : null, ' ', state,
         h('div', { class: 'muted', style: 'font-size:13px;word-break:break-word' }, detail.join(' · '))),
-      iconBtn('trash', self ? 'Stop notifications in this browser' : 'Remove this browser', () => remove([x.id], self)));
+      iconBtn('trash', self ? tr('STOP_NOTIFICATIONS_IN_THIS_BROWSER') : tr('REMOVE_THIS_BROWSER'), () => remove([x.id], self)));
   }), bad.length > 1 ? h('div', { class: 'setrow' }, h('div', { class: 'grow' }),
-    h('button', { class: 'btn ghost small', onclick: () => remove(bad.map(x => x.id), bad.some(x => x.id === NOTIF.id)) }, `Remove ${bad.length} expired or failing`)) : null);
+    h('button', { class: 'btn ghost small', onclick: () => remove(bad.map(x => x.id), bad.some(x => x.id === NOTIF.id)) }, tr('REMOVE_EXPIRED_OR_FAILING', { n: bad.length }))) : null);
 }
 function renderNotifAsk() {
   const el = $('#notifAsk');
@@ -1032,9 +1104,9 @@ function renderNotifAsk() {
   const ask = canNotify() && Notification.permission === 'default' && S.prefs.notify && !S.prefs.notifAsked;
   el.hidden = !ask;
   if (!ask) { set(el); return; }
-  set(el, ic('bell'), h('div', { class: 'grow' }, 'Get notified when bia writes'),
-    h('button', { class: 'btn small', onclick: enableNotifications }, 'Turn on'),
-    iconBtn('close', 'Not now', () => { S.prefs.notifAsked = true; savePrefs(); renderNotifAsk(); notifDecided('dismissed'); }));
+  set(el, ic('bell'), h('div', { class: 'grow' }, tr('GET_NOTIFIED_WHEN_BIA_WRITES')),
+    h('button', { class: 'btn small', onclick: enableNotifications }, tr('TURN_ON')),
+    iconBtn('close', tr('NOT_NOW'), () => { S.prefs.notifAsked = true; savePrefs(); renderNotifAsk(); notifDecided('dismissed'); }));
 }
 // ---- installing the web app on a phone's home screen ----
 // Only there does a phone deliver push notifications properly: iOS gives a web page none at all
@@ -1047,7 +1119,7 @@ const calledName = () => BASE_TITLE.replace(/ · bia$/, '') || 'bia';
 // left alone otherwise, so the browser may also show its own banner.
 const INSTALL = { ev: null, done: false };
 window.addEventListener('beforeinstallprompt', e => { INSTALL.ev = e; renderInstallAsk(); if (S.route === 'settings') renderSettings(); });
-window.addEventListener('appinstalled', () => { INSTALL.ev = null; INSTALL.done = true; renderInstallAsk(); if (S.route === 'settings') renderSettings(); toast(calledName() + ' is installed'); });
+window.addEventListener('appinstalled', () => { INSTALL.ev = null; INSTALL.done = true; renderInstallAsk(); if (S.route === 'settings') renderSettings(); toast(calledName() + tr('IS_INSTALLED')); });
 // 'ios' | 'android' on a phone's browser where installing makes sense, 'prompt' elsewhere when the
 // browser offers its dialog (a desktop Chrome), '' when there is nothing to offer.
 function installKind() {
@@ -1075,36 +1147,36 @@ function installSteps(kind) {
   if (kind === 'ios') {
     const safari = !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
     return [
-      safari ? 'Tap the Share button (the square with an arrow, in the bar at the bottom; on newer iOS it is behind the ••• button).'
-        : 'Tap the Share button of this browser (the square with an arrow; in Chrome it is at the top right).',
-      'Scroll down and tap “Add to Home Screen”, then “Add”.',
-      `Close this page and open ${name} from the Home Screen.`,
-      'There, open Settings and turn on “Browser notifications”. iPhone and iPad deliver them only to the app on the Home Screen, never to a browser tab.',
+      safari ? tr('TAP_THE_SHARE_BUTTON_THE_SQUARE')
+        : tr('TAP_THE_SHARE_BUTTON_OF_THIS'),
+      tr('SCROLL_DOWN_AND_TAP_ADD_TO'),
+      tr('CLOSE_THIS_PAGE_AND_OPEN_FROM', { name: name }),
+      tr('THERE_TURN_ON_NOTIFICATIONS_IOS'),
     ];
   }
   if (kind === 'android') {
-    const menu = /SamsungBrowser/.test(ua) ? 'Tap the ☰ menu at the bottom, then “Add to” → “Home screen”.'
-      : /Firefox/.test(ua) ? 'Tap the ⋮ menu, then “Add app to Home screen”.'
-      : 'Tap the ⋮ menu at the top right, then “Add to Home screen” → “Install”.';
+    const menu = /SamsungBrowser/.test(ua) ? tr('TAP_THE_MENU_AT_THE_BOTTOM')
+      : /Firefox/.test(ua) ? tr('TAP_THE_MENU_THEN_ADD_APP')
+      : tr('TAP_THE_MENU_AT_THE_TOP');
     return [
-      INSTALL.ev ? `Tap “Install” below and confirm. (The same is in the browser’s menu: “Add to Home screen” → “Install”.)` : menu,
-      `Open ${name} from the home screen or the app list.`,
-      'There, open Settings and turn on “Browser notifications”: an installed app keeps getting them when the browser is closed.',
+      INSTALL.ev ? tr('TAP_INSTALL_BELOW_AND_CONFIRM_THE') : menu,
+      tr('OPEN_FROM_THE_HOME_SCREEN_OR', { name: name }),
+      tr('THERE_TURN_ON_NOTIFICATIONS'),
     ];
   }
-  return ['Click “Install” below and confirm in the browser’s own dialog.', `${name} then opens in its own window, with its own icon.`];
+  return [tr('CLICK_INSTALL_BELOW_AND_CONFIRM_IN'), tr('THEN_OPENS_IN_ITS_OWN_WINDOW', { name })];
 }
 function installHelp() {
   const kind = installKind();
   if (!kind) return;
   const body = h('div', { class: 'install-steps' },
     h('p', { class: 'muted', style: 'margin-top:0' }, kind === 'prompt' ? `${calledName()} as an app of its own on this computer.`
-      : `On the home screen ${calledName()} opens like an app, full screen, and its notifications reach this phone properly.`),
+      : tr('ON_THE_HOME_SCREEN_OPENS_LIKE', { name: calledName() })),
     h('ol', null, installSteps(kind).map(s => h('li', null, s))),
-    kind === 'android' && !INSTALL.ev ? h('p', { class: 'muted' }, 'If the browser only offers a shortcut, or nothing, this phone does not trust this bia’s CA yet: download it (Settings → Agent CA here), install it in Android’s Settings → Security → Encryption & credentials → Install a certificate → CA certificate, then reload this page.') : null);
-  modal({ title: `Install ${calledName()}`, body, buttons: [
-    INSTALL.ev ? { text: 'Install', primary: true, onClick: () => { installNow(); } } : null,
-    { text: INSTALL.ev ? 'Later' : 'Close', value: 0 }].filter(Boolean) });
+    kind === 'android' && !INSTALL.ev ? h('p', { class: 'muted' }, tr('IF_ONLY_A_SHORTCUT_HERE')) : null);
+  modal({ title: tr('INSTALL_NAME', { name: calledName() }), body, buttons: [
+    INSTALL.ev ? { text: tr('INSTALL'), primary: true, onClick: () => { installNow(); } } : null,
+    { text: INSTALL.ev ? tr('LATER') : tr('CLOSE'), value: 0 }].filter(Boolean) });
 }
 // the banner over the chat list, on phones only: one tap to the browser's dialog or to the steps
 function renderInstallAsk() {
@@ -1116,9 +1188,9 @@ function renderInstallAsk() {
   el.hidden = !ask;
   if (!ask) { set(el); return; }
   set(el, biaImg({ class: 'install-ico' }),
-    h('div', { class: 'grow' }, `Install ${calledName()} on this phone`, h('div', { class: 'muted', style: 'font-size:12px' }, 'for notifications that arrive')),
-    h('button', { class: 'btn small', id: 'installBtn', onclick: async () => { if (!(await installNow())) installHelp(); } }, INSTALL.ev ? 'Install' : 'How'),
-    iconBtn('close', 'Not now', () => { S.prefs.installAsked = true; savePrefs(); renderInstallAsk(); }));
+    h('div', { class: 'grow' }, tr('INSTALL_ON_THIS_PHONE', { name: calledName() }), h('div', { class: 'muted', style: 'font-size:12px' }, tr('FOR_NOTIFICATIONS_THAT_ARRIVE'))),
+    h('button', { class: 'btn small', id: 'installBtn', onclick: async () => { if (!(await installNow())) installHelp(); } }, INSTALL.ev ? tr('INSTALL') : tr('HOW')),
+    iconBtn('close', tr('NOT_NOW'), () => { S.prefs.installAsked = true; savePrefs(); renderInstallAsk(); }));
 }
 // the server names the page after this bia ("Fred · bia")
 let BASE_TITLE = document.title || 'bia';
@@ -1144,7 +1216,7 @@ function snippet(m) {
   if (!m) return '';
   if (m.text && m.text.trim()) return plain(m.text).slice(0, 120);
   const f = (m.files || [])[0];
-  if (f) return { photo: '🖼 Photo', video: '📹 Video', voice: '🎤 Voice message', audio: '🎵 ' + f.name }[f.kind] || '📄 ' + f.name;
+  if (f) return { photo: tr('PHOTO'), video: tr('VIDEO'), voice: tr('VOICE_MESSAGE'), audio: '🎵 ' + f.name }[f.kind] || '📄 ' + f.name;
   if (m.poll) return '📊 ' + m.poll.question;
   return '';
 }
@@ -1179,7 +1251,7 @@ function route() {
     case 'apps': if (window.BiaPhone) { showView('apps', buildApps); renderApps(); } break;
     case 'wifi': if (window.BiaPhone) { showView('wifi', buildWifi); window.BiaPhone.wifiScan(); renderWifi(); clearInterval(wifiTimer); wifiTimer = setInterval(() => { if (S.route === 'wifi') renderWifi(); else clearInterval(wifiTimer); }, 5000); } break;
     case 'mobile': if (window.BiaPhone) { showView('mobile', buildMobile); renderMobile(); } break;
-    default: showView('empty', () => h('section', { class: 'view chatbg', id: 'v-empty' }, h('div', { class: 'pill' }, 'Select a chat to start messaging')));
+    default: showView('empty', () => h('section', { class: 'view chatbg', id: 'v-empty' }, h('div', { class: 'pill' }, tr('SELECT_A_CHAT_TO_START_MESSAGING'))));
   }
   if (viewKey !== 'chat') S.cur = null;
   renderChatList();
@@ -1190,21 +1262,21 @@ function showView(key, build) {
   for (const el of $('#main').children) el.hidden = el !== v;
   return v;
 }
-function backBtn() { return iconBtn('back', 'Back', () => go(''), 'back-btn'); }
+function backBtn() { return iconBtn('back', tr('BACK'), () => go(''), 'back-btn'); }
 
 // ======================================================================
 // sidebar
 // ======================================================================
 function buildSide() {
   const side = $('#side');
-  const search = h('input', { id: 'gsearch', placeholder: 'Search', autocomplete: 'off', type: 'search' });
+  const search = h('input', { id: 'gsearch', placeholder: tr('SEARCH'), autocomplete: 'off', type: 'search' });
   search.addEventListener('input', debounce(() => globalSearch(search.value), 250));
   search.addEventListener('keydown', e => { if (e.key === 'Escape') { search.value = ''; globalSearch(''); search.blur(); } });
   side.append(
     h('div', { class: 'side-top' },
-      iconBtn('menu', 'Menu', e => sideMenu(e)),
+      iconBtn('menu', tr('MENU'), e => sideMenu(e)),
       h('div', { class: 'search' }, ic('search'), search)),
-    h('div', { id: 'connState', class: 'side-label', style: 'color:var(--warn)', hidden: true }, 'Connecting…'),
+    h('div', { id: 'connState', class: 'side-label', style: 'color:var(--warn)', hidden: true }, tr('CONNECTING')),
     h('div', { id: 'sessionsNote', class: 'side-label', hidden: true }),
     h('div', { id: 'notifAsk', class: 'notif-ask', hidden: true }),
     h('div', { id: 'installAsk', class: 'notif-ask', hidden: true }),
@@ -1214,18 +1286,35 @@ function buildSide() {
       S.root ? h('div', { id: 'toolList' }) : null));
 }
 
+// The console and the root shell act on bia's own machine directly: a warning first, once per visit.
+async function goAdvanced(r) {
+  if (S.route.split(/[/=]/)[0] === r) return;
+  let ok = false;
+  try { ok = sessionStorage.getItem('bia.advanced') === '1'; } catch {}
+  if (!ok) {
+    ok = await confirmBox(r === 'shell'
+      ? tr('THE_ROOT_SHELL_IS_FOR_ADVANCED')
+      : tr('THE_CONSOLE_IS_FOR_ADVANCED_USERS'),
+      tr('I_KNOW_WHAT_I_AM_DOING'), true);
+    if (!ok) return;
+    try { sessionStorage.setItem('bia.advanced', '1'); } catch {}
+  }
+  go(r);
+}
+
 function sideMenu(e) {
   const r = e.currentTarget.getBoundingClientRect();
   const light = document.documentElement.classList.contains('light');
   menu(r.left, r.bottom + 4, [
-    S.root && { icon: 'console', text: 'Console', onClick: () => go('console') },
-    S.root && { icon: 'terminal', text: 'Root shell', onClick: () => go('shell') },
-    S.root && { icon: 'folder', text: 'Files', onClick: () => go('files') },
-    S.root && { icon: 'tasks', text: 'Human tasks', onClick: () => go('tasks') },
-    S.root && { icon: 'display', text: 'Display', onClick: () => go('display') },
+    S.root && { icon: 'tasks', text: tr('HUMAN_TASKS'), onClick: () => go('tasks') },
+    S.root && { icon: 'folder', text: tr('FILES'), onClick: () => go('files') },
+    { icon: 'settings', text: tr('SETTINGS'), onClick: () => go('settings') },
+    S.root && { icon: 'display', text: tr('DISPLAY'), onClick: () => go('display') },
+    S.root && '-',
+    S.root && { icon: 'console', text: tr('CONSOLE'), onClick: () => goAdvanced('console') },
+    S.root && { icon: 'terminal', text: tr('ROOT_SHELL'), onClick: () => goAdvanced('shell') },
     '-',
-    { icon: light ? 'moon' : 'sun', text: light ? 'Night mode' : 'Day mode', onClick: () => { S.prefs.theme = light ? 'dark' : 'light'; savePrefs(); } },
-    { icon: 'settings', text: 'Settings', onClick: () => go('settings') },
+    { icon: light ? 'moon' : 'sun', text: light ? tr('NIGHT_MODE') : tr('DAY_MODE'), onClick: () => { S.prefs.theme = light ? 'dark' : 'light'; savePrefs(); } },
   ]);
 }
 
@@ -1238,9 +1327,9 @@ function renderChatList() {
     const typing = S.typing.has(id);
     const last = c.last;
     let prev;
-    if (typing) prev = h('span', { class: 'cprev typing' }, 'typing…');
-    else if (last) prev = h('span', { class: 'cprev' }, isMine(last) ? h('b', null, 'You: ') : null, last.service ? last.text : snippet(last));
-    else prev = h('span', { class: 'cprev' }, id === 'main' ? `Your conversation with ${BIA_NAME}` : 'No messages yet');
+    if (typing) prev = h('span', { class: 'cprev typing' }, tr('TYPING'));
+    else if (last) prev = h('span', { class: 'cprev' }, isMine(last) ? h('b', null, tr('YOU_PREFIX')) : null, last.service ? last.text : snippet(last));
+    else prev = h('span', { class: 'cprev' }, id === 'main' ? tr('YOUR_CONVERSATION_WITH', { BIA_NAME: BIA_NAME }) : tr('NO_MESSAGES_YET'));
     const item = h('div', { class: 'citem' + (id === active ? ' active' : ''), onclick: () => go('chat/' + id) },
       h('div', { class: 'avatar ' + (id === 'main' ? '' : colorOf(id)) }, id === 'main' ? biaImg({ style: 'width:100%;height:100%;border-radius:50%;object-fit:cover' }) : initials(c.title)),
       h('div', { class: 'cbody' },
@@ -1256,19 +1345,22 @@ function renderChatList() {
   }));
   const tools = $('#toolList');
   if (tools) {
-    const tool = (r, icon, title, sub, badge) => h('div', { class: 'citem' + (S.route.split(/[/=]/)[0] === r ? ' active' : ''), onclick: () => go(r) },
+    const tool = (r, icon, title, sub, badge, open = go) => h('div', { class: 'citem' + (S.route.split(/[/=]/)[0] === r ? ' active' : ''), onclick: () => open(r) },
       h('div', { class: 'avatar sm tool' }, ic(icon)),
       h('div', { class: 'cbody' }, h('div', { class: 'ctop' }, h('span', { class: 'ctitle' }, title)),
         h('div', { class: 'cbot' }, h('span', { class: 'cprev' }, sub), badge ? h('span', { class: 'badge warn' }, badge) : null)));
     const st = S.status;
-    set(tools, 
-      h('div', { class: 'side-label' }, 'Machine'),
-      tool('console', 'console', 'Console', st && st.model ? `${/^(thinking|tool|talking)/.test(st.state || '') ? st.state.split(' ')[0] : 'idle'} · ${st.model}` : 'live agent console'),
-      tool('shell', 'terminal', 'Root shell', 'bash on this machine'),
-      tool('files', 'folder', 'Files', 'browse, upload, edit'),
-      tool('tasks', 'hand', 'Human tasks', S.tasks.length ? S.tasks.map(t => t.title).join(', ') : 'nothing waiting', S.tasks.length || null),
-      tool('display', 'display', 'Display', 'screen :0 over VNC'),
-      tool('settings', 'settings', 'Settings', 'certificates, appearance'),
+    const state = st && st.model ? `${/^(thinking|tool|talking)/.test(st.state || '') ? ({ thinking: tr('THINKING'), tool: tr('USING_A_TOOL'), talking: tr('TALKING') }[st.state.split(' ')[0]]) : tr('IDLE')} · ${st.model}` : tr('LIVE_AGENT_CONSOLE');
+    // what everyone with root uses first; the console and the shell below, for advanced users
+    set(tools,
+      h('div', { class: 'side-label' }, tr('MACHINE')),
+      tool('tasks', 'hand', tr('HUMAN_TASKS'), S.tasks.length ? S.tasks.map(x => x.title).join(', ') : tr('NOTHING_WAITING'), S.tasks.length || null),
+      tool('files', 'folder', tr('FILES'), tr('BROWSE_UPLOAD_EDIT')),
+      tool('settings', 'settings', tr('SETTINGS'), tr('CERTIFICATES_APPEARANCE')),
+      tool('display', 'display', tr('DISPLAY'), tr('BIA_S_SCREEN_LIVE')),
+      h('div', { class: 'side-label' }, tr('ADVANCED')),
+      tool('console', 'console', tr('CONSOLE'), state, null, goAdvanced),
+      tool('shell', 'terminal', tr('ROOT_SHELL'), tr('BASH_ON_THIS_MACHINE'), null, goAdvanced),
       ...phoneTools(tool));
   }
 }
@@ -1284,10 +1376,10 @@ function phoneTools(tool) {
   const st = phoneStatus();
   const line = [st.network || st.sim_operator, st.roaming ? 'roaming' : ''].filter(Boolean).join(', ');
   return [
-    h('div', { class: 'side-label' }, 'Phone'),
-    tool('apps', 'apps', 'Apps', 'Android apps on this phone'),
-    tool('wifi', 'wifi', 'Wi-Fi', st.ssid ? 'connected to ' + st.ssid : (st.wifi_on ? 'not connected' : 'off')),
-    tool('mobile', 'signal', 'Mobile network', line || (st.sim === 'ready' ? 'SIM ready' : 'no SIM')),
+    h('div', { class: 'side-label' }, tr('PHONE')),
+    tool('apps', 'apps', tr('APPS'), tr('ANDROID_APPS_ON_THIS_PHONE')),
+    tool('wifi', 'wifi', tr('WI_FI'), st.ssid ? tr('CONNECTED_TO') + st.ssid : (st.wifi_on ? tr('NOT_CONNECTED') : tr('OFF'))),
+    tool('mobile', 'signal', tr('MOBILE_NETWORK'), line || (st.sim === 'ready' ? tr('SIM_READY') : tr('NO_SIM'))),
   ];
 }
 function phoneHead(icon, title, sub, ...extra) {
@@ -1297,8 +1389,8 @@ function phoneHead(icon, title, sub, ...extra) {
 
 function buildApps() {
   return h('section', { class: 'view' },
-    phoneHead('apps', 'Apps', 'Android apps on this phone',
-      iconBtn('settings', 'Android settings', () => window.BiaPhone.settings('all'))),
+    phoneHead('apps', tr('APPS'), tr('ANDROID_APPS_ON_THIS_PHONE'),
+      iconBtn('settings', tr('ANDROID_SETTINGS'), () => window.BiaPhone.settings('all'))),
     h('div', { class: 'page' }, h('div', { class: 'page-inner', id: 'appGrid',
       style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:14px' })));
 }
@@ -1306,7 +1398,7 @@ function renderApps() {
   const el = $('#appGrid');
   if (!el) return;
   let apps = [];
-  try { apps = JSON.parse(window.BiaPhone.apps()); } catch (e) { set(el, h('div', { class: 'fempty' }, 'Could not list apps: ' + e.message)); return; }
+  try { apps = JSON.parse(window.BiaPhone.apps()); } catch (e) { set(el, h('div', { class: 'fempty' }, tr('COULD_NOT_LIST_APPS') + e.message)); return; }
   set(el, ...apps.map(a => h('div', {
     style: 'display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;text-align:center;font-size:13px',
     onclick: () => window.BiaPhone.launch(a.pkg),
@@ -1316,9 +1408,9 @@ function renderApps() {
 let wifiTimer = null;
 function buildWifi() {
   return h('section', { class: 'view' },
-    phoneHead('wifi', 'Wi-Fi', 'networks this phone can join',
-      iconBtn('refresh', 'Scan again', () => { window.BiaPhone.wifiScan(); setTimeout(renderWifi, 3000); }),
-      iconBtn('settings', 'Android Wi-Fi settings', () => window.BiaPhone.settings('wifi'))),
+    phoneHead('wifi', tr('WI_FI'), 'networks this phone can join',
+      iconBtn('refresh', tr('SCAN_AGAIN'), () => { window.BiaPhone.wifiScan(); setTimeout(renderWifi, 3000); }),
+      iconBtn('settings', tr('ANDROID_WI_FI_SETTINGS'), () => window.BiaPhone.settings('wifi'))),
     h('div', { class: 'page' }, h('div', { class: 'page-inner', style: 'padding-left:0;padding-right:0' }, h('div', { id: 'wifiNow' }), h('div', { id: 'wifiList' }))));
 }
 function wifiIcon(level) {
@@ -1344,26 +1436,26 @@ function renderWifi() {
       h('div', { class: 'cbot' }, h('span', { class: 'cprev' }, sub))),
     right);
   const forget = n => h('button', { class: 'btn ghost', style: 'padding:6px 12px;font-size:14px',
-    onclick: e => { e.stopPropagation(); window.BiaPhone.wifiForget(n.ssid); setTimeout(renderWifi, 1500); } }, 'Forget');
+    onclick: e => { e.stopPropagation(); window.BiaPhone.wifiForget(n.ssid); setTimeout(renderWifi, 1500); } }, tr('FORGET'));
   set(now,
-    h('div', { class: 'side-label' }, st.wifi_on ? 'Connected' : 'Wi-Fi is off'),
+    h('div', { class: 'side-label' }, st.wifi_on ? tr('CONNECTED') : tr('WI_FI_IS_OFF')),
     cur ? row(cur, ['connected', st.ip, st.rssi ? st.rssi + ' dBm' : ''].filter(Boolean).join(' · '), forget(cur)) :
-      h('div', { class: 'fempty' }, st.wifi_on ? 'Not connected' : 'Wi-Fi is off'));
+      h('div', { class: 'fempty' }, st.wifi_on ? tr('NOT_CONNECTED_TITLE') : tr('WI_FI_IS_OFF')));
   const others = nets.filter(n => !n.current && (!cur || n.ssid !== cur.ssid));
-  if (!others.length) { set(list, h('div', { class: 'side-label' }, 'Networks'), h('div', { class: 'fempty' }, 'Scanning…')); return; }
-  set(list, h('div', { class: 'side-label' }, 'Networks'), ...others.map(n => {
+  if (!others.length) { set(list, h('div', { class: 'side-label' }, tr('NETWORKS')), h('div', { class: 'fempty' }, tr('SCANNING'))); return; }
+  set(list, h('div', { class: 'side-label' }, tr('NETWORKS')), ...others.map(n => {
     const wrap = h('div');
-    const pw = h('input', { class: 'input', type: 'password', placeholder: 'Password for ' + n.ssid, autocomplete: 'off' });
+    const pw = h('input', { class: 'input', type: 'password', placeholder: tr('PASSWORD_FOR') + n.ssid, autocomplete: 'off' });
     const note = h('span', { class: 'cprev' });
     const join = () => {
       const ok = window.BiaPhone.wifiConnect(n.ssid, pw.value || '');
-      note.textContent = ok ? 'connecting…' : 'Android did not accept this network';
+      note.textContent = ok ? tr('CONNECTING_SHORT') : tr('ANDROID_DID_NOT_ACCEPT_THIS_NETWORK');
       setTimeout(renderWifi, 6000);
     };
     const form = h('div', { class: 'row', style: 'gap:8px;padding:0 12px 12px 72px' }, pw,
-      h('button', { class: 'btn', onclick: join }, 'Connect'));
+      h('button', { class: 'btn', onclick: join }, tr('CONNECT')));
     pw.addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
-    const sub = h('span', null, n.saved ? 'saved' : (n.secure ? 'secured' : 'open'), ' ', note);
+    const sub = h('span', null, n.saved ? tr('SAVED') : (n.secure ? tr('SECURED') : tr('OPEN_NETWORK')), ' ', note);
     const r = row(n, sub, n.saved ? forget(n) : null, () => {
       if (n.secure && !n.saved) { if (!form.isConnected) { wrap.append(form); pw.focus(); } return; }
       join();
@@ -1374,20 +1466,20 @@ function renderWifi() {
 }
 
 function buildMobile() {
-  const code = h('input', { class: 'input', placeholder: 'USSD code, e.g. *100#', autocomplete: 'off', inputmode: 'tel' });
+  const code = h('input', { class: 'input', placeholder: tr('USSD_CODE_E_G_100'), autocomplete: 'off', inputmode: 'tel' });
   const out = h('div', { id: 'ussdOut', class: 'tmsg', style: 'white-space:pre-wrap' });
-  const send = h('button', { class: 'btn' }, 'Send');
-  send.onclick = () => { if (!code.value.trim()) return; out.textContent = 'Asking the network…'; window.BiaPhone.ussd(code.value.trim()); };
+  const send = h('button', { class: 'btn' }, tr('SEND'));
+  send.onclick = () => { if (!code.value.trim()) return; out.textContent = tr('ASKING_THE_NETWORK'); window.BiaPhone.ussd(code.value.trim()); };
   code.addEventListener('keydown', e => { if (e.key === 'Enter') send.click(); });
   window.biaPhoneUssd = (c, text, err) => { const o = $('#ussdOut'); if (o) o.textContent = err ? c + ': ' + err : text; };
   return h('section', { class: 'view' },
-    phoneHead('signal', 'Mobile network', 'SIM, carrier, roaming, USSD',
-      iconBtn('settings', 'Android mobile network settings', () => window.BiaPhone.settings('mobile'))),
+    phoneHead('signal', tr('MOBILE_NETWORK'), tr('SIM_CARRIER_ROAMING_USSD'),
+      iconBtn('settings', tr('ANDROID_MOBILE_NETWORK_SETTINGS'), () => window.BiaPhone.settings('mobile'))),
     h('div', { class: 'page' }, h('div', { class: 'page-inner' },
       h('div', { id: 'mobileNow' }),
       h('div', { class: 'card' }, h('div', { class: 'tbody' },
-        h('div', { class: 'ttitle' }, 'USSD'),
-        h('div', { class: 'muted', style: 'font-size:13px' }, 'balance, bundles and carrier menus'),
+        h('div', { class: 'ttitle' }, tr('USSD')),
+        h('div', { class: 'muted', style: 'font-size:13px' }, tr('BALANCE_BUNDLES_AND_CARRIER_MENUS')),
         h('div', { class: 'row', style: 'gap:8px;margin-top:8px' }, code, send), out)))));
 }
 function renderMobile() {
@@ -1396,19 +1488,19 @@ function renderMobile() {
   const st = phoneStatus();
   const row = (k, v) => h('div', { style: 'display:flex;justify-content:space-between;gap:12px;padding:4px 0' }, h('span', { class: 'muted' }, k), h('span', null, v));
   set(el, h('div', { class: 'card' }, h('div', { class: 'tbody' },
-    row('SIM', st.sim === 'ready' ? `${st.sim_operator} (${st.sim_country})` : (st.sim || 'unknown')),
-    row('Number', st.number || 'unknown'),
-    row('Network', st.network ? `${st.network} (${st.network_country})` : 'none'),
-    row('Roaming', st.roaming ? 'yes' : 'no'),
-    row('Mobile data', st.data_enabled ? 'on' : 'off'),
-    h('div', { class: 'actions' }, h('button', { class: 'btn ghost', onclick: () => window.BiaPhone.settings('mobile') }, 'Data, roaming, carrier: Android settings')))));
+    row(tr('SIM'), st.sim === 'ready' ? `${st.sim_operator} (${st.sim_country})` : (st.sim || 'unknown')),
+    row(tr('NUMBER'), st.number || 'unknown'),
+    row(tr('NETWORK'), st.network ? `${st.network} (${st.network_country})` : tr('NONE')),
+    row(tr('ROAMING'), st.roaming ? tr('YES') : tr('NO')),
+    row(tr('MOBILE_DATA'), st.data_enabled ? tr('ON') : tr('OFF')),
+    h('div', { class: 'actions' }, h('button', { class: 'btn ghost', onclick: () => window.BiaPhone.settings('mobile') }, tr('DATA_ROAMING_CARRIER_ANDROID_SETTINGS'))))));
 }
 
 function chatMenu(x, y, id) {
   const c = S.chats.get(id);
   menu(x, y, [
-    { icon: c.muted ? 'bell' : 'bellOff', text: c.muted ? 'Unmute' : 'Mute', onClick: () => setMute(!c.muted) },
-    c.unread ? { icon: 'checks', text: 'Mark as read', onClick: () => markAllRead() } : null,
+    { icon: c.muted ? 'bell' : 'bellOff', text: c.muted ? tr('UNMUTE') : tr('MUTE'), onClick: () => setMute(!c.muted) },
+    c.unread ? { icon: 'checks', text: tr('MARK_AS_READ'), onClick: () => markAllRead() } : null,
   ]);
 }
 function setMute(on) {
@@ -1427,11 +1519,11 @@ async function globalSearch(q) {
   q = q.trim();
   if (!q) { res.hidden = true; list.hidden = false; if (tools) tools.hidden = false; return; }
   res.hidden = false; list.hidden = true; if (tools) tools.hidden = true;
-  set(res, h('div', { class: 'side-label' }, 'Searching…'));
+  set(res, h('div', { class: 'side-label' }, tr('SEARCHING')));
   let j = { results: [] };
   try { await S.ready; j = await act('search', { q }); } catch {}
   set(res,
-    h('div', { class: 'side-label' }, j.results.length ? `Messages (${j.results.length})` : 'No messages found'),
+    h('div', { class: 'side-label' }, j.results.length ? tr('MESSAGES_FOUND', { n: j.results.length }) : tr('NO_MESSAGES_FOUND')),
     j.results.map(r => searchRow(r, q, () => jumpTo('main', r.m.id))));
 }
 function searchRow(r, q, onclick) {
@@ -1439,7 +1531,7 @@ function searchRow(r, q, onclick) {
   const i = text.toLowerCase().indexOf(q.toLowerCase());
   const body = i < 0 ? text : [text.slice(Math.max(0, i - 30), i), h('mark', null, text.slice(i, i + q.length)), text.slice(i + q.length)];
   return h('div', { class: 'sr', onclick },
-    h('div', { class: 'st' }, h('span', null, isMine(r.m) ? 'You' : 'bia'), h('span', null, fmtListTime(r.m.ts))),
+    h('div', { class: 'st' }, h('span', null, isMine(r.m) ? tr('YOU') : 'bia'), h('span', null, fmtListTime(r.m.ts))),
     h('div', { class: 'sx' }, body));
 }
 
@@ -1456,7 +1548,7 @@ function buildChat() {
   v.append(head, h('div', { id: 'pinbar' }), h('div', { id: 'taskbar' }), h('div', { id: 'chatSearch' }), msgs, jump, buildComposer());
   // drag & drop files onto the chat
   let depth = 0;
-  const overlay = h('div', { class: 'drop-overlay', hidden: true }, h('div', { class: 'dz' }, ic('upload'), 'Drop files to send'));
+  const overlay = h('div', { class: 'drop-overlay', hidden: true }, h('div', { class: 'dz' }, ic('upload'), tr('DROP_FILES_TO_SEND')));
   v.appendChild(overlay);
   v.addEventListener('dragenter', e => { if (hasFiles(e)) { e.preventDefault(); depth++; overlay.hidden = false; } });
   v.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
@@ -1506,31 +1598,31 @@ function renderChatHead() {
   if (!head || !S.cur) return;
   if (S.selecting) {
     set(head, 
-      iconBtn('close', 'Cancel', () => setSelecting(false)),
+      iconBtn('close', tr('CANCEL'), () => setSelecting(false)),
       h('div', { class: 'tbox title' }, `${S.sel.size} selected`),
-      iconBtn('copy', 'Copy', copySelected),
-      iconBtn('trash', 'Delete', () => deleteMsgs([...S.sel])));
+      iconBtn('copy', tr('COPY'), copySelected),
+      iconBtn('trash', tr('DELETE'), () => deleteMsgs([...S.sel])));
     return;
   }
   const c = S.chats.get(S.cur) || { title: chatTitle(S.cur) };
   let sub, on = false;
-  if (!S.wsOk) sub = S.linkState === 'blocked' ? 'waiting for your other session…' : S.linkState === 'replaced' ? 'open in another tab' : S.linkState === 'moved' ? 'moved to another address' : 'connecting…';
-  else if (S.typing.has(S.cur)) { sub = 'typing…'; on = true; }
+  if (!S.wsOk) sub = S.linkState === 'blocked' ? tr('WAITING_FOR_YOUR_OTHER_SESSION') : S.linkState === 'replaced' ? tr('OPEN_IN_ANOTHER_TAB') : S.linkState === 'moved' ? tr('MOVED_TO_ANOTHER_ADDRESS') : tr('CONNECTING_SHORT');
+  else if (S.typing.has(S.cur)) { sub = tr('TYPING'); on = true; }
   else if (S.root && S.status && /^(thinking|tool|talking|reflecting)/.test(S.status.state || '')) { sub = S.status.state.split(' ')[0] + '…'; on = true; }
-  else sub = S.root && S.status && S.status.model ? `online · ${S.status.model}` : 'online';
-  if (S.wsOk && S.sessions > 1 && !on) sub += ` · open in ${S.sessions} places`;
+  else sub = S.root && S.status && S.status.model ? tr('ONLINE', { model: S.status.model }) : 'online';
+  if (S.wsOk && S.sessions > 1 && !on) sub += tr('OPEN_IN_PLACES', { sessions: S.sessions });
   set(head, 
     backBtn(),
     h('div', { class: 'avatar xs ' + (S.cur === 'main' ? '' : colorOf(S.cur)) }, S.cur === 'main' ? biaImg({ style: 'width:100%;height:100%;border-radius:50%;object-fit:cover' }) : initials(c.title)),
-    h('div', { class: 'tbox' }, h('div', { class: 'title ellipsis' }, c.title), h('div', { class: 'subtitle' + (on ? ' on' : '') }, sub)),
-    iconBtn('phone', 'Call bia', () => startCall(S.cur)),
-    iconBtn('search', 'Search in chat', () => { S.chatSearch = S.chatSearch ? null : { q: '' }; renderChatSearch(); }),
-    iconBtn('more', 'More', e => {
+    h('div', { class: 'tbox' }, h('div', { class: 'title ellipsis' }, c.title), h('div', { class: 'subtitle' + (on ? tr('ON_SUFFIX') : '') }, sub)),
+    iconBtn('phone', tr('CALL_BIA'), () => startCall(S.cur)),
+    iconBtn('search', tr('SEARCH_IN_CHAT'), () => { S.chatSearch = S.chatSearch ? null : { q: '' }; renderChatSearch(); }),
+    iconBtn('more', tr('MORE'), e => {
       const r = e.currentTarget.getBoundingClientRect();
       menu(r.right - 220, r.bottom + 4, [
-        { icon: 'select', text: 'Select messages', onClick: () => setSelecting(true) },
-        { icon: c.muted ? 'bell' : 'bellOff', text: c.muted ? 'Unmute' : 'Mute', onClick: () => setMute(!c.muted) },
-        { icon: 'download', text: 'Export as text', onClick: () => exportChat(S.cur) },
+        { icon: 'select', text: tr('SELECT_MESSAGES'), onClick: () => setSelecting(true) },
+        { icon: c.muted ? 'bell' : 'bellOff', text: c.muted ? tr('UNMUTE') : tr('MUTE'), onClick: () => setMute(!c.muted) },
+        { icon: 'download', text: tr('EXPORT_AS_TEXT'), onClick: () => exportChat(S.cur) },
       ]);
     }));
 }
@@ -1544,7 +1636,7 @@ async function exportChat(id) {
     if (!j.more_before || !j.messages.length) break;
     before = j.messages[0].id;
   }
-  const lines = all.map(m => `[${new Date(m.ts).toLocaleString()}] ${m.from}: ${m.text || ''}${(m.files || []).map(f => `\n  [${f.kind}] ${f.name}`).join('')}`);
+  const lines = all.map(m => `[${new Date(m.ts).toLocaleString(I18N.locale())}] ${m.from}: ${m.text || ''}${(m.files || []).map(f => `\n  [${f.kind}] ${f.name}`).join('')}`);
   saveBlob(new Blob([lines.join('\n') + '\n'], { type: 'text/plain' }), `bia-${chatTitle(id)}.txt`);
 }
 
@@ -1568,9 +1660,9 @@ function renderPinbar() {
   },
   h('div', { class: 'pline' }),
   h('div', { class: 'grow' },
-    h('div', { class: 'ptitle' }, ids.length > 1 ? `Pinned message #${S.pinIdx + 1}` : 'Pinned message'),
+    h('div', { class: 'ptitle' }, ids.length > 1 ? tr('PINNED_MESSAGE_N', { n: S.pinIdx + 1 }) : tr('PINNED_MESSAGE')),
     h('div', { class: 'ptext' }, m ? snippet(m) : '…')),
-  iconBtn('unpin', 'Unpin', e => { e.stopPropagation(); act('pin', { id, on: false }); })));
+  iconBtn('unpin', tr('UNPIN'), e => { e.stopPropagation(); act('pin', { id, on: false }); })));
   if (!m) {
     hist({ around: id, limit: 1 }).then(j => {
       const x = j.messages.find(q => q.id === id);
@@ -1585,8 +1677,8 @@ function renderTaskbar() {
   if (!S.root || !S.tasks.length) { set(el); return; }
   const t = S.tasks[0];
   set(el, h('div', { class: 'taskbar' }, ic('hand'),
-    h('div', { class: 'grow ellipsis' }, h('b', null, 'bia needs you: '), t.title + (S.tasks.length > 1 ? ` (+${S.tasks.length - 1})` : '')),
-    h('button', { class: 'btn small', onclick: () => go('task/' + t.id) }, 'Open')));
+    h('div', { class: 'grow ellipsis' }, h('b', null, tr('BIA_NEEDS_YOU')), t.title + (S.tasks.length > 1 ? tr('MORE_COUNT', { n: S.tasks.length - 1 }) : '')),
+    h('button', { class: 'btn small', onclick: () => go('task/' + t.id) }, tr('OPEN'))));
 }
 
 // ---- in-chat search ----
@@ -1594,7 +1686,7 @@ function renderChatSearch() {
   const el = $('#chatSearch');
   if (!el) return;
   if (!S.chatSearch) { set(el); return; }
-  const inp = h('input', { class: 'input', placeholder: 'Search in this chat', value: S.chatSearch.q });
+  const inp = h('input', { class: 'input', placeholder: tr('SEARCH_IN_THIS_CHAT'), value: S.chatSearch.q });
   const res = h('div', { class: 'results search-res', hidden: true });
   const run = debounce(async () => {
     const q = inp.value.trim();
@@ -1602,11 +1694,11 @@ function renderChatSearch() {
     if (!q) { res.hidden = true; return; }
     const j = await act('search', { q }).catch(() => ({ results: [] }));
     res.hidden = false;
-    set(res, j.results.length ? j.results.map(r => searchRow(r, q, () => { res.hidden = true; jumpTo(S.cur, r.m.id); })) : h('div', { class: 'muted', style: 'padding:10px' }, 'Nothing found'));
+    set(res, j.results.length ? j.results.map(r => searchRow(r, q, () => { res.hidden = true; jumpTo(S.cur, r.m.id); })) : h('div', { class: 'muted', style: 'padding:10px' }, tr('NOTHING_FOUND')));
   }, 250);
   inp.addEventListener('input', run);
   inp.addEventListener('keydown', e => { if (e.key === 'Escape') { S.chatSearch = null; renderChatSearch(); } });
-  set(el, h('div', { class: 'chat-search' }, ic('search'), inp, iconBtn('close', 'Close', () => { S.chatSearch = null; renderChatSearch(); })), res);
+  set(el, h('div', { class: 'chat-search' }, ic('search'), inp, iconBtn('close', tr('CLOSE'), () => { S.chatSearch = null; renderChatSearch(); })), res);
   setTimeout(() => inp.focus(), 20);
 }
 
@@ -1624,16 +1716,16 @@ function renderMessages(opts = {}) {
   const sc = $('#msgs');
   const anchor = opts.keep ? firstVisibleRow() : null;
   const frag = document.createDocumentFragment();
-  if (!c || c.loading) { set(box, h('div', { class: 'loading-more' }, 'Loading…')); return; }
+  if (!c || c.loading) { set(box, h('div', { class: 'loading-more' }, tr('LOADING'))); return; }
   if (c.moreBefore) frag.appendChild(h('div', { class: 'loading-more', id: 'moreBefore' }, ' '));
   if (!c.list.length && !c.moreBefore) {
     frag.appendChild(h('div', { class: 'service', style: 'margin-top:30vh' },
-      S.cur === 'main' ? `Say hi to ${BIA_NAME}. Messages, files, voice notes — everything goes here.` : 'No messages here yet'));
+      S.cur === 'main' ? tr('SAY_HI_TO_MESSAGES_FILES_VOICE', { BIA_NAME: BIA_NAME }) : tr('NO_MESSAGES_HERE_YET')));
   }
   c.list.forEach((m, i) => {
     const g = groupInfo(c.list, i);
     if (g.newDay) frag.appendChild(h('div', { class: 'daysep' }, fmtDay(m.ts)));
-    if (S.unreadFrom === m.id) frag.appendChild(h('div', { class: 'service', id: 'unreadSep' }, 'Unread messages'));
+    if (S.unreadFrom === m.id) frag.appendChild(h('div', { class: 'service', id: 'unreadSep' }, tr('UNREAD_MESSAGES')));
     frag.appendChild(buildRow(m, g));
   });
   frag.appendChild(h('div', { id: 'tail' }));
@@ -1727,7 +1819,7 @@ async function jumpTo(chat, id) {
     c.list = j.messages; c.byId = new Map(j.messages.map(m => [m.id, m]));
     c.moreBefore = j.more_before; c.moreAfter = j.more_after;
     renderMessages();
-    if (!scrollToId(id, true)) toast('Message not found');
+    if (!scrollToId(id, true)) toast(tr('MESSAGE_NOT_FOUND'));
   } catch (e) { toast(e.message, true); }
 }
 
@@ -1820,7 +1912,7 @@ function buildRow(m, g, isDraft) {
   const col = h('div', { class: 'bcol' }, bubble);
   row.append(h('div', { class: 'selbox' }), col);
 
-  if (m.fwd) bubble.appendChild(h('div', { class: 'fwd' }, 'Forwarded from ', h('b', null, m.fwd.from === 'bia' ? 'bia' : m.fwd.from)));
+  if (m.fwd) bubble.appendChild(h('div', { class: 'fwd' }, tr('FORWARDED_FROM'), h('b', null, m.fwd.from === 'bia' ? 'bia' : m.fwd.from)));
   if (m.reply_to) bubble.appendChild(buildQuote(m.reply_to));
 
   const files = m.files || [];
@@ -1872,7 +1964,7 @@ function buildMeta(m, isDraft) {
   const mine = isMine(m);
   return h('span', { class: 'meta' },
     m.pinned ? ic('pin', 'pin') : null,
-    m.edited ? h('span', { class: 'edited' }, 'edited') : null,
+    m.edited ? h('span', { class: 'edited' }, tr('EDITED')) : null,
     isDraft ? 'typing' : fmtTime(m.ts),
     mine && !isDraft ? ic(m.read ? 'checks' : 'check') : null);
 }
@@ -1882,8 +1974,8 @@ function buildQuote(id) {
   const o = c && c.byId.get(id);
   const q = h('div', { class: 'quote', onclick: (e) => { e.stopPropagation(); jumpTo(S.cur, id); } },
     h('div', { class: 'grow' },
-      h('div', { class: 'qname' }, o ? (isMine(o) ? 'You' : 'bia') : 'Message'),
-      h('div', { class: 'qtext' }, o ? snippet(o) || 'Message' : 'Original message')));
+      h('div', { class: 'qname' }, o ? (isMine(o) ? tr('YOU') : 'bia') : tr('MESSAGE')),
+      h('div', { class: 'qtext' }, o ? snippet(o) || tr('MESSAGE') : tr('ORIGINAL_MESSAGE'))));
   return q;
 }
 
@@ -1901,7 +1993,7 @@ function fileState(f, mine) {
   icon.prepend(ic(f.err ? 'close' : mine ? 'upload' : 'download'));
   return h('div', { class: 'doc' }, icon,
     h('div', { class: 'grow' }, h('div', { class: 'dname' }, f.name),
-      h('div', { class: 'dsize' }, f.err ? 'not received: ' + f.err : mine ? `${Math.round(pct * 100)}% of ${fmtBytes(f.size)}` : 'on its way')));
+      h('div', { class: 'dsize' }, f.err ? tr('NOT_RECEIVED') + f.err : mine ? `${Math.round(pct * 100)}% of ${fmtBytes(f.size)}` : tr('ON_ITS_WAY'))));
 }
 
 function buildMedia(m, f, i, all) {
@@ -1915,7 +2007,7 @@ function buildMedia(m, f, i, all) {
     box.appendChild(img);
   } else if (f.size < (24 << 20)) {
     const v = h('video', { preload: 'metadata', muted: true, playsinline: true });
-    const dur = h('span', { class: 'dur' }, 'video');
+    const dur = h('span', { class: 'dur' }, tr('VIDEO_SHORT'));
     v.addEventListener('loadedmetadata', () => { dur.textContent = fmtDur(v.duration); });
     attSrc(f).then(u => { v.src = u + '#t=0.1'; }).catch(() => {});
     box.append(v, h('div', { class: 'play' }, ic('play')), dur);
@@ -1964,7 +2056,7 @@ function buildAudio(m, f, i) {
   audio.ontimeupdate = () => { sub.textContent = `${fmtDur(audio.currentTime)} / ${fmtDur(audio.duration)}`; };
   return h('div', { class: 'doc' }, btn,
     h('div', { class: 'grow' }, h('div', { class: 'dname' }, f.name), sub),
-    iconBtn('download', 'Download', (e) => { e.stopPropagation(); downloadAtt(f); }));
+    iconBtn('download', tr('DOWNLOAD'), (e) => { e.stopPropagation(); downloadAtt(f); }));
 }
 let playingAudio = null;
 function stopOtherAudio(a) { if (playingAudio && playingAudio !== a) playingAudio.pause(); playingAudio = a; }
@@ -2010,8 +2102,8 @@ function buildPoll(m) {
   const picks = new Set();
   const box = h('div', { class: 'poll' + (p.multi ? ' multi' : '') + (showRes ? ' voted' : '') });
   box.appendChild(h('div', { class: 'pq' }, p.question));
-  box.appendChild(h('div', { class: 'pkind' }, p.closed ? 'Final results' : p.multi ? 'Poll · multiple answers' : 'Poll'));
-  const voteBtn = h('button', { class: 'btn small pvote', hidden: true, onclick: (e) => { e.stopPropagation(); act('vote', { id: m.id, options: [...picks] }).catch(er => toast(er.message, true)); } }, 'Vote');
+  box.appendChild(h('div', { class: 'pkind' }, p.closed ? tr('FINAL_RESULTS') : p.multi ? tr('POLL_MULTIPLE_ANSWERS') : tr('POLL')));
+  const voteBtn = h('button', { class: 'btn small pvote', hidden: true, onclick: (e) => { e.stopPropagation(); act('vote', { id: m.id, options: [...picks] }).catch(er => toast(er.message, true)); } }, tr('VOTE'));
   p.options.forEach((o, i) => {
     const pct = total ? Math.round((o.voters.length / total) * 100) : 0;
     const mineOpt = o.voters.includes(me);
@@ -2029,7 +2121,7 @@ function buildPoll(m) {
     box.appendChild(opt);
   });
   if (p.multi && !showRes) box.appendChild(voteBtn);
-  box.appendChild(h('div', { class: 'pfoot' }, total === 1 ? '1 vote' : `${total} votes`));
+  box.appendChild(h('div', { class: 'pfoot' }, total === 1 ? tr('ONE_VOTE') : `${total} votes`));
   return box;
 }
 
@@ -2049,11 +2141,11 @@ function buildButtons(m) {
       onclick: async (e) => {
         e.stopPropagation();
         if (b.url) {
-          if (b.url.startsWith('/') || await confirmBox({ title: 'Open link?', body: b.url }, 'Open')) window.open(b.url, '_blank', 'noopener');
+          if (b.url.startsWith('/') || await confirmBox({ title: tr('OPEN_LINK'), body: b.url }, tr('OPEN'))) window.open(b.url, '_blank', 'noopener');
           return;
         }
         e.currentTarget.classList.add('pressed');
-        try { await act('button', { id: m.id, row: r, col: c }); toast(S.wsOk ? `Sent: ${b.text}` : `${b.text}: goes when connected`); }
+        try { await act('button', { id: m.id, row: r, col: c }); toast(S.wsOk ? tr('SENT', { text: b.text }) : `${b.text}: goes when connected`); }
         catch (er) { toast(er.message, true); }
       },
     }, b.url ? [b.text, ' ↗'] : b.text)))));
@@ -2069,7 +2161,7 @@ function buildPendingRow(p) {
     const icon = h('div', { class: 'dicon', html: `<svg class="ring" viewBox="0 0 48 48"><circle cx="24" cy="24" r="${R}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/></svg>` });
     icon.prepend(ic(p.error ? 'close' : 'upload'));
     bubble.appendChild(h('div', { class: 'doc' }, icon,
-      h('div', { class: 'grow' }, h('div', { class: 'dname' }, f.name), h('div', { class: 'dsize' }, p.error ? 'failed' : pct < 1 && p.progress[f.name] !== undefined ? `preparing ${Math.round(pct * 100)}%` : `${fmtBytes(f.size)} · waiting to go`))));
+      h('div', { class: 'grow' }, h('div', { class: 'dname' }, f.name), h('div', { class: 'dsize' }, p.error ? 'failed' : pct < 1 && p.progress[f.name] !== undefined ? tr('PREPARING', { n: Math.round(pct * 100) }) : `${fmtBytes(f.size)} · waiting to go`))));
   }
   const meta = h('span', { class: 'meta' }, fmtTime(p.ts), p.error ? h('span', { style: 'color:var(--err)' }, '!') : ic('clock'));
   if (p.text) { const t = h('div', { class: 'text md', html: md(p.text) }); t.appendChild(meta); bubble.appendChild(t); }
@@ -2078,7 +2170,7 @@ function buildPendingRow(p) {
   if (p.error) {
     row.title = p.error;
     row.onclick = async () => {
-      if (await confirmBox({ title: 'Not sent', body: p.error }, 'Discard', true)) {
+      if (await confirmBox({ title: tr('NOT_SENT'), body: p.error }, tr('DISCARD'), true)) {
         const list = S.pending.get(p.chat) || [];
         list.splice(list.indexOf(p), 1);
         renderTail();
@@ -2101,7 +2193,7 @@ function onMsgsClick(e) {
   const sp = e.target.closest('.spoiler');
   if (sp) { sp.classList.add('shown'); return; }
   const lang = e.target.closest('pre .lang');
-  if (lang) { e.stopPropagation(); copyText(lang.parentElement.querySelector('code').textContent, 'Code'); return; }
+  if (lang) { e.stopPropagation(); copyText(lang.parentElement.querySelector('code').textContent, tr('CODE')); return; }
   const pl = e.target.closest('a.plink');
   if (pl) { e.preventDefault(); openPathInFiles(pl.dataset.path); }
 }
@@ -2121,21 +2213,21 @@ function msgMenu(e, m) {
   const mineOn = em => ((m.reactions || {})[em] || []).includes(S.me.identity);
   const reacts = h('div', { class: 'react-row' }, BIA_REACTIONS.slice(0, 7).map(em =>
     h('button', { onclick: () => { closeMenu(); act('react', { id: m.id, emoji: em, on: !mineOn(em) }).catch(er => toast(er.message, true)); } }, em)),
-  h('button', { title: 'More', onclick: (ev) => { const r = ev.currentTarget.getBoundingClientRect(); closeMenu(); emojiPopup(r.left, r.top, em => act('react', { id: m.id, emoji: em, on: !mineOn(em) })); } }, '＋'));
+  h('button', { title: tr('MORE'), onclick: (ev) => { const r = ev.currentTarget.getBoundingClientRect(); closeMenu(); emojiPopup(r.left, r.top, em => act('react', { id: m.id, emoji: em, on: !mineOn(em) })); } }, '＋'));
   const files = m.files || [];
   const sel = String(window.getSelection() || '');
   menu(e.clientX, e.clientY, [
-    { icon: 'reply', text: 'Reply', onClick: () => setReply(m) },
-    mine && (m.text || files.length) && !m.poll ? { icon: 'edit', text: 'Edit', onClick: () => setEdit(m) } : null,
-    m.text ? { icon: 'copy', text: sel ? 'Copy selected text' : 'Copy text', onClick: () => copyText(sel || m.text) } : null,
-    { icon: m.pinned ? 'unpin' : 'pin', text: m.pinned ? 'Unpin' : 'Pin', onClick: () => act('pin', { id: m.id, on: !m.pinned }) },
-    files.some(f => f.fid && !f.pending) ? { icon: 'download', text: files.length > 1 ? `Download all (${files.length})` : 'Download', onClick: () => files.filter(f => f.fid && !f.pending).forEach((f, i) => setTimeout(() => downloadAtt(f), i * 400)) } : null,
-    S.root && files.length ? { icon: 'folder', text: 'Show in Files', onClick: () => openPathInFiles(files[0].path.startsWith('/') ? files[0].path : (S.me.files + '/' + files[0].path)) } : null,
-    m.poll && m.poll.options.some(o => o.voters.includes(S.me.identity)) && !m.poll.closed ? { icon: 'poll', text: 'Retract vote', onClick: () => act('vote', { id: m.id, options: [] }) } : null,
-    { icon: 'select', text: 'Select', onClick: () => { setSelecting(true); toggleSel(m.id); } },
-    S.root ? { icon: 'info', text: 'Copy message ID', onClick: () => copyText(m.id, 'ID') } : null,
+    { icon: 'reply', text: tr('REPLY'), onClick: () => setReply(m) },
+    mine && (m.text || files.length) && !m.poll ? { icon: 'edit', text: tr('EDIT'), onClick: () => setEdit(m) } : null,
+    m.text ? { icon: 'copy', text: sel ? tr('COPY_SELECTED_TEXT') : tr('COPY_TEXT'), onClick: () => copyText(sel || m.text) } : null,
+    { icon: m.pinned ? 'unpin' : 'pin', text: m.pinned ? tr('UNPIN') : tr('PIN'), onClick: () => act('pin', { id: m.id, on: !m.pinned }) },
+    files.some(f => f.fid && !f.pending) ? { icon: 'download', text: files.length > 1 ? tr('DOWNLOAD_ALL', { n: files.length }) : tr('DOWNLOAD'), onClick: () => files.filter(f => f.fid && !f.pending).forEach((f, i) => setTimeout(() => downloadAtt(f), i * 400)) } : null,
+    S.root && files.length ? { icon: 'folder', text: tr('SHOW_IN_FILES'), onClick: () => openPathInFiles(files[0].path.startsWith('/') ? files[0].path : (S.me.files + '/' + files[0].path)) } : null,
+    m.poll && m.poll.options.some(o => o.voters.includes(S.me.identity)) && !m.poll.closed ? { icon: 'poll', text: tr('RETRACT_VOTE'), onClick: () => act('vote', { id: m.id, options: [] }) } : null,
+    { icon: 'select', text: tr('SELECT'), onClick: () => { setSelecting(true); toggleSel(m.id); } },
+    S.root ? { icon: 'info', text: tr('COPY_MESSAGE_ID'), onClick: () => copyText(m.id, tr('ID')) } : null,
     '-',
-    { icon: 'trash', text: 'Delete', danger: true, onClick: () => deleteMsgs([m.id]) },
+    { icon: 'trash', text: tr('DELETE'), danger: true, onClick: () => deleteMsgs([m.id]) },
   ], reacts);
 }
 
@@ -2154,13 +2246,13 @@ function toggleSel(id) {
 }
 function copySelected() {
   const c = S.cache.get(S.cur);
-  const txt = c.list.filter(m => S.sel.has(m.id)).map(m => `${isMine(m) ? 'You' : 'bia'}, [${new Date(m.ts).toLocaleString()}]\n${m.text || ''}`).join('\n\n');
-  copyText(txt, 'Messages');
+  const txt = c.list.filter(m => S.sel.has(m.id)).map(m => `${isMine(m) ? tr('YOU') : 'bia'}, [${new Date(m.ts).toLocaleString(I18N.locale())}]\n${m.text || ''}`).join('\n\n');
+  copyText(txt, tr('MESSAGES'));
   setSelecting(false);
 }
 async function deleteMsgs(ids) {
   if (!ids.length) return;
-  const ok = await confirmBox({ title: ids.length > 1 ? `Delete ${ids.length} messages?` : 'Delete message?', body: 'They are removed for everyone, and bia is told which ones were deleted.' }, 'Delete', true);
+  const ok = await confirmBox({ title: ids.length > 1 ? tr('DELETE_MESSAGES', { n: ids.length }) : tr('DELETE_MESSAGE'), body: tr('THEY_ARE_REMOVED_FOR_EVERYONE_AND') }, tr('DELETE'), true);
   if (!ok) return;
   try { setSelecting(false); await act('delete', { ids }); }
   catch (e) { toast(e.message, true); }
@@ -2180,15 +2272,15 @@ function emojiPopup(x, y, onPick) {
 // composer
 // ======================================================================
 function buildComposer() {
-  const ta = h('textarea', { id: 'composerInput', rows: 1, placeholder: 'Message', autocomplete: 'off' });
-  const send = h('button', { class: 'sendbtn', id: 'sendBtn', title: 'Send' }, ic('send'));
-  const emoBtn = iconBtn('smile', 'Emoji', () => toggleEmojiPanel());
-  const attBtn = iconBtn('attach', 'Attach', (e) => {
+  const ta = h('textarea', { id: 'composerInput', rows: 1, placeholder: tr('MESSAGE'), autocomplete: 'off' });
+  const send = h('button', { class: 'sendbtn', id: 'sendBtn', title: tr('SEND') }, ic('send'));
+  const emoBtn = iconBtn('smile', tr('EMOJI'), () => toggleEmojiPanel());
+  const attBtn = iconBtn('attach', tr('ATTACH'), (e) => {
     const r = e.currentTarget.getBoundingClientRect();
     menu(r.left - 150, r.top - 110, [
-      { icon: 'image', text: 'Photo or video', onClick: () => pickFiles('image/*,video/*') },
-      { icon: 'file', text: 'File', onClick: () => pickFiles('') },
-      S.root ? { icon: 'folder', text: 'From machine…', onClick: () => go('files') } : null,
+      { icon: 'image', text: tr('PHOTO_OR_VIDEO'), onClick: () => pickFiles('image/*,video/*') },
+      { icon: 'file', text: tr('FILE'), onClick: () => pickFiles('') },
+      S.root ? { icon: 'folder', text: tr('FROM_MACHINE'), onClick: () => go('files') } : null,
     ]);
   });
   ta.addEventListener('input', () => { autoGrow(ta); updateSendBtn(); saveComposerDraftSoon(); });
@@ -2211,10 +2303,10 @@ function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.
 function updateSendBtn() {
   const b = $('#sendBtn'), ta = $('#composerInput');
   if (!b || !ta) return;
-  if (S.rec) { b.className = 'sendbtn'; set(b, ic('send')); b.title = 'Send voice message'; return; }
+  if (S.rec) { b.className = 'sendbtn'; set(b, ic('send')); b.title = tr('SEND_VOICE_MESSAGE'); return; }
   const has = ta.value.trim() || S.edit;
-  if (has) { b.className = 'sendbtn'; set(b, ic(S.edit ? 'check' : 'send')); b.title = S.edit ? 'Save' : 'Send'; }
-  else { b.className = 'sendbtn'; set(b, ic('mic')); b.title = 'Record voice message'; }
+  if (has) { b.className = 'sendbtn'; set(b, ic(S.edit ? 'check' : 'send')); b.title = S.edit ? tr('SAVE') : tr('SEND'); }
+  else { b.className = 'sendbtn'; set(b, ic('mic')); b.title = tr('RECORD_VOICE_MESSAGE'); }
 }
 function onSendBtn() {
   const ta = $('#composerInput');
@@ -2258,14 +2350,14 @@ function renderComposerCtx() {
   const c = S.cache.get(S.cur);
   if (S.edit) {
     set(el, h('div', { class: 'ctx' }, ic('edit'), h('div', { class: 'cline' }),
-      h('div', { class: 'grow' }, h('div', { class: 'ctitle' }, 'Edit message'), h('div', { class: 'ctext' }, snippet(S.edit))),
-      iconBtn('close', 'Cancel', cancelCtx)));
+      h('div', { class: 'grow' }, h('div', { class: 'ctitle' }, tr('EDIT_MESSAGE')), h('div', { class: 'ctext' }, snippet(S.edit))),
+      iconBtn('close', tr('CANCEL'), cancelCtx)));
   } else if (S.reply) {
     const o = (c && c.byId.get(S.reply)) || {};
     set(el, h('div', { class: 'ctx' }, ic('reply'), h('div', { class: 'cline' }),
       h('div', { class: 'grow', style: 'cursor:pointer', onclick: () => jumpTo(S.cur, S.reply) },
-        h('div', { class: 'ctitle' }, 'Reply to ' + (isMine(o) ? 'yourself' : 'bia')), h('div', { class: 'ctext' }, snippet(o))),
-      iconBtn('close', 'Cancel', cancelCtx)));
+        h('div', { class: 'ctitle' }, tr('REPLY_TO') + (isMine(o) ? tr('YOURSELF') : 'bia')), h('div', { class: 'ctext' }, snippet(o))),
+      iconBtn('close', tr('CANCEL'), cancelCtx)));
   } else set(el);
 }
 function setReply(m) { S.edit = null; S.reply = m.id; renderComposerCtx(); updateSendBtn(); $('#composerInput').focus(); }
@@ -2333,7 +2425,7 @@ async function sendMessage({ text, files, reply_to, kind }) {
   } catch (e) {
     p.error = e.message || String(e);
     if (S.cur === chat) renderTail();
-    toast('Not sent: ' + p.error, true);
+    toast(tr('NOT_SENT_WHY', { why: p.error }), true);
   }
 }
 
@@ -2348,7 +2440,7 @@ function attachDialog(files) {
   files = files.filter(f => f && (f.size || f.type));
   if (!files.length) return;
   const visual = files.every(f => /^(image|video)\//.test(f.type));
-  const cap = h('textarea', { class: 'input', rows: 2, placeholder: 'Add a caption…' });
+  const cap = h('textarea', { class: 'input', rows: 2, placeholder: tr('ADD_A_CAPTION') });
   cap.value = $('#composerInput') ? $('#composerInput').value : '';
   const urls = [];
   const list = visual
@@ -2359,11 +2451,11 @@ function attachDialog(files) {
       else thumb = h('div', { class: 'thumb' }, ic('file'));
       return h('div', { class: 'attach-item' }, thumb, h('div', { class: 'grow' }, h('div', { class: 'ellipsis' }, f.name), h('div', { class: 'muted' }, fmtBytes(f.size))));
     }));
-  const title = visual ? (files.length > 1 ? `Send ${files.length} ${files.every(f => f.type.startsWith('image/')) ? 'photos' : 'media'}` : (files[0].type.startsWith('image/') ? 'Send photo' : 'Send video')) : (files.length > 1 ? `Send ${files.length} files` : 'Send file');
+  const title = visual ? (files.length > 1 ? `Send ${files.length} ${files.every(f => f.type.startsWith('image/')) ? 'photos' : 'media'}` : (files[0].type.startsWith('image/') ? tr('SEND_PHOTO') : tr('SEND_VIDEO'))) : (files.length > 1 ? tr('SEND_FILES', { n: files.length }) : tr('SEND_FILE'));
   modal({
     title, cls: 'wide',
     body: h('div', null, list, cap),
-    buttons: [{ text: 'Cancel', value: false }, { text: 'Send', value: true, primary: true }],
+    buttons: [{ text: tr('CANCEL'), value: false }, { text: tr('SEND'), value: true, primary: true }],
     onClose: () => urls.forEach(u => URL.revokeObjectURL(u)),
   }).then(ok => {
     if (!ok) return;
@@ -2404,10 +2496,10 @@ function toggleEmojiPanel() {
 
 // ---- voice messages ----
 async function startRecording() {
-  if (!navigator.mediaDevices || !window.MediaRecorder) { toast('Voice recording is not supported here', true); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast(tr('VOICE_RECORDING_IS_NOT_SUPPORTED_HERE'), true); return; }
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch (e) { toast('Microphone: ' + e.message, true); return; }
+  catch (e) { toast(tr('MICROPHONE', { why: e.message }), true); return; }
   const type = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
   const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
   const chunks = [];
@@ -2418,8 +2510,8 @@ async function startRecording() {
   S.rec = { rec, stream, chunks, tick, type };
   const row = $('#composerRow');
   row.hidden = true;
-  const bar = h('div', { class: 'recbar', id: 'recBar' }, h('span', { class: 'dot' }), timer, h('span', { class: 'grow muted' }, 'Recording…'),
-    h('button', { class: 'btn flat danger', onclick: () => stopRecording(false) }, 'Cancel'));
+  const bar = h('div', { class: 'recbar', id: 'recBar' }, h('span', { class: 'dot' }), timer, h('span', { class: 'grow muted' }, tr('RECORDING')),
+    h('button', { class: 'btn flat danger', onclick: () => stopRecording(false) }, tr('CANCEL')));
   $('#composer').appendChild(bar);
   rec.start(250);
   updateSendBtn();
@@ -2436,7 +2528,7 @@ function stopRecording(send) {
     const mime = (r.type || 'audio/webm').split(';')[0];
     const ext = mime.includes('ogg') ? 'ogg' : mime.includes('mp4') ? 'm4a' : 'webm';
     const blob = new Blob(r.chunks, { type: mime });
-    if (blob.size < 1200) { toast('Too short'); return; }
+    if (blob.size < 1200) { toast(tr('TOO_SHORT')); return; }
     const d = new Date();
     const f = new File([blob], `voice-${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}.${ext}`, { type: mime });
     const reply = S.reply; S.reply = null; renderComposerCtx();
@@ -2455,11 +2547,11 @@ function openViewer(items, idx) {
   let i = Math.max(0, idx);
   const stage = h('div', { class: 'vstage' });
   const name = h('div', { class: 'grow ellipsis' });
-  const dlBtn = iconBtn('download', 'Download', () => items[i].get().then(u => download(u, items[i].name)).catch(e => toast(e.message, true)));
+  const dlBtn = iconBtn('download', tr('DOWNLOAD'), () => items[i].get().then(u => download(u, items[i].name)).catch(e => toast(e.message, true)));
   const v = h('div', { class: 'viewer' },
     h('div', { class: 'vtop' }, name, h('span', { class: 'muted', id: 'vcount' }), dlBtn,
-      iconBtn('external', 'Open in new tab', () => items[i].get().then(u => window.open(u, '_blank', 'noopener'))),
-      iconBtn('close', 'Close', () => close())),
+      iconBtn('external', tr('OPEN_IN_NEW_TAB'), () => items[i].get().then(u => window.open(u, '_blank', 'noopener'))),
+      iconBtn('close', tr('CLOSE'), () => close())),
     stage);
   const show = () => {
     const it = items[i];
@@ -2468,7 +2560,7 @@ function openViewer(items, idx) {
     $('#vcount', v).textContent = items.length > 1 ? `${i + 1} of ${items.length}` : '';
     let el;
     const shown = i;
-    const loading = h('div', { class: 'muted' }, 'Loading…');
+    const loading = h('div', { class: 'muted' }, tr('LOADING'));
     set(stage, loading);
     it.get().then(url => {
       if (shown !== i) return;
@@ -2477,7 +2569,7 @@ function openViewer(items, idx) {
       else if (it.kind === 'audio' || it.kind === 'voice') el = h('audio', { src: url, controls: true, autoplay: true });
       else if (it.kind === 'pdf') el = h('iframe', { src: url });
       else if (it.kind === 'text') {
-        const src = h('pre', { class: 'editor', style: 'max-width:1000px;height:100%;margin:0;overflow:auto;white-space:pre-wrap' }, 'Loading…');
+        const src = h('pre', { class: 'editor', style: 'max-width:1000px;height:100%;margin:0;overflow:auto;white-space:pre-wrap' }, tr('LOADING'));
         el = src;
         fetch(url).then(r => r.text()).then(t => {
           t = t.length > 2e6 ? t.slice(0, 2e6) + '\n…' : t;
@@ -2487,22 +2579,22 @@ function openViewer(items, idx) {
             if (shown !== i) return;
             // markdown: formatted as a document, with the source one click away
             const wrap = h('div', { class: 'mdwrap' }, doc);
-            const flip = iconBtn('file', 'Show the source', () => {
+            const flip = iconBtn('file', tr('SHOW_THE_SOURCE'), () => {
               const formatted = wrap.contains(doc);
               set(wrap, formatted ? src : doc);
-              flip.title = formatted ? 'Show formatted' : 'Show the source';
+              flip.title = formatted ? tr('SHOW_FORMATTED') : tr('SHOW_THE_SOURCE');
           });
           flip.classList.add('vmdflip');
           src.replaceWith(wrap);
           $('.vtop', v).insertBefore(flip, dlBtn);
           });
         });
-      } else el = h('div', { class: 'muted' }, 'No preview');
+      } else el = h('div', { class: 'muted' }, tr('NO_PREVIEW'));
       loading.replaceWith(el);
-    }).catch(e => { loading.textContent = 'Not available: ' + e.message; });
+    }).catch(e => { loading.textContent = tr('NOT_AVAILABLE') + e.message; });
     if (items.length > 1) stage.append(
-      iconBtn('back', 'Previous', () => { i = (i - 1 + items.length) % items.length; show(); }, 'vnav l'),
-      h('button', { class: 'btn-icon vnav r', title: 'Next', onclick: () => { i = (i + 1) % items.length; show(); } }, ic('back', '')));
+      iconBtn('back', tr('PREVIOUS'), () => { i = (i - 1 + items.length) % items.length; show(); }, 'vnav l'),
+      h('button', { class: 'btn-icon vnav r', title: tr('NEXT'), onclick: () => { i = (i + 1) % items.length; show(); } }, ic('back', '')));
     const r = stage.querySelector('.vnav.r svg'); if (r) r.style.transform = 'scaleX(-1)';
   };
   const key = (e) => {
@@ -2522,21 +2614,21 @@ function openViewer(items, idx) {
 // ======================================================================
 const CON = { term: null, ws: null, hist: [], hi: -1 };
 function buildConsole() {
-  const state = h('span', { class: 'conn-state' }, 'connecting');
+  const state = h('span', { class: 'conn-state' }, tr('CONN_CONNECTING'));
   const host = h('div', { class: 'term' });
-  const inp = h('input', { placeholder: 'Type to the agent console (slash commands work: /help, /status…)', autocomplete: 'off', spellcheck: false });
+  const inp = h('input', { placeholder: tr('TYPE_TO_THE_AGENT_CONSOLE_SLASH'), autocomplete: 'off', spellcheck: false });
   const v = h('section', { class: 'view' },
     h('div', { class: 'vhead' }, backBtn(), h('div', { class: 'avatar xs tool' }, ic('console')),
-      h('div', { class: 'tbox' }, h('div', { class: 'title' }, 'Console'), h('div', { class: 'subtitle' }, 'live agent console · same as the machine screen')),
+      h('div', { class: 'tbox' }, h('div', { class: 'title' }, tr('CONSOLE')), h('div', { class: 'subtitle' }, tr('LIVE_AGENT_CONSOLE_SAME_AS_THE'))),
       state,
-      iconBtn('fontDown', 'Smaller', () => termFont(-1)), iconBtn('fontUp', 'Larger', () => termFont(1)),
-      iconBtn('copy', 'Copy all', () => copyText(CON.term.text(), 'Console')),
-      iconBtn('eraser', 'Clear scrollback', () => CON.term.clear(), 'wide-only'),
-      iconBtn('refresh', 'Reconnect', () => { if (CON.ws) CON.ws.close(); else conConnect(); }, 'wide-only')),
+      iconBtn('fontDown', tr('SMALLER'), () => termFont(-1)), iconBtn('fontUp', tr('LARGER'), () => termFont(1)),
+      iconBtn('copy', tr('COPY_ALL'), () => copyText(CON.term.text(), tr('CONSOLE'))),
+      iconBtn('eraser', tr('CLEAR_SCROLLBACK'), () => CON.term.clear(), 'wide-only'),
+      iconBtn('refresh', tr('RECONNECT'), () => { if (CON.ws) CON.ws.close(); else conConnect(); }, 'wide-only')),
     host,
     h('div', { class: 'termbar' }, h('span', { class: 'prompt' }, '->'), inp,
-      h('button', { class: 'btn danger small', title: 'Interrupt the model (like Enter on an empty line)', 'aria-label': 'Stop', onclick: () => conSend('') }, ic('stop'), h('span', { class: 'wide-only' }, 'Stop')),
-      h('button', { class: 'btn small', onclick: () => { conSend(inp.value); inp.value = ''; } }, 'Send')));
+      h('button', { class: 'btn danger small', title: tr('INTERRUPT_THE_MODEL_LIKE_ENTER_ON'), 'aria-label': tr('STOP'), onclick: () => conSend('') }, ic('stop'), h('span', { class: 'wide-only' }, 'Stop')),
+      h('button', { class: 'btn small', onclick: () => { conSend(inp.value); inp.value = ''; } }, tr('SEND'))));
   CON.state = state;
   CON.term = new BiaTerm(host, {
     pinTop: 3,
@@ -2569,16 +2661,16 @@ function conConnect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/term?rows=${t.rows}&cols=${t.cols}`);
   ws.binaryType = 'arraybuffer';
   CON.ws = ws;
-  CON.state.textContent = 'connecting'; CON.state.className = 'conn-state';
-  ws.onopen = () => { CON.state.textContent = 'live'; CON.state.className = 'conn-state ok'; };
+  CON.state.textContent = tr('CONN_CONNECTING'); CON.state.className = 'conn-state';
+  ws.onopen = () => { CON.state.textContent = tr('CONN_LIVE'); CON.state.className = 'conn-state ok'; };
   ws.onmessage = e => t.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
   ws.onclose = () => {
-    CON.state.textContent = 'disconnected'; CON.state.className = 'conn-state bad';
+    CON.state.textContent = tr('CONN_DISCONNECTED'); CON.state.className = 'conn-state bad';
     if (CON.ws === ws) { CON.ws = null; setTimeout(() => { if (!CON.ws) conConnect(); }, 3000); }
   };
 }
 function conSend(line) {
-  if (!CON.ws || CON.ws.readyState !== 1) { toast('Console not connected', true); return; }
+  if (!CON.ws || CON.ws.readyState !== 1) { toast(tr('CONSOLE_NOT_CONNECTED'), true); return; }
   if (line.trim()) { CON.hist.push(line); if (CON.hist.length > 200) CON.hist.shift(); }
   CON.hi = -1;
   CON.term.follow = true;
@@ -2589,17 +2681,17 @@ function conSend(line) {
 // ======================================================================
 const SH = { term: null, ws: null, ctrl: false, alt: false };
 function buildShell() {
-  const state = h('span', { class: 'conn-state' }, 'connecting');
+  const state = h('span', { class: 'conn-state' }, tr('CONN_CONNECTING'));
   const host = h('div', { class: 'term' });
   const enc = new TextEncoder();
   const keybar = h('div', { class: 'keybar' });
   const v = h('section', { class: 'view' },
     h('div', { class: 'vhead' }, backBtn(), h('div', { class: 'avatar xs tool' }, ic('terminal')),
-      h('div', { class: 'tbox' }, h('div', { class: 'title', id: 'shTitle' }, 'Root shell'), h('div', { class: 'subtitle' }, 'bash -l as root on this machine')),
+      h('div', { class: 'tbox' }, h('div', { class: 'title', id: 'shTitle' }, tr('ROOT_SHELL')), h('div', { class: 'subtitle' }, tr('BASH_L_AS_ROOT_ON_THIS'))),
       state,
-      iconBtn('fontDown', 'Smaller', () => termFont(-1)), iconBtn('fontUp', 'Larger', () => termFont(1)),
-      iconBtn('paste', 'Paste', async () => { try { SH.term.paste(await navigator.clipboard.readText()); } catch { toast('Clipboard not available', true); } }),
-      iconBtn('refresh', 'New session', () => { if (SH.ws) { SH.ws.onclose = null; SH.ws.close(); } shConnect(); })),
+      iconBtn('fontDown', tr('SMALLER'), () => termFont(-1)), iconBtn('fontUp', tr('LARGER'), () => termFont(1)),
+      iconBtn('paste', tr('PASTE'), async () => { try { SH.term.paste(await navigator.clipboard.readText()); } catch { toast(tr('CLIPBOARD_NOT_AVAILABLE'), true); } }),
+      iconBtn('refresh', tr('NEW_SESSION'), () => { if (SH.ws) { SH.ws.onclose = null; SH.ws.close(); } shConnect(); })),
     host, keybar);
   SH.state = state;
   SH.term = new BiaTerm(host, {
@@ -2615,7 +2707,7 @@ function buildShell() {
       SH.ws.send(enc.encode(s));
     },
     onResize: (rows, cols) => { if (SH.ws && SH.ws.readyState === 1) SH.ws.send(JSON.stringify({ t: 'resize', rows, cols })); },
-    onTitle: t => { const el = $('#shTitle'); if (el) el.textContent = t || 'Root shell'; },
+    onTitle: t => { const el = $('#shTitle'); if (el) el.textContent = t || tr('ROOT_SHELL'); },
   });
   SH.term.setFontSize(S.prefs.termFs);
   const keys = [['Esc', '\x1b'], ['Tab', '\t'], ['Ctrl', 'ctrl'], ['Alt', 'alt'], ['←', '\x1b[D'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['→', '\x1b[C'], ['Home', '\x1b[H'], ['End', '\x1b[F'], ['PgUp', '\x1b[5~'], ['PgDn', '\x1b[6~'], ['|', '|'], ['~', '~'], ['/', '/'], ['-', '-']];
@@ -2640,11 +2732,11 @@ function shConnect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/shell?rows=${t.rows}&cols=${t.cols}`);
   ws.binaryType = 'arraybuffer';
   SH.ws = ws;
-  SH.state.textContent = 'connecting'; SH.state.className = 'conn-state';
-  ws.onopen = () => { SH.state.textContent = 'live'; SH.state.className = 'conn-state ok'; t.focus(); };
+  SH.state.textContent = tr('CONN_CONNECTING'); SH.state.className = 'conn-state';
+  ws.onopen = () => { SH.state.textContent = tr('CONN_LIVE'); SH.state.className = 'conn-state ok'; t.focus(); };
   ws.onmessage = e => t.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
   ws.onclose = () => {
-    SH.state.textContent = 'closed'; SH.state.className = 'conn-state bad';
+    SH.state.textContent = tr('CONN_CLOSED'); SH.state.className = 'conn-state bad';
     t.write('\r\n\x1b[90m[session closed — press the refresh button for a new shell]\x1b[0m\r\n');
   };
 }
@@ -2654,32 +2746,32 @@ function shConnect() {
 // ======================================================================
 const F = { path: null, home: '', entries: [], sel: new Set(), anchor: null, sort: 'name', asc: true, hidden: false, filter: '', clip: null, hist: [] };
 function buildFiles() {
-  const filter = h('input', { class: 'input ffilter', placeholder: 'Filter', type: 'search' });
+  const filter = h('input', { class: 'input ffilter', placeholder: tr('FILTER'), type: 'search' });
   filter.addEventListener('input', () => { F.filter = filter.value; renderFiles(); });
   const v = h('section', { class: 'view' },
     h('div', { class: 'vhead' }, backBtn(), h('div', { class: 'avatar xs tool' }, ic('folder')),
-      h('div', { class: 'tbox' }, h('div', { class: 'title' }, 'Files'), h('div', { class: 'subtitle', id: 'fsub' }, '')),
-      iconBtn('upload', 'Upload files', () => fsPickUpload(false)),
-      iconBtn('folderPlus', 'New folder', fsMkdir),
-      iconBtn('filePlus', 'New file', fsTouch),
-      iconBtn('more', 'More', e => {
+      h('div', { class: 'tbox' }, h('div', { class: 'title' }, tr('FILES')), h('div', { class: 'subtitle', id: 'fsub' }, '')),
+      iconBtn('upload', tr('UPLOAD_FILES'), () => fsPickUpload(false)),
+      iconBtn('folderPlus', tr('NEW_FOLDER'), fsMkdir),
+      iconBtn('filePlus', tr('NEW_FILE'), fsTouch),
+      iconBtn('more', tr('MORE'), e => {
         const r = e.currentTarget.getBoundingClientRect();
         menu(r.right - 230, r.bottom + 4, [
-          { icon: 'upload', text: 'Upload folder', onClick: () => fsPickUpload(true) },
-          { icon: 'eye', text: F.hidden ? 'Hide hidden files' : 'Show hidden files', onClick: () => { F.hidden = !F.hidden; renderFiles(); } },
-          { icon: 'download', text: 'Download this folder (.tar)', onClick: () => download(fsUrl(F.path, true)) },
-          { icon: 'copy', text: 'Copy path', onClick: () => copyText(F.path, 'Path') },
-          { icon: 'terminal', text: 'Open shell', onClick: () => go('shell') },
+          { icon: 'upload', text: tr('UPLOAD_FOLDER'), onClick: () => fsPickUpload(true) },
+          { icon: 'eye', text: F.hidden ? tr('HIDE_HIDDEN_FILES') : tr('SHOW_HIDDEN_FILES'), onClick: () => { F.hidden = !F.hidden; renderFiles(); } },
+          { icon: 'download', text: tr('DOWNLOAD_THIS_FOLDER_TAR'), onClick: () => download(fsUrl(F.path, true)) },
+          { icon: 'copy', text: tr('COPY_PATH'), onClick: () => copyText(F.path, tr('PATH')) },
+          { icon: 'terminal', text: tr('OPEN_SHELL'), onClick: () => go('shell') },
         ]);
       })),
     h('div', { class: 'fbar' },
-      iconBtn('back', 'Back', () => { F.hist.pop(); const p = F.hist.pop(); if (p) filesLoad(p); }),
-      iconBtn('up', 'Up', () => filesLoad(parentOf(F.path))),
+      iconBtn('back', tr('BACK'), () => { F.hist.pop(); const p = F.hist.pop(); if (p) filesLoad(p); }),
+      iconBtn('up', tr('UP'), () => filesLoad(parentOf(F.path))),
       iconBtn('home', 'bia files', () => filesLoad(F.home || '/home/bia/files')),
-      iconBtn('root', 'Root /', () => filesLoad('/')),
+      iconBtn('root', tr('ROOT_DIR'), () => filesLoad('/')),
       h('div', { class: 'crumbs', id: 'crumbs' }),
       filter,
-      iconBtn('refresh', 'Refresh', () => filesLoad(F.path))),
+      iconBtn('refresh', tr('REFRESH'), () => filesLoad(F.path))),
     h('div', { class: 'flist', id: 'flist', tabindex: 0 }),
     h('div', { class: 'fstatus', id: 'fstatus' }));
   const list = $('#flist', v);
@@ -2763,7 +2855,7 @@ function renderFiles() {
     const tr = h('tr', { class: 'frow' + (F.sel.has(e.name) ? ' sel' : ''), 'data-name': e.name, title: e.link ? `→ ${e.link}` : '' },
       h('td', { class: 'fname' }, h('div', { class: 'fn' }, h('div', { class: `ficon ${kind}${e.link ? ' link' : ''}` }, ic(KIND_ICON[kind])), h('span', null, e.name))),
       h('td', { class: 'num' }, e.dir ? '' : fmtBytes(e.size)),
-      h('td', { class: 'num' }, e.mtime ? new Date(e.mtime * 1000).toLocaleString(undefined, { year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''),
+      h('td', { class: 'num' }, e.mtime ? new Date(e.mtime * 1000).toLocaleString(I18N.locale(), { year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''),
       h('td', { class: 'dim' }, e.mode));
     tr.addEventListener('click', ev => {
       if (ev.pointerType === 'touch' && !F.sel.size) { fsOpen(e); return; }
@@ -2781,15 +2873,15 @@ function renderFiles() {
   const sc = list.scrollTop;
   set(list, 
     F.error ? h('div', { class: 'fempty', style: 'color:var(--err)' }, F.error) : null,
-    h('table', { class: 'ftable' }, h('thead', null, h('tr', null, th('name', 'Name'), th('size', 'Size', 'num'), th('mtime', 'Modified', 'num'), h('th', null, 'Mode'))), h('tbody', null, rows)),
-    !ents.length && !F.error ? h('div', { class: 'fempty' }, F.filter ? 'Nothing matches' : 'Empty folder — drop files here to upload') : null,
+    h('table', { class: 'ftable' }, h('thead', null, h('tr', null, th('name', tr('NAME')), th('size', tr('SIZE'), 'num'), th('mtime', tr('MODIFIED'), 'num'), h('th', null, tr('MODE')))), h('tbody', null, rows)),
+    !ents.length && !F.error ? h('div', { class: 'fempty' }, F.filter ? tr('NOTHING_MATCHES') : tr('EMPTY_FOLDER_DROP_FILES_HERE_TO')) : null,
     h('div', { id: 'uploads' }));
   list.scrollTop = sc;
   const selSize = ents.filter(e => F.sel.has(e.name)).reduce((a, e) => a + (e.size || 0), 0);
   set($('#fstatus'), 
     h('span', null, `${ents.length} items`),
     F.sel.size ? h('span', null, `${F.sel.size} selected${selSize ? ' · ' + fmtBytes(selSize) : ''}`) : null,
-    F.clip ? h('span', null, `${F.clip.paths.length} in clipboard (${F.clip.op}) — `, h('a', { href: '#', onclick: e => { e.preventDefault(); fsPaste(); } }, 'paste here')) : null);
+    F.clip ? h('span', null, `${F.clip.paths.length} in clipboard (${F.clip.op}) — `, h('a', { href: '#', onclick: e => { e.preventDefault(); fsPaste(); } }, tr('PASTE_HERE'))) : null);
   renderUploads();
 }
 function fsSelect(name, idx, ev) {
@@ -2806,8 +2898,8 @@ function fsSelect(name, idx, ev) {
 function fsKey(e) {
   const v = F.view || [];
   if ((e.ctrlKey || e.metaKey) && e.key === 'a') { e.preventDefault(); v.forEach(x => F.sel.add(x.name)); renderFiles(); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key === 'c' && F.sel.size) { F.clip = { op: 'copy', paths: selPaths() }; renderFiles(); toast('Copied'); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key === 'x' && F.sel.size) { F.clip = { op: 'cut', paths: selPaths() }; renderFiles(); toast('Cut'); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'c' && F.sel.size) { F.clip = { op: 'copy', paths: selPaths() }; renderFiles(); toast(tr('COPIED')); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'x' && F.sel.size) { F.clip = { op: 'cut', paths: selPaths() }; renderFiles(); toast(tr('CUT')); return; }
   if ((e.ctrlKey || e.metaKey) && e.key === 'v' && F.clip) { fsPaste(); return; }
   if (e.key === 'Delete' && F.sel.size) { fsDelete(selPaths()); return; }
   if (e.key === 'F2' && F.sel.size === 1) { fsRename(joinPath(F.path, [...F.sel][0])); return; }
@@ -2841,28 +2933,28 @@ function fileMenu(x, y, e, full) {
   const many = F.sel.size > 1;
   const paths = selPaths();
   menu(x, y, [
-    !many ? { icon: e.dir ? 'folder' : 'eye', text: 'Open', onClick: () => fsOpen(e) } : null,
-    !many && !e.dir ? { icon: 'edit', text: 'Edit as text', onClick: () => fsEdit(full, e) } : null,
-    { icon: 'download', text: many ? `Download ${paths.length} items` : (e.dir ? 'Download (.tar)' : 'Download'), onClick: () => paths.forEach((p, i) => setTimeout(() => download(fsUrl(p, true)), i * 400)) },
-    paths.length && !(F.entries.filter(q => F.sel.has(q.name)).some(q => q.dir)) ? { icon: 'chat', text: 'Send to chat…', onClick: () => fsSendToChat(paths) } : null,
+    !many ? { icon: e.dir ? 'folder' : 'eye', text: tr('OPEN'), onClick: () => fsOpen(e) } : null,
+    !many && !e.dir ? { icon: 'edit', text: tr('EDIT_AS_TEXT'), onClick: () => fsEdit(full, e) } : null,
+    { icon: 'download', text: many ? tr('DOWNLOAD_ITEMS', { n: paths.length }) : (e.dir ? tr('DOWNLOAD_TAR') : tr('DOWNLOAD')), onClick: () => paths.forEach((p, i) => setTimeout(() => download(fsUrl(p, true)), i * 400)) },
+    paths.length && !(F.entries.filter(q => F.sel.has(q.name)).some(q => q.dir)) ? { icon: 'chat', text: tr('SEND_TO_CHAT'), onClick: () => fsSendToChat(paths) } : null,
     '-',
-    !many ? { icon: 'edit', text: 'Rename', onClick: () => fsRename(full) } : null,
-    { icon: 'copy', text: 'Copy', onClick: () => { F.clip = { op: 'copy', paths }; renderFiles(); } },
-    { icon: 'cut', text: 'Cut', onClick: () => { F.clip = { op: 'cut', paths }; renderFiles(); } },
-    F.clip ? { icon: 'paste', text: 'Paste here', onClick: fsPaste } : null,
-    { icon: 'link', text: 'Copy path', onClick: () => copyText(paths.join('\n'), 'Path') },
-    !many ? { icon: 'info', text: 'Properties', onClick: () => fsProps(full, e) } : null,
+    !many ? { icon: 'edit', text: tr('RENAME'), onClick: () => fsRename(full) } : null,
+    { icon: 'copy', text: tr('COPY'), onClick: () => { F.clip = { op: 'copy', paths }; renderFiles(); } },
+    { icon: 'cut', text: tr('CUT'), onClick: () => { F.clip = { op: 'cut', paths }; renderFiles(); } },
+    F.clip ? { icon: 'paste', text: tr('PASTE_HERE_MENU'), onClick: fsPaste } : null,
+    { icon: 'link', text: tr('COPY_PATH'), onClick: () => copyText(paths.join('\n'), tr('PATH')) },
+    !many ? { icon: 'info', text: tr('PROPERTIES'), onClick: () => fsProps(full, e) } : null,
     '-',
-    { icon: 'trash', text: 'Delete', danger: true, onClick: () => fsDelete(paths) },
+    { icon: 'trash', text: tr('DELETE'), danger: true, onClick: () => fsDelete(paths) },
   ]);
 }
 function bgMenu(e) {
   menu(e.clientX, e.clientY, [
-    { icon: 'upload', text: 'Upload files', onClick: () => fsPickUpload(false) },
-    { icon: 'folderPlus', text: 'New folder', onClick: fsMkdir },
-    { icon: 'filePlus', text: 'New file', onClick: fsTouch },
-    F.clip ? { icon: 'paste', text: `Paste ${F.clip.paths.length} item(s)`, onClick: fsPaste } : null,
-    { icon: 'refresh', text: 'Refresh', onClick: () => filesLoad(F.path) },
+    { icon: 'upload', text: tr('UPLOAD_FILES'), onClick: () => fsPickUpload(false) },
+    { icon: 'folderPlus', text: tr('NEW_FOLDER'), onClick: fsMkdir },
+    { icon: 'filePlus', text: tr('NEW_FILE'), onClick: fsTouch },
+    F.clip ? { icon: 'paste', text: tr('PASTE_ITEM_S', { n: F.clip.paths.length }), onClick: fsPaste } : null,
+    { icon: 'refresh', text: tr('REFRESH'), onClick: () => filesLoad(F.path) },
   ]);
 }
 async function fsOp(body, okMsg) {
@@ -2871,45 +2963,45 @@ async function fsOp(body, okMsg) {
   finally { filesLoad(F.path); }
 }
 async function fsMkdir() {
-  const n = await promptBox('New folder', 'New folder');
+  const n = await promptBox(tr('NEW_FOLDER'), 'New folder');
   if (n) fsOp({ op: 'mkdir', path: joinPath(F.path, n) });
 }
 async function fsTouch() {
-  const n = await promptBox('New file', 'untitled.txt', { selectStem: true });
+  const n = await promptBox(tr('NEW_FILE'), tr('UNTITLED_TXT'), { selectStem: true });
   if (!n) return;
   const p = joinPath(F.path, n);
   if (await fsOp({ op: 'touch', path: p })) fsEdit(p, { name: n, size: 0 });
 }
 async function fsRename(full) {
   const old = full.split('/').pop();
-  const n = await promptBox('Rename', old, { selectStem: true });
+  const n = await promptBox(tr('RENAME'), old, { selectStem: true });
   if (n && n !== old) fsOp({ op: 'rename', paths: [full], to: joinPath(parentOf(full), n) });
 }
 async function fsDelete(paths) {
-  const ok = await confirmBox({ title: paths.length > 1 ? `Delete ${paths.length} items?` : `Delete ${paths[0].split('/').pop()}?`, body: 'Folders are deleted with everything inside. This cannot be undone.' }, 'Delete', true);
-  if (ok) fsOp({ op: 'delete', paths }, 'Deleted');
+  const ok = await confirmBox({ title: paths.length > 1 ? tr('DELETE_ITEMS', { n: paths.length }) : `Delete ${paths[0].split('/').pop()}?`, body: tr('FOLDERS_ARE_DELETED_WITH_EVERYTHING_INSIDE') }, tr('DELETE'), true);
+  if (ok) fsOp({ op: 'delete', paths }, tr('DELETED'));
 }
 async function fsPaste() {
   const c = F.clip;
   if (!c) return;
-  const r = await fsOp({ op: c.op === 'cut' ? 'move' : 'copy', paths: c.paths, to: F.path }, c.op === 'cut' ? 'Moved' : 'Copied');
+  const r = await fsOp({ op: c.op === 'cut' ? 'move' : 'copy', paths: c.paths, to: F.path }, c.op === 'cut' ? tr('MOVED') : tr('COPIED'));
   if (r && c.op === 'cut') F.clip = null;
 }
 async function fsProps(full, e) {
   const body = h('div', { class: 'card', style: 'margin:0' }, h('div', { class: 'kv' },
-    h('div', null, 'Path'), h('div', { class: 'mono', style: 'word-break:break-all' }, full),
-    h('div', null, 'Type'), h('div', null, e.dir ? 'folder' : (e.mime || 'file')),
-    e.link ? [h('div', null, 'Link to'), h('div', { class: 'mono' }, e.link)] : null,
-    h('div', null, 'Size'), h('div', { id: 'propSize' }, e.dir ? 'counting…' : `${fmtBytes(e.size)} (${e.size} bytes)`),
-    h('div', null, 'Modified'), h('div', null, fmtDate(e.mtime)),
-    h('div', null, 'Mode'), h('div', null, h('input', { class: 'input mono', id: 'propMode', value: e.mode, style: 'width:100px' }))));
+    h('div', null, tr('PATH')), h('div', { class: 'mono', style: 'word-break:break-all' }, full),
+    h('div', null, tr('TYPE')), h('div', null, e.dir ? 'folder' : (e.mime || 'file')),
+    e.link ? [h('div', null, tr('LINK_TO')), h('div', { class: 'mono' }, e.link)] : null,
+    h('div', null, tr('SIZE')), h('div', { id: 'propSize' }, e.dir ? tr('COUNTING') : `${fmtBytes(e.size)} (${e.size} bytes)`),
+    h('div', null, tr('MODIFIED')), h('div', null, fmtDate(e.mtime)),
+    h('div', null, tr('MODE')), h('div', null, h('input', { class: 'input mono', id: 'propMode', value: e.mode, style: 'width:100px' }))));
   if (e.dir) POST('/v1/fs/op', { op: 'du', path: full }).then(r => { const el = $('#propSize'); if (el) el.textContent = `${fmtBytes(r.bytes)} in ${r.files} files`; }).catch(() => {});
-  const ok = await modal({ title: e.name, body, buttons: [{ text: 'Close', value: false }, { text: 'Apply mode', value: true }] });
+  const ok = await modal({ title: e.name, body, buttons: [{ text: tr('CLOSE'), value: false }, { text: tr('APPLY_MODE'), value: true }] });
   const mode = $('#propMode') ? $('#propMode').value : e.mode;
-  if (ok && mode !== e.mode) fsOp({ op: 'chmod', path: full, mode }, 'Mode changed');
+  if (ok && mode !== e.mode) fsOp({ op: 'chmod', path: full, mode }, tr('MODE_CHANGED'));
 }
 async function fsSendToChat(paths) {
-  try { await act('send', { text: '', paths }); toast('Sent'); go('chat/main'); }
+  try { await act('send', { text: '', paths }); toast(tr('SENT_TOAST')); go('chat/main'); }
   catch (e) { toast(e.message, true); }
 }
 
@@ -2919,16 +3011,16 @@ async function fsEdit(full, e) {
     const r = await fetch(fsUrl(full), { credentials: 'include' });
     if (!r.ok) throw new Error(await r.text());
     const buf = await r.arrayBuffer();
-    if (buf.byteLength > 5 * 1024 * 1024) { toast('Too large to edit here (5 MB max) — download it instead', true); return; }
+    if (buf.byteLength > 5 * 1024 * 1024) { toast(tr('TOO_LARGE_TO_EDIT_HERE_5'), true); return; }
     const u8 = new Uint8Array(buf);
-    if (u8.slice(0, 8000).includes(0) && !(await confirmBox('This looks like a binary file. Open it as text anyway?', 'Open'))) return;
+    if (u8.slice(0, 8000).includes(0) && !(await confirmBox(tr('THIS_LOOKS_LIKE_A_BINARY_FILE'), tr('OPEN')))) return;
     text = new TextDecoder().decode(u8);
   } catch (er) { toast(er.message, true); return; }
   const ed = h('textarea', { class: 'editor', spellcheck: false });
   ed.value = text;
   let dirty = false;
   const status = h('span', { class: 'muted' }, '');
-  ed.addEventListener('input', () => { dirty = true; status.textContent = 'modified'; });
+  ed.addEventListener('input', () => { dirty = true; status.textContent = tr('MODIFIED_SHORT'); });
   ed.addEventListener('keydown', ev => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key === 's') { ev.preventDefault(); save(); }
     if (ev.key === 'Tab') { ev.preventDefault(); ed.setRangeText('\t', ed.selectionStart, ed.selectionEnd, 'end'); dirty = true; }
@@ -2937,17 +3029,17 @@ async function fsEdit(full, e) {
     try {
       const r = await fetch(`/v1/fs/put?path=${encodeURIComponent(full)}&overwrite=1`, { method: 'POST', credentials: 'include', body: new Blob([ed.value]) });
       if (!r.ok) throw new Error(await r.text());
-      dirty = false; status.textContent = 'saved ' + fmtTime(Date.now());
+      dirty = false; status.textContent = tr('SAVED_AT', { time: fmtTime(Date.now()) });
       return true;
-    } catch (er) { toast('Save failed: ' + er.message, true); return false; }
+    } catch (er) { toast(tr('SAVE_FAILED', { why: er.message }), true); return false; }
   };
   await modal({
     title: h('span', { class: 'row grow' }, ic('file'), h('span', { class: 'ellipsis grow' }, full), status),
     cls: 'full', body: ed, dismiss: false,
     buttons: [
-      { text: 'Download', onClick: () => { download(fsUrl(full, true)); return false; } },
-      { text: 'Close', onClick: async () => !dirty || await confirmBox('Discard unsaved changes?', 'Discard', true) || false },
-      { text: 'Save', primary: true, cls: '', onClick: async () => { await save(); return false; } },
+      { text: tr('DOWNLOAD'), onClick: () => { download(fsUrl(full, true)); return false; } },
+      { text: tr('CLOSE'), onClick: async () => !dirty || await confirmBox(tr('DISCARD_UNSAVED_CHANGES'), tr('DISCARD'), true) || false },
+      { text: tr('SAVE'), primary: true, cls: '', onClick: async () => { await save(); return false; } },
     ],
   });
   filesLoad(F.path);
@@ -2995,8 +3087,8 @@ async function uploadNext() {
       let choice = UP.policy;
       if (!choice) {
         choice = await modal({
-          title: 'File exists', body: h('div', null, h('span', { class: 'mono' }, dest), ' already exists.'),
-          buttons: [{ text: 'Skip', value: 'skip' }, { text: 'Skip all', value: 'skipall' }, { text: 'Replace all', value: 'replaceall' }, { text: 'Replace', value: 'replace', primary: true }],
+          title: tr('FILE_EXISTS'), body: h('div', null, h('span', { class: 'mono' }, dest), tr('ALREADY_EXISTS')),
+          buttons: [{ text: tr('SKIP'), value: 'skip' }, { text: tr('SKIP_ALL'), value: 'skipall' }, { text: tr('REPLACE_ALL'), value: 'replaceall' }, { text: tr('REPLACE'), value: 'replace', primary: true }],
         }) || 'skip';
         if (choice.endsWith('all')) UP.policy = choice;
       }
@@ -3013,8 +3105,8 @@ function renderUploads() {
   box.className = 'uploads';
   const a = UP.active;
   set(box, 
-    h('div', { class: 'row' }, h('b', { class: 'grow' }, `Uploading ${UP.done + 1} of ${UP.done + 1 + UP.queue.length}`),
-      h('button', { class: 'btn flat small', onclick: () => { UP.queue.length = 0; if (a && a.xhr) a.xhr.abort(); } }, 'Cancel')),
+    h('div', { class: 'row' }, h('b', { class: 'grow' }, tr('UPLOADING_OF', { n: UP.done + 1, n2: UP.done + 1 + UP.queue.length })),
+      h('button', { class: 'btn flat small', onclick: () => { UP.queue.length = 0; if (a && a.xhr) a.xhr.abort(); } }, tr('CANCEL'))),
     a ? h('div', { class: 'u' }, h('div', { class: 'ellipsis' }, a.rel), h('div', { class: 'ubar' }, h('i', { style: `width:${Math.round(a.pct * 100)}%` })), h('div', { class: 'muted' }, `${Math.round(a.pct * 100)}% of ${fmtBytes(a.file.size)}`)) : null);
 }
 
@@ -3028,7 +3120,7 @@ async function pollTasks() {
   for (const t of tasks) {
     if (!S.taskSeen.has(t.id)) {
       S.taskSeen.add(t.id);
-      toast('bia needs you: ' + t.title);
+      toast(tr('BIA_NEEDS_YOU_TITLE', { title: t.title }));
       blip();
       if (!isActive() && !NOTIF.sub) showNote('bia needs you', t.title, 'hitl-' + t.id, 'task/' + t.id, true);
     }
@@ -3049,11 +3141,11 @@ async function pollQr() {
     live.add(q.bus);
     let p = QR[q.bus];
     if (!p) {
-      const img = h('img', { class: 'qrimg', alt: q.title + ' login QR' });
+      const img = h('img', { class: 'qrimg', alt: q.title + tr('LOGIN_QR') });
       const back = h('div', { class: 'modal-back' }, h('div', { class: 'modal' },
         h('div', { class: 'mhead' }, ic('key'), q.title + ' login'),
-        h('div', { class: 'mbody qrbody' }, img, h('p', null, q.hint), h('p', { class: 'muted' }, 'It changes every half a minute; this picture follows it.')),
-        h('div', { class: 'mfoot' }, h('button', { class: 'btn flat', onclick: () => { p.hidden = true; back.remove(); } }, 'Hide'))));
+        h('div', { class: 'mbody qrbody' }, img, h('p', null, q.hint), h('p', { class: 'muted' }, tr('IT_CHANGES_EVERY_HALF_A_MINUTE'))),
+        h('div', { class: 'mfoot' }, h('button', { class: 'btn flat', onclick: () => { p.hidden = true; back.remove(); } }, tr('HIDE')))));
       p = QR[q.bus] = { back, img, v: 0, hidden: false };
       document.body.appendChild(back);
       blip();
@@ -3075,14 +3167,14 @@ async function pollStatus() {
 function buildTasks() {
   return h('section', { class: 'view' },
     h('div', { class: 'vhead' }, backBtn(), h('div', { class: 'avatar xs tool' }, ic('hand')),
-      h('div', { class: 'tbox' }, h('div', { class: 'title' }, 'Human tasks'), h('div', { class: 'subtitle' }, 'steps bia asked you to do (ask_human)')),
-      iconBtn('refresh', 'Refresh', pollTasks)),
+      h('div', { class: 'tbox' }, h('div', { class: 'title' }, tr('HUMAN_TASKS')), h('div', { class: 'subtitle' }, tr('STEPS_BIA_ASKED_YOU_TO_DO'))),
+      iconBtn('refresh', tr('REFRESH'), pollTasks)),
     h('div', { class: 'page' }, h('div', { class: 'page-inner', id: 'taskList' })));
 }
 function renderTasks() {
   const el = $('#taskList');
   if (!el) return;
-  if (!S.tasks.length) { set(el, h('div', { class: 'fempty' }, 'Nothing is waiting for you.')); return; }
+  if (!S.tasks.length) { set(el, h('div', { class: 'fempty' }, tr('NOTHING_IS_WAITING_FOR_YOU'))); return; }
   set(el, ...S.tasks.map(t => h('div', { class: 'card task' },
     h('div', { class: 'avatar sm c2' }, ic('hand')),
     h('div', { class: 'tbody' },
@@ -3090,18 +3182,18 @@ function renderTasks() {
       h('div', { class: 'muted', style: 'font-size:13px' }, t.created ? 'asked ' + fmtDate(t.created) : ''),
       t.message ? h('div', { class: 'tmsg' }, t.message) : null,
       h('div', { class: 'actions' },
-        h('button', { class: 'btn', onclick: () => go('task/' + t.id) }, ic('display'), 'Open'),
-        h('button', { class: 'btn ghost', onclick: () => window.open('/hitl/' + t.id, '_blank', 'noopener') }, ic('external'), 'New tab'),
+        h('button', { class: 'btn', onclick: () => go('task/' + t.id) }, ic('display'), tr('OPEN')),
+        h('button', { class: 'btn ghost', onclick: () => window.open('/hitl/' + t.id, '_blank', 'noopener') }, ic('external'), tr('NEW_TAB')),
         // Login with ChatGPT is finished by picking a model on its page
-        t.kind === 'chatgpt' ? null : h('button', { class: 'btn ghost', onclick: () => finishTask(t, true) }, ic('check'), 'Done'),
-        h('button', { class: 'btn flat danger', onclick: () => finishTask(t, false) }, "Can't do it"))))));
+        t.kind === 'chatgpt' ? null : h('button', { class: 'btn ghost', onclick: () => finishTask(t, true) }, ic('check'), tr('DONE')),
+        h('button', { class: 'btn flat danger', onclick: () => finishTask(t, false) }, tr('CAN_T_DO_IT')))))));
 }
 async function finishTask(t, ok) {
-  const note = await promptBox(ok ? `Done: ${t.title}` : `Failed: ${t.title}`, '', { placeholder: 'Note for bia (optional)', multiline: true, ok: ok ? 'Done' : 'Report failure' });
+  const note = await promptBox(ok ? tr('DONE_TITLE', { title: t.title }) : tr('FAILED_TITLE', { title: t.title }), '', { placeholder: tr('NOTE_FOR_BIA_OPTIONAL'), multiline: true, ok: ok ? tr('DONE') : tr('REPORT_FAILURE') });
   if (note === null || note === undefined) return;
   try {
     await POST(`/v1/hitl/${encodeURIComponent(t.id)}/finish`, { ok, note });
-    toast(ok ? 'Told bia it is done' : 'Told bia it failed');
+    toast(ok ? tr('TOLD_BIA_IT_IS_DONE') : tr('TOLD_BIA_IT_FAILED'));
     await pollTasks();
     if (S.route.startsWith('task/')) go('tasks');
   } catch (e) { toast(e.message, true); }
@@ -3112,12 +3204,12 @@ function buildTaskFrame() {
     h('div', { class: 'frame-wrap' }, h('iframe', { id: 'taskFrame', allow: 'clipboard-read; clipboard-write; fullscreen' })));
 }
 function openTaskFrame(id) {
-  const t = S.tasks.find(x => x.id === id) || { id, title: 'Human task' };
-  set($('#taskHead'), iconBtn('back', 'Back', () => go('tasks')), h('div', { class: 'avatar xs c2' }, ic('hand')),
-    h('div', { class: 'tbox' }, h('div', { class: 'title ellipsis' }, t.title), h('div', { class: 'subtitle ellipsis' }, t.message || 'do the step on the machine display, then press Done')),
-    t.kind === 'chatgpt' ? null : h('button', { class: 'btn small', onclick: () => finishTask(t, true) }, ic('check'), 'Done'),
-    h('button', { class: 'btn flat danger small', onclick: () => finishTask(t, false) }, 'Failed'),
-    iconBtn('external', 'New tab', () => window.open('/hitl/' + id, '_blank', 'noopener')));
+  const t = S.tasks.find(x => x.id === id) || { id, title: tr('HUMAN_TASK') };
+  set($('#taskHead'), iconBtn('back', tr('BACK'), () => go('tasks')), h('div', { class: 'avatar xs c2' }, ic('hand')),
+    h('div', { class: 'tbox' }, h('div', { class: 'title ellipsis' }, t.title), h('div', { class: 'subtitle ellipsis' }, t.message || tr('DO_THE_STEP_ON_THE_MACHINE'))),
+    t.kind === 'chatgpt' ? null : h('button', { class: 'btn small', onclick: () => finishTask(t, true) }, ic('check'), tr('DONE')),
+    h('button', { class: 'btn flat danger small', onclick: () => finishTask(t, false) }, tr('FAILED')),
+    iconBtn('external', tr('NEW_TAB'), () => window.open('/hitl/' + id, '_blank', 'noopener')));
   const f = $('#taskFrame');
   if (f.dataset.id !== id) { f.dataset.id = id; f.src = '/hitl/' + encodeURIComponent(id); }
 }
@@ -3128,9 +3220,9 @@ function openTaskFrame(id) {
 function buildDisplay() {
   return h('section', { class: 'view' },
     h('div', { class: 'vhead' }, backBtn(), h('div', { class: 'avatar xs tool' }, ic('display')),
-      h('div', { class: 'tbox' }, h('div', { class: 'title' }, 'Display'), h('div', { class: 'subtitle' }, 'bia\'s screen, live')),
+      h('div', { class: 'tbox' }, h('div', { class: 'title' }, tr('DISPLAY')), h('div', { class: 'subtitle' }, tr('BIA_S_SCREEN_LIVE'))),
       iconBtn('refresh', 'Reconnect', () => { const f = $('#displayFrame'); f.src = 'about:blank'; setTimeout(() => { f.src = '/gui'; }, 50); }),
-      matchMedia('(pointer: coarse)').matches ? null : iconBtn('external', 'New tab', () => window.open('/gui', '_blank', 'noopener'))),
+      matchMedia('(pointer: coarse)').matches ? null : iconBtn('external', tr('NEW_TAB'), () => window.open('/gui', '_blank', 'noopener'))),
     h('div', { class: 'frame-wrap' }, h('iframe', { id: 'displayFrame', allow: 'clipboard-read; clipboard-write; fullscreen' })));
 }
 
@@ -3139,7 +3231,7 @@ function buildDisplay() {
 // ======================================================================
 function buildSettings() {
   return h('section', { class: 'view' },
-    h('div', { class: 'vhead' }, backBtn(), h('div', { class: 'tbox' }, h('div', { class: 'title' }, 'Settings'))),
+    h('div', { class: 'vhead' }, backBtn(), h('div', { class: 'tbox' }, h('div', { class: 'title' }, tr('SETTINGS')))),
     h('div', { class: 'page' }, h('div', { class: 'page-inner', id: 'settingsBody' })));
 }
 async function renderSettings() {
@@ -3152,85 +3244,85 @@ async function renderSettings() {
   const profile = h('div', { class: 'card' },
     h('div', { class: 'row', style: 'gap:14px' }, h('div', { class: 'avatar ' + colorOf(me.identity) }, initials(me.identity)),
       h('div', { class: 'grow' }, h('div', { style: 'font-size:18px;font-weight:600' }, me.identity),
-        h('div', { class: 'muted' }, `${me.role} · trust ${me.trust}${S.root ? ' · root' : ''}`))),
+        h('div', { class: 'muted' }, `${me.role} · ${tr('TRUST_WORD')} ${me.trust}${S.root ? tr('ROOT_SUFFIX') : ''}`))),
     h('div', { class: 'kv', style: 'margin-top:14px' },
-      h('div', null, 'Certificate'), h('div', { class: 'mono' }, me.serial || '—'),
-      h('div', null, 'Expires'), h('div', null, fmtDate(me.not_after), ' ', h('span', { class: 'tag ' + (me.days_left < 30 ? 'bad' : 'ok') }, `${me.days_left} days left`))),
+      h('div', null, tr('CERTIFICATE')), h('div', { class: 'mono' }, me.serial || '—'),
+      h('div', null, tr('EXPIRES')), h('div', null, fmtDate(me.not_after), ' ', h('span', { class: 'tag ' + (me.days_left < 30 ? 'bad' : 'ok') }, tr('DAYS_LEFT', { n: me.days_left })))),
     h('div', { class: 'row', style: 'margin-top:12px;flex-wrap:wrap' },
-      h('button', { class: 'btn', onclick: renewCert }, ic('refresh'), 'Renew my certificate')));
+      h('button', { class: 'btn', onclick: renewCert }, ic('refresh'), tr('RENEW_MY_CERTIFICATE'))));
 
-  const appearance = h('div', { class: 'card' }, h('h3', null, ic('moon'), 'Appearance'),
-    h('div', { class: 'setrow' }, h('div', { class: 'grow' }, 'Theme'), seg([['auto', 'Auto'], ['light', 'Day'], ['dark', 'Night']], S.prefs.theme, v => { S.prefs.theme = v; savePrefs(); renderSettings(); })),
-    h('div', { class: 'setrow' }, h('div', { class: 'grow' }, `Message text size (${S.prefs.fs}px)`),
-      h('input', { type: 'range', min: 12, max: 20, value: S.prefs.fs, oninput: e => { S.prefs.fs = +e.target.value; savePrefs(); e.target.parentElement.firstChild.textContent = `Message text size (${S.prefs.fs}px)`; } })),
-    h('div', { class: 'setrow' }, h('div', { class: 'grow' }, 'Send with Enter (Shift+Enter for a new line)'), sw(S.prefs.enterSends, v => { S.prefs.enterSends = v; savePrefs(); })));
+  const appearance = h('div', { class: 'card' }, h('h3', null, ic('moon'), tr('APPEARANCE')),
+    h('div', { class: 'setrow' }, h('div', { class: 'grow' }, tr('THEME')), seg([['auto', tr('AUTO')], ['light', tr('DAY')], ['dark', tr('NIGHT')]], S.prefs.theme, v => { S.prefs.theme = v; savePrefs(); renderSettings(); })),
+    h('div', { class: 'setrow' }, h('div', { class: 'grow' }, tr('MESSAGE_TEXT_SIZE_PX', { fs: S.prefs.fs })),
+      h('input', { type: 'range', min: 12, max: 20, value: S.prefs.fs, oninput: e => { S.prefs.fs = +e.target.value; savePrefs(); e.target.parentElement.firstChild.textContent = tr('MESSAGE_TEXT_SIZE_PX', { fs: S.prefs.fs }); } })),
+    h('div', { class: 'setrow' }, h('div', { class: 'grow' }, tr('SEND_WITH_ENTER_SHIFT_ENTER_FOR')), sw(S.prefs.enterSends, v => { S.prefs.enterSends = v; savePrefs(); })));
 
   const perm = canNotify() ? Notification.permission : '';
   const notifOn = S.prefs.notify && perm === 'granted';
   const notifState = !canNotify()
-    ? (isIOS() && !isStandalone() && !inBiaApp() ? 'On iPhone and iPad notifications need the app on the Home Screen: see “Install” below, then turn this on there.' : 'not supported by this browser')
-    : perm === 'denied' ? 'blocked for this site — allow notifications in the browser\'s site settings'
-    : !notifOn ? 'off'
-    : NOTIF.sub ? 'on — also when no bia tab is open'
-    : `on while a bia tab is open${NOTIF.err ? ` (push: ${NOTIF.err})` : ''}`;
+    ? (isIOS() && !isStandalone() && !inBiaApp() ? tr('ON_IPHONE_AND_IPAD_NOTIFICATIONS_NEED') : tr('NOT_SUPPORTED_BY_THIS_BROWSER'))
+    : perm === 'denied' ? tr('BLOCKED_FOR_THIS_SITE_ALLOW_NOTIFICATIONS')
+    : !notifOn ? tr('OFF')
+    : NOTIF.sub ? tr('ON_ALSO_WHEN_NO_BIA_TAB')
+    : tr('ON_WHILE_A_BIA_TAB_IS') + (NOTIF.err ? ` (push: ${NOTIF.err})` : '');
   const testPush = async () => {
-    try { const r = await POST('/v1/push/test'); toast(`Sent to ${r.sent} browser${r.sent === 1 ? '' : 's'}`); }
+    try { const r = await POST('/v1/push/test'); toast(r.sent === 1 ? tr('SENT_TO_1_BROWSER') : tr('SENT_TO_BROWSERS', { n: r.sent })); }
     catch (e) { toast(e.message, true); }
     loadPushSubs();
   };
-  const notif = h('div', { class: 'card' }, h('h3', null, ic('bell'), 'Notifications'),
-    h('div', { class: 'setrow' }, h('div', { class: 'grow' }, 'Browser notifications', h('div', { class: 'muted', style: 'font-size:13px' }, notifState)),
+  const notif = h('div', { class: 'card' }, h('h3', null, ic('bell'), tr('NOTIFICATIONS')),
+    h('div', { class: 'setrow' }, h('div', { class: 'grow' }, tr('BROWSER_NOTIFICATIONS'), h('div', { class: 'muted', style: 'font-size:13px' }, notifState)),
       canNotify() && perm !== 'denied' ? sw(notifOn, async v => {
         if (v) return enableNotifications();
         S.prefs.notify = false; savePrefs(); await pushOff(); renderSettings(); notifDecided('off');
       }) : null),
-    NOTIF.sub ? h('div', { class: 'setrow' }, h('div', { class: 'grow muted', style: 'font-size:13px' }, 'Notifications go through your browser\'s push service, end-to-end encrypted.'),
-      h('button', { class: 'btn ghost small', onclick: testPush }, 'Send a test')) : null,
-    h('div', { class: 'setrow' }, h('div', { class: 'grow' }, 'Sound'), sw(S.prefs.sound, v => { S.prefs.sound = v; savePrefs(); if (v) blip(); })),
-    h('h3', { style: 'margin-top:18px' }, 'Browsers with push notifications'), h('div', { id: 'pushSubs' }, 'Loading…'));
+    NOTIF.sub ? h('div', { class: 'setrow' }, h('div', { class: 'grow muted', style: 'font-size:13px' }, tr('NOTIFICATIONS_GO_THROUGH_YOUR_BROWSER_S')),
+      h('button', { class: 'btn ghost small', onclick: testPush }, tr('SEND_A_TEST'))) : null,
+    h('div', { class: 'setrow' }, h('div', { class: 'grow' }, tr('SOUND')), sw(S.prefs.sound, v => { S.prefs.sound = v; savePrefs(); if (v) blip(); })),
+    h('h3', { style: 'margin-top:18px' }, tr('BROWSERS_WITH_PUSH_NOTIFICATIONS')), h('div', { id: 'pushSubs' }, tr('LOADING')));
   setTimeout(loadPushSubs, 0);
 
   // The agent CA is public (/v1/pki/ca): whoever connects to this bia trusts it, so anyone signed in may take it.
-  const caFp = h('div', { class: 'copyline' }, h('code', null, 'Loading…'));
+  const caFp = h('div', { class: 'copyline' }, h('code', null, tr('LOADING')));
   const caBox = [
-    h('p', { class: 'muted', style: 'margin-top:0' }, 'The certificate authority behind this bia\u2019s web address and every certificate it issues. Whoever connects trusts it to know they reached this bia; check the SHA-256 fingerprint after importing.'),
+    h('p', { class: 'muted', style: 'margin-top:0' }, tr('THE_CERTIFICATE_AUTHORITY_BEHIND_THIS_BIA')),
     h('div', { class: 'row' },
-      h('button', { class: 'btn', id: 'caPem', onclick: () => download('/v1/pki/ca', 'bia-ca.crt') }, ic('download'), 'Download bia-ca.crt'),
-      h('button', { class: 'btn ghost', id: 'caDer', title: 'The same certificate in binary (DER) form, for Windows and Android', onclick: () => download('/v1/pki/ca?format=der', 'bia-ca.cer') }, ic('download'), '.cer (DER)')),
+      h('button', { class: 'btn', id: 'caPem', onclick: () => download('/v1/pki/ca', 'bia-ca.crt') }, ic('download'), tr('DOWNLOAD_FILE', { file: 'bia-ca.crt' })),
+      h('button', { class: 'btn ghost', id: 'caDer', title: tr('THE_SAME_CERTIFICATE_IN_BINARY_DER'), onclick: () => download('/v1/pki/ca?format=der', 'bia-ca.cer') }, ic('download'), '.cer (DER)')),
     caFp];
   GET('/.well-known/bia.json').then(d => {
     const hex = d.ca_sha256 || '';
     const fp = (hex.toUpperCase().match(/.{1,2}/g) || []).join(':');
-    set(caFp, h('code', { id: 'caSha' }, fp || 'unknown'), fp ? iconBtn('copy', 'Copy the fingerprint', () => copyText(hex, 'Fingerprint')) : null);
+    set(caFp, h('code', { id: 'caSha' }, fp || 'unknown'), fp ? iconBtn('copy', tr('COPY_THE_FINGERPRINT'), () => copyText(hex, tr('FINGERPRINT'))) : null);
   }).catch(e => set(caFp, h('div', { class: 'err-line' }, e.message)));
 
   const kind = installKind();
-  const install = !kind ? null : h('div', { class: 'card', id: 'installCard' }, h('h3', null, ic('download'), kind === 'prompt' ? `Install ${calledName()}` : `Install ${calledName()} on this phone`),
-    h('p', { class: 'muted', style: 'margin-top:0' }, kind === 'prompt' ? 'As an app of its own on this computer, with its own window and icon.'
-      : 'From the home screen it opens like an app, and notifications reach this phone properly. In a browser tab ' + (kind === 'ios' ? 'iPhone and iPad deliver none.' : 'they stop when the browser sleeps.')),
+  const install = !kind ? null : h('div', { class: 'card', id: 'installCard' }, h('h3', null, ic('download'), kind === 'prompt' ? tr('INSTALL_NAME', { name: calledName() }) : tr('INSTALL_ON_THIS_PHONE', { name: calledName() })),
+    h('p', { class: 'muted', style: 'margin-top:0' }, kind === 'prompt' ? tr('AS_AN_APP_OF_ITS_OWN')
+      : tr('FROM_THE_HOME_SCREEN_IT_OPENS') + (kind === 'ios' ? tr('IPHONE_AND_IPAD_DELIVER_NONE') : tr('THEY_STOP_WHEN_THE_BROWSER_SLEEPS'))),
     h('ol', { class: 'install-steps' }, installSteps(kind).map(s => h('li', null, s))),
-    INSTALL.ev ? h('button', { class: 'btn', onclick: installNow }, ic('download'), 'Install') : null,
-    kind === 'android' && !INSTALL.ev ? h('p', { class: 'muted', style: 'margin-bottom:0' }, 'If the browser only offers a shortcut, or nothing, this phone does not trust this bia’s CA yet: download it under Agent CA below, install it in Android’s Settings → Security → Encryption & credentials → Install a certificate → CA certificate, then reload this page.') : null);
+    INSTALL.ev ? h('button', { class: 'btn', onclick: installNow }, ic('download'), tr('INSTALL')) : null,
+    kind === 'android' && !INSTALL.ev ? h('p', { class: 'muted', style: 'margin-bottom:0' }, tr('IF_ONLY_A_SHORTCUT_BELOW')) : null);
 
   const kids = [profile, appearance, notif, install].filter(Boolean);
-  if (!S.root) kids.push(h('div', { class: 'card' }, h('h3', null, ic('shield'), 'Agent CA'), ...caBox));
+  if (!S.root) kids.push(h('div', { class: 'card' }, h('h3', null, ic('shield'), tr('AGENT_CA')), ...caBox));
   if (S.root) {
-    const issueId = h('input', { class: 'input', placeholder: 'identity, e.g. alice or my-laptop' });
-    const role = h('select', { class: 'input' }, h('option', { value: 'user' }, 'user (a person)'), h('option', { value: 'agent' }, 'agent (a program)'));
-    const trust = h('select', { class: 'input' }, h('option', { value: 'normal' }, 'normal'), h('option', { value: 'root' }, 'root (full control)'));
+    const issueId = h('input', { class: 'input', placeholder: tr('IDENTITY_E_G_ALICE_OR_MY') });
+    const role = h('select', { class: 'input' }, h('option', { value: 'user' }, tr('USER_A_PERSON')), h('option', { value: 'agent' }, tr('AGENT_A_PROGRAM')));
+    const trust = h('select', { class: 'input' }, h('option', { value: 'normal' }, tr('TRUST_NORMAL')), h('option', { value: 'root' }, tr('ROOT_FULL_CONTROL')));
     const out = h('div');
     const issue = async () => {
       set(out);
       try {
         const r = await POST('/v1/pki/issue', { identity: issueId.value.trim(), role: role.value, trust: trust.value });
-        set(out, h('p', { class: 'muted' }, `One-time pickup link for ${r.identity} (valid 15 minutes, works once, .p12 password 12345678):`),
-          ...(r.urls.length ? r.urls : [location.origin + r.path]).map(u => h('div', { class: 'copyline' }, h('code', null, u), iconBtn('copy', 'Copy', () => copyText(u, 'Link')))));
+        set(out, h('p', { class: 'muted' }, tr('ONE_TIME_PICKUP_LINK_FOR_VALID', { identity: r.identity })),
+          ...(r.urls.length ? r.urls : [location.origin + r.path]).map(u => h('div', { class: 'copyline' }, h('code', null, u), iconBtn('copy', tr('COPY'), () => copyText(u, tr('LINK'))))));
         loadCerts();
       } catch (e) { set(out, h('div', { class: 'err-line' }, e.message)); }
     };
     const confAddr = h('input', { class: 'input', value: location.host });
-    const confName = h('input', { class: 'input', placeholder: 'optional, what to call this bia' });
-    const confPass = h('input', { class: 'input', type: 'text', autocomplete: 'off', placeholder: 'leave empty for a strong one' });
+    const confName = h('input', { class: 'input', placeholder: tr('OPTIONAL_WHAT_TO_CALL_THIS_BIA') });
+    const confPass = h('input', { class: 'input', type: 'text', autocomplete: 'off', placeholder: tr('LEAVE_EMPTY_FOR_A_STRONG_ONE') });
     const confOut = h('div');
     const makeConfig = async () => {
       set(confOut);
@@ -3241,44 +3333,44 @@ async function renderSettings() {
         saveBlob(blob, r.file_name);
         confPass.value = '';
         set(confOut, h('p', { class: 'muted' }, `${r.file_name} is downloaded, for ${r.identity} at ${r.addresses.join(', ')}. Send the file and the password by different channels: whoever has both is ${r.identity} on this machine. Revoke serial ${r.serial} below to end it.`),
-          h('div', { class: 'copyline' }, h('code', null, r.password), iconBtn('copy', 'Copy the password', () => copyText(r.password, 'Copied'))),
-          h('button', { class: 'btn', onclick: () => saveBlob(blob, r.file_name) }, ic('download'), 'Download again'));
+          h('div', { class: 'copyline' }, h('code', null, r.password), iconBtn('copy', tr('COPY_THE_PASSWORD'), () => copyText(r.password, tr('COPIED')))),
+          h('button', { class: 'btn', onclick: () => saveBlob(blob, r.file_name) }, ic('download'), tr('DOWNLOAD_AGAIN')));
         loadCerts();
       } catch (e) { set(confOut, h('div', { class: 'err-line' }, e.message)); }
     };
-    const certs = h('div', { id: 'certList' }, 'Loading…');
-    kids.push(h('div', { class: 'card' }, h('h3', null, ic('shield'), 'Certificates'),
-      h('p', { class: 'muted', style: 'margin-top:0' }, 'Give someone (or another agent) access: issue a certificate and send them the pickup link. They also need the CA.'),
-      h('div', { class: 'field' }, h('label', null, 'Identity'), issueId),
-      h('div', { class: 'row' }, h('div', { class: 'field grow' }, h('label', null, 'Role'), role), h('div', { class: 'field grow' }, h('label', null, 'Trust'), trust)),
-      h('button', { class: 'btn', onclick: issue }, ic('key'), 'Issue certificate'), out,
-      h('h3', { style: 'margin-top:18px' }, 'Or as a .biaconfig file'),
-      h('p', { class: 'muted', style: 'margin-top:0' }, 'One password-protected file with a new certificate for the identity above and this bia\u2019s address. The bia deploy apps open it and go straight to the chat.'),
-      h('div', { class: 'field' }, h('label', null, 'Address'), confAddr),
-      h('div', { class: 'row' }, h('div', { class: 'field grow' }, h('label', null, 'Name'), confName), h('div', { class: 'field grow' }, h('label', null, 'Password'), confPass)),
-      h('button', { class: 'btn', onclick: makeConfig }, ic('download'), 'Make .biaconfig'), confOut,
-      h('h3', { style: 'margin-top:18px' }, 'Agent CA'), ...caBox,
-      h('h3', { style: 'margin-top:18px' }, 'Requests from other agents'), h('div', { id: 'reqList' }, 'Loading…'),
-      h('h3', { style: 'margin-top:18px' }, 'Other bias'), h('div', { id: 'peerList' }, 'Loading…'),
-      h('h3', { style: 'margin-top:18px' }, 'Issued'), certs));
-    const st = h('div', { class: 'kv' }, 'Loading…');
-    kids.push(h('div', { class: 'card' }, h('h3', null, ic('console'), 'Machine'), st));
+    const certs = h('div', { id: 'certList' }, tr('LOADING'));
+    kids.push(h('div', { class: 'card' }, h('h3', null, ic('shield'), tr('CERTIFICATES')),
+      h('p', { class: 'muted', style: 'margin-top:0' }, tr('GIVE_SOMEONE_OR_ANOTHER_AGENT_ACCESS')),
+      h('div', { class: 'field' }, h('label', null, tr('IDENTITY')), issueId),
+      h('div', { class: 'row' }, h('div', { class: 'field grow' }, h('label', null, tr('ROLE')), role), h('div', { class: 'field grow' }, h('label', null, tr('TRUST')), trust)),
+      h('button', { class: 'btn', onclick: issue }, ic('key'), tr('ISSUE_CERTIFICATE')), out,
+      h('h3', { style: 'margin-top:18px' }, tr('OR_AS_A_BIACONFIG_FILE')),
+      h('p', { class: 'muted', style: 'margin-top:0' }, tr('ONE_PASSWORD_PROTECTED_FILE_WITH_A')),
+      h('div', { class: 'field' }, h('label', null, tr('ADDRESS')), confAddr),
+      h('div', { class: 'row' }, h('div', { class: 'field grow' }, h('label', null, tr('NAME')), confName), h('div', { class: 'field grow' }, h('label', null, tr('PASSWORD')), confPass)),
+      h('button', { class: 'btn', onclick: makeConfig }, ic('download'), tr('MAKE_BIACONFIG')), confOut,
+      h('h3', { style: 'margin-top:18px' }, tr('AGENT_CA')), ...caBox,
+      h('h3', { style: 'margin-top:18px' }, tr('REQUESTS_FROM_OTHER_AGENTS')), h('div', { id: 'reqList' }, tr('LOADING')),
+      h('h3', { style: 'margin-top:18px' }, tr('OTHER_BIAS')), h('div', { id: 'peerList' }, tr('LOADING')),
+      h('h3', { style: 'margin-top:18px' }, tr('ISSUED')), certs));
+    const st = h('div', { class: 'kv' }, tr('LOADING'));
+    kids.push(h('div', { class: 'card' }, h('h3', null, ic('console'), tr('MACHINE')), st));
     GET('/v1/status').then(s => {
       const up = s.uptime || 0;
       set(st, 
-        h('div', null, 'Version'), h('div', null, s.version || me.version),
-        h('div', null, 'System'), h('div', null, `${s.arch} · ${s.kernel}`),
-        h('div', null, 'Model'), h('div', null, `${s.model} ${s.model_detail || ''}`),
-        h('div', null, 'State'), h('div', null, s.state || 'idle'),
-        h('div', null, 'Context'), h('div', null, `${s.ctx_used} / ${s.ctx_total} tokens · ${s.messages} messages`),
-        h('div', null, 'Speed'), h('div', null, `${(s.tps || 0).toFixed(1)} tok/s`),
-        h('div', null, 'Tools'), h('div', null, String(s.tools)),
-        h('div', null, 'Uptime'), h('div', null, `${Math.floor(up / 86400)}d ${Math.floor(up % 86400 / 3600)}h ${Math.floor(up % 3600 / 60)}m`),
-        h('div', null, 'Addresses'), h('div', { class: 'mono' }, (s.origins || []).join('  ') || '—'));
+        h('div', null, tr('VERSION')), h('div', null, s.version || me.version),
+        h('div', null, tr('SYSTEM')), h('div', null, `${s.arch} · ${s.kernel}`),
+        h('div', null, tr('MODEL')), h('div', null, `${s.model} ${s.model_detail || ''}`),
+        h('div', null, tr('STATE')), h('div', null, s.state || 'idle'),
+        h('div', null, tr('CONTEXT')), h('div', null, `${s.ctx_used} / ${s.ctx_total} tokens · ${s.messages} messages`),
+        h('div', null, tr('SPEED')), h('div', null, `${(s.tps || 0).toFixed(1)} tok/s`),
+        h('div', null, tr('TOOLS')), h('div', null, String(s.tools)),
+        h('div', null, tr('UPTIME')), h('div', null, `${Math.floor(up / 86400)}d ${Math.floor(up % 86400 / 3600)}h ${Math.floor(up % 3600 / 60)}m`),
+        h('div', null, tr('ADDRESSES')), h('div', { class: 'mono' }, (s.origins || []).join('  ') || '—'));
     }).catch(e => set(st, e.message));
     setTimeout(() => { loadCerts(); loadRequests(); loadPeers(); }, 0);
   }
-  kids.push(h('div', { class: 'card' }, h('h3', null, ic('info'), 'About'),
+  kids.push(h('div', { class: 'card' }, h('h3', null, ic('info'), tr('ABOUT')),
     h('p', { class: 'muted', style: 'margin:0' }, `bia ${me.version || ''} — a machine that boots into an agent. `,
       h('a', { href: '/openapi.yaml', target: '_blank' }, 'OpenAPI'), ' · ', h('a', { href: '/skills/web-console/SKILL.md', target: '_blank' }, 'Skill'), ' · ',
       h('a', { href: '/.well-known/bia.json', target: '_blank' }, 'Discovery'))));
@@ -3290,20 +3382,20 @@ async function loadCerts() {
   try {
     const j = await GET('/v1/pki/certs');
     set(box, h('table', { class: 'certs' },
-      h('thead', null, h('tr', null, h('th', null, 'Identity'), h('th', null, 'Role'), h('th', null, 'Expires'), h('th', null, 'Status'), h('th'))),
+      h('thead', null, h('tr', null, h('th', null, tr('IDENTITY')), h('th', null, tr('ROLE')), h('th', null, tr('EXPIRES')), h('th', null, tr('STATUS')), h('th'))),
       h('tbody', null, j.certs.map(c => h('tr', null,
-        h('td', null, h('b', null, c.identity), c.current ? h('span', { class: 'tag acc', style: 'margin-left:6px' }, 'this browser') : null, h('div', { class: 'muted mono', style: 'font-size:11px' }, c.serial),
+        h('td', null, h('b', null, c.identity), c.current ? h('span', { class: 'tag acc', style: 'margin-left:6px' }, tr('THIS_BROWSER')) : null, h('div', { class: 'muted mono', style: 'font-size:11px' }, c.serial),
           // where a certificate bia did not issue by hand came from
           c.via ? h('div', { class: 'muted', style: 'font-size:11px' }, c.via + (c.parent ? ' from ' + c.parent.slice(0, 8) : '') + (c.device ? ' · ' + c.device : '')) : null),
         h('td', null, `${c.role} · ${c.trust}`),
-        h('td', null, c.not_after ? new Date(c.not_after * 1000).toLocaleDateString() : '—'),
-        h('td', null, c.revoked ? h('span', { class: 'tag bad' }, 'revoked') : c.expired ? h('span', { class: 'tag bad' }, 'expired') : h('span', { class: 'tag ok' }, 'active')),
+        h('td', null, c.not_after ? new Date(c.not_after * 1000).toLocaleDateString(I18N.locale()) : '—'),
+        h('td', null, c.revoked ? h('span', { class: 'tag bad' }, tr('REVOKED')) : c.expired ? h('span', { class: 'tag bad' }, tr('EXPIRED')) : h('span', { class: 'tag ok' }, tr('ACTIVE'))),
         h('td', null, !c.revoked && !c.expired ? h('button', {
           class: 'btn flat danger small', onclick: async () => {
-            if (!await confirmBox({ title: `Revoke ${c.identity}?`, body: c.current ? 'This is the certificate this browser uses — you will lose access until you get a new one.' : 'That certificate stops working immediately.' }, 'Revoke', true)) return;
+            if (!await confirmBox({ title: tr('REVOKE_IDENTITY', { identity: c.identity }), body: c.current ? tr('THIS_IS_THE_CERTIFICATE_THIS_BROWSER') : tr('THAT_CERTIFICATE_STOPS_WORKING_IMMEDIATELY') }, tr('REVOKE'), true)) return;
             try { await POST('/v1/pki/revoke', { serial: c.serial }); loadCerts(); } catch (e) { toast(e.message, true); }
           },
-        }, 'Revoke') : null))))));
+        }, tr('REVOKE')) : null))))));
   } catch (e) { set(box, e.message); }
 }
 async function loadRequests() {
@@ -3313,23 +3405,23 @@ async function loadRequests() {
     const j = await GET('/v1/pki/requests');
     const live = j.requests.filter(r => r.status === 'pending' || r.status === 'approved');
     const old = j.requests.filter(r => !live.includes(r)).slice(0, 10);
-    if (!live.length && !old.length) { set(box, h('p', { class: 'muted' }, 'None. Another agent can ask with POST /v1/pki/requests; you decide here.')); return; }
+    if (!live.length && !old.length) { set(box, h('p', { class: 'muted' }, tr('NONE_ANOTHER_AGENT_CAN_ASK_WITH'))); return; }
     const tag = { pending: 'acc', approved: 'ok', issued: 'ok', denied: 'bad', expired: 'bad' };
     const decide = (r, verb) => async () => {
-      if (verb === 'approve' && !await confirmBox({ title: `Let ${r.identity} in?`, body: 'It gets a normal-trust certificate for this web API the next time it checks. You can revoke it later.' }, 'Approve')) return;
+      if (verb === 'approve' && !await confirmBox({ title: tr('LET_IN', { identity: r.identity }), body: tr('IT_GETS_A_NORMAL_TRUST_CERTIFICATE') }, tr('APPROVE'))) return;
       try { await POST(`/v1/pki/requests/${r.id}/${verb}`, {}); loadRequests(); loadCerts(); } catch (e) { toast(e.message, true); }
     };
     set(box, h('table', { class: 'certs' },
-      h('thead', null, h('tr', null, h('th', null, 'Identity'), h('th', null, 'Asked'), h('th', null, 'Status'), h('th'))),
+      h('thead', null, h('tr', null, h('th', null, tr('IDENTITY')), h('th', null, tr('ASKED')), h('th', null, tr('STATUS')), h('th'))),
       h('tbody', null, [...live, ...old].map(r => h('tr', null,
-        h('td', null, h('b', null, r.identity), ` · ${r.role}`, h('div', { class: 'muted mono', style: 'font-size:11px' }, `${r.id.slice(0, 8)} · from IP ${r.source || '?'}`),
-          r.peer_url ? h('div', { class: 'muted', style: 'font-size:12px' }, h('span', { class: 'tag acc' }, 'mutual'), ` a bia at ${r.peer_url}; approving opens a live link with it`) : null,
-          r.note ? h('div', { class: 'muted', style: 'font-size:12px' }, `“${r.note}”`) : null),
-        h('td', null, new Date(r.created * 1000).toLocaleString()),
+        h('td', null, h('b', null, r.identity), tr('ROLE_SUFFIX', { role: r.role }), h('div', { class: 'muted mono', style: 'font-size:11px' }, `${r.id.slice(0, 8)} · from IP ${r.source || '?'}`),
+          r.peer_url ? h('div', { class: 'muted', style: 'font-size:12px' }, h('span', { class: 'tag acc' }, tr('MUTUAL')), tr('A_BIA_AT_APPROVING_OPENS_A', { peer_url: r.peer_url })) : null,
+          r.note ? h('div', { class: 'muted', style: 'font-size:12px' }, tr('QUOTED_NOTE', { note: r.note })) : null),
+        h('td', null, new Date(r.created * 1000).toLocaleString(I18N.locale())),
         h('td', null, h('span', { class: 'tag ' + (tag[r.status] || '') }, r.status)),
         h('td', null, r.status === 'pending' ? h('div', { class: 'row' },
-          h('button', { class: 'btn small', onclick: decide(r, 'approve') }, 'Approve'),
-          h('button', { class: 'btn flat danger small', onclick: decide(r, 'deny') }, 'Deny')) : null))))));
+          h('button', { class: 'btn small', onclick: decide(r, 'approve') }, tr('APPROVE')),
+          h('button', { class: 'btn flat danger small', onclick: decide(r, 'deny') }, tr('DENY'))) : null))))));
   } catch (e) { set(box, e.message); }
 }
 async function loadPeers() {
@@ -3337,22 +3429,22 @@ async function loadPeers() {
   if (!box) return;
   try {
     const j = await GET('/v1/peers');
-    if (!j.peers.length) { set(box, h('p', { class: 'muted' }, `None. This bia is ${j.me} to others; ask it to connect to another bia (web_peer_add).`)); return; }
+    if (!j.peers.length) { set(box, h('p', { class: 'muted' }, tr('NONE_THIS_BIA_IS_TO_OTHERS', { me: j.me }))); return; }
     const act = (p, action) => async () => {
-      if (action === 'ban' && !await confirmBox({ title: `Block ${p.name}?`, body: 'Its links and messages are refused until you unblock it. bia cannot lift a block you set.' }, 'Block', true)) return;
+      if (action === 'ban' && !await confirmBox({ title: tr('BLOCK_PEER', { name: p.name }), body: tr('ITS_LINKS_AND_MESSAGES_ARE_REFUSED') }, tr('BLOCK'), true)) return;
       try { await POST('/v1/peers/action', { action, peer: p.name }); loadPeers(); } catch (e) { toast(e.message, true); }
     };
     set(box, h('table', { class: 'certs' },
-      h('thead', null, h('tr', null, h('th', null, 'bia'), h('th', null, 'Link'), h('th'))),
+      h('thead', null, h('tr', null, h('th', null, 'bia'), h('th', null, tr('LINK')), h('th'))),
       h('tbody', null, j.peers.map(p => {
         const l = p.link || {};
         const tag = p.status !== 'active' ? h('span', { class: 'tag' }, p.status)
-          : l.online ? h('span', { class: 'tag ok' }, 'online') : l.banned_by ? h('span', { class: 'tag bad' }, 'blocked') : h('span', { class: 'tag' }, 'offline');
+          : l.online ? h('span', { class: 'tag ok' }, tr('PEER_ONLINE')) : l.banned_by ? h('span', { class: 'tag bad' }, tr('BLOCKED')) : h('span', { class: 'tag' }, tr('OFFLINE'));
         const btns = p.status !== 'active' ? null : l.banned_by
-          ? h('button', { class: 'btn small', onclick: act(p, 'unban') }, 'Unblock')
+          ? h('button', { class: 'btn small', onclick: act(p, 'unban') }, tr('UNBLOCK'))
           : h('div', { class: 'row' },
-            l.online ? h('button', { class: 'btn flat small', onclick: act(p, 'disconnect') }, 'Disconnect') : h('button', { class: 'btn small', onclick: act(p, 'connect') }, 'Connect'),
-            h('button', { class: 'btn flat danger small', onclick: act(p, 'ban') }, 'Block'));
+            l.online ? h('button', { class: 'btn flat small', onclick: act(p, 'disconnect') }, tr('DISCONNECT')) : h('button', { class: 'btn small', onclick: act(p, 'connect') }, tr('CONNECT')),
+            h('button', { class: 'btn flat danger small', onclick: act(p, 'ban') }, tr('BLOCK')));
         return h('tr', null,
           h('td', null, h('b', null, p.name), h('div', { class: 'muted mono', style: 'font-size:11px' }, p.url)),
           h('td', null, tag, h('div', { class: 'muted', style: 'font-size:12px' }, l.state || ''),
@@ -3362,7 +3454,7 @@ async function loadPeers() {
   } catch (e) { set(box, e.message); }
 }
 async function renewCert() {
-  if (!await confirmBox({ title: 'Renew certificate?', body: 'This browser makes a new key, sends bia only a signing request and keeps the new certificate. The key never leaves this browser. The current certificate is revoked right away.' }, 'Renew')) return;
+  if (!await confirmBox({ title: tr('RENEW_CERTIFICATE'), body: tr('THIS_BROWSER_MAKES_A_NEW_KEY') }, tr('RENEW'))) return;
   try {
     const { csr, key } = await BiaPki.makeCsr(S.me.identity, { extractable: false });
     const r = await http('POST', '/v1/pki/renew', { csr }, true);
@@ -3371,7 +3463,7 @@ async function renewCert() {
     const old = await BiaKeys.current();
     await BiaKeys.save(Object.assign({}, old || {}, { key: key.privateKey, chain, identity: S.me.identity, serial: r.headers.get('X-Bia-Serial') || '', not_after: Number(r.headers.get('X-Bia-Not-After') || 0) }));
     await BiaKeys.signin();
-    toast('Renewed: this browser signs in with its new key');
+    toast(tr('RENEWED_THIS_BROWSER_SIGNS_IN_WITH'));
     setTimeout(() => location.reload(), 1200);
   } catch (e) { toast(e.message, true); }
 }
@@ -3439,13 +3531,13 @@ function pcmTo(rate, pcm, to) {
 }
 
 async function startCall(chat, ringId) {
-  if (CALL.ws) { toast('Already in a call', true); return; }
-  if (!navigator.mediaDevices || !window.AudioWorkletNode) { toast('Calls are not supported in this browser', true); return; }
+  if (CALL.ws) { toast(tr('ALREADY_IN_A_CALL'), true); return; }
+  if (!navigator.mediaDevices || !window.AudioWorkletNode) { toast(tr('CALLS_ARE_NOT_SUPPORTED_IN_THIS'), true); return; }
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   } catch (e) {
-    toast('Microphone: ' + (e.message || e.name), true);
+    toast(tr('MICROPHONE', { why: e.message || e.name }), true);
     if (ringId) act('call_decline', { chat, id: ringId }).catch(() => {});
     return;
   }
@@ -3454,7 +3546,7 @@ async function startCall(chat, ringId) {
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([CALL_WORKLETS], { type: 'text/javascript' })));
   } catch (e) {
     stream.getTracks().forEach(t => t.stop()); ctx.close();
-    toast('Audio: ' + e.message, true); return;
+    toast(tr('AUDIO', { why: e.message }), true); return;
   }
   const cap = new AudioWorkletNode(ctx, 'bia-cap');
   const play = new AudioWorkletNode(ctx, 'bia-play', { outputChannelCount: [1] });
@@ -3513,20 +3605,20 @@ function endCall(reason) {
   clearInterval(CALL.timer);
   if (CALL.el) CALL.el.remove();
   CALL.el = null;
-  if (reason && reason !== 'they hung up') toast('Call ended: ' + reason);
+  if (reason && reason !== 'they hung up') toast(tr('CALL_ENDED', { why: reason }));
 }
 
 function setCallState(s) {
   CALL.state = s;
   const el = CALL.el && CALL.el.querySelector('.call-state');
-  if (el) el.textContent = { connecting: 'connecting…', ringing: CALL.ringText || 'ringing…', listening: 'listening', speaking: 'bia is speaking' }[s] || s;
+  if (el) el.textContent = { connecting: tr('CONNECTING_SHORT'), ringing: CALL.ringText || tr('RINGING'), listening: 'listening', speaking: tr('BIA_IS_SPEAKING') }[s] || s;
   if (CALL.el) CALL.el.classList.toggle('speaking', s === 'speaking');
 }
 
 function addCaption(who, text) {
   if (!CALL.el || !text) return;
   const box = CALL.el.querySelector('.call-caps');
-  box.appendChild(h('div', { class: 'cap ' + (who === 'bia' ? 'bia' : 'me') }, h('b', {}, who === 'bia' ? 'bia' : 'You'), ' ', text));
+  box.appendChild(h('div', { class: 'cap ' + (who === 'bia' ? 'bia' : 'me') }, h('b', {}, who === 'bia' ? 'bia' : tr('YOU')), ' ', text));
   while (box.children.length > 8) box.firstChild.remove();
   box.scrollTop = box.scrollHeight;
 }
@@ -3534,18 +3626,18 @@ function addCaption(who, text) {
 function showCallUI(chat) {
   const c = S.chats.get(chat) || { title: chatTitle(chat) };
   const time = h('span', { class: 'call-time' }, '0:00');
-  const muteBtn = h('button', { class: 'call-btn', title: 'Mute' }, ic('mic'));
+  const muteBtn = h('button', { class: 'call-btn', title: tr('MUTE') }, ic('mic'));
   muteBtn.onclick = () => {
     CALL.muted = !CALL.muted;
     set(muteBtn, ic(CALL.muted ? 'micOff' : 'mic'));
     muteBtn.classList.toggle('on', CALL.muted);
     if (CALL.ws && CALL.ws.readyState === 1) CALL.ws.send(JSON.stringify({ t: 'mute', on: CALL.muted }));
   };
-  const hang = h('button', { class: 'call-btn hang', title: 'Hang up', onclick: () => endCall() }, ic('phoneOff'));
+  const hang = h('button', { class: 'call-btn hang', title: tr('HANG_UP'), onclick: () => endCall() }, ic('phoneOff'));
   CALL.el = h('div', { class: 'callbox' },
     h('div', { class: 'call-head' },
       biaImg({ class: 'call-ava' }),
-      h('div', { class: 'grow' }, h('div', { class: 'call-title ellipsis' }, 'bia · ' + c.title), h('div', { class: 'call-sub' }, h('span', { class: 'call-state' }, 'connecting…'), ' · ', time))),
+      h('div', { class: 'grow' }, h('div', { class: 'call-title ellipsis' }, 'bia · ' + c.title), h('div', { class: 'call-sub' }, h('span', { class: 'call-state' }, tr('CONNECTING_SHORT')), ' · ', time))),
     h('div', { class: 'call-caps' }),
     h('div', { class: 'call-ctl' }, muteBtn, hang));
   document.body.appendChild(CALL.el);
@@ -3581,11 +3673,11 @@ function showRing(v) {
   RING.el = h('div', { class: 'callbox ringing' },
     h('div', { class: 'call-head' },
       biaImg({ class: 'call-ava' }),
-      h('div', { class: 'grow' }, h('div', { class: 'call-title' }, 'bia is calling…'), h('div', { class: 'call-sub' }, c.title))),
+      h('div', { class: 'grow' }, h('div', { class: 'call-title' }, tr('BIA_IS_CALLING')), h('div', { class: 'call-sub' }, c.title))),
     h('div', { class: 'call-ctl' },
-      h('button', { class: 'call-btn hang', title: 'Decline', onclick: () => { stopRing(); act('call_decline', { chat: v.chat, id: v.id }).catch(() => {}); } }, ic('phoneOff')),
-      h('button', { class: 'call-btn accept', title: 'Answer', onclick: () => { stopRing(); go('chat/' + v.chat); startCall(v.chat, v.id); } }, ic('phone'))));
+      h('button', { class: 'call-btn hang', title: tr('DECLINE'), onclick: () => { stopRing(); act('call_decline', { chat: v.chat, id: v.id }).catch(() => {}); } }, ic('phoneOff')),
+      h('button', { class: 'call-btn accept', title: tr('ANSWER'), onclick: () => { stopRing(); go('chat/' + v.chat); startCall(v.chat, v.id); } }, ic('phone'))));
   document.body.appendChild(RING.el);
   ringTone();
-  if (!isActive() && !NOTIF.sub) showNote('bia is calling', 'Open the chat to answer', 'ring-' + v.chat, 'chat/' + v.chat, true);
+  if (!isActive() && !NOTIF.sub) showNote(tr('BIA_IS_CALLING_TITLE'), tr('OPEN_THE_CHAT_TO_ANSWER'), 'ring-' + v.chat, 'chat/' + v.chat, true);
 }
