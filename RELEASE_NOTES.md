@@ -5,6 +5,16 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.5.10
+
+### Changes
+- A computer that freezes now restarts by itself: when the system has been stuck for 4 minutes, it prints what was stuck and reboots 30 seconds later, instead of waiting for someone to reset it by hand.
+- On VMware (ESXi) the console font is no longer changed at startup (a boot froze at that step), and the console font never holds up bia's own start on any computer.
+- An OS update no longer erases the system journal, and the log of the update before stays next to the current one, so a problem around an update can be looked into afterwards.
+
+### For bia
+- If root says the computer froze or restarted by itself, look at the boot before: journalctl -b -1 -n 200 (and journalctl -k -b -1 | grep -iE "blocked for|lockup|panic" for what was stuck). After an OS update, /bia-update/update.log.1 is the update before this one.
+
 ## 2.5.9
 
 ### Changes

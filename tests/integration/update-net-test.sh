@@ -122,8 +122,10 @@ check "DIR= sources pass through the marker" 'grep -q "case \$dev in DIR=\*)" /w
 
 # the fixed log: a new run starts it afresh, child stderr (the fold) lands in it,
 # and only the log left means an idle boot that does not touch it
+echo "the run before this one" >>/bia-update/update.log
 start_log "start --test"
 check "a new run starts a fresh log" '[ "$(wc -l </bia-update/update.log)" = 1 ] && grep -q "bia-update start --test" /bia-update/update.log'
+check "the run before stays as update.log.1" 'tail -n 1 /bia-update/update.log.1 | grep -q "the run before this one"'
 run_logged sh -c 'echo "fold: 42 files" >&2' 2>/dev/null
 # tee writes the log in the background: give it a moment
 for _ in $(seq 20); do grep -q "fold: 42 files" /bia-update/update.log && break; sleep 0.1; done

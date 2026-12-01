@@ -1,0 +1,13 @@
+[Unit]
+Description=Console font with Cyrillic for the kernel console
+# Nothing orders after this unit: the agent never waits for the font.
+After=systemd-udev-trigger.service local-fs.target network.target
+ConditionPathExists=/usr/local/sbin/bia-console-font
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bia-console-font
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

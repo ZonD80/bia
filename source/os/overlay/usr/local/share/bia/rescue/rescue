@@ -373,11 +373,13 @@ sync
 # ---- copy --------------------------------------------------------------------
 # Kept on the destination (excluded paths are never deleted by --delete):
 # its fstab, hostname, hosts, swap file, machine identity, clock state, the
-# agent's files and /bia-update. Pseudo filesystems keep their directory but not their content.
+# agent's files, /bia-update and the journal (the boots before the update, with
+# the shutdown into this rescue, stay readable). Pseudo filesystems keep their directory but not their content.
 EXCLUDES=(
   --exclude=/proc/* --exclude=/sys/* --exclude=/dev/* --exclude=/run/*
   --exclude=/tmp/* --exclude=/mnt/* --exclude=/media/* --exclude=/lost+found
   --exclude=/swapfile --exclude=/bia-update
+  --exclude=/var/log/journal
   --exclude=/etc/fstab --exclude=/etc/hostname --exclude=/etc/hosts --exclude=/etc/machine-id --exclude=/var/lib/dbus/machine-id
   --exclude=/var/lib/systemd/random-seed
   --exclude=/etc/localtime --exclude=/etc/timezone --exclude=/etc/adjtime

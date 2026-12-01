@@ -156,6 +156,7 @@ in_chroot systemctl enable bia-net.service
 in_chroot systemctl enable bia-net-fallback.service
 in_chroot systemctl enable bia-update.service
 in_chroot systemctl enable bia.service
+in_chroot systemctl enable bia-console-font.service
 in_chroot systemctl enable getty@tty2.service
 in_chroot systemctl enable networking.service
 in_chroot systemctl mask getty@tty1.service

@@ -102,6 +102,8 @@ log_line() {
 start_log() {
   mkdir -p "$UPDATE"
   chmod 700 "$UPDATE"
+  # the previous run's log stays as update.log.1 (an earlier update that went wrong)
+  [ -s "$LOG" ] && mv -f "$LOG" "$LOG.1"
   printf '%s bia-update %s\n' "$(date '+%F %T')" "$*" >"$LOG"
 }
 
@@ -940,7 +942,7 @@ clear_stale_marker() {
 
 # Anything in $UPDATE besides the log (an update, rescue or check to finish or clean up).
 has_work() {
-  [ -d "$UPDATE" ] && [ -n "$(find "$UPDATE" -mindepth 1 -maxdepth 1 ! -name update.log -print -quit 2>/dev/null)" ]
+  [ -d "$UPDATE" ] && [ -n "$(find "$UPDATE" -mindepth 1 -maxdepth 1 ! -name update.log ! -name update.log.1 -print -quit 2>/dev/null)" ]
 }
 
 boot_main() {
@@ -995,7 +997,7 @@ boot_main() {
   # and the rest are no longer needed; update.log stays for the agent to read.
   # Failed states above exit before this point.
   if has_work; then
-    find "$UPDATE" -mindepth 1 -maxdepth 1 ! -name update.log -exec rm -rf {} +
+    find "$UPDATE" -mindepth 1 -maxdepth 1 ! -name update.log ! -name update.log.1 -exec rm -rf {} +
     sync
     say "bia-update: removed $UPDATE (no update in progress; kept $LOG)"
   fi

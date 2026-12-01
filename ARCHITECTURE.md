@@ -978,7 +978,16 @@ does the same from the flash with the internal disk as destination.
 Every step is also appended to `/bia-update/update.log` (the consoles and the
 tool keep their output): `bia-update` start/rescue/fsck begin it afresh, the
 rescue image appends its run, the unfold boot appends its lines, and the final
-cleanup keeps it, so the agent tails one file instead of probing.
+cleanup keeps it, so the agent tails one file instead of probing. The run
+before stays as `update.log.1`. The rescue copy keeps the destination's
+`/var/log/journal`, so the boots before an update (and its shutdown) stay
+readable.
+
+Hangs (Jessica on ESXi, 2026-12-01: a boot froze with `bia.service` stuck in its
+`setfont` step and PID 1 unresponsive): the console font is its own unit
+(`bia-console-font.service`, skipped on vmwgfx) that nothing waits for;
+`/etc/sysctl.d/90-bia-hang.conf` makes a kernel task stuck 240 s (or a soft
+lockup) print its stack and reboot 30 s later; journald syncs every 15 s.
 `tests/e2e/update-e2e.sh` (`make update-e2e`) tests disk, flash and rescue cases
 in QEMU (passing on arm64).
 
