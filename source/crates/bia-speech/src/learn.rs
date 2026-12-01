@@ -415,6 +415,21 @@ pub fn auto_learn(code: &str) -> Option<String> {
     ))
 }
 
+/// A language bia has not learned was heard on a call: the model asks the caller whether to
+/// switch, and learns it only when they say yes (a wrong guess costs one question, not a
+/// download and a call in the wrong language). None when the language is ignored or
+/// discovery is off. Asked at most once per call (the call's language state).
+pub fn ask_notice(code: &str) -> Option<String> {
+    let reg = registry::current();
+    if reg.ignored.iter().any(|x| x == code) || !reg.settings.discovery {
+        return None;
+    }
+    let name = langs::name(code);
+    Some(format!(
+        "[language heard: {code} ({name}) — the caller seems to be speaking {name}, which you have not learned yet. Ask them, in the language you are speaking with them now, e.g. \"I think you're speaking {name}, should I switch?\" If yes: lang_install(lang=\"{code}\") (lang MCP), then answer in {name} (call_say with lang=\"{code}\"); what they say is transcribed in {name} from then on. If no: carry on as you were; this is not asked again in this call.]"
+    ))
+}
+
 /// The owner's language (chosen when the stick was flashed): the default for speech,
 /// learned for hearing at once, and its voice installed in the background, retried
 /// every minute for a day while there is no network yet.

@@ -751,6 +751,7 @@ impl CallLoopState {
         }
         .ok_or("call audio not running")?;
         if Calls::global().is_speaking() {
+            bia_speech::callrec::note("voice cancelled");
             Tg::global().inbound("system", chat_id, "", "[voice cancelled]");
         }
         self.speak_gen = self.speak_gen.wrapping_add(1);
@@ -797,6 +798,7 @@ impl CallLoopState {
             let chat = active.chat_id;
             let user = active.user_id;
             if Calls::global().is_speaking() {
+                bia_speech::callrec::note("voice cancelled");
                 Tg::global().inbound("system", chat, "", "[voice cancelled]");
             }
             self.stop_speaking(&mut active.audio);

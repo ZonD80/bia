@@ -308,6 +308,7 @@ pub fn say(chat: &str, text: &str, lang: &str) -> Result<String, String> {
         (audio.begin(a.utterance), was)
     };
     if was_speaking {
+        bia_speech::callrec::note("voice cancelled");
         inbound::inbound("system", chat, "", "[voice cancelled]", 0);
     }
     if let Ok(mut g) = spoken().lock() {

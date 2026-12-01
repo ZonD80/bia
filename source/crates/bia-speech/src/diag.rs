@@ -26,9 +26,11 @@ pub fn log(who: &str, msg: impl AsRef<str>) {
         .unwrap_or_default();
     let (s, ms) = (now.as_secs(), now.subsec_millis());
     let hms = format!("{:02}:{:02}:{:02}.{ms:03}", (s / 3600) % 24, (s / 60) % 60, s % 60);
+    let line = format!("{hms}Z {who}: {}", msg.as_ref().replace('\n', " "));
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
-        let _ = writeln!(f, "{hms}Z {who}: {}", msg.as_ref().replace('\n', " "));
+        let _ = writeln!(f, "{line}");
     }
+    crate::callrec::diag(&line);
 }
 
 /// Last `n` lines of the log.

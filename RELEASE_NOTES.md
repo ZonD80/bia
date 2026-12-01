@@ -5,6 +5,18 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.5.9
+
+### Changes
+- Voice calls understand which language is spoken much better: a dedicated language model (SpeechBrain VoxLingua107, 22 MB, in the image) now decides, together with the old one, which of bia's languages each phrase is in. On phone-quality audio it picks the right one about 94% of the time instead of about 60%, so English no longer flips to Chinese, Tagalog or Russian in the middle of a call.
+- When a caller speaks a language bia has not learned, bia asks them first ("I think you're speaking Spanish, should I switch?") and learns it only if they say yes, instead of switching on its own.
+- The last 3 calls on Telegram, WhatsApp, Messenger, Instagram and MAX are kept for checking afterwards in files/speech/calls/<time>/: what the other side said (peer.wav), what bia said (bia.wav), and how each phrase was understood (events.jsonl, speech.log).
+- The call transcript sent to the chat after a call shows bia's own name (e.g. "Fred:") instead of "bia:" when it has one.
+
+### For bia
+- In a call, [language heard: …] means the caller seems to speak a language you have not learned: ask them, in the language you speak with them now, whether to switch. If yes: lang_install(lang="…"), then answer with call_say lang="…"; if no, carry on.
+- When someone says a call went wrong (not understood, wrong language), look at the newest folder in files/speech/calls/: events.jsonl has each phrase's language decision and text, peer.wav what they said.
+
 ## 2.5.8
 
 ### Changes

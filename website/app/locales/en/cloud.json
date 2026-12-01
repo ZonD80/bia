@@ -11,11 +11,11 @@
   "pay_as_you_go": "Pay as you go",
   "one_balance_no_plan": "One balance, no plan",
   "its_computer": "Its computer",
-  "17_99_a_month_vat_for": "<0>€17.99 a month</0> + VAT for 2 vCores, 4 GB memory and a 50 GB disk, billed from the balance every two weeks (€8.30). Enlarge it any time; it keeps everything.",
+  "17_99_a_month_vat_for": "<0>€11.99 a month</0> + VAT for 2 vCores, 4 GB memory and an 80 GB disk, billed from the balance every two weeks (€5.53). Enlarge it any time; it keeps everything.",
   "its_brain": "Its brain",
   "it_starts_on_deepseek_paid_from": "It starts on DeepSeek, paid from the balance at the AI provider’s price + 10%. Ask the bia for any other brain, or to switch to your own key or ChatGPT subscription.",
   "to_start": "To start",
-  "the_first_two_weeks_of_its": "The first two weeks of its computer and €10 on the balance: <0>€18.30</0> + VAT. Unused money carries over; the first bia’s payment comes back within 14 days if you change your mind.",
+  "the_first_two_weeks_of_its": "The first two weeks of its computer and €10 on the balance: <0>€15.53</0> + VAT. Unused money carries over; the first bia’s payment comes back within 14 days if you change your mind.",
   "prices_are_drafts_during_early_access": "Prices are drafts during early access. The current ones are always on <0>the bia cloud pricing page</0>.",
   "still_yours": "Still yours",
   "we_run_the_computer_the_bia": "We run the computer. The bia is yours.",
@@ -35,5 +35,5 @@
   "say_hello": "Say hello",
   "its_own_server_starts_and_bia": "Its own server starts and bia moves in — about half an hour. Collect its key, open it in the bia deploy app, and you are off.",
   "bia_cloud_a_bia_on_its": "bia cloud — a bia on its own server, run for you",
-  "bia_cloud_gives_a_bia_its": "bia cloud gives a bia its own server, kept running and backed up, with pay-as-you-go billing from €17.99 a month. Only you hold its key; take it home any time."
+  "bia_cloud_gives_a_bia_its": "bia cloud gives a bia its own server, kept running and backed up, with pay-as-you-go billing from €11.99 a month. Only you hold its key; take it home any time."
 }

@@ -5,6 +5,7 @@ members = [
     "source/crates/bia-pki",
     "source/crates/bia-mcp",
     "source/crates/bia-ocr",
+    "source/crates/bia-ort",
     "source/crates/bia-mcp-system",
     "source/crates/bia-mcp-telegram",
     "source/crates/bia-mcp-whatsapp",
@@ -25,7 +26,7 @@ members = [
 ]
 
 [workspace.package]
-version = "2.5.8"
+version = "2.5.9"
 edition = "2021"
 license = "GPL-3.0-only"
 

@@ -12,3 +12,4 @@ png = "0.18"
 sha2 = "0.10"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-27"] }
+bia-ort = { path = "../bia-ort" }

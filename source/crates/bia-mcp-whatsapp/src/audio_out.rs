@@ -153,6 +153,8 @@ fn pace(
     stop: Arc<AtomicBool>,
     on_done: impl Fn(u64),
 ) {
+    // what bia sends, kept with the last calls (bia_speech::callrec)
+    let mut rec = bia_speech::callrec::Track::open("bia", RATE);
     let mut next = Instant::now();
     while !stop.load(Ordering::Relaxed) {
         next += FRAME;
@@ -169,6 +171,7 @@ fn pace(
             let n = q.pcm.len().min(FRAME_SAMPLES);
             frame.extend(q.pcm.drain(..n));
             frame.resize(FRAME_SAMPLES, 0);
+            rec.write(&frame);
             if q.playing && !q.producing && q.pcm.is_empty() {
                 q.playing = false;
                 Some(q.gen)

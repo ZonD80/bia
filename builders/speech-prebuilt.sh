@@ -147,6 +147,16 @@ phonon-40m-es 257674d39c434e286ce97746702ef005d02bb32bb7a61f07f04c26a2e336f34a
 phonon-40m-pt e8c36a26f4d211702c952803a99fe92f19e3113803b00b55274d6f849a3144b6
 PINS
 
+# Spoken language identification for calls: SpeechBrain VoxLingua107 ECAPA (Apache 2.0), exported
+# to ONNX with its front end and quantized to int8 by tools/lid/export.py; mirrored on bia's release.
+LID_URL="https://github.com/zond80/bia/releases/download/lid-models-2026-12-01/voxlingua107-ecapa-lid.tar.bz2"
+echo "== speech: call language identification (SpeechBrain VoxLingua107 ECAPA, int8)"
+fetch "$LID_URL" "$CACHE/voxlingua107-ecapa-lid.tar.bz2"
+verify "$CACHE/voxlingua107-ecapa-lid.tar.bz2" 7378a0c75534bd310104b6f8a53c5a4f6d1b80440c9deb73ef40f4ebb94a1d68
+rm -rf "$DEST/lid"
+tar -xjf "$CACHE/voxlingua107-ecapa-lid.tar.bz2" -C "$DEST"
+[ -f "$DEST/lid/voxlingua107-ecapa.int8.onnx" ] || { echo "no lid/voxlingua107-ecapa.int8.onnx in the archive"; exit 1; }
+
 echo "== speech: ntgcalls $NTGCALLS_VER (shared lib for guest + build cache)"
 fetch "$NTG_BASE/$NTG_SHARED_ASSET" "$CACHE/$NTGCALLS_VER-$NTG_SHARED_ASSET"
 rm -rf "$CACHE/ntg-shared-unpack"

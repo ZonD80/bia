@@ -11,11 +11,11 @@
   "pay_as_you_go": "Pagament per ús",
   "one_balance_no_plan": "Un saldo, sense pla",
   "its_computer": "El seu ordinador",
-  "17_99_a_month_vat_for": "<0>17,99 € al mes</0> + IVA per 2 vCores, 4 GB de memòria i un disc de 50 GB, facturat del saldo cada dues setmanes (8,30 €). Amplia’l quan vulguis; ho conserva tot.",
+  "17_99_a_month_vat_for": "<0>11,99 € al mes</0> + IVA per 2 vCores, 4 GB de memòria i un disc de 80 GB, facturat del saldo cada dues setmanes (5,53 €). Amplia’l quan vulguis; ho conserva tot.",
   "its_brain": "El seu cervell",
   "it_starts_on_deepseek_paid_from": "Comença amb DeepSeek, pagat del saldo al preu del proveïdor d’IA + 10 %. Demana al bia qualsevol altre cervell, o que canviï a la teva pròpia clau o subscripció de ChatGPT.",
   "to_start": "Per començar",
-  "the_first_two_weeks_of_its": "Les dues primeres setmanes del seu ordinador i 10 € de saldo: <0>18,30 €</0> + IVA. Els diners sense usar s’acumulen; el pagament del primer bia es torna en 14 dies si canvies d’idea.",
+  "the_first_two_weeks_of_its": "Les dues primeres setmanes del seu ordinador i 10 € de saldo: <0>15,53 €</0> + IVA. Els diners sense usar s’acumulen; el pagament del primer bia es torna en 14 dies si canvies d’idea.",
   "prices_are_drafts_during_early_access": "Els preus són provisionals durant l’accés anticipat. Els vigents són sempre a <0>la pàgina de preus de bia cloud</0>.",
   "still_yours": "Continua sent teu",
   "we_run_the_computer_the_bia": "Nosaltres mantenim l’ordinador. El bia és teu.",
@@ -35,5 +35,5 @@
   "say_hello": "Digues hola",
   "its_own_server_starts_and_bia": "Arrenca el seu propi servidor i bia s’hi instal·la: una mitja hora. Recull la seva clau, obre’l a l’aplicació bia deploy, i ja està.",
   "bia_cloud_a_bia_on_its": "bia cloud — un bia al seu propi servidor, mantingut per nosaltres",
-  "bia_cloud_gives_a_bia_its": "bia cloud dona a un bia el seu propi servidor, en marxa i amb còpia de seguretat, amb pagament per ús des de 17,99 € al mes. Només tu tens la seva clau; emporta-te’l a casa quan vulguis."
+  "bia_cloud_gives_a_bia_its": "bia cloud dona a un bia el seu propi servidor, en marxa i amb còpia de seguretat, amb pagament per ús des de 11,99 € al mes. Només tu tens la seva clau; emporta-te’l a casa quan vulguis."
 }

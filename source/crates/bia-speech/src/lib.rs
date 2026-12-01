@@ -9,6 +9,7 @@
 pub mod acks;
 pub mod audio;
 pub mod calllog;
+pub mod callrec;
 pub mod catalog;
 pub mod contacts;
 pub mod diag;
@@ -17,6 +18,7 @@ pub mod idle;
 pub mod input;
 pub mod langs;
 pub mod learn;
+pub mod lid;
 pub mod listen;
 pub mod models;
 pub mod paths;

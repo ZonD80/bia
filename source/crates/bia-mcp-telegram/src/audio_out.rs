@@ -151,6 +151,9 @@ fn pace(
         height: 0,
     };
     let mut frame = [0u8; FRAME_SAMPLES * 2];
+    // what bia sends, kept with the last calls (bia_speech::callrec)
+    let mut rec = bia_speech::callrec::Track::open("bia", RATE);
+    let mut pcm = [0i16; FRAME_SAMPLES];
     let mut next = Instant::now();
     let mut errors = 0u64;
     let mut stalls = 0u64;
@@ -176,8 +179,11 @@ fn pace(
             let n = q.pcm.len().min(FRAME_SAMPLES);
             for (i, s) in q.pcm.drain(..n).enumerate() {
                 frame[i * 2..i * 2 + 2].copy_from_slice(&s.to_le_bytes());
+                pcm[i] = s;
             }
             frame[n * 2..].fill(0);
+            pcm[n..].fill(0);
+            rec.write(&pcm);
             if q.playing && !q.producing && q.pcm.is_empty() {
                 q.playing = false;
                 Some(q.gen)

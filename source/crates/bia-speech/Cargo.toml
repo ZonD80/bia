@@ -14,3 +14,6 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 # Gradium Phonon (on-device streaming TTS, Rust runtime; models have their own licences)
 ptts = { version = "0.7.1", default-features = false, features = ["hf"] }
 xn = "0.2.14"
+# language identification for calls (SpeechBrain ECAPA on the image's onnxruntime, as bia-ocr)
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-27"] }
+bia-ort = { path = "../bia-ort" }

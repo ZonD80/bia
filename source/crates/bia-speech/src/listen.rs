@@ -43,6 +43,8 @@ pub struct Listener {
     pre: Option<mpsc::Receiver<pipeline::Pre>>,
     /// The call's language, fixed by bia: every phrase is decoded in it, no detection.
     forced: Option<String>,
+    /// The incoming audio as received, kept with the last calls (`callrec`).
+    rec: crate::callrec::Track,
 }
 
 pub struct Utterance {
@@ -53,6 +55,9 @@ pub struct Utterance {
     /// Found ahead for an utterance of one segment.
     pre: Option<mpsc::Receiver<pipeline::Pre>>,
     forced: Option<String>,
+    /// Recording track and the utterance's start in the call (seconds), for events.jsonl.
+    track: String,
+    at: f32,
 }
 
 /// Audio before the VAD noticed speech, fed first (Silero reports a start a little late).
@@ -151,6 +156,7 @@ impl Listener {
             live: reg.asr.get(&reg.asr_call).filter(|a| a.kind == models::ONLINE).and_then(|_| Live::start(reg.asr_call.clone())),
             pre: None,
             forced: None,
+            rec: crate::callrec::Track::open("peer", rate),
         })
     }
 
@@ -192,6 +198,7 @@ impl Listener {
     pub fn push(&mut self, pcm: &[i16]) -> Option<Utterance> {
         // a live call keeps its models loaded through long silences
         crate::idle::touch();
+        self.rec.write(pcm);
         let x = self.to_16k(pcm);
         self.fed += x.len();
         self.audio.extend_from_slice(&x);
@@ -243,7 +250,9 @@ impl Listener {
             let pieces = join_close(std::mem::take(&mut self.pieces), &self.audio, self.audio_at);
             let live = self.live.as_mut().and_then(Live::finish);
             let pre = self.pre.take().filter(|_| pieces.len() == 1);
-            return Some(Utterance { pieces, state: self.state.clone(), live, pre, forced: self.forced.clone() });
+            let at = self.rec.start + pieces.first().map_or(0.0, |p| p.start as f32 / 16_000.0);
+            let track = self.rec.name.clone();
+            return Some(Utterance { pieces, state: self.state.clone(), live, pre, forced: self.forced.clone(), track, at });
         }
         None
     }
@@ -317,18 +326,35 @@ impl Utterance {
     /// is off (web calls, where the browser's echo cancellation may let bia through).
     pub fn transcribe_call(self, echo: Option<&str>, speaker_key: Option<&str>, echo_always: bool) -> Result<Heard, String> {
         models::nice_thread();
+        let secs = self.secs();
         let reg = registry::current();
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let asr = reg.asr_call.clone();
         let pre = self.pre.and_then(|r| r.recv_timeout(std::time::Duration::from_secs(10)).ok());
         let opts = Opts { asr: &asr, forced: self.forced.as_deref(), echo, speaker_key, echo_always, live: self.live.as_ref(), pre: pre.as_ref() };
-        let mut heard = pipeline::transcribe(&reg, self.pieces, &mut st, &opts)?;
-        // A new language on a call: learn it now; the next phrases route to it.
-        if let Some(l) = &heard.new_lang {
-            heard.notice = crate::learn::auto_learn(l);
-            if heard.notice.is_some() {
-                st.current = l.clone();
+        let mut heard = match pipeline::transcribe(&reg, self.pieces, &mut st, &opts) {
+            Ok(h) => h,
+            Err(e) => {
+                crate::callrec::event(serde_json::json!({"track": self.track, "at": self.at, "secs": secs, "error": e}));
+                return Err(e);
             }
+        };
+        crate::callrec::event(serde_json::json!({
+            "track": self.track,
+            "at": (self.at * 100.0).round() / 100.0,
+            "secs": (secs * 100.0).round() / 100.0,
+            "lid": heard.lid,
+            "sb": heard.sb,
+            "routes": heard.routes,
+            "new_lang": heard.new_lang,
+            "current": st.current,
+            "text": heard.text(),
+            "dropped": heard.dropped,
+        }));
+        // A new language on a call: the model asks the caller whether to switch (and
+        // learns it on a yes); until then the phrases stay in the call's language.
+        if let Some(l) = &heard.new_lang {
+            heard.notice = crate::learn::ask_notice(l);
         }
         Ok(heard)
     }

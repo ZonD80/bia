@@ -384,6 +384,7 @@ impl Calls {
             return Err("no active or pending call".into());
         };
         if was_speaking {
+            bia_speech::callrec::note("voice cancelled");
             wa.inbound("system", &a.key, "", "[voice cancelled]");
         }
         // hangup() is local-only; terminate sends <terminate> so the peer drops too.
@@ -430,6 +431,7 @@ impl Calls {
             (feed, was)
         };
         if was_speaking {
+            bia_speech::callrec::note("voice cancelled");
             wa.inbound("system", &key, "", "[voice cancelled]");
         }
         // Synthesis runs on the TTS thread and streams into the call's pacer;

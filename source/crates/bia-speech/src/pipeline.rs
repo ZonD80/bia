@@ -20,6 +20,9 @@ const RATE: f32 = 16_000.0;
 const LID_MIN_SECS: f32 = 1.0;
 /// A segment this long switches the language on its own; shorter ones need two in a row.
 const SWITCH_SECS: f32 = 1.5;
+/// Calls with the SpeechBrain model: another learned language takes over from the current
+/// one only with this share of the two languages' probability.
+const SWITCH_SHARE: f32 = 0.8;
 /// A not-installed language is transcribed in that language only from this long a
 /// segment (or once discovery has enough evidence); otherwise the current one is used.
 const FOREIGN_SECS: f32 = 3.0;
@@ -102,6 +105,36 @@ impl LangState {
         Some(found)
     }
 
+    /// Calls: the language of a segment from Whisper's best guess over all languages and
+    /// the SpeechBrain scores (None: no model, Whisper alone as before). SpeechBrain
+    /// chooses among the learned languages and the current one, the current one unless
+    /// another clearly leads. A language bia has not learned is taken only when Whisper
+    /// names it and SpeechBrain rates it above every learned one (alone, SpeechBrain hears
+    /// Russian phone calls as Belarusian, and Whisper's guess on a short phrase is noise).
+    fn call_lang(&self, reg: &Registry, whisper: Option<&str>, sb: Option<&crate::lid::Scores>) -> Option<String> {
+        let Some(sb) = sb else { return whisper.map(str::to_string) };
+        let known: Vec<&str> = reg
+            .enabled
+            .iter()
+            .map(String::as_str)
+            .chain([self.current.as_str()])
+            .filter(|l| langs::can_hear(l))
+            .collect();
+        let Some((best, _)) = sb.best_of(known.iter().copied()) else {
+            return whisper.map(str::to_string);
+        };
+        if let Some(w) = whisper.filter(|w| !reg.is_enabled(w) && *w != self.current && langs::can_hear(w)) {
+            if crate::lid::LABELS.contains(&w) && sb.of(w) > sb.of(&best) {
+                return Some(w.to_string());
+            }
+        }
+        let (pb, pc) = (sb.of(&best), sb.of(&self.current));
+        if best != self.current && crate::lid::LABELS.contains(&self.current.as_str()) && pb < SWITCH_SHARE * (pb + pc) {
+            return Some(self.current.clone());
+        }
+        Some(best)
+    }
+
     /// How to transcribe a segment that language identification put in `lid`.
     fn route(&mut self, reg: &Registry, lid: Option<&str>, secs: f32) -> Route {
         let Some(l) = lid.filter(|l| langs::can_hear(l)) else {
@@ -169,6 +202,12 @@ pub struct Heard {
     pub unclear_secs: f32,
     pub model: String,
     pub ms: u64,
+    /// Calls: language identification per segment and the routes taken (`en`, `tl?/auto`),
+    /// for the call recording.
+    pub lid: Vec<Option<String>>,
+    pub routes: Vec<String>,
+    /// Calls: SpeechBrain's top languages per identified segment (`en 0.78, la 0.21, …`).
+    pub sb: Vec<String>,
 }
 
 impl Heard {
@@ -271,6 +310,8 @@ pub struct Opts<'a> {
 pub struct Pre {
     /// What tiny heard (cleaned audio when denoise is on); None under 0.6 s.
     pub lang: Option<String>,
+    /// SpeechBrain's scores of the same audio (when its model is there).
+    pub scores: Option<crate::lid::Scores>,
 }
 
 /// [`Pre`] for a call segment (the same cleaning and detection `transcribe` does).
@@ -286,11 +327,20 @@ pub fn prepare(reg: &Registry, samples: &[f32]) -> Pre {
         .flatten()
         .and_then(|d| d.lock().ok().and_then(|d| d.run(samples).ok()))
         .filter(|c| !c.is_empty());
+    let audio = clean.as_deref().unwrap_or(samples);
     let lang = models::slid(reg)
         .ok()
-        .and_then(|s| s.lock().ok().and_then(|s| s.detect(clean.as_deref().unwrap_or(samples)).ok()))
+        .and_then(|s| s.lock().ok().and_then(|s| s.detect(audio).ok()))
         .filter(|l| !l.is_empty());
-    Pre { lang }
+    Pre { lang, scores: sb_scores(audio) }
+}
+
+/// SpeechBrain scores for a call segment; None without the model (or on an error, logged).
+fn sb_scores(audio: &[f32]) -> Option<crate::lid::Scores> {
+    if !crate::lid::available() {
+        return None;
+    }
+    crate::lid::scores(audio).map_err(|e| crate::diag::log("speech", format!("lid: {e}"))).ok()
 }
 
 fn secs(n: usize) -> f32 {
@@ -371,14 +421,17 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
     let t_clean = t0.elapsed().as_millis();
     // Language per segment.
     let mut lid: Vec<Option<String>> = vec![None; pieces.len()];
+    let mut sb_top: Vec<Vec<(String, f32)>> = Vec::new();
     let mut all_weak = false;
     if let Some(f) = opts.forced {
         lid.iter_mut().for_each(|l| *l = Some(f.to_string()));
     } else if let Some(p) = pre {
+        let l = if st.file { p.lang.clone() } else { st.call_lang(reg, p.lang.as_deref(), p.scores.as_ref()) };
+        sb_top.push(p.scores.as_ref().map(|s| s.top(3)).unwrap_or_default());
         if heard.secs >= LID_MIN_SECS {
-            lid[0] = p.lang.clone();
-        } else if let Some(l) = p.lang.as_ref().filter(|l| heard.secs >= 0.6 && reg.is_enabled(l)) {
-            lid[0] = Some(l.clone());
+            lid[0] = l;
+        } else if let Some(l) = l.filter(|l| heard.secs >= 0.6 && reg.is_enabled(l)) {
+            lid[0] = Some(l);
             all_weak = true;
         }
     } else {
@@ -387,14 +440,20 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
         let slid = slid.lock().map_err(|_| "slid lock")?;
         for (i, c) in clean.iter().enumerate() {
             if secs(c.len()) >= LID_MIN_SECS {
-                lid[i] = slid.detect(c).ok().filter(|l| !l.is_empty());
+                let w = slid.detect(c).ok().filter(|l| !l.is_empty());
+                let sb = if st.file { None } else { sb_scores(c) };
+                sb_top.push(sb.as_ref().map(|s| s.top(3)).unwrap_or_default());
+                lid[i] = if st.file { w } else { st.call_lang(reg, w.as_deref(), sb.as_ref()) };
             }
         }
         if lid.iter().all(Option::is_none) && heard.secs >= 0.6 {
             // Only short segments: detect once over all of them (weak; not counted
             // as discovery evidence, and only a learned language is trusted).
             let all = concat(clean.iter().map(Vec::as_slice));
-            if let Ok(l) = slid.detect(&all) {
+            let w = slid.detect(&all).ok().filter(|l| !l.is_empty());
+            let sb = if st.file { None } else { sb_scores(&all) };
+            sb_top.push(sb.as_ref().map(|s| s.top(3)).unwrap_or_default());
+            if let Some(l) = if st.file { w } else { st.call_lang(reg, w.as_deref(), sb.as_ref()) } {
                 if !l.is_empty() && reg.is_enabled(&l) {
                     lid.iter_mut().for_each(|x| *x = Some(l.clone()));
                     all_weak = true;
@@ -443,14 +502,18 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
     if opts.forced.is_none() {
         heard.new_lang = st.discover(reg);
     }
+    heard.lid = lid.clone();
+    heard.sb = sb_top.iter().filter(|t| !t.is_empty()).map(|t| t.iter().map(|(l, p)| format!("{l} {p:.2}")).collect::<Vec<_>>().join(", ")).collect();
+    heard.routes = routed.iter().map(|r| format!("{}{}/{}", r.lang, if r.installed { "" } else { "?" }, if r.decode.is_empty() { "auto" } else { &r.decode })).collect();
     crate::diag::log(
         "speech",
         format!(
-            "{:.1}s in {} segment(s); lid={:?}; routes={:?}; current={} (clean {} ms, lid {} ms{})",
+            "{:.1}s in {} segment(s); lid={:?}; sb={:?}; routes={:?}; current={} (clean {} ms, lid {} ms{})",
             heard.secs,
             pieces.len(),
             lid,
-            routed.iter().map(|r| format!("{}{}/{}", r.lang, if r.installed { "" } else { "?" }, if r.decode.is_empty() { "auto" } else { &r.decode })).collect::<Vec<_>>(),
+            heard.sb,
+            heard.routes,
             st.current,
             t_clean,
             t0.elapsed().as_millis() - t_clean,
@@ -943,6 +1006,40 @@ pub fn voice_print(path: &std::path::Path) -> Result<Vec<f32>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sb(p: &[(&str, f32)]) -> crate::lid::Scores {
+        let mut v = vec![0.0; crate::lid::LABELS.len()];
+        for (l, x) in p {
+            v[crate::lid::LABELS.iter().position(|y| y == l).unwrap()] = *x;
+        }
+        crate::lid::Scores(v)
+    }
+
+    #[test]
+    fn call_language_from_both_models() {
+        let mut reg = Registry::default();
+        reg.enabled = vec!["en".into(), "ru".into()];
+        let mut st = LangState::new("en");
+        // Fred's call: English heard as Tagalog/Chinese by tiny; SpeechBrain says English
+        let en = sb(&[("en", 0.5), ("la", 0.3), ("tl", 0.05), ("ru", 0.02)]);
+        assert_eq!(st.call_lang(&reg, Some("tl"), Some(&en)).as_deref(), Some("en"));
+        assert_eq!(st.call_lang(&reg, Some("zh"), Some(&en)).as_deref(), Some("en"));
+        // Russian phone audio: SpeechBrain's own best is Belarusian, but only learned ones count
+        let ru = sb(&[("be", 0.6), ("ru", 0.3), ("en", 0.01)]);
+        assert_eq!(st.call_lang(&reg, Some("ru"), Some(&ru)).as_deref(), Some("ru"));
+        // ...and Whisper saying "be" is not enough: be must beat the learned ones (it does here)
+        assert_eq!(st.call_lang(&reg, Some("be"), Some(&ru)).as_deref(), Some("be"));
+        // a narrow lead does not switch away from the current language
+        let close = sb(&[("ru", 0.35), ("en", 0.25)]);
+        assert_eq!(st.call_lang(&reg, None, Some(&close)).as_deref(), Some("en"));
+        st.current = "ru".into();
+        assert_eq!(st.call_lang(&reg, None, Some(&close)).as_deref(), Some("ru"));
+        // a new language: Whisper names it and SpeechBrain rates it above the learned ones
+        let es = sb(&[("es", 0.6), ("gl", 0.3), ("en", 0.02)]);
+        assert_eq!(st.call_lang(&reg, Some("es"), Some(&es)).as_deref(), Some("es"));
+        // Whisper alone (no model) as before
+        assert_eq!(st.call_lang(&reg, Some("tl"), None).as_deref(), Some("tl"));
+    }
 
     #[test]
     fn a_call_phrase_goes_to_a_model_of_its_language() {

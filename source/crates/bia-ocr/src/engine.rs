@@ -1,16 +1,12 @@
 //! Detection (DB) and recognition (CTC) the way RapidOCR runs PP-OCR, simplified for
 //! screen text, which is never rotated: boxes are axis-aligned.
 use crate::{models, Line, Rect, Word};
-use ort::environment::Environment;
 use ort::session::Session;
 use ort::value::Tensor;
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
-
-/// The onnxruntime the image ships for speech (sherpa-onnx).
-const ORT_LIB: &str = "/usr/local/lib/bia/speech/lib/libonnxruntime.so";
 
 /// Recognized lines below this mean score are dropped (RapidOCR's text_score).
 const MIN_SCORE: f32 = 0.5;
@@ -21,20 +17,6 @@ struct Model {
     chars: Vec<String>,
 }
 
-fn env() -> Result<&'static Environment, String> {
-    static ENV: OnceLock<Result<Environment, String>> = OnceLock::new();
-    ENV.get_or_init(|| {
-        let lib = std::env::var("BIA_ONNXRUNTIME").unwrap_or_else(|_| ORT_LIB.into());
-        ort::init_from(&lib)
-            .map_err(|e| format!("onnxruntime {lib}: {e}"))?
-            .with_name("bia-ocr")
-            .build()
-            .map_err(|e| format!("onnxruntime: {e}"))
-    })
-    .as_ref()
-    .map_err(Clone::clone)
-}
-
 /// Runs `f` with the model `name`, loading it once.
 fn with_model<T>(name: &str, f: impl FnOnce(&mut Model) -> Result<T, String>) -> Result<T, String> {
     static MODELS: OnceLock<Mutex<HashMap<String, Model>>> = OnceLock::new();
@@ -42,7 +24,7 @@ fn with_model<T>(name: &str, f: impl FnOnce(&mut Model) -> Result<T, String>) ->
     if !models.contains_key(name) {
         let path = models::path(name).ok_or_else(|| format!("no OCR model {name}"))?;
         let threads = std::thread::available_parallelism().map(|n| n.get().min(4)).unwrap_or(2);
-        let session = Session::builder(env()?)
+        let session = Session::builder(bia_ort::env()?)
             .map_err(|e| e.to_string())?
             // the CPU as RapidOCR runs it (ort's default may pick a reduced-precision NPU)
             .with_auto_device(ort::session::builder::AutoDevicePolicy::PreferCPU)
