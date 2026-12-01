@@ -31,6 +31,26 @@
       </div>
     </section>
 
+    <!-- proof strip -->
+    <section class="proof" :aria-label="$t('home:a_social_harness_agent')">
+      <div class="container proof__row">
+        <template v-for="p in proof" :key="p.big">
+          <NuxtLink v-if="p.to" class="proof__item proof__item--link" :to="$lp(p.to)">
+            <strong>{{ p.big }}</strong>
+            <span>{{ p.text }}</span>
+          </NuxtLink>
+          <a v-else-if="p.href" class="proof__item proof__item--link" :href="p.href" target="_blank" rel="noopener">
+            <strong>{{ p.big }}</strong>
+            <span>{{ p.text }}</span>
+          </a>
+          <div v-else class="proof__item">
+            <strong>{{ p.big }}</strong>
+            <span>{{ p.text }}</span>
+          </div>
+        </template>
+      </div>
+    </section>
+
     <!-- social harness -->
     <section class="section">
       <div class="container">
@@ -48,6 +68,30 @@
         </div>
         <div class="btn-row center">
           <NuxtLink class="btn btn--ghost" :to="$lp('/features')">{{ $t('home:everything_bia_can_do') }}</NuxtLink>
+        </div>
+      </div>
+    </section>
+
+    <!-- compared with a typical assistant -->
+    <section class="section section--sky">
+      <div class="container">
+        <span class="eyebrow">{{ $t('home:cmp_eyebrow') }}</span>
+        <h2 class="section-title">{{ $t('home:cmp_title') }}</h2>
+        <p class="section-lead">{{ $t('home:cmp_lead') }}</p>
+        <div class="cmp card" role="table">
+          <div class="cmp__row cmp__head" role="row">
+            <span role="columnheader" />
+            <span role="columnheader">{{ $t('home:cmp_typical') }}</span>
+            <span role="columnheader" class="cmp__bia"><PotatoMark label="" class="cmp__mark" />bia</span>
+          </div>
+          <div v-for="r in compare" :key="r.topic" class="cmp__row" role="row">
+            <span role="rowheader" class="cmp__topic">{{ r.topic }}</span>
+            <span role="cell" class="cmp__them">{{ r.them }}</span>
+            <span role="cell" class="cmp__us">{{ r.us }}</span>
+          </div>
+        </div>
+        <div class="btn-row center">
+          <NuxtLink class="btn btn--ghost" :to="$lp('/why-bia')">{{ $t('home:cmp_more') }}</NuxtLink>
         </div>
       </div>
     </section>
@@ -70,6 +114,29 @@
         </div>
         <div class="btn-row center">
           <NuxtLink class="btn btn--primary" :to="$lp('/fred')">{{ $t('home:read_freds_story_in_his_words') }}</NuxtLink>
+        </div>
+      </div>
+    </section>
+
+    <!-- research -->
+    <section class="section research">
+      <div class="container">
+        <span class="eyebrow">{{ $t('home:res_eyebrow') }}</span>
+        <h2 class="section-title">{{ $t('home:res_title') }}</h2>
+        <p class="section-lead">{{ $t('home:res_lead') }}</p>
+        <div class="grid grid--3 research__stats">
+          <div v-for="s in research" :key="s.big" class="card research__stat">
+            <strong>{{ s.big }}</strong>
+            <p>{{ s.text }}</p>
+          </div>
+        </div>
+        <p class="research__finding">{{ $t('home:res_finding') }}</p>
+        <p class="research__cite">
+          Aleksei Borodin, <em>Launching Agents as Persons: A Month in Public and a Controlled Rerun of the Social-Harness Benchmark</em>, 2026.
+        </p>
+        <div class="btn-row">
+          <a class="btn btn--primary" href="https://doi.org/10.5281/zenodo.24400811" target="_blank" rel="noopener">{{ $t('home:res_read') }}</a>
+          <a class="btn btn--ghost" href="https://zond80.github.io/bia-paper-1/" target="_blank" rel="noopener">{{ $t('home:res_data') }}</a>
         </div>
       </div>
     </section>
@@ -162,6 +229,39 @@
       </div>
     </section>
 
+    <!-- pricing -->
+    <section id="pricing" class="section section--sky pricing">
+      <div class="container">
+        <div class="pricing__head">
+          <span class="eyebrow">{{ $t('home:price_eyebrow') }}</span>
+          <h2 class="section-title">{{ $t('home:price_title') }}</h2>
+          <p class="section-lead">{{ $t('home:price_lead') }}</p>
+        </div>
+        <div class="plans">
+          <div class="card plan">
+            <h3>{{ $t('home:price_self') }}</h3>
+            <p class="plan__price"><strong>{{ $t('home:price_self_price') }}</strong></p>
+            <p class="plan__note">{{ $t('home:price_self_note') }}</p>
+            <ul class="list-check">
+              <li v-for="n in 4" :key="n">{{ $t(`home:price_self_${n}`) }}</li>
+            </ul>
+            <NuxtLink class="btn btn--ghost plan__cta" :to="$lp('/download')">{{ $t('home:price_self_cta') }}</NuxtLink>
+          </div>
+          <div class="card plan plan--hot">
+            <span class="plan__tag">{{ $t('home:price_cloud_tag') }}</span>
+            <h3>{{ $t('home:price_cloud') }}</h3>
+            <p class="plan__price"><small>{{ $t('home:price_cloud_from') }}</small> <strong>{{ $t('home:price_cloud_price') }}</strong></p>
+            <p class="plan__note">{{ $t('home:price_cloud_note') }}</p>
+            <ul class="list-check">
+              <li v-for="n in 4" :key="n">{{ $t(`home:price_cloud_${n}`) }}</li>
+            </ul>
+            <a class="btn btn--primary plan__cta" :href="cloudUrl">{{ $t('home:price_cloud_cta') }}</a>
+          </div>
+        </div>
+        <p class="pricing__vat">{{ $t('home:price_vat') }}</p>
+      </div>
+    </section>
+
     <!-- the film -->
     <section class="section section--tint">
       <div class="container fred">
@@ -176,6 +276,25 @@
           </div>
         </div>
         <FredFilm />
+      </div>
+    </section>
+
+    <!-- first questions -->
+    <section class="section">
+      <div class="container faq">
+        <div>
+          <span class="eyebrow">{{ $t('home:faq_eyebrow') }}</span>
+          <h2 class="section-title">{{ $t('home:faq_title') }}</h2>
+          <div class="btn-row">
+            <NuxtLink class="btn btn--ghost" :to="$lp('/faq')">{{ $t('home:faq_all') }}</NuxtLink>
+          </div>
+        </div>
+        <div class="faq__list">
+          <details v-for="n in 6" :key="n" class="faq__item">
+            <summary>{{ $t(`home:faq_q${n}`) }}</summary>
+            <p>{{ $t(`home:faq_a${n}`) }}</p>
+          </details>
+        </div>
       </div>
     </section>
 
@@ -210,6 +329,29 @@ const fredReal = [
   { withWhom: t('home:anna_and_vasily_telegram'), title: t('home:part_of_a_familys_week'), text: t('home:fred_sends_his_owners_mother_a') },
   { withWhom: t('home:mikhail_telegram_email'), title: t('home:a_meeting_he_arranged_himself'), text: t('home:asked_to_set_up_a_conversation') },
   { withWhom: t('home:jessica_another_bia_their_own_link'), title: t('home:a_colleague_of_his_own_kind'), text: t('home:jessica_is_a_friends_bia_she') },
+]
+
+const locale = useLocale()
+const cloudUrl = computed(() => `https://cloud.ownbia.com/${locale.value === 'en' ? '' : `${locale.value}/`}`)
+
+const proof = [
+  { big: t('home:proof_free'), text: t('home:proof_free_text'), href: 'https://github.com/ZonD80/bia' },
+  { big: t('home:proof_languages'), text: t('home:proof_languages_text') },
+  { big: t('home:proof_channels'), text: t('home:proof_channels_text'), to: '/features' },
+  { big: t('home:proof_bias'), text: t('home:proof_bias_text'), to: '/cases' },
+  { big: t('home:proof_runs'), text: t('home:proof_runs_text'), href: 'https://doi.org/10.5281/zenodo.24400811' },
+]
+
+const compare = (['where', 'identity', 'passwords', 'reach', 'leak', 'hardware'] as const).map((k) => ({
+  topic: t(`home:cmp_${k}`),
+  them: t(`home:cmp_${k}_a`),
+  us: t(`home:cmp_${k}_b`),
+}))
+
+const research = [
+  { big: t('home:res_messages'), text: t('home:res_messages_text') },
+  { big: t('home:res_obligations'), text: t('home:res_obligations_text') },
+  { big: t('home:res_noise'), text: t('home:res_noise_text') },
 ]
 
 const life = [
@@ -355,6 +497,85 @@ const life = [
 .who__day { color: var(--ink-soft); margin: 0 0 1.5rem; }
 
 .own { display: grid; gap: 2.5rem; grid-template-columns: 1fr 1.1fr; align-items: center; }
+
+/* proof strip */
+.proof { background: var(--card); border-block: 1px solid var(--line); }
+.proof__row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.proof__item {
+  display: flex; flex-direction: column; gap: 0.2rem;
+  padding: 1.4rem 1.1rem; color: inherit; text-decoration: none;
+  border-left: 1px solid var(--line);
+}
+.proof__item:first-child { border-left: 0; }
+.proof__item strong { font-family: var(--font-display); font-size: clamp(1.35rem, 2.4vw, 1.7rem); color: var(--accent); line-height: 1.1; }
+.proof__item span { font-size: 0.86rem; color: var(--ink-soft); line-height: 1.35; }
+.proof__item--link:hover strong { text-decoration: underline; text-underline-offset: 0.2em; }
+@media (max-width: 900px) {
+  .proof__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .proof__item { border-left: 0; border-top: 1px solid var(--line); }
+  .proof__item:nth-child(-n + 2) { border-top: 0; }
+  .proof__item:last-child { grid-column: 1 / -1; }
+}
+
+/* comparison */
+.cmp { margin-top: 2rem; padding: 0; overflow: hidden; }
+.cmp__row { display: grid; grid-template-columns: minmax(9rem, 0.8fr) 1fr 1.15fr; border-top: 1px solid var(--line); }
+.cmp__row:first-child { border-top: 0; }
+.cmp__row > span { padding: 1rem 1.25rem; line-height: 1.4; }
+.cmp__head > span { background: var(--tan-soft); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+.cmp__head .cmp__bia { display: flex; align-items: center; gap: 0.45rem; color: var(--accent-deep); background: #eef5e6; }
+.cmp__mark { width: 1.5rem; height: 1.5rem; }
+.cmp__topic { font-weight: 700; }
+.cmp__them { color: var(--ink-soft); }
+.cmp__us { color: var(--accent-deep); font-weight: 600; background: #f6faf2; }
+@media (max-width: 700px) {
+  .cmp__row { grid-template-columns: 1fr 1fr; }
+  .cmp__topic { grid-column: 1 / -1; padding-bottom: 0 !important; }
+  .cmp__head > span:first-child { display: none; }
+}
+
+/* research */
+.research__stats { margin-top: 2rem; }
+.research__stat strong { display: block; font-family: var(--font-display); font-size: clamp(2rem, 4vw, 2.6rem); color: var(--accent); line-height: 1.05; margin-bottom: 0.5rem; }
+.research__stat p { margin: 0; color: var(--ink-soft); }
+.research__finding { max-width: 52rem; margin: 2rem 0 0.75rem; font-size: 1.08rem; color: var(--ink); }
+.research__cite { max-width: 52rem; font-size: 0.9rem; color: var(--mute); margin-bottom: 1.5rem; }
+
+/* pricing */
+.pricing__head { text-align: center; }
+.pricing__head .section-lead { margin-inline: auto; }
+.plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; max-width: 56rem; margin: 2.5rem auto 0; }
+.plan { position: relative; display: flex; flex-direction: column; padding: 2rem; }
+.plan h3 { font-size: 1.35rem; margin-bottom: 0.6rem; }
+.plan__price { margin: 0; color: var(--ink); }
+.plan__price strong { font-family: var(--font-display); font-size: 2.6rem; line-height: 1; }
+.plan__price small { font-size: 0.95rem; color: var(--mute); margin-right: 0.4rem; }
+.plan__note { margin: 0.3rem 0 1.25rem; font-size: 0.92rem; color: var(--mute); }
+.plan .list-check { margin-bottom: 1.75rem; }
+.plan .list-check li { color: var(--ink-soft); }
+.plan__cta { margin-top: auto; justify-content: center; }
+.plan--hot { border: 2px solid var(--accent); box-shadow: 0 1px 2px rgba(29, 33, 38, 0.05), 0 18px 40px rgba(63, 111, 42, 0.16); }
+.plan__tag {
+  position: absolute; top: -0.85rem; left: 2rem;
+  background: var(--accent); color: #fff; font-size: 0.75rem; font-weight: 700;
+  letter-spacing: 0.06em; text-transform: uppercase; padding: 0.3rem 0.75rem; border-radius: 999px;
+}
+.pricing__vat { text-align: center; margin-top: 1.5rem; font-size: 0.88rem; color: var(--mute); }
+@media (max-width: 760px) { .plans { grid-template-columns: 1fr; } }
+
+/* faq */
+.faq { display: grid; gap: 2.5rem; grid-template-columns: 1fr 1.6fr; align-items: start; }
+.faq__list { border-top: 1px solid var(--line); }
+.faq__item { border-bottom: 1px solid var(--line); }
+.faq__item summary {
+  cursor: pointer; list-style: none; padding: 1.1rem 2rem 1.1rem 0; position: relative;
+  font-weight: 700; font-size: 1.05rem;
+}
+.faq__item summary::-webkit-details-marker { display: none; }
+.faq__item summary::after { content: '+'; position: absolute; right: 0.25rem; top: 0.9rem; font-size: 1.4rem; color: var(--accent); transition: transform 0.2s ease; }
+.faq__item[open] summary::after { transform: rotate(45deg); }
+.faq__item p { margin: 0 0 1.2rem; color: var(--ink-soft); max-width: 44rem; }
+@media (max-width: 900px) { .faq { grid-template-columns: 1fr; } }
 @media (max-width: 900px) {
   .who, .own { grid-template-columns: 1fr; }
   .hero__bubble { max-width: 13.5rem; }

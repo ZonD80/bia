@@ -10,6 +10,7 @@
         <NuxtLink :to="$lp('/features')">{{ $t('common:what_it_can_do') }}</NuxtLink>
         <NuxtLink :to="$lp('/cases')">{{ $t('common:real_cases') }}</NuxtLink>
         <NuxtLink :to="$lp('/cloud')">bia cloud</NuxtLink>
+        <a :href="`${$lp('/')}#pricing`" @click="open = false">{{ $t('common:pricing') }}</a>
         <NuxtLink :to="$lp('/faq')">{{ $t('common:faq') }}</NuxtLink>
         <a :href="REPO_URL" target="_blank" rel="noopener">GitHub</a>
         <NuxtLink class="btn btn--primary top__cta" :to="$lp('/download')">{{ $t('common:get_bia') }}</NuxtLink>
@@ -112,7 +113,12 @@ const open = ref(false)
 .top--open .top__bars i:nth-child(2) { opacity: 0; }
 .top--open .top__bars i:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
 
-@media (max-width: 860px) {
+@media (min-width: 981px) and (max-width: 1180px) {
+  .top__nav { gap: 0.3rem 0.95rem; }
+  .top__nav a:not(.btn) { font-size: 0.92rem; }
+}
+.top__nav a { white-space: nowrap; }
+@media (max-width: 980px) {
   .top__menu {
     display: block;
   }
