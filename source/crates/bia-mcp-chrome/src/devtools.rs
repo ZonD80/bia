@@ -121,6 +121,7 @@ impl DevTools {
         let stdin = child.stdin.take().ok_or("devtools: no stdin")?;
         let stdout = child.stdout.take().ok_or("devtools: no stdout")?;
         *self.shared.stdin.lock().unwrap() = Some(stdin);
+        let pid = child.id();
         *self.shared.child.lock().unwrap() = Some(child);
 
         let shared = self.shared.clone();
@@ -138,12 +139,15 @@ impl DevTools {
                         }
                     }
                 }
+                // after a restart the child here is the next one: not this thread's to end
                 let mut c = shared.child.lock().unwrap();
-                if let Some(mut child) = c.take() {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                if c.as_ref().is_some_and(|c| c.id() == pid) {
+                    if let Some(mut child) = c.take() {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
+                    *shared.stdin.lock().unwrap() = None;
                 }
-                *shared.stdin.lock().unwrap() = None;
             })
             .map_err(|e| e.to_string())?;
 

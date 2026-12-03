@@ -20,6 +20,8 @@ mod llm;
 mod mcp;
 mod mcp_update;
 mod me;
+#[cfg(target_os = "linux")]
+mod memguard;
 mod memory;
 mod outbox;
 mod provider_log;
@@ -57,6 +59,11 @@ fn main() {
     if std::env::args().skip(1).any(|a| a == "--version" || a == "-V") {
         println!("bia {VERSION} ({})", std::env::consts::ARCH);
         return;
+    }
+    // the memory guard is its own small service (bia-memguard.service)
+    #[cfg(target_os = "linux")]
+    if std::env::args().nth(1).as_deref() == Some("--memguard") {
+        return memguard::run();
     }
     // one rustls crypto provider for the whole process (HTTPS to cloud models)
     bia_pki::install_crypto_provider();

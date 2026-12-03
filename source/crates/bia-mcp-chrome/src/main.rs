@@ -8,9 +8,11 @@ mod dialog;
 mod frame;
 mod host;
 mod install;
+mod memwatch;
 mod pack;
 mod passkey;
 mod proc;
+mod tabs;
 mod voice;
 mod watch;
 
@@ -327,6 +329,23 @@ fn main() {
         } else {
             t.description
         };
+        if name == "close_page" {
+            server = server.tool(
+                "close_pages",
+                "Close tabs: pageIds=[ids from chrome_list_pages or chrome_new_page], one or several. The last open tab cannot be closed.",
+                json!({"type": "object", "required": ["pageIds"], "properties": {
+                    "pageIds": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "description": "ids of the tabs to close"}
+                }}),
+                move |_, a| tabs::close_pages(&dt, a),
+            );
+            continue;
+        }
+        if name == "new_page" {
+            // the other open tabs come back with it; ahead of the rest so the tool brief has it
+            let desc = format!("Open a tab with url; close the tabs it lists that are not required (chrome_close_pages). {desc}");
+            server = server.tool(&name, &desc, t.schema, move |_ctx, a| tabs::new_page(&dt, a));
+            continue;
+        }
         server = server.tool(&name, &desc, t.schema, move |_ctx, a| dt.call(&name_for_call, a));
     }
 

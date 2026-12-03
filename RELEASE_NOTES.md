@@ -5,6 +5,20 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.5.11
+
+### Changes
+- bia keeps fewer Chrome tabs open: opening a tab now lists the others still open and tells bia to close those it does not need, so a computer with little memory (4 GB) is less likely to freeze.
+- Chrome has a memory limit of its own (60% of the RAM, at least 1 GB): at the limit it loses one page instead of slowing the whole computer down.
+- A memory guard watches the computer: when memory runs out it ends the largest Chrome page first, then a large program that is not part of bia. bia itself is the last to go.
+- Memory use is logged (every minute when memory is short), so a freeze can be explained afterwards.
+- Restarting Chrome no longer sometimes leaves its page tools dead.
+
+### For bia
+- chrome_close_page is now chrome_close_pages(pageIds=[…]): it closes several tabs in one call. After chrome_new_page close every tab in its [open tabs] line that is not required.
+- Do this once now: chrome_list_pages, then chrome_close_pages for the tabs not in use. If your own notes or schedules name chrome_close_page, change them.
+- A [memory] line on system|chrome says pages or a program were ended because memory ran out: close tabs, and reload a lost page only if it is needed. After a freeze look at files/state/memguard/memory.log (and memory.log.1).
+
 ## 2.5.10
 
 ### Changes

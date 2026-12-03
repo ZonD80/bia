@@ -1,0 +1,18 @@
+[Unit]
+Description=Keeps the machine answering when memory runs out, and logs memory use
+ConditionPathExists=!/etc/bia-land-mode
+After=local-fs.target bia-swap.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/bia-agent --memguard
+Restart=always
+RestartSec=5
+OOMScoreAdjust=-1000
+LimitMEMLOCK=infinity
+Nice=-10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

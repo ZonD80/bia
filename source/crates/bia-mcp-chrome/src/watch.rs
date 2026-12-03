@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use crate::{dialog, proc};
+use crate::{dialog, proc, tabs};
 
 const POLL: Duration = Duration::from_secs(1);
 
@@ -44,12 +44,18 @@ impl Watcher {
     fn loop_forever(&self) {
         let mut known: HashMap<String, Page> = HashMap::new();
         let mut seeded = false;
+        let mut memory = crate::memwatch::MemWatch::new();
         let mut dialogs = dialog::Seen::default();
         let mut cert_dialogs = crate::certs::DialogWatch::default();
         loop {
             thread::sleep(POLL);
             let ctx = self.ctx.lock().unwrap().clone();
             dialogs.poll(ctx.as_ref());
+            if let Some(ctx) = ctx.as_ref() {
+                if let Some(text) = memory.poll() {
+                    ctx.inbound("system", "chrome", "", &text);
+                }
+            }
             for text in cert_dialogs.poll(proc::debug_ready()) {
                 if let Some(ctx) = ctx.as_ref() {
                     ctx.inbound("system", "chrome", "", &text);
@@ -72,12 +78,12 @@ impl Watcher {
             }
             for (id, page) in &pages {
                 if !known.contains_key(id) {
-                    self.notify("opened", &page.title, &page.url);
+                    self.notify("opened", &page.title, &page.url, &tabs::opened_hint(pages.len()));
                 }
             }
             for (id, page) in &known {
                 if !pages.contains_key(id) {
-                    self.notify("closed", &page.title, &page.url);
+                    self.notify("closed", &page.title, &page.url, "");
                 }
             }
             // Refresh cached title/url for still-open pages (navigations).
@@ -85,7 +91,7 @@ impl Watcher {
         }
     }
 
-    fn notify(&self, kind: &str, title: &str, url: &str) {
+    fn notify(&self, kind: &str, title: &str, url: &str, hint: &str) {
         let title = title.trim();
         let url = url.trim();
         let msg = if title.is_empty() || title == url {
@@ -93,6 +99,7 @@ impl Watcher {
         } else {
             format!("[tab {kind}] {title}\n{url}")
         };
+        let msg = msg + hint;
         if let Some(ctx) = self.ctx.lock().unwrap().clone() {
             ctx.inbound("system", "chrome", "", &msg);
         }

@@ -255,6 +255,28 @@ check(until(lambda: js("r.plain || ''") != "", 10) and js("r.plain") != "got a m
 check(status() == {"call": False}, "no call is open")
 check("no call is open" in tool("call_say", text="hello", lang="en"), "nothing to speak into yet")
 
+# a new tab comes back with the ids of the ones still open, to close those not required
+base = len(inbound)
+out = tool("new_page", url=origin + "/?tab=2")
+print(out, flush=True)
+check("[open tabs]" in out and "chrome_close_pages" in out, "new_page lists the other open tabs")
+listed = re.search(r"still open: pageId ([\d, ]+)\.", out)
+ids = listed.group(1).split(", ") if listed else []
+mine = re.search(r"^(\d+): .*\[selected\]", out, re.M)
+check(bool(ids) and mine is not None and mine.group(1) not in ids, f"the new tab itself is not among them: {ids}")
+check((line("[tab opened]", 10, since=base) or {"message": ""})["message"].endswith("chrome_list_pages, chrome_close_pages"), "the notice says how many are open")
+out = tool("new_page", url="http://127.0.0.1:1/")
+print(out, flush=True)
+check(out.startswith("error") and "[open tabs]" in out, "a tab that failed to load is listed too")
+check("close_page" not in names and "close_pages" in names, "close_pages replaces close_page")
+extra = [int(x) for x in re.findall(r"^(\d+): ", out, re.M) if x not in ids]
+out = tool("close_pages", pageIds=[99999] + extra)
+print(out, flush=True)
+check(len(extra) == 2 and out.startswith("Closed: pageId " + ", ".join(map(str, extra))) and "99999 not closed" in out, "close_pages closes several and names the one it could not")
+left = re.findall(r"^(\d+): ", tool("list_pages"), re.M)
+check(left == ids, f"only the first tabs are left: {left}")
+select(origin + "/")
+
 # the call tab
 out = tool("call_open", url=origin + "/?room=1")
 check(not out.startswith("error") and "chrome_call_say" in out, f"call_open: {out[:120]}")

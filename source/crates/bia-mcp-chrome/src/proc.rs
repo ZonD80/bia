@@ -1,8 +1,10 @@
 //! Start, stop and restart the Google Chrome profile this MCP drives.
 use std::fs;
 use std::io::Write;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -138,7 +140,15 @@ fn spawn(bin: &Path) -> Result<u32, String> {
         fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     let runtime = runtime_dir()?;
-    let mut cmd = Command::new("runuser");
+    let limit = memory_limit();
+    let mut cmd = match &limit {
+        Some(args) => {
+            let mut c = Command::new("systemd-run");
+            c.args(args).arg("runuser");
+            c
+        }
+        None => Command::new("runuser"),
+    };
     cmd.args(["-u", USER, "--", bin.to_str().unwrap_or("")])
         .args([
             &format!("--user-data-dir={}", profile.display()),
@@ -169,14 +179,33 @@ fn spawn(bin: &Path) -> Result<u32, String> {
         .env_remove("QT_IM_MODULE")
         .env_remove("XMODIFIERS")
         .stdin(Stdio::null());
+    // bia's processes are the last the kernel ends when memory runs out (bia-memguard); Chrome is not
+    unsafe {
+        cmd.pre_exec(|| {
+            let f = libc::open(c"/proc/self/oom_score_adj".as_ptr(), libc::O_WRONLY);
+            if f >= 0 {
+                libc::write(f, c"0".as_ptr().cast(), 1);
+                libc::close(f);
+            }
+            Ok(())
+        });
+    }
     if let Ok(f) = fs::OpenOptions::new().create(true).append(true).open(&log) {
         if let Ok(err) = f.try_clone() {
             cmd.stdout(Stdio::from(f)).stderr(Stdio::from(err));
         }
     }
-    let child = cmd
+    let mut child = cmd
         .spawn()
         .map_err(|e| format!("start chrome as {USER}: {e}"))?;
+    if limit.is_some() && !scoped(&mut child) {
+        // systemd did not answer: Chrome without a limit is better than no Chrome
+        let _ = child.kill();
+        let _ = child.wait();
+        eprintln!("chrome: no memory scope, starting without a limit");
+        NO_SCOPE.store(true, Ordering::Relaxed);
+        return spawn(bin);
+    }
     let pid = child.id();
     remember(pid)?;
     let _ = Command::new("chown")
@@ -186,6 +215,72 @@ fn spawn(bin: &Path) -> Result<u32, String> {
         .args(["600", crate::host::sock_path().to_str().unwrap_or("")])
         .status();
     Ok(pid)
+}
+
+static NO_SCOPE: AtomicBool = AtomicBool::new(false);
+
+/// systemd-run arguments that put Chrome in a scope of its own with a memory limit: at the limit
+/// the kernel ends one page (pages carry the highest OOM score) instead of the whole machine
+/// slowing down. No MemoryHigh: that would slow Chrome to a crawl and keep the disk busy. The scope
+/// goes with bia.service, as Chrome did when it ran inside it. None without systemd (Android).
+fn memory_limit() -> Option<Vec<String>> {
+    if NO_SCOPE.load(Ordering::Relaxed)
+        || !Path::new("/run/systemd/system").is_dir()
+        || !Path::new("/usr/bin/systemd-run").is_file()
+    {
+        return None;
+    }
+    let info = fs::read_to_string("/proc/meminfo").ok()?;
+    let total: u64 = info.lines().find_map(|l| l.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse().ok())?;
+    let (ram, swap) = limits_mb(total);
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+    Some(
+        [
+            "--scope".to_string(),
+            "--quiet".into(),
+            "--collect".into(),
+            format!("--unit=bia-chrome-{stamp}"),
+            "--property=PartOf=bia.service".into(),
+            // the default would stop all of Chrome when the kernel ends one page
+            "--property=OOMPolicy=continue".into(),
+            format!("--property=MemoryMax={ram}M"),
+            format!("--property=MemorySwapMax={swap}M"),
+            "--".into(),
+        ]
+        .to_vec(),
+    )
+}
+
+/// Chrome's share: 60 % of the RAM (at least 1 GiB) and an eighth of it in swap.
+fn limits_mb(total_kb: u64) -> (u64, u64) {
+    let mb = total_kb / 1024;
+    ((mb * 60 / 100).max(1024), mb / 8)
+}
+
+/// systemd-run joins its scope and then becomes the command: wait until it has.
+fn scoped(child: &mut std::process::Child) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return false;
+        }
+        let comm = fs::read_to_string(format!("/proc/{}/comm", child.id())).unwrap_or_default();
+        let cg = fs::read_to_string(format!("/proc/{}/cgroup", child.id())).unwrap_or_default();
+        if cg.contains("/bia-chrome-") && comm.trim() != "systemd-run" {
+            return true;
+        }
+        sleep(Duration::from_millis(50));
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn chrome_gets_a_share_of_the_ram() {
+        assert_eq!(super::limits_mb(3996176), (2341, 487));
+        assert_eq!(super::limits_mb(1 << 20).0, 1024);
+    }
 }
 
 /// Ensure the non-default profile exists; move the legacy default profile once if needed.
