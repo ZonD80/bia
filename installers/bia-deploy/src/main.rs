@@ -191,6 +191,12 @@ enum Cmd {
         /// bia's gender: male, female or neutral (default: bia asks on first start).
         #[arg(long)]
         gender: Option<String>,
+        /// Setup instructions for bia's model (read once at its first boot).
+        #[arg(long)]
+        setup: Option<String>,
+        /// The same, from a file.
+        #[arg(long)]
+        setup_file: Option<PathBuf>,
         /// Land mode: bia waits for one of your bias to fly its agent there.
         #[arg(long)]
         land: bool,
@@ -511,8 +517,8 @@ fn run() -> Result<()> {
             println!("{}", bia_deploy::takeover::land_secret());
             Ok(())
         }
-        Cmd::Server { host, port, user, ssh_key, new_key, host_key, fmm, lang, bia_name, gender, land, land_secret, os, yes, no_test, no_trust, no_wait } => {
-            server(ServerArgs { host, port, user, ssh_key, new_key, host_key, fmm, lang, bia_name, gender, land, land_secret, os, yes, no_test, no_trust, no_wait })
+        Cmd::Server { host, port, user, ssh_key, new_key, host_key, fmm, lang, bia_name, gender, setup, setup_file, land, land_secret, os, yes, no_test, no_trust, no_wait } => {
+            server(ServerArgs { host, port, user, ssh_key, new_key, host_key, fmm, lang, bia_name, gender, setup, setup_file, land, land_secret, os, yes, no_test, no_trust, no_wait })
         }
         Cmd::Takeover {
             config,
@@ -805,6 +811,8 @@ struct ServerArgs {
     lang: Option<String>,
     bia_name: Option<String>,
     gender: Option<String>,
+    setup: Option<String>,
+    setup_file: Option<PathBuf>,
     land: bool,
     land_secret: Option<String>,
     os: Option<String>,
@@ -848,7 +856,11 @@ fn server(a: ServerArgs) -> Result<()> {
         let l = a.lang.clone().unwrap_or_else(bia_deploy::lang::host_default);
         let lang = bia_deploy::lang::find(&l).with_context(|| format!("unknown language {l:?} (see bia-deploy langs)"))?;
         let persona = bia_deploy::lang::Persona::new(a.bia_name.as_deref().unwrap_or(""), a.gender.as_deref().unwrap_or(""))?;
-        Agent::New { fmm, lang: lang.code, persona }
+        let setup = match &a.setup_file {
+            Some(p) => std::fs::read_to_string(p).with_context(|| format!("read {}", p.display()))?,
+            None => a.setup.clone().unwrap_or_default(),
+        };
+        Agent::New { fmm, lang: lang.code, persona, setup }
     };
     let auth = match &a.ssh_key {
         Some(p) => Auth::Key {

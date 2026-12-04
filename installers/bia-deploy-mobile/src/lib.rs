@@ -293,6 +293,7 @@ fn deploy(t: &Target) -> R<Deploy> {
             fmm: fmm(b)?,
             lang: t.lang.clone(),
             persona: bia_deploy::lang::Persona::new(&t.bia_name, &t.gender).map_err(|e| DeployError::Failed { reason: e.to_string() })?,
+            setup: String::new(),
         },
         (None, Some(s)) => Agent::Land { secret: s.clone() },
         (None, None) => return Err(DeployError::Failed { reason: "no brain and no land secret".into() }),

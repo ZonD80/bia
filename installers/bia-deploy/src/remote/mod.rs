@@ -74,7 +74,8 @@ pub struct Deploy {
 
 #[derive(Clone)]
 pub enum Agent {
-    New { fmm: FmmInput, lang: String, persona: crate::lang::Persona },
+    /// `setup`: instructions bia's model reads once at its first boot (empty: none).
+    New { fmm: FmmInput, lang: String, persona: crate::lang::Persona, setup: String },
     /// bia waits for one of the owner's bias to fly its agent there with this secret.
     Land { secret: String },
 }
@@ -82,7 +83,7 @@ pub enum Agent {
 fn config(d: &Deploy, wipe: Option<&str>) -> Result<Value> {
     let mut v = json!({});
     match &d.agent {
-        Agent::New { fmm, lang, persona } => {
+        Agent::New { fmm, lang, persona, setup } => {
             let mut f = json!({"provider": fmm.provider, "api_key": fmm.api_key, "model": fmm.model, "ctx": fmm.ctx});
             if !fmm.base_url.trim().is_empty() {
                 f["base_url"] = fmm.base_url.clone().into();
@@ -94,7 +95,7 @@ fn config(d: &Deploy, wipe: Option<&str>) -> Result<Value> {
             v["lang"] = lang.clone().into();
             // always sent, so the takeover does not ask (empty: bia asks on its first start)
             v["self"] = json!({"name": persona.name, "gender": persona.gender});
-            v["setup"] = "".into();
+            v["setup"] = setup.trim().into();
             // the address typed here reaches bia even behind NAT: put it in the certificate
             let h = d.host.trim().trim_start_matches('[').trim_end_matches(']');
             v["pki"] = if h.parse::<std::net::IpAddr>().is_ok() { json!({"ips": [h]}) } else { json!({"names": [h]}) };
@@ -368,10 +369,12 @@ mod tests {
 
     #[test]
     fn config_for_new_agent_and_land() {
-        let d = Deploy { host: "198.51.100.7".into(), agent: Agent::New { fmm: fmm(), lang: "ru".into(), persona: crate::lang::Persona { name: "Fred".into(), gender: "male".into() } }, os: None };
+        let d = Deploy { host: "198.51.100.7".into(), agent: Agent::New { fmm: fmm(), lang: "ru".into(), persona: crate::lang::Persona { name: "Fred".into(), gender: "male".into() }, setup: String::new() }, os: None };
         let v = config(&d, None).unwrap();
         assert_eq!(v["pki"]["ips"][0], "198.51.100.7");
         assert_eq!(v["setup"], "");
+        let with = Deploy { agent: Agent::New { fmm: fmm(), lang: "en".into(), persona: crate::lang::Persona::default(), setup: " update daily \n".into() }, ..d.clone() };
+        assert_eq!(config(&with, None).unwrap()["setup"], "update daily");
         assert_eq!(v["self"], json!({"name": "Fred", "gender": "male"}));
         assert!(v.get("wipe").is_none());
         let d = Deploy { host: "bia.example.com".into(), ..d };

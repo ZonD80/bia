@@ -235,7 +235,7 @@ impl FlashApp {
         let agent = if self.srv.land {
             Agent::Land { secret: self.srv.land_secret.clone() }
         } else {
-            Agent::New { fmm: self.fmm_input(), lang: self.lang.clone(), persona: self.persona() }
+            Agent::New { fmm: self.fmm_input(), lang: self.lang.clone(), persona: self.persona(), setup: String::new() }
         };
         let host = self.srv.login().map(|l| l.host).unwrap_or_default();
         Deploy { host, agent, os: None }

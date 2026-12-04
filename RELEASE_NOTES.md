@@ -5,6 +5,14 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.5.12
+
+### Changes
+- bia-deploy can hand setup instructions to a bia it puts on a server (`bia-deploy server --setup "…"` or `--setup-file`): the new bia reads them once at its first start and carries them out. bia cloud uses this to give new bias a daily automatic update.
+
+### For bia
+- Nothing to do.
+
 ## 2.5.11
 
 ### Changes
