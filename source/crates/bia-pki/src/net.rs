@@ -78,12 +78,20 @@ fn mask(ip: IpAddr, prefix: u8) -> IpAddr {
     match ip {
         IpAddr::V4(v) => {
             let n = u32::from(v);
-            let m = if prefix == 0 { 0 } else { u32::MAX << (32 - prefix as u32) };
+            let m = if prefix == 0 {
+                0
+            } else {
+                u32::MAX << (32 - prefix as u32)
+            };
             IpAddr::V4((n & m).into())
         }
         IpAddr::V6(v) => {
             let n = u128::from(v);
-            let m = if prefix == 0 { 0 } else { u128::MAX << (128 - prefix as u32) };
+            let m = if prefix == 0 {
+                0
+            } else {
+                u128::MAX << (128 - prefix as u32)
+            };
             IpAddr::V6((n & m).into())
         }
     }
@@ -99,9 +107,17 @@ mod tests {
         assert!(n.contains("10.0.0.7".parse().unwrap()));
         assert!(!n.contains("10.0.1.7".parse().unwrap()));
         assert!(n.contains(parse_ip("::ffff:10.0.0.9").unwrap()));
-        assert_eq!(Cidr::parse("10.0.0.5/24").unwrap().to_string(), "10.0.0.0/24");
-        assert_eq!(Cidr::parse("198.51.100.4").unwrap().to_string(), "198.51.100.4");
-        assert!(Cidr::parse("2001:db8::/32").unwrap().contains("2001:db8::1".parse().unwrap()));
+        assert_eq!(
+            Cidr::parse("10.0.0.5/24").unwrap().to_string(),
+            "10.0.0.0/24"
+        );
+        assert_eq!(
+            Cidr::parse("198.51.100.4").unwrap().to_string(),
+            "198.51.100.4"
+        );
+        assert!(Cidr::parse("2001:db8::/32")
+            .unwrap()
+            .contains("2001:db8::1".parse().unwrap()));
         assert!(Cidr::parse("10.0.0.0/33").is_err());
         assert!(Cidr::parse("bia").is_err());
     }

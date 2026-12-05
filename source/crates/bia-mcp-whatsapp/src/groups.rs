@@ -1,8 +1,8 @@
 //! Groups: create one, add and remove members, leave, invite link.
+use crate::client::key_of_jid;
 use crate::client::Wa;
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::wacore_binary::JidExt;
-use crate::client::key_of_jid;
 use whatsapp_rust::{
     GroupCreateOptions, GroupDescription, GroupParticipantOptions, GroupSubject, JoinGroupResult,
     MemberAddMode, MembershipApprovalMode, PreviousDescription,
@@ -53,13 +53,19 @@ fn report(head: String, added: &[String], failed: &[String], link: Option<String
 /// A chat.whatsapp.com link as whatsapp-rust takes it (scheme added when it was left out).
 fn invite_link_url(link: &str) -> Result<String, String> {
     let l = link.trim();
-    let l = if l.starts_with("chat.whatsapp.com/") { format!("https://{l}") } else { l.to_string() };
+    let l = if l.starts_with("chat.whatsapp.com/") {
+        format!("https://{l}")
+    } else {
+        l.to_string()
+    };
     if l.contains("chat.whatsapp.com/") || l.contains("code=") {
         Ok(l)
     } else if !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric()) {
         Ok(link_url(l))
     } else {
-        Err(format!("{link:?} is not a WhatsApp group link (https://chat.whatsapp.com/…)"))
+        Err(format!(
+            "{link:?} is not a WhatsApp group link (https://chat.whatsapp.com/…)"
+        ))
     }
 }
 
@@ -305,9 +311,16 @@ impl Wa {
         let gid = self.group_jid(chat)?;
         let me = client.pn().map(|j| j.user.to_string()).unwrap_or_default();
         self.block_on(async {
-            let m = client.groups().get_metadata(&gid).await.map_err(|e| format!("group info: {e}"))?;
+            let m = client
+                .groups()
+                .get_metadata(&gid)
+                .await
+                .map_err(|e| format!("group info: {e}"))?;
             let mut out = vec![format!("group {gid} \"{}\"", m.subject)];
-            out.push(format!("members: {}", m.size.map(|n| n as usize).unwrap_or(m.participants.len())));
+            out.push(format!(
+                "members: {}",
+                m.size.map(|n| n as usize).unwrap_or(m.participants.len())
+            ));
             if let Some(d) = m.description.as_deref().filter(|d| !d.trim().is_empty()) {
                 out.push(format!("description: {}", d.trim()));
             }
@@ -318,8 +331,16 @@ impl Wa {
             };
             out.push(format!(
                 "who may send: {}; who may edit the group info: {}; who may add members: {add}",
-                if m.is_announcement { "admins only" } else { "everyone" },
-                if m.is_locked { "admins only" } else { "everyone" },
+                if m.is_announcement {
+                    "admins only"
+                } else {
+                    "everyone"
+                },
+                if m.is_locked {
+                    "admins only"
+                } else {
+                    "everyone"
+                },
             ));
             let eph = m.ephemeral.as_ref().and_then(|e| e.expiration).unwrap_or(0);
             out.push(format!(
@@ -336,7 +357,10 @@ impl Wa {
                         i_am_admin = true;
                     }
                     let role = if p.is_super_admin() { "owner" } else { "admin" };
-                    admins.push(format!("{} — {role}", self.member_label(&p.jid, p.phone_number.as_ref())));
+                    admins.push(format!(
+                        "{} — {role}",
+                        self.member_label(&p.jid, p.phone_number.as_ref())
+                    ));
                 }
             }
             if !admins.is_empty() {
@@ -345,11 +369,18 @@ impl Wa {
             if m.membership_approval {
                 if let Ok(reqs) = client.groups().get_membership_requests(gid.clone()).await {
                     if !reqs.is_empty() {
-                        out.push(format!("pending join requests: {} (whatsapp_join_requests)", reqs.len()));
+                        out.push(format!(
+                            "pending join requests: {} (whatsapp_join_requests)",
+                            reqs.len()
+                        ));
                     }
                 }
             }
-            out.push(if i_am_admin { "you are an admin".into() } else { "you are not an admin here (you cannot change these settings)".into() });
+            out.push(if i_am_admin {
+                "you are an admin".into()
+            } else {
+                "you are not an admin here (you cannot change these settings)".into()
+            });
             Ok(out.join("\n"))
         })
     }
@@ -363,12 +394,25 @@ impl Wa {
         };
         self.block_on(async {
             let g = client.groups();
-            let r = if admin { g.promote_participants(gid.clone(), &[jid]).await } else { g.demote_participants(gid.clone(), &[jid]).await }
-                .map_err(|e| format!("set admin: {e} (only group admins can do this)"))?;
+            let r = if admin {
+                g.promote_participants(gid.clone(), &[jid]).await
+            } else {
+                g.demote_participants(gid.clone(), &[jid]).await
+            }
+            .map_err(|e| format!("set admin: {e} (only group admins can do this)"))?;
             match r.first().and_then(|x| x.error.clone()) {
-                None => Ok(format!("{member} {} {gid}", if admin { "is now an admin of" } else { "is no longer an admin of" })),
+                None => Ok(format!(
+                    "{member} {} {gid}",
+                    if admin {
+                        "is now an admin of"
+                    } else {
+                        "is no longer an admin of"
+                    }
+                )),
                 Some(e) if e == "404" => Err(format!("{member} is not a member of {gid}")),
-                Some(e) => Err(format!("set admin {member}: error {e} (only group admins can do this)")),
+                Some(e) => Err(format!(
+                    "set admin {member}: error {e} (only group admins can do this)"
+                )),
             }
         })
     }
@@ -413,7 +457,13 @@ impl Wa {
         })
     }
 
-    pub fn set_group_info(&self, chat: &str, title: Option<&str>, description: Option<&str>, photo: Option<&str>) -> Result<String, String> {
+    pub fn set_group_info(
+        &self,
+        chat: &str,
+        title: Option<&str>,
+        description: Option<&str>,
+        photo: Option<&str>,
+    ) -> Result<String, String> {
         if title.is_none() && description.is_none() && photo.is_none() {
             return Err("pass title, description and/or photo".into());
         }
@@ -431,17 +481,31 @@ impl Wa {
             let mut done = vec![];
             if let Some(t) = title.map(str::trim).filter(|t| !t.is_empty()) {
                 let subject = GroupSubject::new(t).map_err(|e| format!("title: {e}"))?;
-                g.set_subject(gid.clone(), subject).await.map_err(|e| format!("title: {e} (only admins, or everyone when the info is not locked)"))?;
+                g.set_subject(gid.clone(), subject).await.map_err(|e| {
+                    format!("title: {e} (only admins, or everyone when the info is not locked)")
+                })?;
                 self.note_chat(&key_of_jid(&gid), &gid, Some(t), 0);
                 done.push(format!("title \"{t}\""));
             }
             if let Some(d) = description {
-                let desc = if d.trim().is_empty() { None } else { Some(GroupDescription::new(d.trim()).map_err(|e| format!("description: {e}"))?) };
-                g.set_description(gid.clone(), desc, PreviousDescription::Resolve).await.map_err(|e| format!("description: {e}"))?;
-                done.push(if d.trim().is_empty() { "description cleared".to_string() } else { "description".to_string() });
+                let desc = if d.trim().is_empty() {
+                    None
+                } else {
+                    Some(GroupDescription::new(d.trim()).map_err(|e| format!("description: {e}"))?)
+                };
+                g.set_description(gid.clone(), desc, PreviousDescription::Resolve)
+                    .await
+                    .map_err(|e| format!("description: {e}"))?;
+                done.push(if d.trim().is_empty() {
+                    "description cleared".to_string()
+                } else {
+                    "description".to_string()
+                });
             }
             if let Some(b) = jpeg {
-                g.set_profile_picture(gid.clone(), b).await.map_err(|e| format!("photo: {e}"))?;
+                g.set_profile_picture(gid.clone(), b)
+                    .await
+                    .map_err(|e| format!("photo: {e}"))?;
                 done.push("photo".into());
             }
             Ok(format!("{gid}: set {}", done.join(", ")))
@@ -452,22 +516,38 @@ impl Wa {
         let client = self.require_ready()?;
         let gid = self.group_jid(chat)?;
         self.block_on(async {
-            let reqs = client.groups().get_membership_requests(gid.clone()).await.map_err(|e| format!("join requests: {e} (only admins see them)"))?;
+            let reqs = client
+                .groups()
+                .get_membership_requests(gid.clone())
+                .await
+                .map_err(|e| format!("join requests: {e} (only admins see them)"))?;
             if reqs.is_empty() {
                 return Ok(format!("no pending join requests in {gid}"));
             }
             let lines: Vec<String> = reqs
                 .iter()
                 .map(|r| {
-                    let when = r.request_time.map(|t| format!(" asked {}", bia_mcp::share::rfc3339(t as i64))).unwrap_or_default();
+                    let when = r
+                        .request_time
+                        .map(|t| format!(" asked {}", bia_mcp::share::rfc3339(t as i64)))
+                        .unwrap_or_default();
                     format!("{}{when}", self.member_label(&r.jid, None))
                 })
                 .collect();
-            Ok(format!("{} join request(s) in {gid} (answer with whatsapp_answer_join_request):\n{}", reqs.len(), lines.join("\n")))
+            Ok(format!(
+                "{} join request(s) in {gid} (answer with whatsapp_answer_join_request):\n{}",
+                reqs.len(),
+                lines.join("\n")
+            ))
         })
     }
 
-    pub fn answer_join_request(&self, chat: &str, member: &str, approve: bool) -> Result<String, String> {
+    pub fn answer_join_request(
+        &self,
+        chat: &str,
+        member: &str,
+        approve: bool,
+    ) -> Result<String, String> {
         let client = self.require_ready()?;
         let gid = self.group_jid(chat)?;
         self.block_on(async {

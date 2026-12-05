@@ -51,7 +51,11 @@ impl Seen {
 }
 
 fn notice(d: &Dialog) -> String {
-    let page = if d.page.is_empty() { String::new() } else { format!(" for {}", d.page) };
+    let page = if d.page.is_empty() {
+        String::new()
+    } else {
+        format!(" for {}", d.page)
+    };
     format!(
         "[file dialog opened] {}{page}\nThe page waits until it is closed: chrome_choose_files(paths=[...]) or chrome_choose_files(cancel=true).",
         d.title
@@ -89,7 +93,10 @@ pub fn choose(args: &Value) -> Result<String, String> {
         return folder(&d, &g, &paths[0]);
     }
     if let Some(dir) = paths.iter().find(|p| p.is_dir()) {
-        return Err(format!("{} is a folder. Pass files, or one folder alone for a folder upload.", dir.display()));
+        return Err(format!(
+            "{} is a folder. Pass files, or one folder alone for a folder upload.",
+            dir.display()
+        ));
     }
     if paths.len() == 1 {
         return single(&d, &g, &paths[0]);
@@ -104,7 +111,12 @@ fn paths(args: &Value) -> Result<Vec<PathBuf>, String> {
             list.push(p.to_string());
         }
     }
-    let list: Vec<PathBuf> = list.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).map(PathBuf::from).collect();
+    let list: Vec<PathBuf> = list
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .collect();
     if list.is_empty() {
         return Err("paths is empty: give absolute file paths, or cancel=true".into());
     }
@@ -136,7 +148,10 @@ fn several(d: &Dialog, g: &Geometry, paths: &[PathBuf]) -> Result<String, String
     sleep(Duration::from_millis(200));
     g.accept()?;
     let names: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
-    closed(d, format!("Chose {} files: {}.{}", paths.len(), names.join(", "), WAIT))
+    closed(
+        d,
+        format!("Chose {} files: {}.{}", paths.len(), names.join(", "), WAIT),
+    )
 }
 
 fn folder(d: &Dialog, g: &Geometry, dir: &Path) -> Result<String, String> {
@@ -153,7 +168,11 @@ fn folder(d: &Dialog, g: &Geometry, dir: &Path) -> Result<String, String> {
     if n == 0 {
         return Ok(format!("Chose folder {} (it has no files).", dir.display()));
     }
-    Ok(format!("Chose folder {}. {}{WAIT}", dir.display(), upload_prompt(&d.page, n)))
+    Ok(format!(
+        "Chose folder {}. {}{WAIT}",
+        dir.display(),
+        upload_prompt(&d.page, n)
+    ))
 }
 
 /// Chrome asks "Upload N files to this site?" before a folder upload, inside the
@@ -163,7 +182,10 @@ fn upload_prompt(page: &str, n: usize) -> String {
     let ask = format!("Chrome now asks \"Upload {n} files to this site?\" inside its window; the files reach the page only after its Upload button is clicked.");
     // Keys must go to the browser: just after the file dialog closes they may not.
     let deadline = Instant::now() + Duration::from_secs(3);
-    while x("xdotool", &["getactivewindow", "getwindowname"]).map(|n| page_of(&n) != page).unwrap_or(true) {
+    while x("xdotool", &["getactivewindow", "getwindowname"])
+        .map(|n| page_of(&n) != page)
+        .unwrap_or(true)
+    {
         if Instant::now() > deadline {
             break;
         }
@@ -173,7 +195,10 @@ fn upload_prompt(page: &str, n: usize) -> String {
     // Control press the page does not see means it is up. A large folder delays it.
     let deadline = Instant::now() + Duration::from_secs(15);
     let seen = loop {
-        if let Some(ws) = cdp::tabs_titled(page).into_iter().find(|ws| keys_reach(ws) == Some(false)) {
+        if let Some(ws) = cdp::tabs_titled(page)
+            .into_iter()
+            .find(|ws| keys_reach(ws) == Some(false))
+        {
             sleep(Duration::from_millis(250));
             if keys_reach(&ws) == Some(false) {
                 break true;
@@ -197,8 +222,19 @@ fn upload_prompt(page: &str, n: usize) -> String {
 fn window_words() -> Result<String, String> {
     let win = x("xdotool", &["getactivewindow"]).and_then(|id| Geometry::of(id.trim()))?;
     let png = std::env::temp_dir().join(format!("bia-dialog-{}.png", std::process::id()));
-    x("scrot", &["-o", png.to_str().ok_or("temp path is not UTF-8")?])?;
-    let words = bia_ocr::words(&png, Some(bia_ocr::Rect { x: win.x, y: win.y, w: win.w, h: win.h }));
+    x(
+        "scrot",
+        &["-o", png.to_str().ok_or("temp path is not UTF-8")?],
+    )?;
+    let words = bia_ocr::words(
+        &png,
+        Some(bia_ocr::Rect {
+            x: win.x,
+            y: win.y,
+            w: win.w,
+            h: win.h,
+        }),
+    );
     let _ = fs::remove_file(&png);
     words
 }
@@ -214,7 +250,10 @@ fn keys_reach(ws: &str) -> Option<bool> {
     }
     x("xdotool", &["key", "Control_L"]).ok()?;
     sleep(Duration::from_millis(250));
-    cdp::eval(ws, "window.__biaKeys").ok()?.as_u64().map(|n| n > 0)
+    cdp::eval(ws, "window.__biaKeys")
+        .ok()?
+        .as_u64()
+        .map(|n| n > 0)
 }
 
 /// Regular files under `dir` (what Chrome counts for its prompt), up to a cap.
@@ -238,14 +277,26 @@ fn count_files(dir: &Path) -> usize {
 }
 
 fn save_as(d: &Dialog, g: &Geometry, path: &Path) -> Result<String, String> {
-    let parent = path.parent().filter(|p| p.is_dir()).ok_or_else(|| format!("{} has no existing folder", path.display()))?;
+    let parent = path
+        .parent()
+        .filter(|p| p.is_dir())
+        .ok_or_else(|| format!("{} has no existing folder", path.display()))?;
     if !bia_can("-w", parent) {
-        return Err(format!("Chrome runs as bia and cannot write in {}", parent.display()));
+        return Err(format!(
+            "Chrome runs as bia and cannot write in {}",
+            parent.display()
+        ));
     }
     x("xdotool", &["key", "ctrl+a"])?;
     type_path(path)?;
     g.accept()?;
-    closed(d, format!("Saving to {}. A replace question may follow if it exists.", path.display()))
+    closed(
+        d,
+        format!(
+            "Saving to {}. A replace question may follow if it exists.",
+            path.display()
+        ),
+    )
 }
 
 const WAIT: &str = " The site may still be uploading: wait until the page shows the file (or its progress ends) before sending the form.";
@@ -307,7 +358,11 @@ impl Geometry {
     }
 
     fn click(&self, cx: i32, cy: i32) -> Result<(), String> {
-        x("xdotool", &["mousemove", &cx.to_string(), &cy.to_string(), "click", "1"]).map(|_| ())
+        x(
+            "xdotool",
+            &["mousemove", &cx.to_string(), &cy.to_string(), "click", "1"],
+        )
+        .map(|_| ())
     }
 }
 
@@ -324,14 +379,27 @@ fn scan(others: &mut HashSet<String>) -> Vec<Dialog> {
     let Some((_, ids)) = root.split_once('#') else {
         return Vec::new();
     };
-    let ids: Vec<&str> = ids.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
+    let ids: Vec<&str> = ids
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
     others.retain(|o| ids.contains(&o.as_str()));
     let mut out = Vec::new();
     for id in ids {
         if others.contains(id) {
             continue;
         }
-        let Ok(props) = x("xprop", &["-id", id, "WM_WINDOW_ROLE", "_NET_WM_NAME", "WM_TRANSIENT_FOR"]) else {
+        let Ok(props) = x(
+            "xprop",
+            &[
+                "-id",
+                id,
+                "WM_WINDOW_ROLE",
+                "_NET_WM_NAME",
+                "WM_TRANSIENT_FOR",
+            ],
+        ) else {
             continue;
         };
         if prop_str(&props, "WM_WINDOW_ROLE").as_deref() != Some(ROLE) {
@@ -359,14 +427,20 @@ fn scan(others: &mut HashSet<String>) -> Vec<Dialog> {
 /// The page title in a browser window's title.
 fn page_of(window: &str) -> String {
     let t = window.trim();
-    t.strip_suffix(" - Google Chrome").or_else(|| t.strip_suffix(" - Chromium")).unwrap_or(t).to_string()
+    t.strip_suffix(" - Google Chrome")
+        .or_else(|| t.strip_suffix(" - Chromium"))
+        .unwrap_or(t)
+        .to_string()
 }
 
 fn prop_str(props: &str, name: &str) -> Option<String> {
     let line = props.lines().find(|l| l.starts_with(&format!("{name}(")))?;
     let (_, v) = line.split_once(" = ")?;
     let v = v.trim();
-    let v = v.strip_prefix('"').and_then(|v| v.strip_suffix('"')).unwrap_or(v);
+    let v = v
+        .strip_prefix('"')
+        .and_then(|v| v.strip_suffix('"'))
+        .unwrap_or(v);
     Some(v.replace("\\\"", "\"").replace("\\\\", "\\"))
 }
 
@@ -401,7 +475,10 @@ fn bookmark(dir: &Path) -> Result<(), String> {
     let path = bookmarks_path();
     let old = fs::read_to_string(&path).unwrap_or_default();
     let mut text = format!("{} {LABEL}\n", file_uri(dir));
-    for line in old.lines().filter(|l| !l.trim().is_empty() && !l.ends_with(&format!(" {LABEL}"))) {
+    for line in old
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.ends_with(&format!(" {LABEL}")))
+    {
         text.push_str(line);
         text.push('\n');
     }
@@ -428,14 +505,22 @@ fn file_uri(path: &Path) -> String {
 fn stage(paths: &[PathBuf]) -> Result<PathBuf, String> {
     let mut names = HashSet::new();
     for p in paths {
-        let name = p.file_name().ok_or_else(|| format!("{} has no file name", p.display()))?;
+        let name = p
+            .file_name()
+            .ok_or_else(|| format!("{} has no file name", p.display()))?;
         if !names.insert(name.to_os_string()) {
-            return Err(format!("two files are named {}; the dialog needs distinct names", name.to_string_lossy()));
+            return Err(format!(
+                "two files are named {}; the dialog needs distinct names",
+                name.to_string_lossy()
+            ));
         }
     }
     let root = pick_root();
     prune(&root);
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
     let dir = root.join(stamp.to_string());
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for p in paths {
@@ -453,7 +538,10 @@ fn stage(paths: &[PathBuf]) -> Result<PathBuf, String> {
 
 fn pick_root() -> PathBuf {
     let files = std::env::var("BIA_FILES").unwrap_or_else(|_| format!("{HOME}/files"));
-    PathBuf::from(files).join("state").join("chrome").join("pick")
+    PathBuf::from(files)
+        .join("state")
+        .join("chrome")
+        .join("pick")
 }
 
 fn prune(root: &Path) {
@@ -484,7 +572,11 @@ fn bia_can(flag: &str, path: &Path) -> bool {
     } else {
         Command::new("test")
     };
-    cmd.arg(flag).arg(path).status().map(|s| s.success()).unwrap_or(false)
+    cmd.arg(flag)
+        .arg(path)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
 }
 
 fn chown_bia(path: &Path) {
@@ -497,7 +589,11 @@ fn x(bin: &str, args: &[&str]) -> Result<String, String> {
     let display = std::env::var("DISPLAY").unwrap_or_else(|_| proc::DISPLAY.into());
     let xauth = std::env::var("XAUTHORITY").unwrap_or_else(|_| {
         let home = format!("{HOME}/.Xauthority");
-        if Path::new(&home).is_file() { home } else { "/run/bia/Xauthority".into() }
+        if Path::new(&home).is_file() {
+            home
+        } else {
+            "/run/bia/Xauthority".into()
+        }
     });
     // a stuck X call must not hold the watcher, which polls with this, or a tool
     let out = Command::new("timeout")
@@ -511,7 +607,10 @@ fn x(bin: &str, args: &[&str]) -> Result<String, String> {
         return Err(format!("{bin} did not finish within 30s and was stopped"));
     }
     if !out.status.success() {
-        return Err(format!("{bin} failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!(
+            "{bin} failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -524,7 +623,10 @@ mod tests {
     fn prop_values() {
         let p = "WM_WINDOW_ROLE(STRING) = \"GtkFileChooserDialog\"\n_NET_WM_NAME(UTF8_STRING) = \"Open \\\"x\\\" Files\"\nWM_TRANSIENT_FOR(WINDOW): window id # 0x400002\n";
         assert_eq!(prop_str(p, "WM_WINDOW_ROLE").as_deref(), Some(ROLE));
-        assert_eq!(prop_str(p, "_NET_WM_NAME").as_deref(), Some("Open \"x\" Files"));
+        assert_eq!(
+            prop_str(p, "_NET_WM_NAME").as_deref(),
+            Some("Open \"x\" Files")
+        );
         assert_eq!(prop_str(p, "WM_CLASS"), None);
     }
 
@@ -537,7 +639,10 @@ mod tests {
 
     #[test]
     fn uri_escapes() {
-        assert_eq!(file_uri(Path::new("/home/bia/a b/ü.txt")), "file:///home/bia/a%20b/%C3%BC.txt");
+        assert_eq!(
+            file_uri(Path::new("/home/bia/a b/ü.txt")),
+            "file:///home/bia/a%20b/%C3%BC.txt"
+        );
     }
 
     /// Needs X on $DISPLAY with one file dialog open; run by tests/integration/chrome-dialog-test.sh.
@@ -547,7 +652,12 @@ mod tests {
         let mut seen = Seen::default();
         seen.poll(None);
         seen.poll(None);
-        println!("seen: {} dialog(s), {} other window(s), {:?}", seen.dialogs.len(), seen.others.len(), dialogs().first().map(notice));
+        println!(
+            "seen: {} dialog(s), {} other window(s), {:?}",
+            seen.dialogs.len(),
+            seen.others.len(),
+            dialogs().first().map(notice)
+        );
         assert_eq!(seen.dialogs.len(), 1);
         assert!(!seen.others.is_empty());
     }
@@ -557,7 +667,11 @@ mod tests {
     #[test]
     #[ignore]
     fn choose_from_env() {
-        let paths: Vec<String> = std::env::var("BIA_DIALOG_PATHS").unwrap().split(':').map(String::from).collect();
+        let paths: Vec<String> = std::env::var("BIA_DIALOG_PATHS")
+            .unwrap()
+            .split(':')
+            .map(String::from)
+            .collect();
         let cancel = std::env::var("BIA_DIALOG_CANCEL").is_ok();
         let r = choose(&serde_json::json!({"paths": paths, "cancel": cancel}));
         println!("choose: {r:?}");
@@ -569,7 +683,10 @@ mod tests {
     #[ignore]
     fn cdp_from_env() {
         let title = std::env::var("BIA_CDP_TITLE").unwrap_or_default();
-        println!("cdp: list {:?}", crate::watch::json_list().map(|v| v.to_string()));
+        println!(
+            "cdp: list {:?}",
+            crate::watch::json_list().map(|v| v.to_string())
+        );
         for ws in cdp::tabs_titled(&title) {
             println!("cdp: {ws} keys reach {:?}", super::keys_reach(&ws));
         }

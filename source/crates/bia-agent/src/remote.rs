@@ -275,7 +275,9 @@ impl FmmConfig {
         if v.exists() {
             return;
         }
-        let Ok(b) = std::fs::read(state_path) else { return };
+        let Ok(b) = std::fs::read(state_path) else {
+            return;
+        };
         if serde_json::from_slice::<FmmConfig>(&b).is_err() {
             return;
         }
@@ -447,7 +449,11 @@ mod seed_tests {
         FmmConfig::keep_vendored(&state);
         let first = fs::read(&state).unwrap();
         assert_eq!(fs::read(&vendored).unwrap(), first);
-        fs::write(&state, br#"{"provider":"anthropic","api_key":"sk-ant-2","model":"m","enabled":true}"#).unwrap();
+        fs::write(
+            &state,
+            br#"{"provider":"anthropic","api_key":"sk-ant-2","model":"m","enabled":true}"#,
+        )
+        .unwrap();
         FmmConfig::keep_vendored(&state);
         assert_eq!(fs::read(&vendored).unwrap(), first);
         let _ = fs::remove_dir_all(&tmp);
@@ -549,14 +555,24 @@ data: {"type":"response.completed","response":{"usage":{"input_tokens":12,"outpu
     fn cut_off_arguments_are_marked_not_emptied() {
         assert_eq!(parse_args("", "end"), json!({}));
         assert_eq!(parse_args("{\"path\":\"/x\"}", "end")["path"], "/x");
-        let cut = parse_args("{\"path\":\"/home/bia/files/a.txt\",\"content\":\"lorem ip", "length");
+        let cut = parse_args(
+            "{\"path\":\"/home/bia/files/a.txt\",\"content\":\"lorem ip",
+            "length",
+        );
         let msg = crate::tools::cut_args_error(&cut).expect("marked");
-        assert!(msg.contains("output limit") && msg.contains("nothing was run"), "{msg}");
+        assert!(
+            msg.contains("output limit") && msg.contains("nothing was run"),
+            "{msg}"
+        );
         // Responses API: a truncated function_call item
         let sse = "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"function_call\",\"call_id\":\"c1\",\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"echo\"}}\n\
 data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n";
         let r = Remote::read_responses_stream(sse.as_bytes(), &mut |_, _| true).unwrap();
-        assert!(crate::tools::cut_args_error(&r.calls[0].args).is_some(), "{}", r.calls[0].args);
+        assert!(
+            crate::tools::cut_args_error(&r.calls[0].args).is_some(),
+            "{}",
+            r.calls[0].args
+        );
     }
 
     #[test]
@@ -608,7 +624,12 @@ data: {"type":"response.completed","response":{"usage":{}}}
     #[test]
     fn openai_drops_empty_assistant_messages() {
         // DeepSeek: "Invalid assistant message: content or tool_calls must be set"
-        let call = ToolCall { id: "c1".into(), name: "bash".into(), args: json!({}), ..Default::default() };
+        let call = ToolCall {
+            id: "c1".into(),
+            name: "bash".into(),
+            args: json!({}),
+            ..Default::default()
+        };
         let mut t = Msg::user("out".into());
         t.role = Role::Tool;
         t.call_id = "c1".into();
@@ -624,11 +645,16 @@ data: {"type":"response.completed","response":{"usage":{}}}
         ];
         let m = Remote::openai_messages("sys", &h, false);
         let roles: Vec<&str> = m.iter().map(|v| v["role"].as_str().unwrap()).collect();
-        assert_eq!(roles, ["system", "user", "assistant", "tool", "user", "assistant"]);
+        assert_eq!(
+            roles,
+            ["system", "user", "assistant", "tool", "user", "assistant"]
+        );
         assert_eq!(m[1]["content"], "a\n\nb");
         assert!(m[2]["tool_calls"].is_array());
         assert_eq!(m[4]["content"], "c");
-        assert!(m.iter().all(|v| v["role"] != "assistant" || v["content"].is_string() || v["tool_calls"].is_array()));
+        assert!(m.iter().all(|v| v["role"] != "assistant"
+            || v["content"].is_string()
+            || v["tool_calls"].is_array()));
     }
 
     #[test]
@@ -640,17 +666,38 @@ data: {"type":"response.completed","response":{"usage":{}}}
         }
         assert_eq!(
             got,
-            [(true, "plan".into()), (true, " it".into()), (false, "Hi <b".into()), (false, "> there".into())]
+            [
+                (true, "plan".into()),
+                (true, " it".into()),
+                (false, "Hi <b".into()),
+                (false, "> there".into())
+            ]
         );
-        assert_eq!(ThoughtTags::default().feed("a < b"), [(false, "a < b".to_string())]);
+        assert_eq!(
+            ThoughtTags::default().feed("a < b"),
+            [(false, "a < b".to_string())]
+        );
     }
 
     #[test]
     fn gemini_calls_carry_signatures() {
-        let mut a = Msg::assistant(String::new(), vec![
-            ToolCall { id: "c1".into(), name: "bash".into(), args: json!({}), sig: "SIG".into() },
-            ToolCall { id: "c2".into(), name: "bash".into(), args: json!({}), ..Default::default() },
-        ]);
+        let mut a = Msg::assistant(
+            String::new(),
+            vec![
+                ToolCall {
+                    id: "c1".into(),
+                    name: "bash".into(),
+                    args: json!({}),
+                    sig: "SIG".into(),
+                },
+                ToolCall {
+                    id: "c2".into(),
+                    name: "bash".into(),
+                    args: json!({}),
+                    ..Default::default()
+                },
+            ],
+        );
         let m = Remote::openai_messages("sys", &[Msg::user("a".into()), a.clone()], true);
         let tc = &m[2]["tool_calls"];
         assert_eq!(tc[0]["extra_content"]["google"]["thought_signature"], "SIG");
@@ -658,7 +705,10 @@ data: {"type":"response.completed","response":{"usage":{}}}
         // a call from another model gets the documented stand-in
         a.tool_calls[0].sig.clear();
         let m = Remote::openai_messages("sys", &[Msg::user("a".into()), a.clone()], true);
-        assert_eq!(m[2]["tool_calls"][0]["extra_content"]["google"]["thought_signature"], GEMINI_NO_SIG);
+        assert_eq!(
+            m[2]["tool_calls"][0]["extra_content"]["google"]["thought_signature"],
+            GEMINI_NO_SIG
+        );
         let m = Remote::openai_messages("sys", &[Msg::user("a".into()), a], false);
         assert!(m[2]["tool_calls"][0].get("extra_content").is_none());
     }
@@ -937,9 +987,15 @@ impl Remote {
             on_piece(thought, p)
         };
         let out = match self.api {
-            Api::OpenAi => self.generate_openai(system, tools, history, &mut piece, timeout, &mut cap),
-            Api::Anthropic => self.generate_anthropic(system, tools, history, &mut piece, timeout, &mut cap),
-            Api::Responses => self.generate_responses(system, tools, history, &mut piece, timeout, &mut cap),
+            Api::OpenAi => {
+                self.generate_openai(system, tools, history, &mut piece, timeout, &mut cap)
+            }
+            Api::Anthropic => {
+                self.generate_anthropic(system, tools, history, &mut piece, timeout, &mut cap)
+            }
+            Api::Responses => {
+                self.generate_responses(system, tools, history, &mut piece, timeout, &mut cap)
+            }
         };
         drop(piece);
         cap.pieces(first_ms, reasoning);
@@ -959,9 +1015,15 @@ impl Remote {
         for (i, m) in history.iter().enumerate() {
             match m.role {
                 Role::User => {
-                    let prev = msgs.last_mut().filter(|p| join && p["role"] == "user" && p["content"].is_string());
+                    let prev = msgs
+                        .last_mut()
+                        .filter(|p| join && p["role"] == "user" && p["content"].is_string());
                     if let Some(p) = prev {
-                        p["content"] = Value::String(format!("{}\n\n{}", p["content"].as_str().unwrap_or(""), m.content));
+                        p["content"] = Value::String(format!(
+                            "{}\n\n{}",
+                            p["content"].as_str().unwrap_or(""),
+                            m.content
+                        ));
                     } else {
                         msgs.push(json!({"role": "user", "content": m.content}));
                     }
@@ -970,7 +1032,9 @@ impl Remote {
                 // A reply that was only reasoning, or was interrupted, has neither text nor
                 // calls. DeepSeek refuses it ("content or tool_calls must be set"), and
                 // consecutive user messages too, so it is dropped and its neighbours joined.
-                Role::Assistant if m.content.trim().is_empty() && m.tool_calls.is_empty() => join = true,
+                Role::Assistant if m.content.trim().is_empty() && m.tool_calls.is_empty() => {
+                    join = true
+                }
                 Role::Assistant => {
                     join = false;
                     let mut o = json!({"role": "assistant", "content": if m.content.is_empty() { Value::Null } else { Value::String(m.content.clone()) }});
@@ -1136,7 +1200,11 @@ impl Remote {
                 }
             }
             if let Some(c) = delta.get("content").and_then(|c| c.as_str()) {
-                let pieces = if gemini { tags.feed(c) } else { vec![(false, c.to_string())] };
+                let pieces = if gemini {
+                    tags.feed(c)
+                } else {
+                    vec![(false, c.to_string())]
+                };
                 let mut go = true;
                 for (thought, p) in pieces.iter().filter(|p| !p.1.is_empty()) {
                     if !thought {
@@ -1161,7 +1229,10 @@ impl Remote {
                     if let Some(id) = tc.get("id").and_then(|i| i.as_str()) {
                         calls[idx].0 = id.to_string();
                     }
-                    if let Some(sig) = tc.pointer("/extra_content/google/thought_signature").and_then(|s| s.as_str()) {
+                    if let Some(sig) = tc
+                        .pointer("/extra_content/google/thought_signature")
+                        .and_then(|s| s.as_str())
+                    {
                         calls[idx].3 = sig.to_string();
                     }
                     if let Some(f) = tc.get("function") {
@@ -1745,7 +1816,11 @@ impl ThoughtTags {
         let mut s = std::mem::take(&mut self.held) + chunk;
         let mut out = vec![];
         loop {
-            let tag = if self.inside { "</thought>" } else { "<thought>" };
+            let tag = if self.inside {
+                "</thought>"
+            } else {
+                "<thought>"
+            };
             if let Some(i) = s.find(tag) {
                 out.push((self.inside, s[..i].to_string()));
                 s = s[i + tag.len()..].to_string();
@@ -1757,7 +1832,10 @@ impl ThoughtTags {
                 continue;
             }
             // keep a tail that may be the start of the tag
-            let keep = (1..tag.len()).rev().find(|&n| s.ends_with(&tag[..n])).unwrap_or(0);
+            let keep = (1..tag.len())
+                .rev()
+                .find(|&n| s.ends_with(&tag[..n]))
+                .unwrap_or(0);
             self.held = s[s.len() - keep..].to_string();
             s.truncate(s.len() - keep);
             out.push((self.inside, s));

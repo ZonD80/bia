@@ -272,7 +272,10 @@ Get-CimInstance Win32_DiskDrive | ForEach-Object {
     };
     let mut disks = Vec::new();
     for d in arr {
-        let rem = d.get("Removable").and_then(|b| b.as_bool()).unwrap_or(false);
+        let rem = d
+            .get("Removable")
+            .and_then(|b| b.as_bool())
+            .unwrap_or(false);
         if !all && !rem {
             continue;
         }

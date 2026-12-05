@@ -70,7 +70,8 @@ pub fn write_stick(opts: FlashOptions, mut progress: ProgressFn) -> Result<()> {
     let mut head = vec![0u8; HEAD as usize];
     img.read_exact_at_pos(&mut head)?;
     seen(&head);
-    let il = image::parse_layout(&head).with_context(|| format!("read {}", opts.image.display()))?;
+    let il =
+        image::parse_layout(&head).with_context(|| format!("read {}", opts.image.display()))?;
 
     let mut size = opts.size_bytes;
     if size == 0 {
@@ -93,9 +94,19 @@ pub fn write_stick(opts: FlashOptions, mut progress: ProgressFn) -> Result<()> {
 
     progress("writing GPT (ESP + BIOS + BIAROOT)");
     let layout = bia_disk::write_gpt(&mut file, size)?;
-    if (layout.boot_start, layout.boot_len, layout.bios_start, layout.bios_len, layout.root_start)
-        != (il.boot_start, il.boot_len, il.bios_start, il.bios_len, il.root_start)
-    {
+    if (
+        layout.boot_start,
+        layout.boot_len,
+        layout.bios_start,
+        layout.bios_len,
+        layout.root_start,
+    ) != (
+        il.boot_start,
+        il.boot_len,
+        il.bios_start,
+        il.bios_len,
+        il.root_start,
+    ) {
         bail!("the image's partitions do not match this writer's layout (newer image? update bia-deploy)");
     }
     progress(&format!(
@@ -154,7 +165,14 @@ pub fn write_stick(opts: FlashOptions, mut progress: ProgressFn) -> Result<()> {
     }
 
     if let Some(model) = &opts.model {
-        let list = write_model(&mut file, &layout, il.root_len, model, opts.hf_token.as_deref(), &mut progress)?;
+        let list = write_model(
+            &mut file,
+            &layout,
+            il.root_len,
+            model,
+            opts.hf_token.as_deref(),
+            &mut progress,
+        )?;
         add_esp_file(&mut esp, ESP_MODELS_REL, list.as_bytes())?;
         progress(&format!("wrote ESP {ESP_MODELS_REL}"));
     }
@@ -168,7 +186,11 @@ pub fn write_stick(opts: FlashOptions, mut progress: ProgressFn) -> Result<()> {
 
     if let Some(j) = crate::lang::self_json(opts.lang.as_deref(), &opts.persona) {
         add_esp_file(&mut esp, crate::lang::ESP_SELF_REL, &j)?;
-        progress(&format!("wrote ESP {} ({})", crate::lang::ESP_SELF_REL, String::from_utf8_lossy(&j).trim()));
+        progress(&format!(
+            "wrote ESP {} ({})",
+            crate::lang::ESP_SELF_REL,
+            String::from_utf8_lossy(&j).trim()
+        ));
     }
 
     progress("writing ESP");
@@ -195,10 +217,16 @@ fn add_esp_file(esp: &mut io::Cursor<Vec<u8>>, rel: &str, data: &[u8]) -> Result
         Some(p) if !p.as_os_str().is_empty() => ensure_fat_dir(&fs.root_dir(), p)?,
         _ => fs.root_dir(),
     };
-    let name = rel.file_name().and_then(|s| s.to_str()).context("file name")?;
-    let mut f = dir.create_file(name).with_context(|| format!("create {}", rel.display()))?;
+    let name = rel
+        .file_name()
+        .and_then(|s| s.to_str())
+        .context("file name")?;
+    let mut f = dir
+        .create_file(name)
+        .with_context(|| format!("create {}", rel.display()))?;
     f.truncate()?;
-    f.write_all(data).with_context(|| format!("write {}", rel.display()))?;
+    f.write_all(data)
+        .with_context(|| format!("write {}", rel.display()))?;
     Ok(())
 }
 
@@ -247,7 +275,11 @@ fn write_model(
         }
         file.write_all(&pending).context("write model")?;
         file.sync_all().ok();
-        let sum = if f.sha256.is_empty() { "-" } else { f.sha256.as_str() };
+        let sum = if f.sha256.is_empty() {
+            "-"
+        } else {
+            f.sha256.as_str()
+        };
         list += &format!("{off} {} {sum} {}\n", f.size, f.name());
         off += f.size.div_ceil(bia_disk::ALIGN) * bia_disk::ALIGN;
     }
@@ -255,10 +287,8 @@ fn write_model(
 }
 
 fn open_target(path: &Path, size: u64, create_image: bool) -> Result<File> {
-    let is_dev = path.starts_with("/dev")
-        || path
-            .to_string_lossy()
-            .starts_with(r"\\.\PhysicalDrive");
+    let is_dev =
+        path.starts_with("/dev") || path.to_string_lossy().starts_with(r"\\.\PhysicalDrive");
     if create_image || (!is_dev && !path.exists()) {
         let f = OpenOptions::new()
             .read(true)
@@ -281,18 +311,15 @@ fn open_target(path: &Path, size: u64, create_image: bool) -> Result<File> {
         Err(e) if is_dev && e.kind() == std::io::ErrorKind::PermissionDenied => authopen(path),
         r => r.map_err(Into::into),
     };
-    opened.with_context(|| {
-        format!(
-            "open {} (need root/admin for raw disks)",
-            path.display()
-        )
-    })
+    opened.with_context(|| format!("open {} (need root/admin for raw disks)", path.display()))
 }
 
 /// Unmount every volume of the stick (BIABOOT is auto-mounted) before raw writes.
 #[cfg(target_os = "macos")]
 fn unmount_disk(path: &Path) -> Result<()> {
-    let name = path.to_string_lossy().replacen("/dev/rdisk", "/dev/disk", 1);
+    let name = path
+        .to_string_lossy()
+        .replacen("/dev/rdisk", "/dev/disk", 1);
     let out = std::process::Command::new("diskutil")
         .args(["unmountDisk", &name])
         .output()
@@ -427,9 +454,9 @@ pub(crate) fn ensure_fat_dir<'a, IO: fatfs::ReadWriteSeek + 'a>(
         }
         cur = match cur.open_dir(name.as_ref()) {
             Ok(d) => d,
-            Err(_) => cur.create_dir(name.as_ref()).with_context(|| {
-                format!("create FAT dir {}", rel.display())
-            })?,
+            Err(_) => cur
+                .create_dir(name.as_ref())
+                .with_context(|| format!("create FAT dir {}", rel.display()))?,
         };
     }
     Ok(cur)
@@ -504,7 +531,11 @@ mod progress_tests {
     fn parses_meter_and_download_lines() {
         assert_eq!(
             parse_progress("writing BIAROOT: 45% (1382/3072 MiB, 31.2 MiB/s, ~0:54 left)"),
-            Some(("writing BIAROOT", 0.45, "1382/3072 MiB, 31.2 MiB/s, ~0:54 left"))
+            Some((
+                "writing BIAROOT",
+                0.45,
+                "1382/3072 MiB, 31.2 MiB/s, ~0:54 left"
+            ))
         );
         assert_eq!(
             parse_progress("downloading root.img.zst: 7% (12 / 900 MiB)"),
@@ -527,7 +558,12 @@ pub(crate) mod image_tests {
         for d in ["EFI/BOOT", "EFI/debian", "boot/grub/i386-pc"] {
             fs::create_dir_all(flash.join(d)).unwrap();
         }
-        for f in ["EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/BOOTAA64.EFI", "EFI/debian/grub.cfg", "EFI/vmlinuz-lts-x86_64"] {
+        for f in [
+            "EFI/BOOT/BOOTX64.EFI",
+            "EFI/BOOT/BOOTAA64.EFI",
+            "EFI/debian/grub.cfg",
+            "EFI/vmlinuz-lts-x86_64",
+        ] {
             fs::write(flash.join(f), f.as_bytes()).unwrap();
         }
         let mut boot = vec![0u8; 512];
@@ -547,7 +583,12 @@ pub(crate) mod image_tests {
         fs::write(dist.join("rescue.cpio.gz"), b"rescue").unwrap();
         let root: Vec<u8> = (0..(5u32 << 20) + 4096).map(|i| (i % 251) as u8).collect();
         fs::write(dist.join("root.img"), &root).unwrap();
-        ImageSources { root_img: dist.join("root.img"), esp_src: flash, kern_dir: dist, arch: "x86_64".into() }
+        ImageSources {
+            root_img: dist.join("root.img"),
+            esp_src: flash,
+            kern_dir: dist,
+            arch: "x86_64".into(),
+        }
     }
 
     pub(crate) fn xz(src: &Path, dst: &Path) {
@@ -563,7 +604,10 @@ pub(crate) mod image_tests {
     }
 
     fn sha(path: &Path) -> String {
-        Sha256::digest(fs::read(path).unwrap()).iter().map(|b| format!("{b:02x}")).collect()
+        Sha256::digest(fs::read(path).unwrap())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
     }
 
     fn esp_file(disk: &[u8], l: &bia_disk::Layout, rel: &str) -> Option<Vec<u8>> {
@@ -584,7 +628,10 @@ pub(crate) mod image_tests {
         let img = dir.join("bia-x86_64.img");
         let size = build_image(&src, &img, &mut (Box::new(|_: &str| {}) as ProgressFn)).unwrap();
         assert_eq!(fs::metadata(&img).unwrap().len(), size);
-        assert_eq!(size, crate::image::min_disk_size(fs::metadata(&src.root_img).unwrap().len()));
+        assert_eq!(
+            size,
+            crate::image::min_disk_size(fs::metadata(&src.root_img).unwrap().len())
+        );
 
         // The image itself: a whole small disk that boots as it is (dd / Etcher).
         let raw = fs::read(&img).unwrap();
@@ -593,16 +640,38 @@ pub(crate) mod image_tests {
         assert!(il.root_start + il.root_len <= size);
         assert_eq!(&raw[0x180..0x184], b"GRUB", "boot.img in the MBR");
         assert_eq!(&raw[0x66..0x68], &[0x90, 0x90], "drive check patched out");
-        assert_eq!(raw[il.bios_start as usize + 512], 0x11, "core.img in the BIOS boot partition");
+        assert_eq!(
+            raw[il.bios_start as usize + 512],
+            0x11,
+            "core.img in the BIOS boot partition"
+        );
         let root = fs::read(&src.root_img).unwrap();
-        assert_eq!(&raw[il.root_start as usize..il.root_start as usize + root.len()], &root[..]);
-        assert_eq!(esp_file(&raw, &il, "EFI/BOOT/BOOTX64.EFI").unwrap(), b"EFI/BOOT/BOOTX64.EFI");
-        assert!(esp_file(&raw, &il, "EFI/BOOT/BOOTAA64.EFI").is_none(), "arm64 stub pruned");
-        assert!(esp_file(&raw, &il, "EFI/vmlinuz-lts-x86_64").is_none(), "per-arch kernel copy skipped");
+        assert_eq!(
+            &raw[il.root_start as usize..il.root_start as usize + root.len()],
+            &root[..]
+        );
+        assert_eq!(
+            esp_file(&raw, &il, "EFI/BOOT/BOOTX64.EFI").unwrap(),
+            b"EFI/BOOT/BOOTX64.EFI"
+        );
+        assert!(
+            esp_file(&raw, &il, "EFI/BOOT/BOOTAA64.EFI").is_none(),
+            "arm64 stub pruned"
+        );
+        assert!(
+            esp_file(&raw, &il, "EFI/vmlinuz-lts-x86_64").is_none(),
+            "per-arch kernel copy skipped"
+        );
         assert_eq!(esp_file(&raw, &il, "vmlinuz-lts").unwrap(), b"kernel");
-        assert_eq!(esp_file(&raw, &il, "bia-rescue/rescue.cpio.gz").unwrap(), b"rescue");
+        assert_eq!(
+            esp_file(&raw, &il, "bia-rescue/rescue.cpio.gz").unwrap(),
+            b"rescue"
+        );
         assert!(esp_file(&raw, &il, "boot/grub/i386-pc/core.img").is_some());
-        assert!(esp_file(&raw, &il, "EFI/bia/fmm.json").is_none(), "no keys in the image");
+        assert!(
+            esp_file(&raw, &il, "EFI/bia/fmm.json").is_none(),
+            "no keys in the image"
+        );
 
         // xz, as released; the raw size comes from the xz index.
         let img_xz = dir.join("bia-x86_64.img.xz");
@@ -627,40 +696,73 @@ pub(crate) mod image_tests {
             model: None,
             hf_token: None,
             lang: Some("ru".into()),
-            persona: crate::lang::Persona { name: "Fred".into(), gender: "male".into() },
+            persona: crate::lang::Persona {
+                name: "Fred".into(),
+                gender: "male".into(),
+            },
         };
         write_stick(opts(&img_xz, Some(sha(&img))), Box::new(|_| {})).unwrap();
         let d = fs::read(&stick).unwrap();
         assert_eq!(d.len() as u64, stick_size);
         let sl = parse_layout(&d[..HEAD as usize]).unwrap();
-        assert_eq!((sl.boot_start, sl.bios_start, sl.root_start), (il.boot_start, il.bios_start, il.root_start));
-        assert_eq!(sl.root_len, bia_disk::root_len(stick_size), "BIAROOT spans the whole stick");
+        assert_eq!(
+            (sl.boot_start, sl.bios_start, sl.root_start),
+            (il.boot_start, il.bios_start, il.root_start)
+        );
+        assert_eq!(
+            sl.root_len,
+            bia_disk::root_len(stick_size),
+            "BIAROOT spans the whole stick"
+        );
         assert!(sl.root_len > il.root_len);
         // backup GPT header at the very end of the stick
         assert_eq!(&d[d.len() - 512..d.len() - 504], b"EFI PART");
         assert_eq!(&d[..440], &raw[..440], "MBR boot code from the image");
         assert_eq!(&d[510..512], &[0x55, 0xAA]);
-        assert_eq!(&d[sl.bios_start as usize..(sl.bios_start + sl.bios_len) as usize],
-                   &raw[il.bios_start as usize..(il.bios_start + il.bios_len) as usize]);
-        assert_eq!(&d[sl.root_start as usize..(sl.root_start + il.root_len) as usize],
-                   &raw[il.root_start as usize..(il.root_start + il.root_len) as usize]);
-        let keys: serde_json::Value = serde_json::from_slice(&esp_file(&d, &sl, "EFI/bia/fmm.json").unwrap()).unwrap();
+        assert_eq!(
+            &d[sl.bios_start as usize..(sl.bios_start + sl.bios_len) as usize],
+            &raw[il.bios_start as usize..(il.bios_start + il.bios_len) as usize]
+        );
+        assert_eq!(
+            &d[sl.root_start as usize..(sl.root_start + il.root_len) as usize],
+            &raw[il.root_start as usize..(il.root_start + il.root_len) as usize]
+        );
+        let keys: serde_json::Value =
+            serde_json::from_slice(&esp_file(&d, &sl, "EFI/bia/fmm.json").unwrap()).unwrap();
         assert_eq!(keys["api_key"], "sk-or-v1-test");
         assert_eq!(keys["enabled"], true);
-        let me: serde_json::Value = serde_json::from_slice(&esp_file(&d, &sl, "EFI/bia/self.json").unwrap()).unwrap();
-        assert_eq!(me, serde_json::json!({"lang": "ru", "name": "Fred", "gender": "male"}));
+        let me: serde_json::Value =
+            serde_json::from_slice(&esp_file(&d, &sl, "EFI/bia/self.json").unwrap()).unwrap();
+        assert_eq!(
+            me,
+            serde_json::json!({"lang": "ru", "name": "Fred", "gender": "male"})
+        );
         assert!(esp_file(&d, &sl, "EFI/bia/lang.json").is_none());
-        assert_eq!(esp_file(&d, &sl, "EFI/BOOT/BOOTX64.EFI").unwrap(), b"EFI/BOOT/BOOTX64.EFI");
+        assert_eq!(
+            esp_file(&d, &sl, "EFI/BOOT/BOOTX64.EFI").unwrap(),
+            b"EFI/BOOT/BOOTX64.EFI"
+        );
 
         // A raw .img works the same; a wrong checksum leaves the stick unbootable (no ESP).
         let err = write_stick(opts(&img, Some("00".repeat(32))), Box::new(|_| {})).unwrap_err();
         assert!(format!("{err:#}").contains("checksum"), "{err:#}");
         let d = fs::read(&stick).unwrap();
-        assert!(d[sl.boot_start as usize..(sl.boot_start + bia_disk::ALIGN) as usize].iter().all(|&b| b == 0));
+        assert!(
+            d[sl.boot_start as usize..(sl.boot_start + bia_disk::ALIGN) as usize]
+                .iter()
+                .all(|&b| b == 0)
+        );
 
         // Too small a stick is refused before anything is written.
-        let small = FlashOptions { size_bytes: size - (4 << 20), disk: dir.join("small.img"), ..opts(&img, None) };
-        assert!(format!("{:#}", write_stick(small, Box::new(|_| {})).unwrap_err()).contains("too small"));
+        let small = FlashOptions {
+            size_bytes: size - (4 << 20),
+            disk: dir.join("small.img"),
+            ..opts(&img, None)
+        };
+        assert!(
+            format!("{:#}", write_stick(small, Box::new(|_| {})).unwrap_err())
+                .contains("too small")
+        );
         assert!(!dir.join("small.img").exists());
 
         // A truncated download is caught by the decoder.

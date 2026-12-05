@@ -35,14 +35,25 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(600)))
-        .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::WebPki).build())
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::WebPki)
+                .build(),
+        )
         .build()
         .into()
 }
 
 fn base(tag: Option<&str>) -> String {
     match tag.map(str::trim).filter(|t| !t.is_empty()) {
-        Some(t) => format!("https://github.com/{REPO}/releases/download/{}", if t.starts_with('v') { t.to_string() } else { format!("v{t}") }),
+        Some(t) => format!(
+            "https://github.com/{REPO}/releases/download/{}",
+            if t.starts_with('v') {
+                t.to_string()
+            } else {
+                format!("v{t}")
+            }
+        ),
         None => format!("https://github.com/{REPO}/releases/latest/download"),
     }
 }
@@ -50,12 +61,18 @@ fn base(tag: Option<&str>) -> String {
 /// The release's MCP list (`tag` like v1.7.1, or the latest release).
 pub fn release(tag: Option<&str>) -> Result<Release> {
     let url = format!("{}/bia-os.json", base(tag));
-    let resp = agent().get(&url).call().with_context(|| format!("download {url}"))?;
+    let resp = agent()
+        .get(&url)
+        .call()
+        .with_context(|| format!("download {url}"))?;
     let status = resp.status().as_u16();
     if status != 200 {
         bail!("{url}: HTTP {status}");
     }
-    let text = resp.into_body().read_to_string().context("read bia-os.json")?;
+    let text = resp
+        .into_body()
+        .read_to_string()
+        .context("read bia-os.json")?;
     parse(&serde_json::from_str(&text).context("parse bia-os.json")?)
 }
 
@@ -65,7 +82,12 @@ fn parse(v: &Value) -> Result<Release> {
     if let Some(m) = v["mcps"].as_object() {
         for (name, e) in m {
             let s = |k: &str| e[k].as_str().unwrap_or("").to_string();
-            let entry = Entry { version: s("version"), file: s("file"), size: e["size"].as_u64().unwrap_or(0), sha256: s("sha256") };
+            let entry = Entry {
+                version: s("version"),
+                file: s("file"),
+                size: e["size"].as_u64().unwrap_or(0),
+                sha256: s("sha256"),
+            };
             if !entry.file.is_empty() && entry.sha256.len() == 64 {
                 mcps.insert(name.clone(), entry);
             }
@@ -86,8 +108,16 @@ pub fn installed_version(root: &Path, name: &str) -> Option<String> {
 
 /// `1.10.2` → (1, 10, 2); anything unparsable sorts first.
 fn key(v: &str) -> (u32, u32, u32) {
-    let mut it = v.trim().trim_start_matches('v').split(|c: char| !c.is_ascii_digit()).map(|p| p.parse().unwrap_or(0));
-    (it.next().unwrap_or(0), it.next().unwrap_or(0), it.next().unwrap_or(0))
+    let mut it = v
+        .trim()
+        .trim_start_matches('v')
+        .split(|c: char| !c.is_ascii_digit())
+        .map(|p| p.parse().unwrap_or(0));
+    (
+        it.next().unwrap_or(0),
+        it.next().unwrap_or(0),
+        it.next().unwrap_or(0),
+    )
 }
 
 pub fn newer(a: &str, b: &str) -> bool {
@@ -99,12 +129,19 @@ pub fn check(root: &Path, rel: &Release, system: &str) -> String {
     let mut out = vec![if newer(&rel.tag, system) {
         format!("release {} is newer than this system (bia {system}): carry_update(from=\"internet\") installs it (several reboots). Its MCPs:", rel.tag)
     } else {
-        format!("release {} (this system is bia {system}, up to date):", rel.tag)
+        format!(
+            "release {} (this system is bia {system}, up to date):",
+            rel.tag
+        )
     }];
     for (name, e) in &rel.mcps {
         let line = match installed_version(root, name) {
             None => format!("  {name}: not installed here ({} available)", e.version),
-            Some(v) if newer(&e.version, &v) => format!("  {name}: {v} → {} available ({})", e.version, human(e.size)),
+            Some(v) if newer(&e.version, &v) => format!(
+                "  {name}: {v} → {} available ({})",
+                e.version,
+                human(e.size)
+            ),
             Some(v) => format!("  {name}: {v}, up to date"),
         };
         out.push(line);
@@ -117,7 +154,11 @@ pub fn check(root: &Path, rel: &Release, system: &str) -> String {
 }
 
 fn human(n: u64) -> String {
-    if n >= 1_000_000 { format!("{:.1} MB", n as f64 / 1e6) } else { format!("{} KB", n.div_ceil(1000)) }
+    if n >= 1_000_000 {
+        format!("{:.1} MB", n as f64 / 1e6)
+    } else {
+        format!("{} KB", n.div_ceil(1000))
+    }
 }
 
 pub struct Staged {
@@ -136,35 +177,78 @@ fn prev_dir(root: &Path, name: &str) -> PathBuf {
 /// Download `name`'s archive, check it, unpack it over a copy of the installed folder and put
 /// the copy in place (the old folder becomes `.<name>.prev`).
 pub fn install(root: &Path, rel: &Release, name: &str) -> Result<Staged> {
-    let e = rel.mcps.get(name).ok_or_else(|| anyhow!("release {} has no MCP {name} (it has: {})", rel.tag, rel.mcps.keys().cloned().collect::<Vec<_>>().join(", ")))?;
+    let e = rel.mcps.get(name).ok_or_else(|| {
+        anyhow!(
+            "release {} has no MCP {name} (it has: {})",
+            rel.tag,
+            rel.mcps.keys().cloned().collect::<Vec<_>>().join(", ")
+        )
+    })?;
     let dest = root.join(name);
     let from = installed_version(root, name).unwrap_or_default();
     let url = format!("{}/{}", base(Some(&rel.tag)), e.file);
-    let resp = agent().get(&url).call().with_context(|| format!("download {url}"))?;
+    let resp = agent()
+        .get(&url)
+        .call()
+        .with_context(|| format!("download {url}"))?;
     let status = resp.status().as_u16();
     if status != 200 {
         bail!("{url}: HTTP {status}");
     }
     let mut data = Vec::with_capacity(e.size as usize);
-    resp.into_body().with_config().limit(e.size + 1).reader().read_to_end(&mut data).with_context(|| format!("download {url}"))?;
+    resp.into_body()
+        .with_config()
+        .limit(e.size + 1)
+        .reader()
+        .read_to_end(&mut data)
+        .with_context(|| format!("download {url}"))?;
     if data.len() as u64 != e.size {
-        bail!("{}: {} bytes, bia-os.json says {}", e.file, data.len(), e.size);
+        bail!(
+            "{}: {} bytes, bia-os.json says {}",
+            e.file,
+            data.len(),
+            e.size
+        );
     }
-    let sum: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
+    let sum: String = Sha256::digest(&data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     if sum != e.sha256 {
-        bail!("{}: sha256 {sum} does not match bia-os.json ({})", e.file, e.sha256);
+        bail!(
+            "{}: sha256 {sum} does not match bia-os.json ({})",
+            e.file,
+            e.sha256
+        );
     }
     let staging = new_dir(root, name);
     let _ = std::fs::remove_dir_all(&staging);
     if dest.is_dir() {
-        run("cp", &["-a", &dest.display().to_string(), &staging.display().to_string()])?;
+        run(
+            "cp",
+            &[
+                "-a",
+                &dest.display().to_string(),
+                &staging.display().to_string(),
+            ],
+        )?;
     } else {
         std::fs::create_dir_all(&staging)?;
     }
     let tgz = root.join(format!(".{name}.tar.gz"));
     std::fs::write(&tgz, &data)?;
     // the archive holds <name>/…: unpack its contents straight into the staging copy
-    let r = run("tar", &["-xzf", &tgz.display().to_string(), "-C", &staging.display().to_string(), "--strip-components=1", "--no-same-owner"]);
+    let r = run(
+        "tar",
+        &[
+            "-xzf",
+            &tgz.display().to_string(),
+            "-C",
+            &staging.display().to_string(),
+            "--strip-components=1",
+            "--no-same-owner",
+        ],
+    );
     let _ = std::fs::remove_file(&tgz);
     if let Err(err) = r {
         let _ = std::fs::remove_dir_all(&staging);
@@ -181,7 +265,9 @@ pub fn install(root: &Path, rel: &Release, name: &str) -> Result<Staged> {
         return Err(anyhow!("put {} in place: {err}", dest.display()));
     }
     // MCPs run as root or bia; the folder belongs to bia like the rest of /home/bia/MCPs
-    let _ = Command::new("chown").args(["-R", "bia:bia", &dest.display().to_string()]).status();
+    let _ = Command::new("chown")
+        .args(["-R", "bia:bia", &dest.display().to_string()])
+        .status();
     Ok(Staged { from, to })
 }
 
@@ -203,9 +289,15 @@ pub fn rollback(root: &Path, name: &str) -> Result<()> {
 }
 
 fn run(cmd: &str, args: &[&str]) -> Result<()> {
-    let out = Command::new(cmd).args(args).output().with_context(|| format!("run {cmd}"))?;
+    let out = Command::new(cmd)
+        .args(args)
+        .output()
+        .with_context(|| format!("run {cmd}"))?;
     if !out.status.success() {
-        bail!("{cmd} failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+        bail!(
+            "{cmd} failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
     }
     Ok(())
 }
@@ -224,9 +316,15 @@ mod tests {
         .unwrap();
         assert_eq!(r.tag, "v1.7.1");
         assert_eq!(r.mcps.keys().collect::<Vec<_>>(), ["telegram"]);
-        assert!(parse(&json!({"tag": "v1.7.0", "os": {}})).is_err(), "no MCPs published");
+        assert!(
+            parse(&json!({"tag": "v1.7.0", "os": {}})).is_err(),
+            "no MCPs published"
+        );
         assert!(newer("1.7.1", "1.7.0") && newer("1.10.0", "1.9.9") && !newer("1.7.1", "1.7.1"));
-        assert_eq!(base(Some("1.7.1")), "https://github.com/ZonD80/bia/releases/download/v1.7.1");
+        assert_eq!(
+            base(Some("1.7.1")),
+            "https://github.com/ZonD80/bia/releases/download/v1.7.1"
+        );
     }
 
     #[test]
@@ -245,18 +343,56 @@ mod tests {
         std::fs::write(dir.join("src/demo/mcp.json"), r#"{"version": "1.7.1"}"#).unwrap();
         std::fs::write(src.join("demo"), b"new").unwrap();
         let tgz = dir.join("mcp-demo.tar.gz");
-        run("tar", &["-czf", tgz.to_str().unwrap(), "-C", dir.join("src").to_str().unwrap(), "demo"]).unwrap();
+        run(
+            "tar",
+            &[
+                "-czf",
+                tgz.to_str().unwrap(),
+                "-C",
+                dir.join("src").to_str().unwrap(),
+                "demo",
+            ],
+        )
+        .unwrap();
         let data = std::fs::read(&tgz).unwrap();
-        let sum: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
+        let sum: String = Sha256::digest(&data)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         // install() downloads; here the unpack-and-swap part runs on the local archive
         let staging = new_dir(&root, "demo");
-        run("cp", &["-a", root.join("demo").to_str().unwrap(), staging.to_str().unwrap()]).unwrap();
-        run("tar", &["-xzf", tgz.to_str().unwrap(), "-C", staging.to_str().unwrap(), "--strip-components=1"]).unwrap();
+        run(
+            "cp",
+            &[
+                "-a",
+                root.join("demo").to_str().unwrap(),
+                staging.to_str().unwrap(),
+            ],
+        )
+        .unwrap();
+        run(
+            "tar",
+            &[
+                "-xzf",
+                tgz.to_str().unwrap(),
+                "-C",
+                staging.to_str().unwrap(),
+                "--strip-components=1",
+            ],
+        )
+        .unwrap();
         std::fs::rename(root.join("demo"), prev_dir(&root, "demo")).unwrap();
         std::fs::rename(&staging, root.join("demo")).unwrap();
         assert_eq!(installed_version(&root, "demo").as_deref(), Some("1.7.1"));
-        assert_eq!(std::fs::read(root.join("demo/bin/x86_64/demo")).unwrap(), b"new");
-        assert_eq!(std::fs::read(root.join("demo/native-host")).unwrap(), b"from the image", "the image's own files stay");
+        assert_eq!(
+            std::fs::read(root.join("demo/bin/x86_64/demo")).unwrap(),
+            b"new"
+        );
+        assert_eq!(
+            std::fs::read(root.join("demo/native-host")).unwrap(),
+            b"from the image",
+            "the image's own files stay"
+        );
         assert_eq!(sum.len(), 64);
         rollback(&root, "demo").unwrap();
         assert_eq!(installed_version(&root, "demo").as_deref(), Some("1.7.0"));

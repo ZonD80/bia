@@ -79,7 +79,13 @@ pub fn files_dir() -> PathBuf {
 
 fn safe_name(key: &str) -> String {
     key.chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect()
 }
 
@@ -88,7 +94,9 @@ fn digits_only(s: &str) -> String {
 }
 
 fn looks_numeric(s: &str) -> bool {
-    !s.is_empty() && s.chars().all(|c| c.is_ascii_digit() || "+-() .".contains(c))
+    !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_digit() || "+-() .".contains(c))
 }
 
 fn now_secs() -> i64 {
@@ -150,7 +158,10 @@ fn note_unread(key: &str, env_id: &str, chat: &Jid, sender: Option<&Jid>, id: &s
     if u.len() >= UNREAD_MAX {
         u.clear();
     }
-    u.insert(format!("{key}|{env_id}"), (chat.clone(), sender.cloned(), id.to_string()));
+    u.insert(
+        format!("{key}|{env_id}"),
+        (chat.clone(), sender.cloned(), id.to_string()),
+    );
 }
 
 fn jid_of_key(key: &str) -> Option<Jid> {
@@ -291,25 +302,42 @@ fn describe(base: &wa::Message) -> (String, Option<&'static str>) {
         .unwrap_or("")
         .to_string();
     if let Some(shared) = shared_text(base) {
-        text = if text.is_empty() { shared } else { format!("{text}\n{shared}") };
+        text = if text.is_empty() {
+            shared
+        } else {
+            format!("{text}\n{shared}")
+        };
     }
     // polls, buttons and lists (with their options numbered), and answers to them
-    if let Some(more) = crate::choices::offer(base).map(|(t, _)| t).or_else(|| crate::choices::answer_text(base)) {
-        text = if text.is_empty() { more } else { format!("{text}\n{more}") };
+    if let Some(more) = crate::choices::offer(base)
+        .map(|(t, _)| t)
+        .or_else(|| crate::choices::answer_text(base))
+    {
+        text = if text.is_empty() {
+            more
+        } else {
+            format!("{text}\n{more}")
+        };
     }
     let kind = if base.image_message.is_set() {
         Some("image")
     } else if base.video_message.is_set() {
         Some("video")
     } else if let Some(a) = base.audio_message.as_option() {
-        Some(if a.ptt.unwrap_or(false) { "voice" } else { "audio" })
+        Some(if a.ptt.unwrap_or(false) {
+            "voice"
+        } else {
+            "audio"
+        })
     } else if base.document_message.is_set() {
         Some("document")
     } else if base.sticker_message.is_set() {
         Some("sticker")
     } else {
         // the picture, video or document above a buttons / template message
-        crate::choices::header_media(base).first().map(|(_, m)| m.kind())
+        crate::choices::header_media(base)
+            .first()
+            .map(|(_, m)| m.kind())
     };
     (text, kind)
 }
@@ -350,22 +378,39 @@ fn forward_note(base: &wa::Message) -> Option<String> {
         .filter(|n| !n.trim().is_empty())
         .map(|n| format!("channel \"{}\"", n.trim()))
         .unwrap_or_default();
-    Some(bia_mcp::share::forward_text(&from, 0, ctx.forwarding_score.unwrap_or(0) >= 5))
+    Some(bia_mcp::share::forward_text(
+        &from,
+        0,
+        ctx.forwarding_score.unwrap_or(0) >= 5,
+    ))
 }
 
 /// Live locations per chat (`files/state/whatsapp-live.json`).
 fn live() -> &'static bia_mcp::share::LiveTracker {
     static T: OnceLock<bia_mcp::share::LiveTracker> = OnceLock::new();
-    T.get_or_init(|| bia_mcp::share::LiveTracker::open(files_dir().join("state").join("whatsapp-live.json")))
+    T.get_or_init(|| {
+        bia_mcp::share::LiveTracker::open(files_dir().join("state").join("whatsapp-live.json"))
+    })
 }
 
 /// The point of a live location message (live updates, or a location flagged live).
 fn live_point(base: &wa::Message) -> Option<(f64, f64, Option<u32>)> {
     if let Some(l) = base.live_location_message.as_option() {
-        return Some((l.degrees_latitude?, l.degrees_longitude?, l.accuracy_in_meters));
+        return Some((
+            l.degrees_latitude?,
+            l.degrees_longitude?,
+            l.accuracy_in_meters,
+        ));
     }
-    let l = base.location_message.as_option().filter(|l| l.is_live.unwrap_or(false))?;
-    Some((l.degrees_latitude?, l.degrees_longitude?, l.accuracy_in_meters))
+    let l = base
+        .location_message
+        .as_option()
+        .filter(|l| l.is_live.unwrap_or(false))?;
+    Some((
+        l.degrees_latitude?,
+        l.degrees_longitude?,
+        l.accuracy_in_meters,
+    ))
 }
 
 /// WhatsApp never says a share stopped: a share that goes quiet ends after
@@ -373,14 +418,21 @@ fn live_point(base: &wa::Message) -> Option<(f64, f64, Option<u32>)> {
 fn ensure_live_sweeper() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
-        let _ = std::thread::Builder::new().name("wa-live".into()).spawn(|| loop {
-            std::thread::sleep(Duration::from_secs(30));
-            let now = now_secs().max(0) as u64;
-            for (k, l) in live().sweep(now) {
-                let chat = bia_mcp::share::live_chat(&k).to_string();
-                Wa::global().inbound(&l.who, &chat, &format!("live-end-{now}"), &bia_mcp::share::live_ended_text(&l, now));
-            }
-        });
+        let _ = std::thread::Builder::new()
+            .name("wa-live".into())
+            .spawn(|| loop {
+                std::thread::sleep(Duration::from_secs(30));
+                let now = now_secs().max(0) as u64;
+                for (k, l) in live().sweep(now) {
+                    let chat = bia_mcp::share::live_chat(&k).to_string();
+                    Wa::global().inbound(
+                        &l.who,
+                        &chat,
+                        &format!("live-end-{now}"),
+                        &bia_mcp::share::live_ended_text(&l, now),
+                    );
+                }
+            });
     });
 }
 
@@ -390,7 +442,12 @@ impl Wa {
         let t = self.resolve_target(target)?;
         live()
             .status_for_chat(&t.key, now_secs().max(0) as u64)
-            .ok_or_else(|| format!("no live location from {} (ask them to share one)", Self::format_chat(&t.key, &t.title)))
+            .ok_or_else(|| {
+                format!(
+                    "no live location from {} (ask them to share one)",
+                    Self::format_chat(&t.key, &t.title)
+                )
+            })
     }
 }
 
@@ -401,11 +458,27 @@ fn shared_text(base: &wa::Message) -> Option<String> {
     if let Some(l) = base.location_message.as_option() {
         let (lat, lon) = (l.degrees_latitude?, l.degrees_longitude?);
         let live = l.is_live.unwrap_or(false).then_some(0);
-        return Some(share::location_text(lat, lon, &s(&l.name), &s(&l.address), l.accuracy_in_meters, live, &s(&l.comment)));
+        return Some(share::location_text(
+            lat,
+            lon,
+            &s(&l.name),
+            &s(&l.address),
+            l.accuracy_in_meters,
+            live,
+            &s(&l.comment),
+        ));
     }
     if let Some(l) = base.live_location_message.as_option() {
         let (lat, lon) = (l.degrees_latitude?, l.degrees_longitude?);
-        return Some(share::location_text(lat, lon, "", "", l.accuracy_in_meters, Some(0), &s(&l.caption)));
+        return Some(share::location_text(
+            lat,
+            lon,
+            "",
+            "",
+            l.accuracy_in_meters,
+            Some(0),
+            &s(&l.caption),
+        ));
     }
     let card = |c: &wa::message::ContactMessage| {
         let mut card = share::parse_vcard(&s(&c.vcard));
@@ -444,7 +517,8 @@ pub(crate) fn profile_jpeg(path: &Path) -> Result<Vec<u8>, String> {
     if bia_speech::audio::has_ffmpeg() {
         // 640x640 baseline JPEG without metadata, small like WhatsApp's own (WA Web and
         // Baileys use quality ~50); a near-lossless one was refused with 406 not-acceptable
-        let out = bia_speech::paths::tmp().join(format!("photo-{}.jpg", bia_speech::paths::stamp()));
+        let out =
+            bia_speech::paths::tmp().join(format!("photo-{}.jpg", bia_speech::paths::stamp()));
         let mut best: Option<Vec<u8>> = None;
         for q in ["6", "9", "13", "18"] {
             let r = std::process::Command::new("ffmpeg")
@@ -463,7 +537,11 @@ pub(crate) fn profile_jpeg(path: &Path) -> Result<Vec<u8>, String> {
                 .arg(&out)
                 .output();
             let ok = matches!(&r, Ok(o) if o.status.success());
-            let bytes = if ok { std::fs::read(&out).unwrap_or_default() } else { Vec::new() };
+            let bytes = if ok {
+                std::fs::read(&out).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
             let _ = std::fs::remove_file(&out);
             if bytes.is_empty() {
                 break;
@@ -537,11 +615,14 @@ impl ChatBook {
 
     /// Returns true when something worth persisting changed.
     fn note(&mut self, key: &str, jid: &Jid, title: Option<&str>, ts: i64) -> bool {
-        let e = self.chats.entry(key.to_string()).or_insert_with(|| ChatInfo {
-            jid: String::new(),
-            title: String::new(),
-            last_ts: 0,
-        });
+        let e = self
+            .chats
+            .entry(key.to_string())
+            .or_insert_with(|| ChatInfo {
+                jid: String::new(),
+                title: String::new(),
+                last_ts: 0,
+            });
         let mut changed = false;
         if e.jid.is_empty() {
             e.jid = jid.to_non_ad().to_string();
@@ -646,7 +727,11 @@ fn append_jsonl(path: &Path, line: &HistLine) {
         let _ = std::fs::create_dir_all(d);
     }
     if let Ok(s) = serde_json::to_string(line) {
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
             let _ = writeln!(f, "{s}");
         }
     }
@@ -662,7 +747,9 @@ struct HistoryStore {
 
 impl HistoryStore {
     fn path(key: &str) -> PathBuf {
-        Wa::wa_dir().join("history").join(format!("{}.jsonl", safe_name(key)))
+        Wa::wa_dir()
+            .join("history")
+            .join(format!("{}.jsonl", safe_name(key)))
     }
 
     fn load(&mut self, key: &str) -> &mut Vec<HistLine> {
@@ -713,7 +800,12 @@ impl HistoryStore {
     }
 
     /// Newest first. `before` = id of the last line of the previous page.
-    fn page(&mut self, key: &str, limit: usize, before: Option<&str>) -> Result<Vec<HistLine>, String> {
+    fn page(
+        &mut self,
+        key: &str,
+        limit: usize,
+        before: Option<&str>,
+    ) -> Result<Vec<HistLine>, String> {
         let v = self.load(key);
         let end = match before {
             None => v.len(),
@@ -737,7 +829,14 @@ impl HistoryStore {
             .rev()
             .find(|l| !l.me && l.from_jid.split(['@', ':']).next() == Some(user))
             .map(|l| match l.from.rsplit_once(" (") {
-                Some((n, rest)) if rest.trim_end_matches(')').chars().all(|c| c.is_ascii_digit()) => n.to_string(),
+                Some((n, rest))
+                    if rest
+                        .trim_end_matches(')')
+                        .chars()
+                        .all(|c| c.is_ascii_digit()) =>
+                {
+                    n.to_string()
+                }
                 _ => l.from.clone(),
             })
             .filter(|n| !n.is_empty() && !n.starts_with('+'))
@@ -905,7 +1004,10 @@ impl Wa {
         self.inner.lock().unwrap().ctx = Some(ctx.clone());
         ensure_live_sweeper();
         // messages that arrived before the agent link existed
-        let held: Vec<_> = held_inbound().lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
+        let held: Vec<_> = held_inbound()
+            .lock()
+            .map(|mut h| std::mem::take(&mut *h))
+            .unwrap_or_default();
         for (identity, channel, id, text, issued) in held {
             ctx.inbound_at(&identity, &channel, &id, &text, issued);
         }
@@ -987,18 +1089,44 @@ impl Wa {
 
     /// [`Wa::inbound`] with when it was written (WhatsApp's timestamp, Unix seconds; 0 = now).
     /// Returns what the chat's ignore rules made of it (an ignored one stays unread).
-    pub fn inbound_at(&self, identity: &str, key: &str, id: &str, text: &str, issued: i64) -> bia_mcp::ignore::Verdict {
-        self.inbound_by(identity, key, id, text, issued, &bia_mcp::members::From::default())
+    pub fn inbound_at(
+        &self,
+        identity: &str,
+        key: &str,
+        id: &str,
+        text: &str,
+        issued: i64,
+    ) -> bia_mcp::ignore::Verdict {
+        self.inbound_by(
+            identity,
+            key,
+            id,
+            text,
+            issued,
+            &bia_mcp::members::From::default(),
+        )
     }
 
     /// [`Wa::inbound_at`] with who wrote it (their id) and whether the chat is a group.
-    pub fn inbound_by(&self, identity: &str, key: &str, id: &str, text: &str, issued: i64, from: &bia_mcp::members::From) -> bia_mcp::ignore::Verdict {
+    pub fn inbound_by(
+        &self,
+        identity: &str,
+        key: &str,
+        id: &str,
+        text: &str,
+        issued: i64,
+        from: &bia_mcp::members::From,
+    ) -> bia_mcp::ignore::Verdict {
         let channel = format!("whatsapp:{key}");
         match self.ctx_clone() {
             Some(ctx) => ctx.inbound_by(identity, &channel, id, text, issued, from),
             None => {
                 hold_inbound(identity, &channel, id, text, issued);
-                if identity == "system" { bia_mcp::ignore::Verdict::Deliver } else { bia_mcp::ignore::check(&channel, text) }
+                if identity == "system" {
+                    bia_mcp::ignore::Verdict::Deliver
+                } else {
+                    bia_mcp::ignore::check(&channel, text)
+                }
             }
         }
     }
@@ -1228,7 +1356,10 @@ impl Wa {
                 // Still write the PNG for the model / web attach even without a GUI window.
                 let png = crate::qr_win::png_path();
                 let png_note = if png.is_file() {
-                    format!(" PNG at {} (temporary; deleted when linked).", png.display())
+                    format!(
+                        " PNG at {} (temporary; deleted when linked).",
+                        png.display()
+                    )
                 } else {
                     String::new()
                 };
@@ -1307,7 +1438,10 @@ impl Wa {
                 return;
             }
         };
-        let me = client.pn().map(|j| format!("whatsapp:{}", key_of_jid(&j))).unwrap_or_default();
+        let me = client
+            .pn()
+            .map(|j| format!("whatsapp:{}", key_of_jid(&j)))
+            .unwrap_or_default();
         let mut members = vec![];
         for p in m.participants.iter().take(bia_mcp::members::MAX_LISTED + 2) {
             let k = match &p.phone_number {
@@ -1315,19 +1449,36 @@ impl Wa {
                 None => key_of_jid_async(client, &p.jid).await,
             };
             let name = self.book.lock().unwrap().title(&k).unwrap_or_default();
-            members.push(bia_mcp::members::Member { id: format!("whatsapp:{k}"), name });
+            members.push(bia_mcp::members::Member {
+                id: format!("whatsapp:{k}"),
+                name,
+            });
         }
         let count = m.size.map(|n| n as usize).unwrap_or(m.participants.len());
         // bia is counted by the platform too
-        let others = if me.is_empty() { count } else { count.saturating_sub(1) };
-        let snap = bia_mcp::members::Snapshot::new(&format!("whatsapp:{key}"), &m.subject, members, &me, others);
+        let others = if me.is_empty() {
+            count
+        } else {
+            count.saturating_sub(1)
+        };
+        let snap = bia_mcp::members::Snapshot::new(
+            &format!("whatsapp:{key}"),
+            &m.subject,
+            members,
+            &me,
+            others,
+        );
         if let Some(ctx) = self.ctx_clone() {
             ctx.members(&snap);
         }
     }
 
     /// Members added to or removed from a group: tell the agent (queue ranking).
-    async fn on_group_update(&self, client: &Client, u: &whatsapp_rust::wacore::types::events::GroupUpdate) {
+    async fn on_group_update(
+        &self,
+        client: &Client,
+        u: &whatsapp_rust::wacore::types::events::GroupUpdate,
+    ) {
         use whatsapp_rust::wacore::stanza::groups::GroupNotificationAction as A;
         let (op, people) = match &u.action {
             A::Add { participants, .. } => ("join", participants),
@@ -1390,7 +1541,9 @@ impl Wa {
             Event::PairingQrCodesExhausted(_) => {
                 if !Self::load_cfg().paired {
                     self.set_phase("qr_expired");
-                    self.console("[whatsapp qr expired] Nobody scanned the QR. Call whatsapp_login again.");
+                    self.console(
+                        "[whatsapp qr expired] Nobody scanned the QR. Call whatsapp_login again.",
+                    );
                     let wa = Wa::global();
                     self.rt.spawn(async move {
                         wa.stop_async("qr exhausted").await;
@@ -1408,14 +1561,20 @@ impl Wa {
                     "[whatsapp temporary ban] code={:?} expires in {}s{}",
                     b.code,
                     b.expire.num_seconds(),
-                    b.message.as_deref().map(|m| format!(": {m}")).unwrap_or_default()
+                    b.message
+                        .as_deref()
+                        .map(|m| format!(": {m}"))
+                        .unwrap_or_default()
                 ));
             }
             Event::ConnectFailure(f) => {
                 self.log(format!(
                     "connect failure: {:?}{}",
                     f.reason,
-                    f.message.as_deref().map(|m| format!(" ({m})")).unwrap_or_default()
+                    f.message
+                        .as_deref()
+                        .map(|m| format!(" ({m})"))
+                        .unwrap_or_default()
                 ));
             }
             Event::Disconnected(_) => {
@@ -1471,17 +1630,13 @@ impl Wa {
     }
 
     pub fn title_for(&self, key: &str) -> String {
-        self.book
-            .lock()
-            .unwrap()
-            .title(key)
-            .unwrap_or_else(|| {
-                if key.contains('@') {
-                    key.to_string()
-                } else {
-                    format!("+{key}")
-                }
-            })
+        self.book.lock().unwrap().title(key).unwrap_or_else(|| {
+            if key.contains('@') {
+                key.to_string()
+            } else {
+                format!("+{key}")
+            }
+        })
     }
 
     async fn group_title(&self, client: &Client, key: &str, jid: &Jid) -> Option<String> {
@@ -1489,7 +1644,8 @@ impl Wa {
         if known.is_some() {
             return known;
         }
-        match tokio::time::timeout(Duration::from_secs(5), client.groups().get_metadata(jid)).await {
+        match tokio::time::timeout(Duration::from_secs(5), client.groups().get_metadata(jid)).await
+        {
             Ok(Ok(meta)) if !meta.subject.trim().is_empty() => Some(meta.subject),
             _ => None,
         }
@@ -1590,7 +1746,10 @@ impl Wa {
                 self.phase()
             ))
         } else {
-            Err("timed out waiting for the WhatsApp QR; check the network and call login again".into())
+            Err(
+                "timed out waiting for the WhatsApp QR; check the network and call login again"
+                    .into(),
+            )
         }
     }
 
@@ -1749,7 +1908,12 @@ impl Wa {
         let client = self.require_ready()?;
         let jid = t.jid.clone();
         let res = self
-            .block_on(async { client.contacts().is_on_whatsapp(std::slice::from_ref(&jid)).await })
+            .block_on(async {
+                client
+                    .contacts()
+                    .is_on_whatsapp(std::slice::from_ref(&jid))
+                    .await
+            })
             .map_err(|e| format!("resolve: {e}"))?;
         if res.iter().any(|r| r.is_registered) {
             Ok(t)
@@ -1840,7 +2004,13 @@ impl Wa {
     }
 
     /// `send` that stops (dropping an upload in progress) once `cancelled` turns true.
-    pub fn send_cancellable(&self, target: &str, text: &str, files: &[String], cancelled: &dyn Fn() -> bool) -> Result<String, String> {
+    pub fn send_cancellable(
+        &self,
+        target: &str,
+        text: &str,
+        files: &[String],
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<String, String> {
         let client = self.require_ready()?;
         let t = self.resolve_target(target)?;
         self.note_chat(&t.key, &t.jid, None, now_secs());
@@ -1859,7 +2029,14 @@ impl Wa {
     }
 
     /// Send a map pin (with name/address it shows as a place).
-    pub fn send_location(&self, target: &str, lat: f64, lon: f64, name: &str, address: &str) -> Result<String, String> {
+    pub fn send_location(
+        &self,
+        target: &str,
+        lat: f64,
+        lon: f64,
+        name: &str,
+        address: &str,
+    ) -> Result<String, String> {
         bia_mcp::share::check_coords(lat, lon)?;
         let client = self.require_ready()?;
         let t = self.resolve_target(target)?;
@@ -1877,14 +2054,27 @@ impl Wa {
         };
         let shown = bia_mcp::share::location_text(lat, lon, name, address, None, None, "");
         self.block_on(async {
-            let r = client.send_message(t.jid.clone(), msg).await.map_err(|e| format!("send location: {e}"))?;
+            let r = client
+                .send_message(t.jid.clone(), msg)
+                .await
+                .map_err(|e| format!("send location: {e}"))?;
             self.record_outgoing(&t.key, &r.message_id, &shown);
-            Ok(format!("sent location message id {} → {}", r.message_id, Self::format_chat(&t.key, &t.title)))
+            Ok(format!(
+                "sent location message id {} → {}",
+                r.message_id,
+                Self::format_chat(&t.key, &t.title)
+            ))
         })
     }
 
     /// Send a contact card; its phone carries `waid`, so WhatsApp offers "Message".
-    pub fn send_contact(&self, target: &str, name: &str, phone: &str, email: &str) -> Result<String, String> {
+    pub fn send_contact(
+        &self,
+        target: &str,
+        name: &str,
+        phone: &str,
+        email: &str,
+    ) -> Result<String, String> {
         if name.trim().is_empty() || phone.trim().is_empty() {
             return Err("a contact needs a name and a phone number".into());
         }
@@ -1902,9 +2092,17 @@ impl Wa {
         };
         let shown = bia_mcp::share::contact_text(&bia_mcp::share::parse_vcard(&vcard), "");
         self.block_on(async {
-            let r = client.send_message(t.jid.clone(), msg).await.map_err(|e| format!("send contact: {e}"))?;
+            let r = client
+                .send_message(t.jid.clone(), msg)
+                .await
+                .map_err(|e| format!("send contact: {e}"))?;
             self.record_outgoing(&t.key, &r.message_id, &shown);
-            Ok(format!("sent contact {} message id {} → {}", name.trim(), r.message_id, Self::format_chat(&t.key, &t.title)))
+            Ok(format!(
+                "sent contact {} message id {} → {}",
+                name.trim(),
+                r.message_id,
+                Self::format_chat(&t.key, &t.title)
+            ))
         })
     }
 
@@ -1916,25 +2114,40 @@ impl Wa {
         files: &[String],
     ) -> Result<String, String> {
         let (wire, tagged) = self.tags(client, t, text).await;
-        let ctx = || buffa::MessageField::some(wa::ContextInfo { mentioned_jid: tagged.clone(), ..Default::default() });
-        let tag_note = if tagged.is_empty() { String::new() } else { format!(" (tagged {})", tagged.len()) };
+        let ctx = || {
+            buffa::MessageField::some(wa::ContextInfo {
+                mentioned_jid: tagged.clone(),
+                ..Default::default()
+            })
+        };
+        let tag_note = if tagged.is_empty() {
+            String::new()
+        } else {
+            format!(" (tagged {})", tagged.len())
+        };
         if files.is_empty() {
             let r = if tagged.is_empty() {
                 client.send_text(t.jid.clone(), text).await
             } else {
                 let msg = wa::Message {
-                    extended_text_message: buffa::MessageField::some(wa::message::ExtendedTextMessage {
-                        text: Some(wire.clone()),
-                        context_info: ctx(),
-                        ..Default::default()
-                    }),
+                    extended_text_message: buffa::MessageField::some(
+                        wa::message::ExtendedTextMessage {
+                            text: Some(wire.clone()),
+                            context_info: ctx(),
+                            ..Default::default()
+                        },
+                    ),
                     ..Default::default()
                 };
                 client.send_message(t.jid.clone(), msg).await
             }
             .map_err(|e| format!("send: {e}"))?;
             self.record_outgoing(&t.key, &r.message_id, text);
-            return Ok(format!("sent message id {}{tag_note} → {}", r.message_id, Self::format_chat(&t.key, &t.title)));
+            return Ok(format!(
+                "sent message id {}{tag_note} → {}",
+                r.message_id,
+                Self::format_chat(&t.key, &t.title)
+            ));
         }
         let root = files_dir();
         let mut n = 0usize;
@@ -1963,7 +2176,10 @@ impl Wa {
             let (msg, label) = if as_voice {
                 // OGG/Opus goes out as a voice note (push-to-talk), not as a document.
                 let (secs, wave) = match bia_speech::audio::decode_file(&path) {
-                    Ok(x) if !x.is_empty() => (x.len() as f32 / 16_000.0, bia_speech::audio::whatsapp_waveform(&x)),
+                    Ok(x) if !x.is_empty() => (
+                        x.len() as f32 / 16_000.0,
+                        bia_speech::audio::whatsapp_waveform(&x),
+                    ),
                     _ => (0.0, vec![]),
                 };
                 let up = client
@@ -2052,7 +2268,8 @@ impl Wa {
         let t = self.resolve_target(target)?;
         self.note_chat(&t.key, &t.jid, None, now_secs());
         let lang = &bia_speech::contacts::lang_or(lang, &format!("whatsapp:{}", t.key));
-        let out = bia_speech::paths::tmp().join(format!("voice-{}.ogg", bia_speech::paths::stamp()));
+        let out =
+            bia_speech::paths::tmp().join(format!("voice-{}.ogg", bia_speech::paths::stamp()));
         let (secs, samples) = bia_speech::tts::voice_note(text, lang, &out)?;
         let data = std::fs::read(&out).map_err(|e| format!("read voice: {e}"));
         let _ = std::fs::remove_file(&out);
@@ -2102,7 +2319,10 @@ impl Wa {
                     out.push(e);
                 } else if let Some(chat) = jid_of_key(&key) {
                     let sender = if chat.is_group() {
-                        senders.get(i).and_then(|s| s.strip_prefix("whatsapp:")).and_then(jid_of_key)
+                        senders
+                            .get(i)
+                            .and_then(|s| s.strip_prefix("whatsapp:"))
+                            .and_then(jid_of_key)
                     } else {
                         None
                     };
@@ -2119,7 +2339,10 @@ impl Wa {
             // one receipt per chat and sender, as WhatsApp sends them
             let mut groups: Vec<((Jid, Option<Jid>), Vec<String>)> = Vec::new();
             for (chat, sender, id) in out {
-                match groups.iter_mut().find(|g| g.0 .0 == chat && g.0 .1 == sender) {
+                match groups
+                    .iter_mut()
+                    .find(|g| g.0 .0 == chat && g.0 .1 == sender)
+                {
                     Some(g) => g.1.push(id),
                     None => groups.push(((chat, sender), vec![id])),
                 }
@@ -2227,7 +2450,11 @@ impl Wa {
         let page = self.hist.lock().unwrap().page(
             &t.key,
             limit,
-            if before.is_empty() { None } else { Some(before) },
+            if before.is_empty() {
+                None
+            } else {
+                Some(before)
+            },
         )?;
         let lines = page
             .into_iter()
@@ -2244,7 +2471,11 @@ impl Wa {
                 } else {
                     l.text.replace('\n', " ")
                 };
-                format!("{}  {}  [{who}]  {body}", l.id, bia_mcp::share::rfc3339(l.ts))
+                format!(
+                    "{}  {}  [{who}]  {body}",
+                    l.id,
+                    bia_mcp::share::rfc3339(l.ts)
+                )
             })
             .collect();
         Ok((t.key, t.title, lines))
@@ -2279,7 +2510,10 @@ impl Wa {
                 .map_err(|e| format!("edit: {e}"))
         })?;
         self.hist.lock().unwrap().set_text(&t.key, id, text);
-        Ok(format!("edited message {id} → {}", Self::format_chat(&t.key, &t.title)))
+        Ok(format!(
+            "edited message {id} → {}",
+            Self::format_chat(&t.key, &t.title)
+        ))
     }
 
     pub fn react(
@@ -2323,7 +2557,12 @@ impl Wa {
     }
 
     /// Vote in a poll, press a button or pick a list row of message `message_id`.
-    pub fn choose(&self, target: &str, message_id: &str, picks: &[String]) -> Result<String, String> {
+    pub fn choose(
+        &self,
+        target: &str,
+        message_id: &str,
+        picks: &[String],
+    ) -> Result<String, String> {
         use crate::choices;
         let id = message_id.trim();
         if id.is_empty() {
@@ -2339,16 +2578,25 @@ impl Wa {
             )
         })?;
         let picked = choices::pick(&choice.options, picks)?;
-        let names: Vec<String> = picked.iter().map(|&i| choice.options[i].text.clone()).collect();
+        let names: Vec<String> = picked
+            .iter()
+            .map(|&i| choice.options[i].text.clone())
+            .collect();
         if choice.kind == "poll" {
             if choice.max > 0 && picked.len() > choice.max as usize {
                 return Err(format!("this poll takes at most {} option(s)", choice.max));
             }
             let secret = choices::unhex(&choice.secret);
             if secret.is_empty() {
-                return Err("this poll came without its secret, so a vote cannot be encrypted for it".into());
+                return Err(
+                    "this poll came without its secret, so a vote cannot be encrypted for it"
+                        .into(),
+                );
             }
-            let creator: Jid = choice.from_jid.parse().map_err(|_| "the poll's sender is not known".to_string())?;
+            let creator: Jid = choice
+                .from_jid
+                .parse()
+                .map_err(|_| "the poll's sender is not known".to_string())?;
             self.block_on(async {
                 client
                     .polls()
@@ -2359,14 +2607,23 @@ impl Wa {
             return Ok(if names.is_empty() {
                 format!("took the vote back in poll \"{}\" → {who}", choice.title)
             } else {
-                format!("voted {} in poll \"{}\" → {who}", names.join(", "), choice.title)
+                format!(
+                    "voted {} in poll \"{}\" → {who}",
+                    names.join(", "),
+                    choice.title
+                )
             });
         }
         let [i] = picked[..] else {
             return Err("pick exactly one option of this message".into());
         };
         let reply = choices::answer(&choice, i, id, t.jid.is_group());
-        let sent = self.block_on(async { client.send_message(t.jid.clone(), reply).await.map_err(|e| format!("choose: {e}")) })?;
+        let sent = self.block_on(async {
+            client
+                .send_message(t.jid.clone(), reply)
+                .await
+                .map_err(|e| format!("choose: {e}"))
+        })?;
         self.record_outgoing(&t.key, &sent.message_id, &format!("[chose] {}", names[0]));
         Ok(format!(
             "chose \"{}\" (message id {}) → {who}. If they do not react to it, send the option's text with whatsapp_send.",
@@ -2397,7 +2654,10 @@ impl Wa {
             return Err(errs.join("; "));
         }
         if !errs.is_empty() {
-            self.log(format!("delete_messages partial failure: {}", errs.join("; ")));
+            self.log(format!(
+                "delete_messages partial failure: {}",
+                errs.join("; ")
+            ));
         }
         Ok((done.len(), t.key, t.title))
     }
@@ -2552,8 +2812,17 @@ impl Wa {
             None
         };
         self.note_chat(&key, &chat, title.as_deref(), ts);
-        self.hist.lock().unwrap().delete_ids(&key, &[deleted_id.clone()]);
-        self.inbound_at("system", &key, &deleted_id, &format!("[deleted] {deleted_id}"), ts);
+        self.hist
+            .lock()
+            .unwrap()
+            .delete_ids(&key, &[deleted_id.clone()]);
+        self.inbound_at(
+            "system",
+            &key,
+            &deleted_id,
+            &format!("[deleted] {deleted_id}"),
+            ts,
+        );
         // a delete is a revoke, no message to read
         Ok(())
     }
@@ -2561,15 +2830,23 @@ impl Wa {
     /// A message was edited. Ours (phone / other device): update the cache only.
     /// Someone else's: the cached line takes the new text, the history gets an edit line,
     /// and the model hears when it was sent and edited, the old text and the new one.
-    async fn handle_inbound_edit(&self, ctx: &MessageContext, pm: &wa::message::ProtocolMessage) -> Result<(), String> {
+    async fn handle_inbound_edit(
+        &self,
+        ctx: &MessageContext,
+        pm: &wa::message::ProtocolMessage,
+    ) -> Result<(), String> {
         let info = &ctx.info;
         let client = ctx.client.clone();
         let chat = info.source.chat.to_non_ad();
         if chat.is_status_broadcast() || chat.is_newsletter() || chat.is_broadcast_list() {
             return Ok(());
         }
-        let Some(id) = pm.key.as_option().and_then(|k| k.id.clone()) else { return Ok(()) };
-        let Some(edited_msg) = pm.edited_message.as_option() else { return Ok(()) };
+        let Some(id) = pm.key.as_option().and_then(|k| k.id.clone()) else {
+            return Ok(());
+        };
+        let Some(edited_msg) = pm.edited_message.as_option() else {
+            return Ok(());
+        };
         let (new, _) = describe(edited_msg.get_base_message());
         let key = key_of_jid_async(&client, &chat).await;
         let old = self.hist.lock().unwrap().get(&key, &id);
@@ -2585,15 +2862,28 @@ impl Wa {
         if old.as_ref().is_some_and(|l| l.text == new) {
             return Ok(());
         }
-        let edited = pm.timestamp_ms.map(|ms| ms / 1000).unwrap_or_else(|| info.timestamp.timestamp());
-        let text = bia_mcp::share::edit_text(&id, old.as_ref().map(|l| l.ts), edited, old.as_ref().map(|l| l.text.as_str()), &new);
+        let edited = pm
+            .timestamp_ms
+            .map(|ms| ms / 1000)
+            .unwrap_or_else(|| info.timestamp.timestamp());
+        let text = bia_mcp::share::edit_text(
+            &id,
+            old.as_ref().map(|l| l.ts),
+            edited,
+            old.as_ref().map(|l| l.text.as_str()),
+            &new,
+        );
         let label = old
             .as_ref()
             .map(|l| l.from.clone())
             .filter(|f| !f.is_empty())
             .unwrap_or_else(|| {
                 let push = info.push_name.trim();
-                if push.is_empty() { format!("+{sender_key}") } else { format!("{push} ({sender_key})") }
+                if push.is_empty() {
+                    format!("+{sender_key}")
+                } else {
+                    format!("{push} ({sender_key})")
+                }
             });
         {
             let mut h = self.hist.lock().unwrap();
@@ -2610,7 +2900,11 @@ impl Wa {
                 },
             );
         }
-        let read_sender = if chat.is_group() { Some(&info.source.sender) } else { None };
+        let read_sender = if chat.is_group() {
+            Some(&info.source.sender)
+        } else {
+            None
+        };
         note_unread(&key, &info.id, &info.source.chat, read_sender, &info.id);
         self.inbound_at(&label, &key, &info.id, &text, edited);
         Ok(())
@@ -2636,7 +2930,12 @@ impl Wa {
         let sender_key = key_of_jid_async(&client, &sender).await;
         let push = info.push_name.trim().to_string();
         let label = {
-            let known = self.book.lock().unwrap().title(&sender_key).unwrap_or_default();
+            let known = self
+                .book
+                .lock()
+                .unwrap()
+                .title(&sender_key)
+                .unwrap_or_default();
             let name = if !push.is_empty() {
                 push.clone()
             } else {
@@ -2674,13 +2973,21 @@ impl Wa {
             format!("[reaction] {emoji}")
         };
         // Envelope id is the reacted-to message (what react/delete tools need).
-        let read_sender = if chat.is_group() { Some(&info.source.sender) } else { None };
+        let read_sender = if chat.is_group() {
+            Some(&info.source.sender)
+        } else {
+            None
+        };
         note_unread(&key, &target_id, &info.source.chat, read_sender, &info.id);
         self.inbound_at(&label, &key, &target_id, &body, ts);
         Ok(())
     }
 
-    async fn handle_inbound(&self, ctx: &MessageContext, mut turn: bia_mcp::lanes::Turn) -> Result<(), String> {
+    async fn handle_inbound(
+        &self,
+        ctx: &MessageContext,
+        mut turn: bia_mcp::lanes::Turn,
+    ) -> Result<(), String> {
         let info = &ctx.info;
         let client = ctx.client.clone();
         let chat = info.source.chat.to_non_ad();
@@ -2713,7 +3020,12 @@ impl Wa {
         let label = if from_me {
             "me".to_string()
         } else {
-            let known = self.book.lock().unwrap().title(&sender_key).unwrap_or_default();
+            let known = self
+                .book
+                .lock()
+                .unwrap()
+                .title(&sender_key)
+                .unwrap_or_default();
             let name = if !push.is_empty() {
                 push.clone()
             } else {
@@ -2744,8 +3056,16 @@ impl Wa {
             if let Some((lat, lon, acc)) = live_point(base) {
                 ensure_live_sweeper();
                 let lk = bia_mcp::share::live_key(&key, &sender_key, chat.is_group());
-                if live().seen(&lk, &label, lat, lon, acc, None, false, now_secs().max(0) as u64)
-                    != bia_mcp::share::LiveEvent::Started
+                if live().seen(
+                    &lk,
+                    &label,
+                    lat,
+                    lon,
+                    acc,
+                    None,
+                    false,
+                    now_secs().max(0) as u64,
+                ) != bia_mcp::share::LiveEvent::Started
                 {
                     return Ok(());
                 }
@@ -2769,9 +3089,11 @@ impl Wa {
         let mut can_choose = false;
         if let Some((_, mut choice)) = crate::choices::offer(base) {
             if !choice.options.is_empty() {
-                let secret = [&*ctx.message, base]
-                    .into_iter()
-                    .find_map(|m| m.message_context_info.as_option().and_then(|c| c.message_secret.clone()));
+                let secret = [&*ctx.message, base].into_iter().find_map(|m| {
+                    m.message_context_info
+                        .as_option()
+                        .and_then(|c| c.message_secret.clone())
+                });
                 choice.secret = secret.map(|s| crate::choices::hex(&s)).unwrap_or_default();
                 choice.from_jid = sender.to_string();
                 choice.ts = ts;
@@ -2803,7 +3125,9 @@ impl Wa {
                 due
             };
             if reply {
-                let _ = client.send_text(info.source.chat.clone(), "I've banned you").await;
+                let _ = client
+                    .send_text(info.source.chat.clone(), "I've banned you")
+                    .await;
             }
             // Clear the unread badge so banned chats don't pile up.
             let _ = client
@@ -2817,16 +3141,30 @@ impl Wa {
         note_unread(&key, &info.id, &info.source.chat, read_sender, &info.id);
         let mut deliver = text.clone();
         if can_choose {
-            deliver.push_str("\n(to pick: whatsapp_choose with this message's id and the option numbers)");
+            deliver.push_str(
+                "\n(to pick: whatsapp_choose with this message's id and the option numbers)",
+            );
         }
         if let Some(f) = forward_note(base) {
-            deliver = if deliver.is_empty() { f } else { format!("{f}\n{deliver}") };
+            deliver = if deliver.is_empty() {
+                f
+            } else {
+                format!("{f}\n{deliver}")
+            };
         }
         if let Some(r) = self.reply_note(&client, &key, base).await {
-            deliver = if deliver.is_empty() { r } else { format!("{r}\n{deliver}") };
+            deliver = if deliver.is_empty() {
+                r
+            } else {
+                format!("{r}\n{deliver}")
+            };
         }
         if let Some(m) = mention_note {
-            deliver = if deliver.is_empty() { m } else { format!("{m}\n{deliver}") };
+            deliver = if deliver.is_empty() {
+                m
+            } else {
+                format!("{m}\n{deliver}")
+            };
         }
         let mut voice = None;
         // During an active voice call, ignore chat media (live STT covers speech).
@@ -2851,14 +3189,24 @@ impl Wa {
                     format!("[{what} not received: {e}; ask them to send it again if you need it]")
                 }
             };
-            deliver = if deliver.is_empty() { note } else { format!("{deliver}\n{note}") };
+            deliver = if deliver.is_empty() {
+                note
+            } else {
+                format!("{deliver}\n{note}")
+            };
         }
         // A carousel has a picture per card: the first went the usual way above, the rest here.
         if !in_call {
-            for (n, (card, m)) in crate::choices::header_media(base).iter().enumerate().skip(1) {
+            for (n, (card, m)) in crate::choices::header_media(base)
+                .iter()
+                .enumerate()
+                .skip(1)
+            {
                 let what = card.map(|c| format!("card {} ", c + 1)).unwrap_or_default();
                 let saved = match Self::download_header(&client, m).await {
-                    Ok((data, ext)) => Self::store_media(&key, &info.id, &format!("-{}", n + 1), &data, &ext).await,
+                    Ok((data, ext)) => {
+                        Self::store_media(&key, &info.id, &format!("-{}", n + 1), &data, &ext).await
+                    }
                     Err(e) => Err(e),
                 };
                 let note = match saved {
@@ -2879,13 +3227,22 @@ impl Wa {
         turn.wait().await;
         if let Some((rel, abs)) = voice {
             let lang = bia_speech::contacts::lang_for(&format!("whatsapp:{key}"));
-            let heard = tokio::task::spawn_blocking(move || bia_speech::transcribe_note_from(&abs, lang.as_deref()))
-                .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r);
+            let heard = tokio::task::spawn_blocking(move || {
+                bia_speech::transcribe_note_from(&abs, lang.as_deref())
+            })
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r);
             deliver = with_transcript(heard, &deliver, &format!("whatsapp/{rel}"));
         }
-        let from = bia_mcp::members::From::new(if from_me { String::new() } else { format!("whatsapp:{sender_key}") }, chat.is_group());
+        let from = bia_mcp::members::From::new(
+            if from_me {
+                String::new()
+            } else {
+                format!("whatsapp:{sender_key}")
+            },
+            chat.is_group(),
+        );
         if from.group && bia_mcp::members::tracker().due(&format!("whatsapp:{key}")) {
             self.send_members(&client, &chat, &key).await;
         }
@@ -2896,12 +3253,24 @@ impl Wa {
     /// Who a message tags (`context_info.mentioned_jid`): its text with the ids after `@`
     /// replaced by names, and the `[mentions: …]` line ("you" for bia). WhatsApp puts only
     /// the tagged person's id in the text (`@130606214176782`, a LID in most groups).
-    async fn mentions(&self, client: &Client, key: &str, base: &wa::Message, text: &str) -> (String, Option<String>) {
-        let tagged: Vec<String> = context_info(base).map(|c| c.mentioned_jid.clone()).unwrap_or_default();
+    async fn mentions(
+        &self,
+        client: &Client,
+        key: &str,
+        base: &wa::Message,
+        text: &str,
+    ) -> (String, Option<String>) {
+        let tagged: Vec<String> = context_info(base)
+            .map(|c| c.mentioned_jid.clone())
+            .unwrap_or_default();
         if tagged.is_empty() {
             return (text.to_string(), None);
         }
-        let me: Vec<String> = [client.pn(), client.lid()].into_iter().flatten().map(|j| j.user.to_string()).collect();
+        let me: Vec<String> = [client.pn(), client.lid()]
+            .into_iter()
+            .flatten()
+            .map(|j| j.user.to_string())
+            .collect();
         let my_name = client.push_name();
         let (mut who, mut names) = (Vec::new(), Vec::new());
         for s in &tagged {
@@ -2915,13 +3284,21 @@ impl Wa {
                 continue;
             }
             let k = key_of_jid_async(client, &j).await;
-            let num = if k.chars().all(|c| c.is_ascii_digit()) { k.clone() } else { String::new() };
+            let num = if k.chars().all(|c| c.is_ascii_digit()) {
+                k.clone()
+            } else {
+                String::new()
+            };
             let name = (!num.is_empty())
                 .then(|| self.book.lock().unwrap().title(&num))
                 .flatten()
                 .filter(|n| !looks_numeric(n))
                 .or_else(|| self.hist.lock().unwrap().name_of(key, &user))
-                .or_else(|| (!num.is_empty()).then(|| self.hist.lock().unwrap().name_of(key, &num)).flatten());
+                .or_else(|| {
+                    (!num.is_empty())
+                        .then(|| self.hist.lock().unwrap().name_of(key, &num))
+                        .flatten()
+                });
             let (label, shown) = match (name, num.is_empty()) {
                 (Some(n), false) => (format!("{n} (+{num})"), n),
                 (Some(n), true) => (n.clone(), n),
@@ -2931,7 +3308,10 @@ impl Wa {
             who.push(label);
             names.push((user, shown));
         }
-        (bia_mcp::share::name_mentions(text, &names), bia_mcp::share::mentions_text(&who))
+        (
+            bia_mcp::share::name_mentions(text, &names),
+            bia_mcp::share::mentions_text(&who),
+        )
     }
 
     /// Tags in what bia writes to a group: `@Les`, `@ZonD Eighty` or `@+16462692038` of a
@@ -2949,7 +3329,11 @@ impl Wa {
                 return (text.to_string(), vec![]);
             }
         };
-        let me: Vec<String> = [client.pn(), client.lid()].into_iter().flatten().map(|j| j.user.to_string()).collect();
+        let me: Vec<String> = [client.pn(), client.lid()]
+            .into_iter()
+            .flatten()
+            .map(|j| j.user.to_string())
+            .collect();
         let mut people: Vec<(Jid, bia_mcp::share::Taggable)> = Vec::new();
         for p in &meta.participants {
             if me.contains(&p.jid.user.to_string()) {
@@ -2959,24 +3343,49 @@ impl Wa {
                 Some(pn) => pn.user.to_string(),
                 None => key_of_jid_async(client, &p.jid).await,
             };
-            let num = if num.chars().all(|c| c.is_ascii_digit()) { num } else { String::new() };
+            let num = if num.chars().all(|c| c.is_ascii_digit()) {
+                num
+            } else {
+                String::new()
+            };
             let mut names = Vec::new();
             if !num.is_empty() {
-                if let Some(n) = self.book.lock().unwrap().title(&num).filter(|n| !looks_numeric(n)) {
+                if let Some(n) = self
+                    .book
+                    .lock()
+                    .unwrap()
+                    .title(&num)
+                    .filter(|n| !looks_numeric(n))
+                {
                     names.push(n);
                 }
             }
             for u in [p.jid.user.to_string(), num.clone()] {
-                if let Some(n) = (!u.is_empty()).then(|| self.hist.lock().unwrap().name_of(&t.key, &u)).flatten() {
+                if let Some(n) = (!u.is_empty())
+                    .then(|| self.hist.lock().unwrap().name_of(&t.key, &u))
+                    .flatten()
+                {
                     names.push(n);
                 }
             }
             // a first name tags too ("@ZonD" for "ZonD Eighty")
-            let firsts: Vec<String> = names.iter().filter_map(|n| n.split_whitespace().next().filter(|f| *f != n).map(str::to_string)).collect();
+            let firsts: Vec<String> = names
+                .iter()
+                .filter_map(|n| {
+                    n.split_whitespace()
+                        .next()
+                        .filter(|f| *f != n)
+                        .map(str::to_string)
+                })
+                .collect();
             names.extend(firsts);
-            people.push((p.jid.clone(), bia_mcp::share::Taggable { names, number: num }));
+            people.push((
+                p.jid.clone(),
+                bia_mcp::share::Taggable { names, number: num },
+            ));
         }
-        let members: Vec<bia_mcp::share::Taggable> = people.iter().map(|(_, m)| m.clone()).collect();
+        let members: Vec<bia_mcp::share::Taggable> =
+            people.iter().map(|(_, m)| m.clone()).collect();
         let found = bia_mcp::share::find_tags(text, &members);
         if found.is_empty() {
             return (text.to_string(), vec![]);
@@ -3006,7 +3415,11 @@ impl Wa {
         let (from, text) = match cached {
             Some(l) => (if l.me { "you".to_string() } else { l.from }, l.text),
             None => {
-                let from = match ctx.participant.as_deref().and_then(|p| p.parse::<Jid>().ok()) {
+                let from = match ctx
+                    .participant
+                    .as_deref()
+                    .and_then(|p| p.parse::<Jid>().ok())
+                {
                     Some(j) => format!("+{}", key_of_jid_async(client, &j).await),
                     None => String::new(),
                 };
@@ -3067,12 +3480,21 @@ impl Wa {
     }
 
     /// The bytes and file extension of a header picture, video or document.
-    async fn download_header(client: &Client, m: &crate::choices::HeaderMedia<'_>) -> Result<(Vec<u8>, String), String> {
+    async fn download_header(
+        client: &Client,
+        m: &crate::choices::HeaderMedia<'_>,
+    ) -> Result<(Vec<u8>, String), String> {
         use crate::choices::HeaderMedia;
         let dl = |e: anyhow::Error| format!("download: {e}");
         Ok(match m {
-            HeaderMedia::Image(x) => (client.download(*x).await.map_err(dl)?, ext_for(x.mimetype.as_deref(), "jpg")),
-            HeaderMedia::Video(x) => (client.download(*x).await.map_err(dl)?, ext_for(x.mimetype.as_deref(), "mp4")),
+            HeaderMedia::Image(x) => (
+                client.download(*x).await.map_err(dl)?,
+                ext_for(x.mimetype.as_deref(), "jpg"),
+            ),
+            HeaderMedia::Video(x) => (
+                client.download(*x).await.map_err(dl)?,
+                ext_for(x.mimetype.as_deref(), "mp4"),
+            ),
             HeaderMedia::Document(x) => {
                 let ext = x
                     .file_name
@@ -3089,8 +3511,17 @@ impl Wa {
 
     /// Write received media to `inbox/whatsapp/<chat>/`; `tag` tells apart several files
     /// of one message.
-    async fn store_media(key: &str, msg_id: &str, tag: &str, data: &[u8], ext: &str) -> Result<(String, PathBuf), String> {
-        let dir = files_dir().join("inbox").join("whatsapp").join(safe_name(key));
+    async fn store_media(
+        key: &str,
+        msg_id: &str,
+        tag: &str,
+        data: &[u8],
+        ext: &str,
+    ) -> Result<(String, PathBuf), String> {
+        let dir = files_dir()
+            .join("inbox")
+            .join("whatsapp")
+            .join(safe_name(key));
         tokio::fs::create_dir_all(&dir)
             .await
             .map_err(|e| e.to_string())?;
@@ -3139,7 +3570,8 @@ fn write_bans(ids: &[String]) -> Result<(), String> {
 
 /// Inbound messages to the model, in order per chat (see [`bia_mcp::lanes`]).
 fn lanes() -> &'static bia_mcp::lanes::Lanes {
-    static L: std::sync::LazyLock<bia_mcp::lanes::Lanes> = std::sync::LazyLock::new(Default::default);
+    static L: std::sync::LazyLock<bia_mcp::lanes::Lanes> =
+        std::sync::LazyLock::new(Default::default);
     &L
 }
 
@@ -3157,7 +3589,13 @@ fn hold_inbound(identity: &str, channel: &str, id: &str, text: &str, issued: i64
     let issued = if issued > 0 { issued } else { now_secs() };
     if let Ok(mut h) = held_inbound().lock() {
         if h.len() < 500 {
-            h.push((identity.to_string(), channel.to_string(), id.to_string(), text.to_string(), issued));
+            h.push((
+                identity.to_string(),
+                channel.to_string(),
+                id.to_string(),
+                text.to_string(),
+                issued,
+            ));
         }
     }
 }
@@ -3169,16 +3607,30 @@ mod shared_tests {
     #[test]
     fn a_tagged_lid_is_named_from_the_chat_history() {
         let mut h = HistoryStore::default();
-        let line = |id: &str, from: &str, jid: &str, me: bool| HistLine { id: id.into(), ts: 1, me, from: from.into(), from_jid: jid.into(), text: "x".into() };
+        let line = |id: &str, from: &str, jid: &str, me: bool| HistLine {
+            id: id.into(),
+            ts: 1,
+            me,
+            from: from.into(),
+            from_jid: jid.into(),
+            text: "x".into(),
+        };
         // loaded in memory only: the key is never written
-        h.chats.insert("g".into(), vec![
-            line("1", "Les (16462692038)", "130606214176782@lid", false),
-            line("2", "+34600000000", "98858084360353@lid", false),
-            line("3", "Nando", "55512345@s.whatsapp.net", false),
-            line("4", "me", "", true),
-        ]);
+        h.chats.insert(
+            "g".into(),
+            vec![
+                line("1", "Les (16462692038)", "130606214176782@lid", false),
+                line("2", "+34600000000", "98858084360353@lid", false),
+                line("3", "Nando", "55512345@s.whatsapp.net", false),
+                line("4", "me", "", true),
+            ],
+        );
         assert_eq!(h.name_of("g", "130606214176782").as_deref(), Some("Les"));
-        assert_eq!(h.name_of("g", "98858084360353"), None, "a bare number is no name");
+        assert_eq!(
+            h.name_of("g", "98858084360353"),
+            None,
+            "a bare number is no name"
+        );
         assert_eq!(h.name_of("g", "55512345").as_deref(), Some("Nando"));
         assert_eq!(h.name_of("g", "999"), None);
     }
@@ -3211,7 +3663,9 @@ mod shared_tests {
             }),
             ..Default::default()
         };
-        assert!(describe(&live).0.starts_with("[live location] 1.500000, -2.500000 (±30 m) (sharing live)"));
+        assert!(describe(&live)
+            .0
+            .starts_with("[live location] 1.500000, -2.500000 (±30 m) (sharing live)"));
         let vcard = bia_mcp::share::build_vcard("Jane Doe", "+49 170 1234567", "", true);
         let contact = wa::Message {
             contact_message: buffa::MessageField::some(wa::message::ContactMessage {
@@ -3226,15 +3680,29 @@ mod shared_tests {
             contacts_array_message: buffa::MessageField::some(wa::message::ContactsArrayMessage {
                 display_name: Some("2 contacts".into()),
                 contacts: vec![
-                    wa::message::ContactMessage { display_name: Some("A".into()), vcard: Some(vcard.clone()), ..Default::default() },
-                    wa::message::ContactMessage { display_name: Some("B".into()), vcard: Some(String::new()), ..Default::default() },
+                    wa::message::ContactMessage {
+                        display_name: Some("A".into()),
+                        vcard: Some(vcard.clone()),
+                        ..Default::default()
+                    },
+                    wa::message::ContactMessage {
+                        display_name: Some("B".into()),
+                        vcard: Some(String::new()),
+                        ..Default::default()
+                    },
                 ],
                 ..Default::default()
             }),
             ..Default::default()
         };
-        assert_eq!(describe(&many).0, "[contact] A, +49 170 1234567\n[contact] B");
-        let plain = wa::Message { conversation: Some("hi".into()), ..Default::default() };
+        assert_eq!(
+            describe(&many).0,
+            "[contact] A, +49 170 1234567\n[contact] B"
+        );
+        let plain = wa::Message {
+            conversation: Some("hi".into()),
+            ..Default::default()
+        };
         assert_eq!(describe(&plain).0, "hi");
     }
 }

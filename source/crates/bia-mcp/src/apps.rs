@@ -31,11 +31,16 @@ pub fn tokens_dir(files: &std::path::Path) -> std::path::PathBuf {
 
 /// Whether `t` looks like a token at all (32 lowercase hex digits).
 pub fn valid_token(t: &str) -> bool {
-    t.len() == 32 && t.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    t.len() == 32
+        && t.bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
 fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Who a link's key is for, and with which trust (root or normal).
@@ -50,7 +55,10 @@ pub struct Grant {
 pub fn mint_token(files: &std::path::Path, identity: &str, trust: &str) -> Option<String> {
     use std::io::Read;
     let mut b = [0u8; 16];
-    std::fs::File::open("/dev/urandom").ok()?.read_exact(&mut b).ok()?;
+    std::fs::File::open("/dev/urandom")
+        .ok()?
+        .read_exact(&mut b)
+        .ok()?;
     let t: String = b.iter().map(|x| format!("{x:02x}")).collect();
     let dir = tokens_dir(files);
     std::fs::create_dir_all(&dir).ok()?;
@@ -82,7 +90,10 @@ fn grant_at(path: &std::path::Path) -> Option<Grant> {
         Some("root") => "root",
         _ => "normal",
     };
-    (!identity.is_empty()).then(|| Grant { identity, trust: trust.into() })
+    (!identity.is_empty()).then(|| Grant {
+        identity,
+        trust: trust.into(),
+    })
 }
 
 /// Redeem token `t` once: its grant if it is live, and it is gone either way.
@@ -117,7 +128,11 @@ fn host_of(origin: &str) -> Option<String> {
     let host = if let Some(v6) = hostport.strip_prefix('[') {
         v6.split(']').next()?.to_string()
     } else {
-        hostport.rsplit_once(':').map(|(h, _)| h).unwrap_or(hostport).to_string()
+        hostport
+            .rsplit_once(':')
+            .map(|(h, _)| h)
+            .unwrap_or(hostport)
+            .to_string()
     };
     (!host.is_empty()).then_some(host)
 }
@@ -130,8 +145,18 @@ fn rank(origin: &str) -> Option<u8> {
         Err(_) if h == "localhost" => None,
         Err(_) => Some(0),
         Ok(ip) if ip.is_loopback() => None,
-        Ok(std::net::IpAddr::V4(v4)) if v4.is_private() || v4.is_link_local() || (v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64) => Some(2),
-        Ok(std::net::IpAddr::V6(v6)) if (v6.segments()[0] & 0xfe00) == 0xfc00 || (v6.segments()[0] & 0xffc0) == 0xfe80 => Some(2),
+        Ok(std::net::IpAddr::V4(v4))
+            if v4.is_private()
+                || v4.is_link_local()
+                || (v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64) =>
+        {
+            Some(2)
+        }
+        Ok(std::net::IpAddr::V6(v6))
+            if (v6.segments()[0] & 0xfe00) == 0xfc00 || (v6.segments()[0] & 0xffc0) == 0xfe80 =>
+        {
+            Some(2)
+        }
         Ok(_) => Some(1),
     }
 }
@@ -142,7 +167,11 @@ pub fn page_link(origins: &[String], path: &str, token: Option<&str>) -> Option<
     if !path.starts_with('/') {
         return None;
     }
-    let best = origins.iter().filter_map(|o| Some((rank(o)?, o))).min_by_key(|(r, _)| *r)?.1;
+    let best = origins
+        .iter()
+        .filter_map(|o| Some((rank(o)?, o)))
+        .min_by_key(|(r, _)| *r)?
+        .1;
     let mut link = format!("{}{}", best.trim_end_matches('/'), enc(path));
     if let Some(t) = token.filter(|t| valid_token(t)) {
         link.push(if link.contains('#') { '&' } else { '#' });
@@ -166,13 +195,25 @@ mod tests {
         ];
         assert_eq!(
             page_link(&o, "/#task/ab12cd34", Some(&"ab".repeat(16))).unwrap(),
-            format!("https://203.0.113.5:8443/#task/ab12cd34&enroll={}", "ab".repeat(16))
+            format!(
+                "https://203.0.113.5:8443/#task/ab12cd34&enroll={}",
+                "ab".repeat(16)
+            )
         );
         let mut with_name = o.clone();
         with_name.push("https://bia.example.com".into());
-        assert_eq!(page_link(&with_name, "/", None).unwrap(), "https://bia.example.com/");
-        assert_eq!(page_link(&o[..2], "/dl/x y", Some("short")).unwrap(), "https://192.168.1.5:8443/dl/x%20y");
-        assert!(page_link(&o[..1], "/", None).is_none(), "loopback means nothing elsewhere");
+        assert_eq!(
+            page_link(&with_name, "/", None).unwrap(),
+            "https://bia.example.com/"
+        );
+        assert_eq!(
+            page_link(&o[..2], "/dl/x y", Some("short")).unwrap(),
+            "https://192.168.1.5:8443/dl/x%20y"
+        );
+        assert!(
+            page_link(&o[..1], "/", None).is_none(),
+            "loopback means nothing elsewhere"
+        );
         assert!(page_link(&o, "dl/x", None).is_none());
     }
 
@@ -181,13 +222,23 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("bia-applink-{}", std::process::id()));
         let t = mint_token(&dir, "root", "root").unwrap();
         assert!(valid_token(&t));
-        assert_eq!(take_token(&dir, &t), Some(Grant { identity: "root".into(), trust: "root".into() }));
+        assert_eq!(
+            take_token(&dir, &t),
+            Some(Grant {
+                identity: "root".into(),
+                trust: "root".into()
+            })
+        );
         assert_eq!(take_token(&dir, &t), None, "single use");
         let t = mint_token(&dir, "ann", "anything").unwrap();
         assert_eq!(take_token(&dir, &t).unwrap().trust, "normal");
         assert_eq!(take_token(&dir, "../x"), None);
         // a lapsed one is refused
-        std::fs::write(tokens_dir(&dir).join(format!("{}.json", "1".repeat(32))), r#"{"identity":"root","trust":"root","created":1}"#).unwrap();
+        std::fs::write(
+            tokens_dir(&dir).join(format!("{}.json", "1".repeat(32))),
+            r#"{"identity":"root","trust":"root","created":1}"#,
+        )
+        .unwrap();
         assert_eq!(take_token(&dir, &"1".repeat(32)), None);
         let _ = std::fs::remove_dir_all(&dir);
     }

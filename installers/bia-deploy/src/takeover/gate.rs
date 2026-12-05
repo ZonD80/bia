@@ -38,7 +38,13 @@ enum Sent {
 
 /// Serve `p12` (by itself, and inside a `.biaconfig`) at `https://<any address>:<port>/<token>/`
 /// until the process ends.
-pub fn start(files: &std::path::Path, port: u16, p12: Vec<u8>, ca_sha256: String, reach: Reach) -> Result<Gate> {
+pub fn start(
+    files: &std::path::Path,
+    port: u16,
+    p12: Vec<u8>,
+    ca_sha256: String,
+    reach: Reach,
+) -> Result<Gate> {
     bia_pki::install_crypto_provider();
     let pki = Pki::load_or_create(files)?;
     let cfg = pki.server_config()?;
@@ -56,7 +62,12 @@ pub fn start(files: &std::path::Path, port: u16, p12: Vec<u8>, ca_sha256: String
     let both = Arc::new(AtomicBool::new(false));
     let browsed = Arc::new(AtomicBool::new(false));
     let got = Arc::new((AtomicBool::new(false), AtomicBool::new(false)));
-    let (tok, done, all, seen) = (token.clone(), downloaded.clone(), both.clone(), browsed.clone());
+    let (tok, done, all, seen) = (
+        token.clone(),
+        downloaded.clone(),
+        both.clone(),
+        browsed.clone(),
+    );
     std::thread::spawn(move || {
         for tcp in listener.incoming().flatten() {
             let (cfg, tok, done, all, seen, got, p12, ca_sha, ca_name, bia_name, reach) = (
@@ -75,7 +86,9 @@ pub fn start(files: &std::path::Path, port: u16, p12: Vec<u8>, ca_sha256: String
             std::thread::spawn(move || {
                 let mut tcp = tcp;
                 let _ = tcp.set_read_timeout(Some(std::time::Duration::from_secs(30)));
-                let Ok(mut conn) = rustls::ServerConnection::new(cfg) else { return };
+                let Ok(mut conn) = rustls::ServerConnection::new(cfg) else {
+                    return;
+                };
                 while conn.is_handshaking() {
                     if conn.complete_io(&mut tcp).is_err() {
                         return;
@@ -114,13 +127,36 @@ pub fn start(files: &std::path::Path, port: u16, p12: Vec<u8>, ca_sha256: String
                 let method = words.next().unwrap_or("GET").to_string();
                 let path = words.next().unwrap_or("/").to_string();
                 let base = format!("/{tok}");
-                let plain = |code: u16, text: String| (code, "text/plain; charset=utf-8", String::new(), text.into_bytes(), Sent::Other);
-                let (code, ctype, extra, body, sent): (u16, &str, String, Vec<u8>, Sent) = if path == base || path == format!("{base}/") {
+                let plain = |code: u16, text: String| {
+                    (
+                        code,
+                        "text/plain; charset=utf-8",
+                        String::new(),
+                        text.into_bytes(),
+                        Sent::Other,
+                    )
+                };
+                let (code, ctype, extra, body, sent): (u16, &str, String, Vec<u8>, Sent) = if path
+                    == base
+                    || path == format!("{base}/")
+                {
                     seen.store(true, Ordering::SeqCst);
                     let suggested = biaconfig::generate_password().unwrap_or_default();
-                    (200, "text/html; charset=utf-8", String::new(), page(&tok, &ca_sha, &ca_name, &suggested).into_bytes(), Sent::Other)
+                    (
+                        200,
+                        "text/html; charset=utf-8",
+                        String::new(),
+                        page(&tok, &ca_sha, &ca_name, &suggested).into_bytes(),
+                        Sent::Other,
+                    )
                 } else if path == format!("{base}/root.p12") {
-                    (200, "application/x-pkcs12", "Content-Disposition: attachment; filename=\"bia-root.p12\"\r\n".into(), p12, Sent::P12)
+                    (
+                        200,
+                        "application/x-pkcs12",
+                        "Content-Disposition: attachment; filename=\"bia-root.p12\"\r\n".into(),
+                        p12,
+                        Sent::P12,
+                    )
                 } else if path == format!("{base}/root.biaconfig") {
                     match form_field(&body, "password") {
                         _ if method != "POST" => plain(405, format!("POST a password of at least {} characters: curl -fk --data-urlencode 'password=…' -o bia.biaconfig <this address>\n", biaconfig::MIN_PASSWORD)),
@@ -152,12 +188,21 @@ pub fn start(files: &std::path::Path, port: u16, p12: Vec<u8>, ca_sha256: String
                     Sent::Config if ok => got.1.store(true, Ordering::SeqCst),
                     _ => return,
                 }
-                all.store(got.0.load(Ordering::SeqCst) && got.1.load(Ordering::SeqCst), Ordering::SeqCst);
+                all.store(
+                    got.0.load(Ordering::SeqCst) && got.1.load(Ordering::SeqCst),
+                    Ordering::SeqCst,
+                );
                 done.store(true, Ordering::SeqCst);
             });
         }
     });
-    Ok(Gate { port, token, downloaded, both, browsed })
+    Ok(Gate {
+        port,
+        token,
+        downloaded,
+        both,
+        browsed,
+    })
 }
 
 /// A form is one password.
@@ -207,7 +252,11 @@ fn dialled_first(addresses: &[String], host_header: &str) -> Vec<String> {
 }
 
 fn page(tok: &str, ca_sha: &str, ca_name: &str, suggested: &str) -> String {
-    let fp: Vec<String> = ca_sha.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).to_string()).collect();
+    let fp: Vec<String> = ca_sha
+        .as_bytes()
+        .chunks(4)
+        .map(|c| String::from_utf8_lossy(c).to_string())
+        .collect();
     let min = biaconfig::MIN_PASSWORD;
     format!(
         r#"<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -249,15 +298,23 @@ mod tests {
         for c in bia_pki::pem_to_cert_ders(server_pem).unwrap() {
             roots.add(c).unwrap();
         }
-        let cfg = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
+        let cfg = rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
         let conn = rustls::ClientConnection::new(Arc::new(cfg), "bia".try_into().unwrap()).unwrap();
         let tcp = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
         let mut tls = rustls::StreamOwned::new(conn, tcp);
         tls.write_all(request.as_bytes()).unwrap();
         let mut all = Vec::new();
         let _ = tls.read_to_end(&mut all);
-        let cut = all.windows(4).position(|w| w == b"\r\n\r\n").expect("a full reply");
-        (String::from_utf8_lossy(&all[..cut]).into_owned(), all[cut + 4..].to_vec())
+        let cut = all
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("a full reply");
+        (
+            String::from_utf8_lossy(&all[..cut]).into_owned(),
+            all[cut + 4..].to_vec(),
+        )
     }
 
     #[test]
@@ -270,34 +327,67 @@ mod tests {
         std::fs::write(files.join("state/self.json"), br#"{"name":"Fred"}"#).unwrap();
         let seeded = bia_pki::seed(
             &files,
-            &bia_pki::SeedOptions { names: vec!["bia.example".into()], ips: vec![ip], root: bia_pki::RootSeed::Generate, root_from: vec![], agent_name: None },
+            &bia_pki::SeedOptions {
+                names: vec!["bia.example".into()],
+                ips: vec![ip],
+                root: bia_pki::RootSeed::Generate,
+                root_from: vec![],
+                agent_name: None,
+            },
         )
         .unwrap();
         let p12 = seeded.root_p12.clone().unwrap();
         let ca_pem = std::fs::read_to_string(seeded.dir.join("ca.crt")).unwrap();
         let server_pem = std::fs::read_to_string(seeded.dir.join("server.crt")).unwrap();
-        let reach = Reach { addresses: vec!["bia.example".into(), ip.to_string()], ca_pem: ca_pem.clone() };
+        let reach = Reach {
+            addresses: vec!["bia.example".into(), ip.to_string()],
+            ca_pem: ca_pem.clone(),
+        };
         let g = start(&files, 0, p12.clone(), seeded.ca_sha256.clone(), reach).unwrap();
         let at = format!("/{}/root.biaconfig", g.token);
-        let post = |form: &str| ask(g.port, &server_pem, &format!("POST {at} HTTP/1.1\r\nHost: 203.0.113.7:{}\r\nContent-Length: {}\r\n\r\n{form}", g.port, form.len()));
+        let post = |form: &str| {
+            ask(g.port, &server_pem, &format!("POST {at} HTTP/1.1\r\nHost: 203.0.113.7:{}\r\nContent-Length: {}\r\n\r\n{form}", g.port, form.len()))
+        };
 
         // the page offers both files and a password nobody had to invent
-        let (head, body) = ask(g.port, &server_pem, &format!("GET /{}/ HTTP/1.1\r\nHost: x\r\n\r\n", g.token));
+        let (head, body) = ask(
+            g.port,
+            &server_pem,
+            &format!("GET /{}/ HTTP/1.1\r\nHost: x\r\n\r\n", g.token),
+        );
         let html = String::from_utf8_lossy(&body).into_owned();
         assert!(head.starts_with("HTTP/1.1 200"), "{head}");
-        assert!(html.contains("root.p12") && html.contains("root.biaconfig"), "{html}");
+        assert!(
+            html.contains("root.p12") && html.contains("root.biaconfig"),
+            "{html}"
+        );
         assert!(g.browsed.load(Ordering::SeqCst));
 
         // refused: nothing counts as downloaded
         assert!(post("password=short").0.starts_with("HTTP/1.1 400"));
         assert!(post("other=1").0.starts_with("HTTP/1.1 400"));
-        assert!(ask(g.port, &server_pem, &format!("GET {at} HTTP/1.1\r\nHost: x\r\n\r\n")).0.starts_with("HTTP/1.1 405"));
-        assert!(ask(g.port, &server_pem, "POST /wrong/root.biaconfig HTTP/1.1\r\nHost: x\r\n\r\n").0.starts_with("HTTP/1.1 404"));
+        assert!(ask(
+            g.port,
+            &server_pem,
+            &format!("GET {at} HTTP/1.1\r\nHost: x\r\n\r\n")
+        )
+        .0
+        .starts_with("HTTP/1.1 405"));
+        assert!(ask(
+            g.port,
+            &server_pem,
+            "POST /wrong/root.biaconfig HTTP/1.1\r\nHost: x\r\n\r\n"
+        )
+        .0
+        .starts_with("HTTP/1.1 404"));
         assert!(!g.downloaded.load(Ordering::SeqCst));
 
         let (head, file) = post("password=correct+horse%21");
         assert!(head.starts_with("HTTP/1.1 200"), "{head}");
-        assert!(head.contains("filename=\"bia-203.0.113.7.biaconfig\""), "{head}");
+        assert!(
+            head.contains("filename=\"bia-203.0.113.7.biaconfig\""),
+            "{head}"
+        );
         assert!(biaconfig::is_biaconfig(&file));
         assert!(biaconfig::open(&file, "wrong password").is_err());
         let c = biaconfig::open(&file, "correct horse!").unwrap();
@@ -305,11 +395,18 @@ mod tests {
         assert_eq!(c.ca, ca_pem);
         assert_eq!(c.name, "Fred");
         // the address the request came to is first
-        assert_eq!(c.addresses, vec!["203.0.113.7".to_string(), "bia.example".to_string()]);
+        assert_eq!(
+            c.addresses,
+            vec!["203.0.113.7".to_string(), "bia.example".to_string()]
+        );
         assert_eq!(biaconfig::details(&c).unwrap().identity, "root");
         assert!(g.downloaded.load(Ordering::SeqCst) && !g.both.load(Ordering::SeqCst));
 
-        let (_, got) = ask(g.port, &server_pem, &format!("GET /{}/root.p12 HTTP/1.1\r\nHost: x\r\n\r\n", g.token));
+        let (_, got) = ask(
+            g.port,
+            &server_pem,
+            &format!("GET /{}/root.p12 HTTP/1.1\r\nHost: x\r\n\r\n", g.token),
+        );
         assert_eq!(got, p12);
         assert!(g.both.load(Ordering::SeqCst));
         let _ = std::fs::remove_dir_all(&files);
@@ -317,14 +414,24 @@ mod tests {
 
     #[test]
     fn a_form_password_is_decoded() {
-        assert_eq!(form_field(b"a=1&password=p%40ss+word%2B1", "password").as_deref(), Some("p@ss word+1"));
+        assert_eq!(
+            form_field(b"a=1&password=p%40ss+word%2B1", "password").as_deref(),
+            Some("p@ss word+1")
+        );
         assert_eq!(form_field(b"a=1", "password"), None);
-        assert_eq!(form_field(b"password=100%", "password").as_deref(), Some("100%"));
+        assert_eq!(
+            form_field(b"password=100%", "password").as_deref(),
+            Some("100%")
+        );
     }
 
     #[test]
     fn the_dialled_address_goes_first_only_if_the_certificate_names_it() {
-        let a = vec!["bia.example".to_string(), "10.0.0.5".to_string(), "2001:db8::1".to_string()];
+        let a = vec![
+            "bia.example".to_string(),
+            "10.0.0.5".to_string(),
+            "2001:db8::1".to_string(),
+        ];
         assert_eq!(dialled_first(&a, "10.0.0.5:8443")[0], "10.0.0.5");
         assert_eq!(dialled_first(&a, "[2001:db8::1]:8443")[0], "2001:db8::1");
         assert_eq!(dialled_first(&a, "BIA.example:8443")[0], "bia.example");

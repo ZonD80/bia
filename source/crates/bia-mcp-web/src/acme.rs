@@ -75,23 +75,29 @@ struct TempHttp {
 
 impl TempHttp {
     fn start() -> Result<TempHttp, String> {
-        let l = TcpListener::bind(("0.0.0.0", 80))
-            .map_err(|e| format!("port 80 is needed to prove the address to the CA and is taken ({e})"))?;
+        let l = TcpListener::bind(("0.0.0.0", 80)).map_err(|e| {
+            format!("port 80 is needed to prove the address to the CA and is taken ({e})")
+        })?;
         l.set_nonblocking(true).map_err(|e| e.to_string())?;
         let stop = Arc::new(AtomicBool::new(false));
         let s = stop.clone();
-        let thread = std::thread::Builder::new().name("web-acme-80".into()).spawn(move || {
-            while !s.load(Ordering::SeqCst) {
-                match l.accept() {
-                    Ok((stream, _)) => {
-                        let _ = stream.set_nonblocking(false);
-                        answer_challenge(stream);
+        let thread = std::thread::Builder::new()
+            .name("web-acme-80".into())
+            .spawn(move || {
+                while !s.load(Ordering::SeqCst) {
+                    match l.accept() {
+                        Ok((stream, _)) => {
+                            let _ = stream.set_nonblocking(false);
+                            answer_challenge(stream);
+                        }
+                        Err(_) => std::thread::sleep(Duration::from_millis(100)),
                     }
-                    Err(_) => std::thread::sleep(Duration::from_millis(100)),
                 }
-            }
-        });
-        Ok(TempHttp { stop, thread: thread.ok() })
+            });
+        Ok(TempHttp {
+            stop,
+            thread: thread.ok(),
+        })
     }
 }
 
@@ -108,7 +114,9 @@ impl Drop for TempHttp {
 /// One plain-HTTP request on the temporary port 80: a challenge answer or 404.
 fn answer_challenge(mut stream: std::net::TcpStream) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let Ok(clone) = stream.try_clone() else { return };
+    let Ok(clone) = stream.try_clone() else {
+        return;
+    };
     let mut r = BufReader::new(clone);
     let mut line = String::new();
     if r.read_line(&mut line).unwrap_or(0) == 0 {
@@ -217,7 +225,10 @@ pub fn check_hostname(h: &str) -> Result<String, String> {
             return Err(bad());
         }
     }
-    if h.split('.').next_back().is_some_and(|tld| tld.chars().all(|c| c.is_ascii_digit())) {
+    if h.split('.')
+        .next_back()
+        .is_some_and(|tld| tld.chars().all(|c| c.is_ascii_digit()))
+    {
         return Err(bad());
     }
     Ok(h)
@@ -370,7 +381,10 @@ pub fn describe(files: &Path, n: &Name) -> String {
             fmt_time(m.renew_at)
         )
     } else {
-        format!("{}: no publicly trusted certificate yet (browsers warn)", n.shown())
+        format!(
+            "{}: no publicly trusted certificate yet (browsers warn)",
+            n.shown()
+        )
     };
     if m.fails > 0 {
         s.push_str(&format!(
@@ -455,12 +469,15 @@ fn cert_facts(pem: &str) -> Result<(i64, i64, Option<String>), String> {
         .map_err(|e| format!("certificate from the CA: {e}"))?;
     let nb = c.validity().not_before.timestamp();
     let na = c.validity().not_after.timestamp();
-    let aki = c.extensions().iter().find_map(|e| match e.parsed_extension() {
-        x509_parser::extensions::ParsedExtension::AuthorityKeyIdentifier(a) => {
-            a.key_identifier.as_ref().map(|k| k.0.to_vec())
-        }
-        _ => None,
-    });
+    let aki = c
+        .extensions()
+        .iter()
+        .find_map(|e| match e.parsed_extension() {
+            x509_parser::extensions::ParsedExtension::AuthorityKeyIdentifier(a) => {
+                a.key_identifier.as_ref().map(|k| k.0.to_vec())
+            }
+            _ => None,
+        });
     let id = aki.map(|a| format!("{}.{}", B64U.encode(a), B64U.encode(c.raw_serial())));
     Ok((nb, na, id))
 }
@@ -502,7 +519,10 @@ impl Reply {
             }
         }
         if s.is_empty() {
-            s = String::from_utf8_lossy(&self.body).chars().take(200).collect();
+            s = String::from_utf8_lossy(&self.body)
+                .chars()
+                .take(200)
+                .collect();
         }
         format!("{} ({})", s, self.status)
     }
@@ -512,7 +532,8 @@ fn agent() -> Result<ureq::Agent, String> {
     let roots = match std::env::var("BIA_ACME_CA") {
         Ok(path) if !path.trim().is_empty() => {
             let pem = std::fs::read(&path).map_err(|e| format!("BIA_ACME_CA {path}: {e}"))?;
-            let cert = ureq::tls::Certificate::from_pem(&pem).map_err(|e| format!("BIA_ACME_CA: {e}"))?;
+            let cert =
+                ureq::tls::Certificate::from_pem(&pem).map_err(|e| format!("BIA_ACME_CA: {e}"))?;
             ureq::tls::RootCerts::new_with_certs(&[cert])
         }
         _ => ureq::tls::RootCerts::WebPki,
@@ -542,7 +563,10 @@ fn thumbprint(jwk: &Value) -> String {
         jwk["x"].as_str().unwrap_or(""),
         jwk["y"].as_str().unwrap_or("")
     );
-    B64U.encode(ring::digest::digest(&ring::digest::SHA256, canon.as_bytes()))
+    B64U.encode(ring::digest::digest(
+        &ring::digest::SHA256,
+        canon.as_bytes(),
+    ))
 }
 
 impl Client {
@@ -551,14 +575,25 @@ impl Client {
         let agent = agent()?;
         let url = directory_url();
         let dir: Value = {
-            let mut r = agent.get(&url).call().map_err(|e| format!("ACME directory {url}: {e}"))?;
-            r.body_mut().read_json().map_err(|e| format!("ACME directory {url}: {e}"))?
+            let mut r = agent
+                .get(&url)
+                .call()
+                .map_err(|e| format!("ACME directory {url}: {e}"))?;
+            r.body_mut()
+                .read_json()
+                .map_err(|e| format!("ACME directory {url}: {e}"))?
         };
         let rng = SystemRandom::new();
         let path = tls_dir(files).join("account.json");
         let saved: Option<Value> = bia_mcp::statefile::read(&path);
-        let same_ca = saved.as_ref().is_some_and(|v| v["directory"].as_str() == Some(url.as_str()));
-        let pkcs8 = match saved.as_ref().and_then(|v| v["key"].as_str()).and_then(|k| B64U.decode(k).ok()) {
+        let same_ca = saved
+            .as_ref()
+            .is_some_and(|v| v["directory"].as_str() == Some(url.as_str()));
+        let pkcs8 = match saved
+            .as_ref()
+            .and_then(|v| v["key"].as_str())
+            .and_then(|k| B64U.decode(k).ok())
+        {
             Some(k) => k,
             None => EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng)
                 .map_err(|_| "make ACME account key".to_string())?
@@ -584,15 +619,26 @@ impl Client {
             Some(k) => k,
             None => {
                 let url = c.url("newAccount")?;
-                let r = c.post(&url, Some(&json!({"termsOfServiceAgreed": true})), true, None)?;
+                let r = c.post(
+                    &url,
+                    Some(&json!({"termsOfServiceAgreed": true})),
+                    true,
+                    None,
+                )?;
                 if !(200..300).contains(&r.status) {
                     return Err(format!("ACME account: {}", r.problem()));
                 }
                 let kid = r.location.ok_or("ACME account: no Location")?;
                 let _ = std::fs::create_dir_all(tls_dir(files));
-                let body = json!({"directory": url_of_dir(), "key": B64U.encode(&pkcs8), "kid": kid});
-                write_private(&path, serde_json::to_string_pretty(&body).unwrap_or_default().as_bytes())
-                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                let body =
+                    json!({"directory": url_of_dir(), "key": B64U.encode(&pkcs8), "kid": kid});
+                write_private(
+                    &path,
+                    serde_json::to_string_pretty(&body)
+                        .unwrap_or_default()
+                        .as_bytes(),
+                )
+                .map_err(|e| format!("{}: {e}", path.display()))?;
                 kid
             }
         };
@@ -620,7 +666,11 @@ impl Client {
             return Ok(n);
         }
         let url = self.url("newNonce")?;
-        let r = self.agent.head(&url).call().map_err(|e| format!("ACME nonce: {e}"))?;
+        let r = self
+            .agent
+            .head(&url)
+            .call()
+            .map_err(|e| format!("ACME nonce: {e}"))?;
         r.headers()
             .get("replay-nonce")
             .and_then(|v| v.to_str().ok())
@@ -629,7 +679,13 @@ impl Client {
     }
 
     /// A signed POST (payload `None` = POST-as-GET). Retries once on badNonce.
-    fn post(&mut self, url: &str, payload: Option<&Value>, use_jwk: bool, accept: Option<&str>) -> Result<Reply, String> {
+    fn post(
+        &mut self,
+        url: &str,
+        payload: Option<&Value>,
+        use_jwk: bool,
+        accept: Option<&str>,
+    ) -> Result<Reply, String> {
         for attempt in 0..2 {
             let nonce = self.fresh_nonce()?;
             let mut protected = json!({"alg": "ES256", "nonce": nonce, "url": url});
@@ -647,15 +703,24 @@ impl Client {
                 .key
                 .sign(&self.rng, format!("{p64}.{b64}").as_bytes())
                 .map_err(|_| "ACME: signing failed".to_string())?;
-            let body = json!({"protected": p64, "payload": b64, "signature": B64U.encode(sig.as_ref())});
-            let mut req = self.agent.post(url).header("Content-Type", "application/jose+json");
+            let body =
+                json!({"protected": p64, "payload": b64, "signature": B64U.encode(sig.as_ref())});
+            let mut req = self
+                .agent
+                .post(url)
+                .header("Content-Type", "application/jose+json");
             if let Some(a) = accept {
                 req = req.header("Accept", a);
             }
             let mut resp = req
                 .send(body.to_string())
                 .map_err(|e| format!("ACME {}: {e}", short(url)))?;
-            let h = |k: &str| resp.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string);
+            let h = |k: &str| {
+                resp.headers()
+                    .get(k)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string)
+            };
             self.nonce = h("replay-nonce");
             let reply = Reply {
                 status: resp.status().as_u16(),
@@ -705,7 +770,9 @@ impl Client {
             if self.has_profile(SHORTLIVED) {
                 order["profile"] = json!(SHORTLIVED);
             } else if self.dir["meta"]["profiles"].is_object() {
-                return Err(format!("this ACME CA has no {SHORTLIVED} profile, which IP certificates need"));
+                return Err(format!(
+                    "this ACME CA has no {SHORTLIVED} profile, which IP certificates need"
+                ));
             }
         }
         if let (Some(r), true) = (replaces, self.dir["renewalInfo"].is_string()) {
@@ -721,11 +788,16 @@ impl Client {
         if r.status != 201 && r.status != 200 {
             return Err(r.problem());
         }
-        let order_url = r.location.clone().ok_or("the CA gave the order no address")?;
+        let order_url = r
+            .location
+            .clone()
+            .ok_or("the CA gave the order no address")?;
         let o = r.json();
         let thumb = thumbprint(&self.jwk());
         for authz in o["authorizations"].as_array().cloned().unwrap_or_default() {
-            let Some(authz) = authz.as_str() else { continue };
+            let Some(authz) = authz.as_str() else {
+                continue;
+            };
             let a = self.post(authz, None, false, None)?;
             if !(200..300).contains(&a.status) {
                 return Err(a.problem());
@@ -739,9 +811,18 @@ impl Client {
                 .and_then(|cs| cs.iter().find(|c| c["type"] == "http-01"))
                 .cloned()
                 .ok_or("the CA offered no http-01 challenge")?;
-            let token = ch["token"].as_str().ok_or("challenge without token")?.to_string();
-            let ch_url = ch["url"].as_str().ok_or("challenge without url")?.to_string();
-            challenges().lock().unwrap().insert(token.clone(), format!("{token}.{thumb}"));
+            let token = ch["token"]
+                .as_str()
+                .ok_or("challenge without token")?
+                .to_string();
+            let ch_url = ch["url"]
+                .as_str()
+                .ok_or("challenge without url")?
+                .to_string();
+            challenges()
+                .lock()
+                .unwrap()
+                .insert(token.clone(), format!("{token}.{thumb}"));
             let res = (|| {
                 let r = self.post(&ch_url, Some(&json!({})), false, None)?;
                 if !(200..300).contains(&r.status) {
@@ -751,9 +832,15 @@ impl Client {
                 if done["status"] != "valid" {
                     let why = done["challenges"]
                         .as_array()
-                        .and_then(|cs| cs.iter().find_map(|c| c["error"]["detail"].as_str().map(str::to_string)))
+                        .and_then(|cs| {
+                            cs.iter()
+                                .find_map(|c| c["error"]["detail"].as_str().map(str::to_string))
+                        })
                         .unwrap_or_else(|| format!("status {}", done["status"]));
-                    return Err(format!("the CA could not reach http://{}/ on port 80: {why}", n.shown()));
+                    return Err(format!(
+                        "the CA could not reach http://{}/ on port 80: {why}",
+                        n.shown()
+                    ));
                 }
                 Ok(())
             })();
@@ -761,20 +848,32 @@ impl Client {
             res?;
         }
         // the key for this certificate, and the CSR the CA signs
-        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(|e| e.to_string())?;
-        let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).map_err(|e| e.to_string())?;
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+            .map_err(|e| e.to_string())?;
+        let mut params =
+            rcgen::CertificateParams::new(Vec::<String>::new()).map_err(|e| e.to_string())?;
         params.distinguished_name = rcgen::DistinguishedName::new();
         params.subject_alt_names = vec![match n {
             Name::Ip(ip) => rcgen::SanType::IpAddress(*ip),
-            Name::Host(h) => rcgen::SanType::DnsName(h.clone().try_into().map_err(|e| format!("{e}"))?),
+            Name::Host(h) => {
+                rcgen::SanType::DnsName(h.clone().try_into().map_err(|e| format!("{e}"))?)
+            }
         }];
         let csr = params.serialize_request(&key).map_err(|e| e.to_string())?;
-        let fin = o["finalize"].as_str().ok_or("the order has no finalize address")?.to_string();
+        let fin = o["finalize"]
+            .as_str()
+            .ok_or("the order has no finalize address")?
+            .to_string();
         let ready = self.poll(&order_url, false)?;
         if ready["status"] != "ready" && ready["status"] != "valid" {
             return Err(format!("the order is {}", ready["status"]));
         }
-        let r = self.post(&fin, Some(&json!({"csr": B64U.encode(csr.der())})), false, None)?;
+        let r = self.post(
+            &fin,
+            Some(&json!({"csr": B64U.encode(csr.der())})),
+            false,
+            None,
+        )?;
         if !(200..300).contains(&r.status) {
             return Err(r.problem());
         }
@@ -783,7 +882,12 @@ impl Client {
             .as_str()
             .ok_or_else(|| format!("the order ended {}", done["status"]))?
             .to_string();
-        let r = self.post(&cert_url, None, false, Some("application/pem-certificate-chain"))?;
+        let r = self.post(
+            &cert_url,
+            None,
+            false,
+            Some("application/pem-certificate-chain"),
+        )?;
         if !(200..300).contains(&r.status) {
             return Err(r.problem());
         }
@@ -816,7 +920,10 @@ fn url_of_dir() -> String {
 }
 
 fn short(url: &str) -> &str {
-    url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or(url)
+    url.split("://")
+        .nth(1)
+        .and_then(|r| r.split('/').next())
+        .unwrap_or(url)
 }
 
 // ---------------------------------------------------------------------------------------
@@ -953,7 +1060,9 @@ fn refresh_ari(files: &Path, wanted: &[Name], todo: &[Name], t: i64) {
     if stale.is_empty() {
         return;
     }
-    let Ok(client) = Client::open(files) else { return };
+    let Ok(client) = Client::open(files) else {
+        return;
+    };
     for n in stale {
         let mut m = read_meta(files, n);
         let id = std::fs::read_to_string(name_dir(files, n).join("cert.pem"))
@@ -975,7 +1084,9 @@ fn refresh_ari(files: &Path, wanted: &[Name], todo: &[Name], t: i64) {
 /// Certificates of names no longer wanted: kept until they expire (an address can come
 /// back after a DHCP renewal), then removed. Hostnames root removed go at once (`remove`).
 pub fn prune(files: &Path, wanted: &[Name]) {
-    let Ok(rd) = std::fs::read_dir(tls_dir(files)) else { return };
+    let Ok(rd) = std::fs::read_dir(tls_dir(files)) else {
+        return;
+    };
     let t = now();
     for e in rd.flatten() {
         if !e.path().is_dir() {
@@ -1006,7 +1117,10 @@ pub struct Pick {
 }
 
 impl rustls::server::ResolvesServerCert for Pick {
-    fn resolve(&self, hello: rustls::server::ClientHello<'_>) -> Option<Arc<rustls::sign::CertifiedKey>> {
+    fn resolve(
+        &self,
+        hello: rustls::server::ClientHello<'_>,
+    ) -> Option<Arc<rustls::sign::CertifiedKey>> {
         if let Some(sni) = hello.server_name() {
             if let Some(c) = self.hosts.get(&sni.to_ascii_lowercase()) {
                 return Some(c.clone());
@@ -1019,7 +1133,12 @@ impl rustls::server::ResolvesServerCert for Pick {
 /// Which address certificate a connection gets: the address it arrived on when that one
 /// is public and has one; else, for a client from the internet reaching a private address
 /// (a router's port forward), the first declared public address that has one.
-pub fn ip_for(local: IpAddr, peer: IpAddr, have: &dyn Fn(&IpAddr) -> bool, declared: &[IpAddr]) -> Option<IpAddr> {
+pub fn ip_for(
+    local: IpAddr,
+    peer: IpAddr,
+    have: &dyn Fn(&IpAddr) -> bool,
+    declared: &[IpAddr],
+) -> Option<IpAddr> {
     let local = match local {
         IpAddr::V6(v) => v.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(local),
         v => v,
@@ -1047,9 +1166,21 @@ mod tests {
             assert!(is_public(&s.parse().unwrap()), "{s}");
         }
         for s in [
-            "10.0.2.15", "192.168.88.18", "172.16.0.1", "100.64.1.1", "127.0.0.1", "169.254.1.1",
-            "192.0.2.5", "198.18.0.1", "0.1.2.3", "240.0.0.1", "::1", "fe80::1", "fd00::1",
-            "2001:db8::1", "::ffff:192.168.1.1",
+            "10.0.2.15",
+            "192.168.88.18",
+            "172.16.0.1",
+            "100.64.1.1",
+            "127.0.0.1",
+            "169.254.1.1",
+            "192.0.2.5",
+            "198.18.0.1",
+            "0.1.2.3",
+            "240.0.0.1",
+            "::1",
+            "fe80::1",
+            "fd00::1",
+            "2001:db8::1",
+            "::ffff:192.168.1.1",
         ] {
             assert!(!is_public(&s.parse().unwrap()), "{s}");
         }
@@ -1057,8 +1188,19 @@ mod tests {
 
     #[test]
     fn hostnames_are_checked() {
-        assert_eq!(check_hostname("Bia.Example.com.").unwrap(), "bia.example.com");
-        for bad in ["", "localhost", "1.2.3.4", "a..b", "-a.com", "a_b.com", "a.123"] {
+        assert_eq!(
+            check_hostname("Bia.Example.com.").unwrap(),
+            "bia.example.com"
+        );
+        for bad in [
+            "",
+            "localhost",
+            "1.2.3.4",
+            "a..b",
+            "-a.com",
+            "a_b.com",
+            "a.123",
+        ] {
             assert!(check_hostname(bad).is_err(), "{bad}");
         }
     }
@@ -1067,7 +1209,10 @@ mod tests {
     fn rfc3339_and_back() {
         assert_eq!(parse_rfc3339("1970-01-01T00:00:00Z"), Some(0));
         assert_eq!(parse_rfc3339("2026-11-19T10:00:00Z"), Some(1795082400));
-        assert_eq!(parse_rfc3339("2026-11-19T10:00:00.123456Z"), Some(1795082400));
+        assert_eq!(
+            parse_rfc3339("2026-11-19T10:00:00.123456Z"),
+            Some(1795082400)
+        );
         assert_eq!(parse_rfc3339("2026-11-19T11:00:00+01:00"), Some(1795082400));
         assert_eq!(parse_rfc3339("2024-02-29T00:00:00Z"), Some(1709164800));
         assert_eq!(fmt_time(1795082400), "2026-11-19 10:00 UTC");
@@ -1084,9 +1229,30 @@ mod tests {
         assert_eq!(backoff(30), MAX_BACKOFF);
         let t = 1000;
         assert!(due(&Meta::default(), t));
-        assert!(!due(&Meta { not_after: 5000, renew_at: 2000, ..Meta::default() }, t));
-        assert!(due(&Meta { not_after: 5000, renew_at: 900, ..Meta::default() }, t));
-        assert!(!due(&Meta { fails: 1, next_try: 2000, ..Meta::default() }, t));
+        assert!(!due(
+            &Meta {
+                not_after: 5000,
+                renew_at: 2000,
+                ..Meta::default()
+            },
+            t
+        ));
+        assert!(due(
+            &Meta {
+                not_after: 5000,
+                renew_at: 900,
+                ..Meta::default()
+            },
+            t
+        ));
+        assert!(!due(
+            &Meta {
+                fails: 1,
+                next_try: 2000,
+                ..Meta::default()
+            },
+            t
+        ));
     }
 
     #[test]
@@ -1112,16 +1278,30 @@ mod tests {
         // a port forward: private address, client from the internet
         assert_eq!(ip_for(lan, outside, &have_all, &[public]), Some(public));
         // a client on the LAN keeps the bia's own certificate
-        assert_eq!(ip_for(lan, "192.168.1.9".parse().unwrap(), &have_all, &[public]), None);
+        assert_eq!(
+            ip_for(lan, "192.168.1.9".parse().unwrap(), &have_all, &[public]),
+            None
+        );
         // IPv4 seen through an IPv6 socket
-        assert_eq!(ip_for("::ffff:54.36.211.82".parse().unwrap(), outside, &have_all, &[]), Some(public));
+        assert_eq!(
+            ip_for(
+                "::ffff:54.36.211.82".parse().unwrap(),
+                outside,
+                &have_all,
+                &[]
+            ),
+            Some(public)
+        );
     }
 
     #[test]
     fn wanted_names_and_declared_addresses() {
         let files = std::env::temp_dir().join(format!("bia-acme-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&files);
-        let own: Vec<IpAddr> = vec!["10.0.2.15".parse().unwrap(), "54.36.211.82".parse().unwrap()];
+        let own: Vec<IpAddr> = vec![
+            "10.0.2.15".parse().unwrap(),
+            "54.36.211.82".parse().unwrap(),
+        ];
         set_declared_ips(&files, &["203.0.114.7".parse().unwrap()]).unwrap();
         set_hostnames(&files, &["bia.example.com".into()]).unwrap();
         let w = wanted(&files, &own);
@@ -1149,8 +1329,16 @@ mod real_cert {
         let path = std::env::var("BIA_TEST_LE_CERT").expect("BIA_TEST_LE_CERT");
         let pem = std::fs::read_to_string(path).unwrap();
         let (nb, na, id) = super::cert_facts(&pem).unwrap();
-        println!("not_before {} not_after {} ari {:?}", super::fmt_time(nb), super::fmt_time(na), id);
-        println!("default renew {}", super::fmt_time(super::default_renew_at(nb, na)));
+        println!(
+            "not_before {} not_after {} ari {:?}",
+            super::fmt_time(nb),
+            super::fmt_time(na),
+            id
+        );
+        println!(
+            "default renew {}",
+            super::fmt_time(super::default_renew_at(nb, na))
+        );
     }
 }
 
@@ -1163,12 +1351,21 @@ mod pebble {
     #[test]
     #[ignore]
     fn pebble_issues_and_renews_an_ip_certificate() {
-        assert!(std::env::var("BIA_ACME_DIRECTORY").is_ok(), "set BIA_ACME_DIRECTORY and BIA_ACME_CA");
+        assert!(
+            std::env::var("BIA_ACME_DIRECTORY").is_ok(),
+            "set BIA_ACME_DIRECTORY and BIA_ACME_CA"
+        );
         let files = std::env::temp_dir().join(format!("bia-pebble-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&files);
         let n = Name::Ip("127.0.0.1".parse().unwrap());
         let p = pass(&files, &[n.clone()], false, Some(&n));
-        assert_eq!(p.issued, vec![n.clone()], "{:?} {:?}", p, read_meta(&files, &n));
+        assert_eq!(
+            p.issued,
+            vec![n.clone()],
+            "{:?} {:?}",
+            p,
+            read_meta(&files, &n)
+        );
         let m = read_meta(&files, &n);
         let life = m.not_after - m.not_before;
         assert!(life <= 6 * 86400 + 3600, "shortlived profile: {life} s");

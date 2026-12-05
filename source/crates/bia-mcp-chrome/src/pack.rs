@@ -14,7 +14,10 @@ pub fn ensure(dir: &Path) -> Result<(), String> {
     let ext = dir.join("extension");
     let manifest = ext.join("manifest.json");
     if !manifest.is_file() {
-        return Err(format!("missing {} — the extension source ships next to this MCP", manifest.display()));
+        return Err(format!(
+            "missing {} — the extension source ships next to this MCP",
+            manifest.display()
+        ));
     }
     let hash = tree_hash(&ext)?;
     let stamp = fs::read_to_string(dir.join("extension.packstamp")).unwrap_or_default();
@@ -41,7 +44,8 @@ pub fn ensure(dir: &Path) -> Result<(), String> {
         return Err(e);
     }
     let hash = tree_hash(&ext)?;
-    fs::write(dir.join("extension.packstamp"), &hash).map_err(|e| format!("write pack stamp: {e}"))?;
+    fs::write(dir.join("extension.packstamp"), &hash)
+        .map_err(|e| format!("write pack stamp: {e}"))?;
     give_bia(&manifest);
     give_bia(&crx_path);
     give_bia(&dir.join("extension.packstamp"));
@@ -87,7 +91,13 @@ fn pack_with_chrome(bin: &Path, dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn run_pack(bin: &Path, ext: &Path, pem: &Path, crx: &Path, profile: &Path) -> Result<String, String> {
+fn run_pack(
+    bin: &Path,
+    ext: &Path,
+    pem: &Path,
+    crx: &Path,
+    profile: &Path,
+) -> Result<String, String> {
     let _ = fs::remove_dir_all(profile);
     fs::create_dir_all(profile).map_err(|e| format!("{}: {e}", profile.display()))?;
     let mut cmd = Command::new(bin);
@@ -116,7 +126,9 @@ fn run_pack(bin: &Path, ext: &Path, pem: &Path, crx: &Path, profile: &Path) -> R
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    let mut child = cmd.spawn().map_err(|e| format!("start chrome to pack: {e}"))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("start chrome to pack: {e}"))?;
     let mut err_pipe = child.stderr.take();
     let err_thread = std::thread::spawn(move || {
         let mut buf = Vec::new();
@@ -136,7 +148,11 @@ fn run_pack(bin: &Path, ext: &Path, pem: &Path, crx: &Path, profile: &Path) -> R
                 if stable >= 3 {
                     let grace = Instant::now() + Duration::from_secs(2);
                     while Instant::now() < grace {
-                        if child.try_wait().map_err(|e| format!("chrome pack: {e}"))?.is_some() {
+                        if child
+                            .try_wait()
+                            .map_err(|e| format!("chrome pack: {e}"))?
+                            .is_some()
+                        {
                             break;
                         }
                         sleep(Duration::from_millis(50));
@@ -148,7 +164,11 @@ fn run_pack(bin: &Path, ext: &Path, pem: &Path, crx: &Path, profile: &Path) -> R
                 stable = 0;
             }
         }
-        if child.try_wait().map_err(|e| format!("chrome pack: {e}"))?.is_some() {
+        if child
+            .try_wait()
+            .map_err(|e| format!("chrome pack: {e}"))?
+            .is_some()
+        {
             break;
         }
         if Instant::now() > deadline {
@@ -164,7 +184,11 @@ fn run_pack(bin: &Path, ext: &Path, pem: &Path, crx: &Path, profile: &Path) -> R
     let err = err_thread.join().unwrap_or_default();
     let err = tail(&err);
     if !crx.is_file() {
-        let why = if err.is_empty() { "Chrome exited without writing a CRX".into() } else { err.clone() };
+        let why = if err.is_empty() {
+            "Chrome exited without writing a CRX".into()
+        } else {
+            err.clone()
+        };
         return Err(why);
     }
     Ok(err)
@@ -199,7 +223,8 @@ fn tail(buf: &[u8]) -> String {
 
 fn bump_manifest(path: &Path) -> Result<(), String> {
     let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("manifest: {e}"))?;
+    let mut v: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("manifest: {e}"))?;
     let cur = v.get("version").and_then(|x| x.as_str()).unwrap_or("0.0.0");
     let next = bump_version(cur);
     v["version"] = serde_json::Value::String(next);
@@ -242,7 +267,11 @@ fn bump_version(version: &str) -> String {
 }
 
 fn join_version(parts: &[u32]) -> String {
-    parts.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(".")
+    parts
+        .iter()
+        .map(|n| n.to_string())
+        .collect::<Vec<_>>()
+        .join(".")
 }
 
 fn tree_hash(root: &Path) -> Result<String, String> {
@@ -274,7 +303,11 @@ fn collect(root: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> Result<
         if path.is_dir() {
             collect(root, &path, out)?;
         } else if path.is_file() {
-            let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
             let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             out.push((rel, bytes));
         }

@@ -18,7 +18,11 @@ const TRANSDUCER_MIN_RAM: u64 = 3 << 30;
 fn ram_bytes() -> u64 {
     std::fs::read_to_string("/proc/meminfo")
         .ok()
-        .and_then(|t| t.lines().find(|l| l.starts_with("MemTotal:")).and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok()))
+        .and_then(|t| {
+            t.lines()
+                .find(|l| l.starts_with("MemTotal:"))
+                .and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
+        })
         .map(|kb| kb * 1024)
         .unwrap_or(0)
 }
@@ -42,7 +46,9 @@ impl Report for Quiet {
 }
 
 pub fn parse_lang(input: &str) -> Result<langs::Lang, String> {
-    langs::parse(input).ok_or_else(|| format!("unknown language {input:?}; use a code such as en, ru, es, or an English name"))
+    langs::parse(input).ok_or_else(|| {
+        format!("unknown language {input:?}; use a code such as en, ru, es, or an English name")
+    })
 }
 
 pub fn label(code: &str) -> String {
@@ -50,17 +56,40 @@ pub fn label(code: &str) -> String {
 }
 
 /// Download and register a catalog voice (no-op when installed).
-pub fn ensure_voice(ctx: &dyn Report, cat: &Catalog, id: &str, pct: (u32, u32)) -> Result<bool, String> {
+pub fn ensure_voice(
+    ctx: &dyn Report,
+    cat: &Catalog,
+    id: &str,
+    pct: (u32, u32),
+) -> Result<bool, String> {
     // installed, or in the image (an older image has the entry but not the files: download)
-    if registry::current().voices.get(id).is_some_and(|v| std::path::Path::new(&v.dir).exists()) {
+    if registry::current()
+        .voices
+        .get(id)
+        .is_some_and(|v| std::path::Path::new(&v.dir).exists())
+    {
         return Ok(false);
     }
-    let cv = cat.voices.get(id).ok_or_else(|| format!("unknown voice {id}; see lang_catalog"))?;
+    let cv = cat
+        .voices
+        .get(id)
+        .ok_or_else(|| format!("unknown voice {id}; see lang_catalog"))?;
     let models = crate::paths::models();
     let dir = models.join(id);
     if cv.files.is_empty() {
         let archive = models.join(format!(".{id}-{}.tar.bz2", crate::paths::stamp()));
-        store::download(ctx, &Want { url: &cv.url, size: cv.size, sha256: &cv.sha256, label: id }, &archive, pct.0, pct.1)?;
+        store::download(
+            ctx,
+            &Want {
+                url: &cv.url,
+                size: cv.size,
+                sha256: &cv.sha256,
+                label: id,
+            },
+            &archive,
+            pct.0,
+            pct.1,
+        )?;
         let res = store::unpack(&archive, &dir);
         let _ = std::fs::remove_file(&archive);
         res?;
@@ -75,7 +104,18 @@ pub fn ensure_voice(ctx: &dyn Report, cat: &Catalog, id: &str, pct: (u32, u32)) 
             let from = pct.0 + (done * span / total) as u32;
             let to = pct.0 + ((done + f.size) * span / total) as u32;
             done += f.size;
-            store::download(ctx, &Want { url: &f.url, size: f.size, sha256: &f.sha256, label: id }, &tmp.join(file), from, to)
+            store::download(
+                ctx,
+                &Want {
+                    url: &f.url,
+                    size: f.size,
+                    sha256: &f.sha256,
+                    label: id,
+                },
+                &tmp.join(file),
+                from,
+                to,
+            )
         });
         let res = res.and_then(|_| {
             let _ = std::fs::remove_dir_all(&dir);
@@ -134,9 +174,15 @@ pub fn self_test(v: &crate::registry::Voice, lang: &str) -> Result<f32, String> 
     })?;
     let secs = n as f32 / rate as f32;
     let chars = text.chars().filter(|c| c.is_alphanumeric()).count() as f32;
-    let per_char = if matches!(lang, "zh" | "ja" | "ko" | "yue") { 0.12 } else { 0.035 };
+    let per_char = if matches!(lang, "zh" | "ja" | "ko" | "yue") {
+        0.12
+    } else {
+        0.035
+    };
     if secs < chars * per_char {
-        return Err(format!("it read {chars} letters in {secs:.1}s (it cuts speech short)"));
+        return Err(format!(
+            "it read {chars} letters in {secs:.1}s (it cuts speech short)"
+        ));
     }
     Ok(secs)
 }
@@ -145,12 +191,28 @@ pub fn ensure_asr(ctx: &dyn Report, cat: &Catalog, id: &str) -> Result<bool, Str
     if registry::current().asr.contains_key(id) {
         return Ok(false);
     }
-    let ca = cat.asr.get(id).ok_or_else(|| format!("unknown speech model {id}; known: {}", cat.asr.keys().cloned().collect::<Vec<_>>().join(", ")))?;
+    let ca = cat.asr.get(id).ok_or_else(|| {
+        format!(
+            "unknown speech model {id}; known: {}",
+            cat.asr.keys().cloned().collect::<Vec<_>>().join(", ")
+        )
+    })?;
     let models = crate::paths::models();
     let dir = models.join(id);
     if ca.files.is_empty() {
         let archive = models.join(format!(".{id}-{}.tar.bz2", crate::paths::stamp()));
-        store::download(ctx, &Want { url: &ca.url, size: ca.size, sha256: &ca.sha256, label: id }, &archive, 0, 90)?;
+        store::download(
+            ctx,
+            &Want {
+                url: &ca.url,
+                size: ca.size,
+                sha256: &ca.sha256,
+                label: id,
+            },
+            &archive,
+            0,
+            90,
+        )?;
         let res = store::unpack(&archive, &dir);
         let _ = std::fs::remove_file(&archive);
         res?;
@@ -161,9 +223,23 @@ pub fn ensure_asr(ctx: &dyn Report, cat: &Catalog, id: &str) -> Result<bool, Str
         let mut done = 0u64;
         let res = ca.files.iter().try_for_each(|f| {
             let file = f.url.rsplit('/').next().unwrap_or(id);
-            let (from, to) = ((done * 90 / total) as u32, ((done + f.size) * 90 / total) as u32);
+            let (from, to) = (
+                (done * 90 / total) as u32,
+                ((done + f.size) * 90 / total) as u32,
+            );
             done += f.size;
-            store::download(ctx, &Want { url: &f.url, size: f.size, sha256: &f.sha256, label: id }, &tmp.join(file), from, to)
+            store::download(
+                ctx,
+                &Want {
+                    url: &f.url,
+                    size: f.size,
+                    sha256: &f.sha256,
+                    label: id,
+                },
+                &tmp.join(file),
+                from,
+                to,
+            )
         });
         let res = res.and_then(|_| {
             let _ = std::fs::remove_dir_all(&dir);
@@ -193,15 +269,30 @@ pub fn ensure_extra(ctx: &dyn Report, cat: &Catalog, id: &str) -> Result<(), Str
     if registry::current().extra(id).is_some() {
         return Ok(());
     }
-    let f = cat.extras.get(id).ok_or_else(|| format!("unknown model {id}"))?;
+    let f = cat
+        .extras
+        .get(id)
+        .ok_or_else(|| format!("unknown model {id}"))?;
     let file = f.url.rsplit('/').next().unwrap_or(id).replace("%2B", "+");
     let dest = crate::paths::models().join(id).join(file);
-    store::download(ctx, &Want { url: &f.url, size: f.size, sha256: &f.sha256, label: id }, &dest, 0, 100)?;
+    store::download(
+        ctx,
+        &Want {
+            url: &f.url,
+            size: f.size,
+            sha256: &f.sha256,
+            label: id,
+        },
+        &dest,
+        0,
+        100,
+    )?;
     if let Some(d) = dest.parent() {
         store::own_like_parent(d);
     }
     update(|r| {
-        r.extras.insert(id.to_string(), dest.to_string_lossy().into_owned());
+        r.extras
+            .insert(id.to_string(), dest.to_string_lossy().into_owned());
         Ok(())
     })
 }
@@ -224,7 +315,12 @@ pub fn install(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<Stri
     let mut kept: Option<String> = None;
     let voice_id = match voice.filter(|v| !v.is_empty()) {
         Some(v) => {
-            let cv = cat.voices.get(v).ok_or_else(|| format!("unknown voice {v}; lang_catalog(query=\"{}\") lists them", l.code))?;
+            let cv = cat.voices.get(v).ok_or_else(|| {
+                format!(
+                    "unknown voice {v}; lang_catalog(query=\"{}\") lists them",
+                    l.code
+                )
+            })?;
             if !cv.langs.contains(&l.code) {
                 return Err(format!("voice {v} does not speak {}", label(&l.code)));
             }
@@ -234,7 +330,11 @@ pub fn install(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<Stri
             let exact = l.locale().and_then(|loc| {
                 info.voices
                     .iter()
-                    .filter(|id| cat.voices.get(*id).is_some_and(|v| v.locale == loc && v.kind == "vits"))
+                    .filter(|id| {
+                        cat.voices
+                            .get(*id)
+                            .is_some_and(|v| v.locale == loc && v.kind == "vits")
+                    })
                     .min_by_key(|id| quality_rank(&cat.voices[*id].quality))
                     .cloned()
             });
@@ -248,7 +348,10 @@ pub fn install(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<Stri
     };
     let can_hear = langs::can_hear(&l.code);
     if !can_hear && voice_id.is_none() {
-        return Err(format!("{} is not in the catalog: it can be neither heard nor spoken", label(&l.code)));
+        return Err(format!(
+            "{} is not in the catalog: it can be neither heard nor spoken",
+            label(&l.code)
+        ));
     }
     let mut downloaded = None;
     let mut skipped: Vec<String> = Vec::new();
@@ -294,7 +397,11 @@ pub fn install(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<Stri
         Ok(())
     })?;
     ctx.progress(100, &format!("{} ready", label(&l.code)));
-    let hear = if can_hear { "hear: yes (Whisper)" } else { "hear: no (Whisper does not know it)" };
+    let hear = if can_hear {
+        "hear: yes (Whisper)"
+    } else {
+        "hear: no (Whisper does not know it)"
+    };
     let speak = match (&voice_id, downloaded) {
         (Some(v), Some(size)) => format!("speak: yes, voice {v} (downloaded {size})"),
         (Some(v), None) => format!("speak: yes, voice {v}"),
@@ -315,7 +422,11 @@ pub fn install(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<Stri
         out.push_str(&format!(" Skipped: {}.", skipped.join("; ")));
     }
     // a model made for this one language (Persian: shenava-fa) takes its voice-note parts
-    let own = cat.asr.iter().find(|(id, a)| a.kind == "nemo_ctc" && a.langs.contains(&l.code) && !registry::current().asr.contains_key(*id));
+    let own = cat.asr.iter().find(|(id, a)| {
+        a.kind == "nemo_ctc"
+            && a.langs.contains(&l.code)
+            && !registry::current().asr.contains_key(*id)
+    });
     if let (true, Some((id, _))) = (can_hear, own) {
         ctx.progress(0, &format!("voice notes in {}: {id}", label(&l.code)));
         match ensure_asr(ctx, &cat, id) {
@@ -328,12 +439,19 @@ pub fn install(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<Stri
     // misses words outside English); calls stay on the fast bundled tiny.
     if can_hear && l.code != "en" {
         let reg = registry::current();
-        let transducer = cat
-            .asr
-            .get(UPGRADE_TRANSDUCER)
-            .filter(|a| a.langs.contains(&l.code) && !reg.asr.contains_key(UPGRADE_TRANSDUCER) && ram_bytes() >= TRANSDUCER_MIN_RAM);
+        let transducer = cat.asr.get(UPGRADE_TRANSDUCER).filter(|a| {
+            a.langs.contains(&l.code)
+                && !reg.asr.contains_key(UPGRADE_TRANSDUCER)
+                && ram_bytes() >= TRANSDUCER_MIN_RAM
+        });
         let (model, why) = if transducer.is_some() {
-            (UPGRADE_TRANSDUCER, format!("faster and more accurate for {}; other languages use Whisper", label(&l.code)))
+            (
+                UPGRADE_TRANSDUCER,
+                format!(
+                    "faster and more accurate for {}; other languages use Whisper",
+                    label(&l.code)
+                ),
+            )
         } else if crate::models::best_whisper(&reg) == registry::BUNDLED_ASR {
             (UPGRADE_ASR, "more accurate outside English".to_string())
         } else {
@@ -341,7 +459,10 @@ pub fn install(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<Stri
         };
         // a transducer becomes the voice-note model; a Whisper only replaces tiny
         let switch = model == UPGRADE_TRANSDUCER || reg.asr_file == registry::BUNDLED_ASR;
-        ctx.progress(0, &format!("voice notes: {model} for better multilingual transcripts"));
+        ctx.progress(
+            0,
+            &format!("voice notes: {model} for better multilingual transcripts"),
+        );
         match ensure_asr(ctx, &cat, model).and_then(|_| {
             update(|r| {
                 if switch {
@@ -350,9 +471,17 @@ pub fn install(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<Stri
                 Ok(())
             })
         }) {
-            Ok(()) if switch => out.push_str(&format!(" Voice notes now use {model} ({why}; calls keep whisper-tiny).")),
-            Ok(()) => out.push_str(&format!(" Installed {model} for voice notes in languages {} does not know.", reg.asr_file)),
-            Err(e) => out.push_str(&format!(" (Could not install {model} for voice notes: {e}; voice notes keep {}.)", reg.asr_file)),
+            Ok(()) if switch => out.push_str(&format!(
+                " Voice notes now use {model} ({why}; calls keep whisper-tiny)."
+            )),
+            Ok(()) => out.push_str(&format!(
+                " Installed {model} for voice notes in languages {} does not know.",
+                reg.asr_file
+            )),
+            Err(e) => out.push_str(&format!(
+                " (Could not install {model} for voice notes: {e}; voice notes keep {}.)",
+                reg.asr_file
+            )),
         }
     }
     Ok(out)
@@ -366,7 +495,6 @@ pub fn quality_rank(q: &str) -> u8 {
         _ => 3,
     }
 }
-
 
 /// Enable a language for hearing right away (no download: Whisper knows it).
 /// Returns true when it was not enabled before.
@@ -449,7 +577,10 @@ pub fn adopt_home(lang: &str) -> Result<String, String> {
         return Ok(format!("home language {}", label(&code)));
     }
     install_in_background(vec![lang.trim().to_string()]);
-    Ok(format!("home language {}; its voice is downloading in the background", label(&code)))
+    Ok(format!(
+        "home language {}; its voice is downloading in the background",
+        label(&code)
+    ))
 }
 
 /// Install languages one after another in a background thread, retrying each every minute
@@ -489,7 +620,12 @@ pub fn unfinished(r: &registry::Registry, has_voice: impl Fn(&str) -> bool) -> V
         .map(|(l, _)| l.clone())
         .collect();
     let home = &r.default_lang;
-    if !home.is_empty() && home != "en" && !r.voice.contains_key(home) && has_voice(home) && !todo.contains(home) {
+    if !home.is_empty()
+        && home != "en"
+        && !r.voice.contains_key(home)
+        && has_voice(home)
+        && !todo.contains(home)
+    {
         todo.insert(0, home.clone());
     }
     todo
@@ -525,11 +661,24 @@ mod resume_tests {
         let d = std::env::temp_dir().join(format!("bia-resume-{}", std::process::id()));
         std::fs::create_dir_all(d.join("de")).unwrap();
         let mut r = Registry::default();
-        let voice = |dir: &std::path::Path, bundled| Voice { dir: dir.display().to_string(), bundled, ..Default::default() };
+        let voice = |dir: &std::path::Path, bundled| Voice {
+            dir: dir.display().to_string(),
+            bundled,
+            ..Default::default()
+        };
         r.voices.insert("v-de".into(), voice(&d.join("de"), false));
-        r.voices.insert("v-fr".into(), voice(&d.join("fr-gone"), false));
-        r.voices.insert("v-en".into(), voice(std::path::Path::new("/nonexistent"), true));
-        for (l, v) in [("de", "v-de"), ("fr", "v-fr"), ("en", "v-en"), ("es", "v-unknown")] {
+        r.voices
+            .insert("v-fr".into(), voice(&d.join("fr-gone"), false));
+        r.voices.insert(
+            "v-en".into(),
+            voice(std::path::Path::new("/nonexistent"), true),
+        );
+        for (l, v) in [
+            ("de", "v-de"),
+            ("fr", "v-fr"),
+            ("en", "v-en"),
+            ("es", "v-unknown"),
+        ] {
             r.voice.insert(l.into(), v.into());
         }
         r.default_lang = "ru".into();
@@ -547,9 +696,19 @@ mod resume_tests {
 mod tests {
     #[test]
     fn kept_voice_names_the_new_default() {
-        let h = super::default_hint(Some("piper-es_ES-davefx-medium"), Some("piper-es_ES-davefx-medium"), "phonon-40m-es").unwrap();
+        let h = super::default_hint(
+            Some("piper-es_ES-davefx-medium"),
+            Some("piper-es_ES-davefx-medium"),
+            "phonon-40m-es",
+        )
+        .unwrap();
         assert!(h.contains("phonon-40m-es") && h.contains("davefx"));
-        assert!(super::default_hint(Some("phonon-40m-es"), Some("phonon-40m-es"), "phonon-40m-es").is_none());
+        assert!(super::default_hint(
+            Some("phonon-40m-es"),
+            Some("phonon-40m-es"),
+            "phonon-40m-es"
+        )
+        .is_none());
         assert!(super::default_hint(None, Some("phonon-40m-es"), "phonon-40m-es").is_none());
     }
 }

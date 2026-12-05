@@ -88,7 +88,9 @@ impl Store {
     /// Delete job logs older than LOG_KEEP, except those of jobs still running.
     fn prune_logs(&mut self) {
         self.pruned = now();
-        let Ok(rd) = std::fs::read_dir(&self.log_dir) else { return };
+        let Ok(rd) = std::fs::read_dir(&self.log_dir) else {
+            return;
+        };
         let live = SystemTime::now();
         for e in rd.flatten() {
             let path = e.path();
@@ -219,7 +221,12 @@ impl Store {
         running.sort_by_key(|j| j.issued);
         let mut out = vec![];
         for j in running {
-            let desc = format!("{PREFIX}{} {}, running {}s", j.id, j.tool, now().saturating_sub(j.issued));
+            let desc = format!(
+                "{PREFIX}{} {}, running {}s",
+                j.id,
+                j.tool,
+                now().saturating_sub(j.issued)
+            );
             for m in &j.for_msgs {
                 out.push((m.clone(), desc.clone()));
             }
@@ -460,12 +467,25 @@ mod tests {
             pid: 0,
             for_msgs: vec![],
         };
-        let file = File { next: 0, jobs: vec![busy] };
+        let file = File {
+            next: 0,
+            jobs: vec![busy],
+        };
         std::fs::create_dir_all(dir.join("state")).unwrap();
-        std::fs::write(dir.join("state/jobs.json"), serde_json::to_vec(&file).unwrap()).unwrap();
+        std::fs::write(
+            dir.join("state/jobs.json"),
+            serde_json::to_vec(&file).unwrap(),
+        )
+        .unwrap();
         let mut st = Store::load(&dir.join("state"));
-        assert!(!logs.join("old.log").exists(), "a log older than 30 days goes");
-        assert!(logs.join("busy.log").exists(), "a running job keeps its log");
+        assert!(
+            !logs.join("old.log").exists(),
+            "a log older than 30 days goes"
+        );
+        assert!(
+            logs.join("busy.log").exists(),
+            "a running job keeps its log"
+        );
         assert!(logs.join("old.txt").exists(), "only .log files");
         assert!(logs.join("new.log").exists());
         let job = st.alloc("t", "m", "").unwrap();

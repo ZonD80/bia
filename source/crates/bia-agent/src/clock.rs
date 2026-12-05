@@ -67,11 +67,19 @@ pub fn timezone_name() -> String {
 /// `/etc/localtime` (TZif v2+ POSIX footer) and its name, cached until the file changes.
 fn system_zone() -> Option<(String, crate::tz::Zone)> {
     type Key = (Option<PathBuf>, u64, Option<SystemTime>);
-    static CACHE: OnceLock<Mutex<Option<(Key, Option<(String, crate::tz::Zone)>)>>> = OnceLock::new();
+    static CACHE: OnceLock<Mutex<Option<(Key, Option<(String, crate::tz::Zone)>)>>> =
+        OnceLock::new();
     let path = Path::new("/etc/localtime");
     let meta = std::fs::metadata(path).ok()?;
-    let key: Key = (std::fs::read_link(path).ok(), meta.len(), meta.modified().ok());
-    let mut c = CACHE.get_or_init(|| Mutex::new(None)).lock().unwrap_or_else(|e| e.into_inner());
+    let key: Key = (
+        std::fs::read_link(path).ok(),
+        meta.len(),
+        meta.modified().ok(),
+    );
+    let mut c = CACHE
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     if let Some((k, v)) = c.as_ref() {
         if *k == key {
             return v.clone();
@@ -83,7 +91,11 @@ fn system_zone() -> Option<(String, crate::tz::Zone)> {
         let name = key
             .0
             .as_ref()
-            .and_then(|l| l.to_str().and_then(|s| s.split_once("zoneinfo/")).map(|(_, n)| n.to_string()))
+            .and_then(|l| {
+                l.to_str()
+                    .and_then(|s| s.split_once("zoneinfo/"))
+                    .map(|(_, n)| n.to_string())
+            })
             .or_else(|| {
                 std::fs::read_to_string("/etc/timezone")
                     .ok()
@@ -121,7 +133,12 @@ pub fn rfc3339_in(secs: u64, east: i32) -> String {
     }
     let sign = if east >= 0 { '+' } else { '-' };
     let a = east.unsigned_abs();
-    format!("{}{sign}{:02}:{:02}", s.trim_end_matches('Z'), a / 3600, (a % 3600) / 60)
+    format!(
+        "{}{sign}{:02}:{:02}",
+        s.trim_end_matches('Z'),
+        a / 3600,
+        (a % 3600) / 60
+    )
 }
 
 /// Unix time of a wall-clock time (seconds since the epoch as if it were UTC) in the zone
@@ -130,7 +147,6 @@ pub fn local_to_unix_in(local: i64, off: &dyn Fn(u64) -> i32) -> u64 {
     let guess = (local - off(local.max(0) as u64) as i64).max(0);
     (local - off(guess as u64) as i64).max(0) as u64
 }
-
 
 pub fn format_hms(unix_secs: u64, east: i32) -> String {
     let local = (unix_secs as i64 + east as i64).max(0) as u64;
@@ -249,9 +265,9 @@ pub fn parse_when_in(s: &str, now: u64, off: &dyn Fn(u64) -> i32) -> Option<u64>
         return Some(t);
     }
     let s = s.replace(' ', "T");
-    let zoned = s.split_once('T').is_some_and(|(_, t)| {
-        t.ends_with(['Z', 'z']) || t.contains(['+', '-'])
-    });
+    let zoned = s
+        .split_once('T')
+        .is_some_and(|(_, t)| t.ends_with(['Z', 'z']) || t.contains(['+', '-']));
     if zoned {
         return parse_rfc3339(&s.replace('z', "Z"));
     }
@@ -648,7 +664,10 @@ mod tests {
         assert_eq!(parse_when_in("2026-11-06 21:00", now, &madrid), Some(want));
         assert_eq!(parse_when_in("21:00", now, &madrid), Some(want));
         assert_eq!(parse_when_in("today 21:00", now, &madrid), Some(want));
-        assert_eq!(parse_when_in("tomorrow 21:00", now, &madrid), Some(want + 86400));
+        assert_eq!(
+            parse_when_in("tomorrow 21:00", now, &madrid),
+            Some(want + 86400)
+        );
         // 09:00 already passed today → tomorrow
         assert_eq!(
             parse_when_in("09:00", now, &madrid),
@@ -657,8 +676,14 @@ mod tests {
         // friday 2026-11-06 → next friday is today at 21:00 local
         assert_eq!(parse_when_in("friday 21:00", now, &madrid), Some(want));
         // explicit zones are honored
-        assert_eq!(parse_when_in("2026-11-06T21:00:00Z", now, &madrid), Some(want + 3600));
-        assert_eq!(parse_when_in("2026-11-06 22:00+02:00", now, &madrid), Some(want));
+        assert_eq!(
+            parse_when_in("2026-11-06T21:00:00Z", now, &madrid),
+            Some(want + 3600)
+        );
+        assert_eq!(
+            parse_when_in("2026-11-06 22:00+02:00", now, &madrid),
+            Some(want)
+        );
         assert_eq!(parse_when_in("in 10m", now, &madrid), Some(now + 600));
         // summer: CEST
         assert_eq!(
@@ -680,13 +705,18 @@ mod tests {
         let mut b = b"TZif2".to_vec();
         b.extend_from_slice(&[0; 40]);
         b.extend_from_slice(b"\nCET-1CEST,M3.5.0,M10.5.0/3\n");
-        assert_eq!(tzif_footer(&b).as_deref(), Some("CET-1CEST,M3.5.0,M10.5.0/3"));
+        assert_eq!(
+            tzif_footer(&b).as_deref(),
+            Some("CET-1CEST,M3.5.0,M10.5.0/3")
+        );
         assert_eq!(tzif_footer(b"TZif\0\0\n"), None);
     }
 
     #[test]
     fn real_tzdata_footer() {
-        let Ok(b) = std::fs::read("/usr/share/zoneinfo/Europe/Madrid") else { return };
+        let Ok(b) = std::fs::read("/usr/share/zoneinfo/Europe/Madrid") else {
+            return;
+        };
         let z = crate::tz::from_posix(&tzif_footer(&b).unwrap());
         let t = parse_rfc3339("2026-11-06T20:00:00Z").unwrap();
         assert_eq!(crate::tz::offset_east(&z, t), 3600);

@@ -9,7 +9,12 @@ use std::sync::OnceLock;
 
 enum Job {
     Warm,
-    Speak { text: String, lang: String, chat: String, feed: Feed },
+    Speak {
+        text: String,
+        lang: String,
+        chat: String,
+        feed: Feed,
+    },
 }
 
 fn worker() -> &'static mpsc::Sender<Job> {
@@ -32,12 +37,23 @@ pub fn warm() {
 /// Synthesize `text` (in `lang`) into `feed` asynchronously; returns immediately.
 /// Check the voices with `bia_speech::tts::plan` first so errors reach the caller.
 pub fn speak(text: String, lang: String, chat: String, feed: Feed) {
-    let _ = worker().send(Job::Speak { text, lang, chat, feed });
+    let _ = worker().send(Job::Speak {
+        text,
+        lang,
+        chat,
+        feed,
+    });
 }
 
 fn run(rx: mpsc::Receiver<Job>) {
     while let Ok(job) = rx.recv() {
-        let Job::Speak { text, lang, chat, feed } = job else {
+        let Job::Speak {
+            text,
+            lang,
+            chat,
+            feed,
+        } = job
+        else {
             bia_speech::warm();
             continue;
         };

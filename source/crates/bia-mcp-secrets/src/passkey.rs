@@ -5,7 +5,9 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 /// Stable AAGUID for bia software passkeys.
-const AAGUID: [u8; 16] = [0xb1, 0xa0, 0x5e, 0xc0, 0xde, 0x00, 0x40, 0x01, 0x8b, 0x1a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01];
+const AAGUID: [u8; 16] = [
+    0xb1, 0xa0, 0x5e, 0xc0, 0xde, 0x00, 0x40, 0x01, 0x8b, 0x1a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+];
 
 pub struct Created {
     pub private_raw: [u8; 32],
@@ -26,7 +28,13 @@ pub struct Assertion {
     pub signature_der: Vec<u8>,
 }
 
-pub fn create(rp_id: &str, user_name: &str, user_id: Option<&[u8]>, challenge: &[u8], origin: &str) -> Result<Created, String> {
+pub fn create(
+    rp_id: &str,
+    user_name: &str,
+    user_id: Option<&[u8]>,
+    challenge: &[u8],
+    origin: &str,
+) -> Result<Created, String> {
     let sk = generate_key()?;
     let private_raw: [u8; 32] = sk.to_bytes().into();
     let credential_id = random_bytes(32)?;
@@ -54,7 +62,13 @@ pub fn create(rp_id: &str, user_name: &str, user_id: Option<&[u8]>, challenge: &
     })
 }
 
-pub fn assert(private_raw: &[u8], rp_id: &str, sign_count: u32, challenge: &[u8], origin: &str) -> Result<Assertion, String> {
+pub fn assert(
+    private_raw: &[u8],
+    rp_id: &str,
+    sign_count: u32,
+    challenge: &[u8],
+    origin: &str,
+) -> Result<Assertion, String> {
     let sk = SigningKey::from_slice(private_raw).map_err(|e| format!("passkey key: {e}"))?;
     let auth = authenticator_data(rp_id, sign_count, false, None);
     let client_data_json = client_data("webauthn.get", challenge, origin);
@@ -102,10 +116,16 @@ pub fn from_jwk_value(v: &Value) -> Result<([u8; 32], Vec<u8>), String> {
     if crv != "P-256" && !crv.is_empty() {
         return Err(format!("unsupported passkey curve {crv}"));
     }
-    let d = v.get("d").and_then(|x| x.as_str()).ok_or("passkey JWK missing d")?;
+    let d = v
+        .get("d")
+        .and_then(|x| x.as_str())
+        .ok_or("passkey JWK missing d")?;
     let raw = crate::b64url_decode(d)?;
     if raw.len() != 32 {
-        return Err(format!("passkey private key is {} bytes, want 32", raw.len()));
+        return Err(format!(
+            "passkey private key is {} bytes, want 32",
+            raw.len()
+        ));
     }
     let mut private_raw = [0u8; 32];
     private_raw.copy_from_slice(&raw);
@@ -126,7 +146,9 @@ pub fn decode_challenge(s: &str) -> Result<Vec<u8>, String> {
     if t.is_empty() {
         return Err("challenge is empty".into());
     }
-    let b64ish = t.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+' | '/' | '='));
+    let b64ish = t
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+' | '/' | '='));
     if b64ish && t.len() >= 16 {
         if let Ok(b) = crate::b64url_decode(t) {
             if b.len() >= 8 {
@@ -159,8 +181,8 @@ fn generate_key() -> Result<SigningKey, String> {
 fn spki_p256(x: &[u8], y: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(91);
     out.extend_from_slice(&[
-        0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce,
-        0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04,
+        0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08,
+        0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04,
     ]);
     out.extend_from_slice(x);
     out.extend_from_slice(y);
@@ -192,7 +214,12 @@ fn cose_public(sk: &SigningKey) -> Result<(Vec<u8>, Vec<u8>), String> {
     Ok((m, spki))
 }
 
-fn authenticator_data(rp_id: &str, sign_count: u32, attest: bool, cred: Option<(&[u8], &[u8])>) -> Vec<u8> {
+fn authenticator_data(
+    rp_id: &str,
+    sign_count: u32,
+    attest: bool,
+    cred: Option<(&[u8], &[u8])>,
+) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(&Sha256::digest(rp_id.as_bytes()));
     let mut flags = 0x05u8; // UP | UV
@@ -236,7 +263,9 @@ fn client_data(ty: &str, challenge: &[u8], origin: &str) -> Vec<u8> {
 pub fn random_bytes(n: usize) -> Result<Vec<u8>, String> {
     use std::io::Read;
     let mut b = vec![0u8; n];
-    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).map_err(|e| format!("urandom: {e}"))?;
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut b))
+        .map_err(|e| format!("urandom: {e}"))?;
     Ok(b)
 }
 
@@ -270,7 +299,13 @@ fn cbor_head(buf: &mut Vec<u8>, major: u8, n: u64) {
     }
 }
 
-pub fn public_json(credential_id: &[u8], cose: &[u8], rp_id: &str, user_name: &str, sign_count: u32) -> Value {
+pub fn public_json(
+    credential_id: &[u8],
+    cose: &[u8],
+    rp_id: &str,
+    user_name: &str,
+    sign_count: u32,
+) -> Value {
     json!({
         "rp_id": rp_id,
         "user_name": user_name,

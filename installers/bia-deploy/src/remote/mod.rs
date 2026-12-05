@@ -42,7 +42,14 @@ pub fn facts(s: &Ssh) -> Result<Facts> {
     let l: Vec<&str> = t.lines().map(str::trim).collect();
     let get = |i: usize| l.get(i).copied().unwrap_or("").to_string();
     if get(0) != "Linux" {
-        bail!("this server runs {}, not Linux; bia can only take over a Linux server", if get(0).is_empty() { "something unknown".into() } else { get(0) });
+        bail!(
+            "this server runs {}, not Linux; bia can only take over a Linux server",
+            if get(0).is_empty() {
+                "something unknown".into()
+            } else {
+                get(0)
+            }
+        );
     }
     if get(5) == "bia" {
         bail!("this server already runs bia; a takeover would erase it. Nothing was changed. To update it, use its own update (console /update).");
@@ -54,7 +61,11 @@ pub fn facts(s: &Ssh) -> Result<Facts> {
     };
     Ok(Facts {
         hostname: get(2),
-        os: if get(3).is_empty() { "Linux".into() } else { get(3) },
+        os: if get(3).is_empty() {
+            "Linux".into()
+        } else {
+            get(3)
+        },
         arch: arch.into(),
         ram_mib: get(4).parse().unwrap_or(0),
         root_login: s.is_root_login(),
@@ -75,7 +86,12 @@ pub struct Deploy {
 #[derive(Clone)]
 pub enum Agent {
     /// `setup`: instructions bia's model reads once at its first boot (empty: none).
-    New { fmm: FmmInput, lang: String, persona: crate::lang::Persona, setup: String },
+    New {
+        fmm: FmmInput,
+        lang: String,
+        persona: crate::lang::Persona,
+        setup: String,
+    },
     /// bia waits for one of the owner's bias to fly its agent there with this secret.
     Land { secret: String },
 }
@@ -83,7 +99,12 @@ pub enum Agent {
 fn config(d: &Deploy, wipe: Option<&str>) -> Result<Value> {
     let mut v = json!({});
     match &d.agent {
-        Agent::New { fmm, lang, persona, setup } => {
+        Agent::New {
+            fmm,
+            lang,
+            persona,
+            setup,
+        } => {
             let mut f = json!({"provider": fmm.provider, "api_key": fmm.api_key, "model": fmm.model, "ctx": fmm.ctx});
             if !fmm.base_url.trim().is_empty() {
                 f["base_url"] = fmm.base_url.clone().into();
@@ -98,7 +119,11 @@ fn config(d: &Deploy, wipe: Option<&str>) -> Result<Value> {
             v["setup"] = setup.trim().into();
             // the address typed here reaches bia even behind NAT: put it in the certificate
             let h = d.host.trim().trim_start_matches('[').trim_end_matches(']');
-            v["pki"] = if h.parse::<std::net::IpAddr>().is_ok() { json!({"ips": [h]}) } else { json!({"names": [h]}) };
+            v["pki"] = if h.parse::<std::net::IpAddr>().is_ok() {
+                json!({"ips": [h]})
+            } else {
+                json!({"names": [h]})
+            };
             // the gate is fetched by this app at once; if this app goes away, give up unchanged
             v["gate_wait"] = 900.into();
         }
@@ -157,7 +182,9 @@ impl Lines {
         self.0.extend_from_slice(b);
         while let Some(i) = self.0.iter().position(|&c| c == b'\n' || c == b'\r') {
             let l: Vec<u8> = self.0.drain(..=i).collect();
-            let s = String::from_utf8_lossy(&l[..l.len() - 1]).trim_end().to_string();
+            let s = String::from_utf8_lossy(&l[..l.len() - 1])
+                .trim_end()
+                .to_string();
             if !s.is_empty() {
                 out(s);
             }
@@ -166,25 +193,44 @@ impl Lines {
 }
 
 /// Run takeover.sh with the config; `event` gets each `--events` line, `line` the text.
-fn takeover(s: &Ssh, cfg: &Value, dump: bool, event: &mut dyn FnMut(&Value), line: &mut dyn FnMut(String)) -> Result<()> {
+fn takeover(
+    s: &Ssh,
+    cfg: &Value,
+    dump: bool,
+    event: &mut dyn FnMut(&Value),
+    line: &mut dyn FnMut(String),
+) -> Result<()> {
     let (mut out, mut err) = (Lines::default(), Lines::default());
     let mut tail: Vec<String> = vec![];
-    let code = s.run_root(&takeover_line(dump), Some(serde_json::to_vec(cfg)?), &mut |st, b| match st {
-        Stream::Out => out.feed(b, &mut |l| match serde_json::from_str::<Value>(&l) {
-            Ok(v) if v.get("event").is_some() => event(&v),
-            _ => line(l),
-        }),
-        Stream::Err => err.feed(b, &mut |l| {
-            tail.push(l.clone());
-            if tail.len() > 6 {
-                tail.remove(0);
-            }
-            line(l)
-        }),
-    })?;
+    let code = s.run_root(
+        &takeover_line(dump),
+        Some(serde_json::to_vec(cfg)?),
+        &mut |st, b| match st {
+            Stream::Out => out.feed(b, &mut |l| match serde_json::from_str::<Value>(&l) {
+                Ok(v) if v.get("event").is_some() => event(&v),
+                _ => line(l),
+            }),
+            Stream::Err => err.feed(b, &mut |l| {
+                tail.push(l.clone());
+                if tail.len() > 6 {
+                    tail.remove(0);
+                }
+                line(l)
+            }),
+        },
+    )?;
     if code != 0 {
-        let why = tail.iter().rev().find(|l| l.starts_with("Error:") || l.starts_with("takeover:")).cloned().or_else(|| tail.last().cloned());
-        bail!("{}", why.map(|w| w.trim_start_matches("Error:").trim().to_string()).unwrap_or_else(|| format!("the takeover stopped (exit {code})")));
+        let why = tail
+            .iter()
+            .rev()
+            .find(|l| l.starts_with("Error:") || l.starts_with("takeover:"))
+            .cloned()
+            .or_else(|| tail.last().cloned());
+        bail!(
+            "{}",
+            why.map(|w| w.trim_start_matches("Error:").trim().to_string())
+                .unwrap_or_else(|| format!("the takeover stopped (exit {code})"))
+        );
     }
     Ok(())
 }
@@ -192,20 +238,32 @@ fn takeover(s: &Ssh, cfg: &Value, dump: bool, event: &mut dyn FnMut(&Value), lin
 /// Every check on the server, nothing changed: what would happen.
 pub fn plan(s: &Ssh, d: &Deploy, line: &mut dyn FnMut(String)) -> Result<Plan> {
     let mut plan = None;
-    takeover(s, &config(d, None)?, true, &mut |v| {
-        if v["event"] == "plan" {
-            plan = Some(Plan {
-                disk: v["disk"].as_str().unwrap_or("").to_string(),
-                land: v["land"].as_bool().unwrap_or(false),
-                rows: v["rows"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|r| (r[0].as_str().unwrap_or("").into(), r[1].as_str().unwrap_or("").into(), r[2].as_str().unwrap_or("").into()))
-                    .collect(),
-            });
-        }
-    }, line)?;
+    takeover(
+        s,
+        &config(d, None)?,
+        true,
+        &mut |v| {
+            if v["event"] == "plan" {
+                plan = Some(Plan {
+                    disk: v["disk"].as_str().unwrap_or("").to_string(),
+                    land: v["land"].as_bool().unwrap_or(false),
+                    rows: v["rows"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|r| {
+                            (
+                                r[0].as_str().unwrap_or("").into(),
+                                r[1].as_str().unwrap_or("").into(),
+                                r[2].as_str().unwrap_or("").into(),
+                            )
+                        })
+                        .collect(),
+                });
+            }
+        },
+        line,
+    )?;
     let p = plan.context("the takeover gave no plan (an older release?)")?;
     if p.disk.is_empty() {
         bail!("the takeover named no disk");
@@ -230,13 +288,27 @@ pub const NAME_FILE: &str = "name";
 
 /// What a person calls the bia whose key is in `folder`, or "".
 pub fn saved_name(folder: &std::path::Path) -> String {
-    std::fs::read_to_string(folder.join(NAME_FILE)).map(|t| t.trim().to_string()).unwrap_or_default()
+    std::fs::read_to_string(folder.join(NAME_FILE))
+        .map(|t| t.trim().to_string())
+        .unwrap_or_default()
 }
 
 /// This computer's copy of a server's root certificate and CA.
 pub fn server_folder(host: &str) -> Result<PathBuf> {
-    let safe: String = host.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect();
-    Ok(crate::app_dir().context("no folder for this app's settings")?.join("servers").join(safe))
+    let safe: String = host
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    Ok(crate::app_dir()
+        .context("no folder for this app's settings")?
+        .join("servers")
+        .join(safe))
 }
 
 /// Replace the server's system with bia. `disk` is the one the plan named. Returns once
@@ -294,18 +366,26 @@ pub fn run(s: &Ssh, d: &Deploy, disk: &str, on: &(dyn Fn(Progress) + Sync)) -> R
             }
             bail!("could not fetch root's certificate from the server ({last}); the takeover gives up by itself, nothing was changed")
         });
-        let r = takeover(s, &cfg, false, &mut |v| match v["event"].as_str() {
-            Some("gate") => {
-                let _ = tx.send(v.clone());
-            }
-            Some("ready") => {
-                ready = true;
-                on(Progress::Rebooting);
-            }
-            _ => {}
-        }, &mut |l| on(Progress::Line(l)));
+        let r = takeover(
+            s,
+            &cfg,
+            false,
+            &mut |v| match v["event"].as_str() {
+                Some("gate") => {
+                    let _ = tx.send(v.clone());
+                }
+                Some("ready") => {
+                    ready = true;
+                    on(Progress::Rebooting);
+                }
+                _ => {}
+            },
+            &mut |l| on(Progress::Line(l)),
+        );
         drop(tx);
-        let got = fetch.join().map_err(|_| anyhow::anyhow!("certificate download crashed"))?;
+        let got = fetch
+            .join()
+            .map_err(|_| anyhow::anyhow!("certificate download crashed"))?;
         // the reboot ends the ssh session without an exit status
         if !ready {
             r?;
@@ -325,14 +405,26 @@ pub fn run(s: &Ssh, d: &Deploy, disk: &str, on: &(dyn Fn(Progress) + Sync)) -> R
 }
 
 fn unix_now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Wait until the new bia answers: its web app with the new CA's certificate (new agent),
 /// or the land port (land mode). `limit` is how long to keep trying.
-pub fn wait_up(host: &str, ca_pem: Option<&str>, limit: Duration, tick: &mut dyn FnMut(Duration)) -> Result<()> {
+pub fn wait_up(
+    host: &str,
+    ca_pem: Option<&str>,
+    limit: Duration,
+    tick: &mut dyn FnMut(Duration),
+) -> Result<()> {
     let h = host.trim().trim_start_matches('[').trim_end_matches(']');
-    let hp = if h.contains(':') { format!("[{h}]") } else { h.to_string() };
+    let hp = if h.contains(':') {
+        format!("[{h}]")
+    } else {
+        h.to_string()
+    };
     let start = Instant::now();
     // the old system is still up for a moment after the reboot command
     std::thread::sleep(Duration::from_secs(20));
@@ -342,13 +434,30 @@ pub fn wait_up(host: &str, ca_pem: Option<&str>, limit: Duration, tick: &mut dyn
         let ok = match ca_pem {
             // the new bia: it serves the CA made for it (its TLS certificate is its own or
             // Let's Encrypt, so TLS alone does not tell it from the old system)
-            Some(ca) => bia_pki::client::request(&format!("https://{hp}/"), "GET", "/v1/pki/ca", None, bia_pki::client::ServerTrust::Ca(ca), None)
-                .map_err(|e| format!("{e:#}"))
-                .and_then(|r| if r.status == 200 && r.text().trim() == ca.trim() { Ok(()) } else { Err(format!("something else answers there (HTTP {})", r.status)) }),
+            Some(ca) => bia_pki::client::request(
+                &format!("https://{hp}/"),
+                "GET",
+                "/v1/pki/ca",
+                None,
+                bia_pki::client::ServerTrust::Ca(ca),
+                None,
+            )
+            .map_err(|e| format!("{e:#}"))
+            .and_then(|r| {
+                if r.status == 200 && r.text().trim() == ca.trim() {
+                    Ok(())
+                } else {
+                    Err(format!("something else answers there (HTTP {})", r.status))
+                }
+            }),
             None => std::net::ToSocketAddrs::to_socket_addrs(&(h, 4791u16))
                 .map_err(|e| e.to_string())
                 .and_then(|mut a| a.next().ok_or_else(|| "no address".to_string()))
-                .and_then(|a| std::net::TcpStream::connect_timeout(&a, Duration::from_secs(5)).map(|_| ()).map_err(|e| e.to_string())),
+                .and_then(|a| {
+                    std::net::TcpStream::connect_timeout(&a, Duration::from_secs(5))
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                }),
         };
         match ok {
             Ok(()) => return Ok(()),
@@ -364,24 +473,62 @@ mod tests {
     use super::*;
 
     fn fmm() -> FmmInput {
-        FmmInput { provider: "openrouter".into(), api_key: "sk-or-v1-x".into(), model: "m".into(), ctx: 1000, ..Default::default() }
+        FmmInput {
+            provider: "openrouter".into(),
+            api_key: "sk-or-v1-x".into(),
+            model: "m".into(),
+            ctx: 1000,
+            ..Default::default()
+        }
     }
 
     #[test]
     fn config_for_new_agent_and_land() {
-        let d = Deploy { host: "198.51.100.7".into(), agent: Agent::New { fmm: fmm(), lang: "ru".into(), persona: crate::lang::Persona { name: "Fred".into(), gender: "male".into() }, setup: String::new() }, os: None };
+        let d = Deploy {
+            host: "198.51.100.7".into(),
+            agent: Agent::New {
+                fmm: fmm(),
+                lang: "ru".into(),
+                persona: crate::lang::Persona {
+                    name: "Fred".into(),
+                    gender: "male".into(),
+                },
+                setup: String::new(),
+            },
+            os: None,
+        };
         let v = config(&d, None).unwrap();
         assert_eq!(v["pki"]["ips"][0], "198.51.100.7");
         assert_eq!(v["setup"], "");
-        let with = Deploy { agent: Agent::New { fmm: fmm(), lang: "en".into(), persona: crate::lang::Persona::default(), setup: " update daily \n".into() }, ..d.clone() };
+        let with = Deploy {
+            agent: Agent::New {
+                fmm: fmm(),
+                lang: "en".into(),
+                persona: crate::lang::Persona::default(),
+                setup: " update daily \n".into(),
+            },
+            ..d.clone()
+        };
         assert_eq!(config(&with, None).unwrap()["setup"], "update daily");
         assert_eq!(v["self"], json!({"name": "Fred", "gender": "male"}));
         assert!(v.get("wipe").is_none());
-        let d = Deploy { host: "bia.example.com".into(), ..d };
+        let d = Deploy {
+            host: "bia.example.com".into(),
+            ..d
+        };
         let v = config(&d, Some("/dev/sda")).unwrap();
         assert_eq!(v["pki"]["names"][0], "bia.example.com");
-        assert_eq!((v["wipe"].as_str(), v["reboot"].as_bool()), (Some("/dev/sda"), Some(true)));
-        let d = Deploy { host: "h".into(), agent: Agent::Land { secret: "ABCD".into() }, os: Some("v1.4.3".into()) };
+        assert_eq!(
+            (v["wipe"].as_str(), v["reboot"].as_bool()),
+            (Some("/dev/sda"), Some(true))
+        );
+        let d = Deploy {
+            host: "h".into(),
+            agent: Agent::Land {
+                secret: "ABCD".into(),
+            },
+            os: Some("v1.4.3".into()),
+        };
         let v = config(&d, None).unwrap();
         assert_eq!(v["land"]["secret"], "ABCD");
         assert!(v.get("fmm").is_none() && v.get("pki").is_none());

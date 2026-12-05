@@ -36,18 +36,30 @@ const SECRET_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /// A new land secret: 28 symbols without look-alikes (140 bits), in groups of 4.
 pub fn new_secret() -> Result<String, String> {
     let mut b = [0u8; 28];
-    ring::rand::SecureRandom::fill(&SystemRandom::new(), &mut b).map_err(|_| "no randomness".to_string())?;
-    let s: Vec<char> = b.iter().map(|x| SECRET_ALPHABET[(*x as usize) % 32] as char).collect();
-    Ok(s.chunks(4).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>().join("-"))
+    ring::rand::SecureRandom::fill(&SystemRandom::new(), &mut b)
+        .map_err(|_| "no randomness".to_string())?;
+    let s: Vec<char> = b
+        .iter()
+        .map(|x| SECRET_ALPHABET[(*x as usize) % 32] as char)
+        .collect();
+    Ok(s.chunks(4)
+        .map(|c| c.iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join("-"))
 }
 
 fn land_secret_path() -> PathBuf {
-    std::env::var_os("BIA_LAND_SECRET_FILE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(LAND_SECRET))
+    std::env::var_os("BIA_LAND_SECRET_FILE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(LAND_SECRET))
 }
 
 /// Letters and digits only, upper case: `abcd-efgh` and `ABCDEFGH` are the same secret.
 pub fn normalize_secret(s: &str) -> String {
-    s.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_uppercase()).collect()
+    s.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
 }
 
 struct Gate {
@@ -63,7 +75,11 @@ struct GateInner {
 fn gate() -> &'static Gate {
     static G: OnceLock<Gate> = OnceLock::new();
     G.get_or_init(|| Gate {
-        inner: Mutex::new(GateInner { active: false, code: None, decision: None }),
+        inner: Mutex::new(GateInner {
+            active: false,
+            code: None,
+            decision: None,
+        }),
         cv: Condvar::new(),
     })
 }
@@ -126,7 +142,9 @@ fn wait_decision(ctx: &Ctx, timeout: Duration) -> Result<(), String> {
         if start.elapsed() >= timeout {
             return Err("timed out waiting for the code".into());
         }
-        let (next, _) = g.cv.wait_timeout(inner, Duration::from_millis(200)).unwrap();
+        let (next, _) =
+            g.cv.wait_timeout(inner, Duration::from_millis(200))
+                .unwrap();
         inner = next;
     }
     if inner.decision == Some(true) {
@@ -195,7 +213,9 @@ pub fn discover(ctx: &Ctx, wait: Duration) -> Vec<LandHost> {
                     found.insert((host.ip, host.port), host);
                 }
             }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::TimedOut => {}
+            Err(e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut => {}
             Err(_) => break,
         }
     }
@@ -213,10 +233,13 @@ pub fn land(ctx: &Ctx, port: u16, timeout: Duration) -> Result<String, String> {
     }
     let listener = TcpListener::bind(("0.0.0.0", port)).map_err(|e| format!("tcp {port}: {e}"))?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let udp = UdpSocket::bind(("0.0.0.0", DISC_PORT)).map_err(|e| format!("udp {DISC_PORT}: {e}"))?;
+    let udp =
+        UdpSocket::bind(("0.0.0.0", DISC_PORT)).map_err(|e| format!("udp {DISC_PORT}: {e}"))?;
     udp.set_nonblocking(true).map_err(|e| e.to_string())?;
     let _ = udp.set_broadcast(true);
-    ctx.log(format!("land: listening on 0.0.0.0:{port}, announcing on UDP {DISC_PORT}"));
+    ctx.log(format!(
+        "land: listening on 0.0.0.0:{port}, announcing on UDP {DISC_PORT}"
+    ));
     let start = Instant::now();
     let mut last_beacon = Instant::now() - Duration::from_secs(2);
     let (mut stream, addr) = loop {
@@ -262,20 +285,35 @@ pub fn land(ctx: &Ctx, port: u16, timeout: Duration) -> Result<String, String> {
 
 /// Fold this agent and send it to a landing machine (on this network by default); with `secret` (the landing machine's land secret) the flight is `BIA2`:
 /// mutual proof instead of a code, and the archive encrypted.
-pub fn fly_with(ctx: &Ctx, host: Option<&str>, port: Option<u16>, timeout: Duration, secret: Option<&str>, include_backups: bool) -> Result<String, String> {
+pub fn fly_with(
+    ctx: &Ctx,
+    host: Option<&str>,
+    port: Option<u16>,
+    timeout: Duration,
+    secret: Option<&str>,
+    include_backups: bool,
+) -> Result<String, String> {
     let mut secret = secret.map(normalize_secret).filter(|s| !s.is_empty());
     if secret.is_none() {
         // a server this agent made a land secret for (carry_new_land_secret(host=…))
         if let Some(saved) = host.filter(|h| !h.trim().is_empty()).and_then(saved_secret) {
-            ctx.log(format!("fly: using the land secret saved for {}", host_key(host.unwrap_or(""))));
+            ctx.log(format!(
+                "fly: using the land secret saved for {}",
+                host_key(host.unwrap_or(""))
+            ));
             secret = Some(normalize_secret(&saved));
         }
     }
     if secret.as_ref().is_some_and(|s| s.len() < MIN_SECRET) {
-        return Err(format!("a land secret has at least {MIN_SECRET} letters and digits; this one is shorter"));
+        return Err(format!(
+            "a land secret has at least {MIN_SECRET} letters and digits; this one is shorter"
+        ));
     }
     if secret.is_some() && host.map(str::trim).unwrap_or("").is_empty() {
-        return Err("a flight with a land secret needs host: the address of the machine waiting for it".into());
+        return Err(
+            "a flight with a land secret needs host: the address of the machine waiting for it"
+                .into(),
+        );
     }
     if !include_backups {
         crate::archive::refuse_old_backups(std::path::Path::new("/"), None, "carry_fly")?;
@@ -286,7 +324,16 @@ pub fn fly_with(ctx: &Ctx, host: Option<&str>, port: Option<u16>, timeout: Durat
     let archive = PathBuf::from(ARCHIVE_OUT);
     let len = crate::archive::fold_into(ctx, &archive)?;
     let result = match &secret {
-        Some(sec) => fly_archive_secret(ctx, host.unwrap_or(""), port.unwrap_or(TCP_PORT), timeout, &archive, len, sec).map(|ok| {
+        Some(sec) => fly_archive_secret(
+            ctx,
+            host.unwrap_or(""),
+            port.unwrap_or(TCP_PORT),
+            timeout,
+            &archive,
+            len,
+            sec,
+        )
+        .map(|ok| {
             forget_secret(host.unwrap_or(""));
             ok
         }),
@@ -296,7 +343,14 @@ pub fn fly_with(ctx: &Ctx, host: Option<&str>, port: Option<u16>, timeout: Durat
     result
 }
 
-fn fly_archive(ctx: &Ctx, host: Option<&str>, port: Option<u16>, timeout: Duration, archive: &std::path::Path, len: u64) -> Result<String, String> {
+fn fly_archive(
+    ctx: &Ctx,
+    host: Option<&str>,
+    port: Option<u16>,
+    timeout: Duration,
+    archive: &std::path::Path,
+    len: u64,
+) -> Result<String, String> {
     let (ip, port) = match host.map(str::trim).filter(|s| !s.is_empty()) {
         Some(h) => {
             let addr = resolve(h, port.unwrap_or(TCP_PORT))?;
@@ -356,7 +410,11 @@ fn publish_code(ctx: &Ctx, code: &str) {
     }
 }
 
-fn finish_confirm(ctx: &Ctx, stream: &mut TcpStream, decision: Result<(), String>) -> Result<(), String> {
+fn finish_confirm(
+    ctx: &Ctx,
+    stream: &mut TcpStream,
+    decision: Result<(), String>,
+) -> Result<(), String> {
     let mine = if decision.is_ok() { 1u8 } else { 0u8 };
     let _ = stream.write_all(&[mine]);
     let mut peer = [0u8; 1];
@@ -376,7 +434,9 @@ fn finish_confirm(ctx: &Ctx, stream: &mut TcpStream, decision: Result<(), String
 fn handshake(ctx: &Ctx, stream: &mut TcpStream, fly_side: bool) -> Result<String, String> {
     let rng = SystemRandom::new();
     let mine = EphemeralPrivateKey::generate(&X25519, &rng).map_err(|_| "x25519".to_string())?;
-    let public = mine.compute_public_key().map_err(|_| "x25519".to_string())?;
+    let public = mine
+        .compute_public_key()
+        .map_err(|_| "x25519".to_string())?;
     let mine_pub = public.as_ref().to_vec();
     if mine_pub.len() != 32 {
         return Err("x25519 public key".into());
@@ -397,7 +457,8 @@ fn handshake(ctx: &Ctx, stream: &mut TcpStream, fly_side: bool) -> Result<String
     }
     let peer_pub = &peer[4..];
     let peer_key = UnparsedPublicKey::new(&X25519, peer_pub);
-    let shared = agreement::agree_ephemeral(mine, &peer_key, |km| km.to_vec()).map_err(|_| "key agreement failed".to_string())?;
+    let shared = agreement::agree_ephemeral(mine, &peer_key, |km| km.to_vec())
+        .map_err(|_| "key agreement failed".to_string())?;
     Ok(pin_code(&shared, &mine_pub, peer_pub))
 }
 
@@ -417,8 +478,15 @@ fn pin_code(shared: &[u8], a: &[u8], b: &[u8]) -> String {
     format!("{n:06}")
 }
 
-fn send_archive(ctx: &Ctx, stream: &mut TcpStream, path: &std::path::Path, len: u64) -> Result<(), String> {
-    stream.write_all(&len.to_be_bytes()).map_err(|e| e.to_string())?;
+fn send_archive(
+    ctx: &Ctx,
+    stream: &mut TcpStream,
+    path: &std::path::Path,
+    len: u64,
+) -> Result<(), String> {
+    stream
+        .write_all(&len.to_be_bytes())
+        .map_err(|e| e.to_string())?;
     let mut file = File::open(path).map_err(|e| e.to_string())?;
     let mut hasher = Sha256::new();
     let mut left = len;
@@ -462,7 +530,11 @@ impl Rate {
 }
 
 fn progress_line(done: u64, len: u64, took: Duration) -> String {
-    let pct = if len == 0 { 100 } else { done.saturating_mul(100) / len };
+    let pct = if len == 0 {
+        100
+    } else {
+        done.saturating_mul(100) / len
+    };
     let mut out = format!("{} of {} ({pct}%)", human_bytes(done), human_bytes(len));
     let secs = took.as_secs_f64();
     if secs >= 1.0 && done > 0 {
@@ -483,7 +555,13 @@ pub(crate) fn human_bytes(n: u64) -> String {
         v /= 1000.0;
         u += 1;
     }
-    if u == 0 { format!("{n} B") } else if v >= 100.0 { format!("{v:.0} {}", UNITS[u]) } else { format!("{v:.1} {}", UNITS[u]) }
+    if u == 0 {
+        format!("{n} B")
+    } else if v >= 100.0 {
+        format!("{v:.0} {}", UNITS[u])
+    } else {
+        format!("{v:.1} {}", UNITS[u])
+    }
 }
 
 /// 45 s, 3 min, 1 h 20 min.
@@ -530,7 +608,10 @@ fn recv_archive(ctx: &Ctx, stream: &mut TcpStream, path: &std::path::Path) -> Re
         return Err("archive checksum did not match".into());
     }
     file.flush().map_err(|e| e.to_string())?;
-    ctx.log(format!("land: received {}, checksum good", human_bytes(len)));
+    ctx.log(format!(
+        "land: received {}, checksum good",
+        human_bytes(len)
+    ));
     Ok(())
 }
 
@@ -569,7 +650,10 @@ fn split_host_port(host: &str, port: u16) -> (String, u16) {
     let h = host.trim();
     if let Some(rest) = h.strip_prefix('[') {
         if let Some((ip, tail)) = rest.split_once(']') {
-            let p = tail.strip_prefix(':').and_then(|p| p.parse().ok()).unwrap_or(port);
+            let p = tail
+                .strip_prefix(':')
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(port);
             return (ip.to_string(), p);
         }
     }
@@ -619,7 +703,8 @@ pub fn new_secret_for(host: Option<&str>) -> Result<String, String> {
             let _ = std::fs::create_dir_all(d);
         }
         let tmp = p.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&all).unwrap_or_default()).map_err(|e| format!("save the land secret: {e}"))?;
+        std::fs::write(&tmp, serde_json::to_vec_pretty(&all).unwrap_or_default())
+            .map_err(|e| format!("save the land secret: {e}"))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -630,7 +715,10 @@ pub fn new_secret_for(host: Option<&str>) -> Result<String, String> {
         }
         std::fs::rename(&tmp, &p).map_err(|e| format!("save the land secret: {e}"))?;
         let k = host_key(h);
-        return Ok(format!("{s}\n(saved for {k}: carry_fly(host='{k}') uses it without secret)\n{}", land_steps(&k, &s)));
+        return Ok(format!(
+            "{s}\n(saved for {k}: carry_fly(host='{k}') uses it without secret)\n{}",
+            land_steps(&k, &s)
+        ));
     }
     Ok(s)
 }
@@ -649,7 +737,10 @@ fn land_steps(h: &str, secret: &str) -> String {
 fn forget_secret(host: &str) {
     let p = secrets_path();
     let Ok(b) = std::fs::read(&p) else { return };
-    let Ok(mut all) = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&b) else { return };
+    let Ok(mut all) = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&b)
+    else {
+        return;
+    };
     if all.remove(&host_key(host)).is_some() {
         let _ = std::fs::write(&p, serde_json::to_vec_pretty(&all).unwrap_or_default());
     }
@@ -657,8 +748,12 @@ fn forget_secret(host: &str) {
 
 /// The secret filed for `host`, if this agent made one for it.
 fn saved_secret(host: &str) -> Option<String> {
-    let all: serde_json::Value = serde_json::from_slice(&std::fs::read(secrets_path()).ok()?).ok()?;
-    all.get(host_key(host))?.get("secret")?.as_str().map(str::to_string)
+    let all: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(secrets_path()).ok()?).ok()?;
+    all.get(host_key(host))?
+        .get("secret")?
+        .as_str()
+        .map(str::to_string)
 }
 
 // ---- BIA2: land secret, mutual proof, encrypted archive ------------------------
@@ -691,11 +786,18 @@ impl Secure {
             .seal_in_place_append_tag(nonce(self.n_tx), Aad::empty(), &mut buf)
             .map_err(|_| "encrypt".to_string())?;
         self.n_tx += 1;
-        stream.write_all(&(buf.len() as u32).to_be_bytes()).map_err(|e| e.to_string())?;
+        stream
+            .write_all(&(buf.len() as u32).to_be_bytes())
+            .map_err(|e| e.to_string())?;
         stream.write_all(&buf).map_err(|e| e.to_string())
     }
 
-    fn recv(&mut self, ctx: &Ctx, stream: &TcpStream, timeout: Duration) -> Result<Vec<u8>, String> {
+    fn recv(
+        &mut self,
+        ctx: &Ctx,
+        stream: &TcpStream,
+        timeout: Duration,
+    ) -> Result<Vec<u8>, String> {
         let mut len = [0u8; 4];
         read_full(ctx, stream, &mut len, timeout)?;
         let len = u32::from_be_bytes(len) as usize;
@@ -716,10 +818,19 @@ impl Secure {
 }
 
 /// X25519 with `BIA2`, then each side proves it knows `secret`. Returns the channel.
-fn handshake_secret(ctx: &Ctx, stream: &mut TcpStream, fly_side: bool, secret: &str) -> Result<Secure, String> {
+fn handshake_secret(
+    ctx: &Ctx,
+    stream: &mut TcpStream,
+    fly_side: bool,
+    secret: &str,
+) -> Result<Secure, String> {
     let rng = SystemRandom::new();
     let mine = EphemeralPrivateKey::generate(&X25519, &rng).map_err(|_| "x25519".to_string())?;
-    let mine_pub = mine.compute_public_key().map_err(|_| "x25519".to_string())?.as_ref().to_vec();
+    let mine_pub = mine
+        .compute_public_key()
+        .map_err(|_| "x25519".to_string())?
+        .as_ref()
+        .to_vec();
     let mut hello = Vec::with_capacity(36);
     hello.extend_from_slice(b"BIA2");
     hello.extend_from_slice(&mine_pub);
@@ -742,9 +853,16 @@ fn handshake_secret(ctx: &Ctx, stream: &mut TcpStream, fly_side: bool, secret: &
         });
     }
     let peer_pub = peer[4..].to_vec();
-    let shared = agreement::agree_ephemeral(mine, &UnparsedPublicKey::new(&X25519, &peer_pub), |km| km.to_vec())
+    let shared =
+        agreement::agree_ephemeral(mine, &UnparsedPublicKey::new(&X25519, &peer_pub), |km| {
+            km.to_vec()
+        })
         .map_err(|_| "key agreement failed".to_string())?;
-    let (fly_pub, land_pub) = if fly_side { (&mine_pub, &peer_pub) } else { (&peer_pub, &mine_pub) };
+    let (fly_pub, land_pub) = if fly_side {
+        (&mine_pub, &peer_pub)
+    } else {
+        (&peer_pub, &mine_pub)
+    };
     let mut h = Sha256::new();
     h.update(b"bia-carry-v2");
     h.update(&shared);
@@ -753,27 +871,55 @@ fn handshake_secret(ctx: &Ctx, stream: &mut TcpStream, fly_side: bool, secret: &
     h.update(secret.as_bytes());
     let k: [u8; 32] = h.finalize().into();
     let mac = hmac::Key::new(hmac::HMAC_SHA256, &k);
-    let (mine_label, peer_label): (&[u8], &[u8]) = if fly_side { (b"proof fly", b"proof land") } else { (b"proof land", b"proof fly") };
+    let (mine_label, peer_label): (&[u8], &[u8]) = if fly_side {
+        (b"proof fly", b"proof land")
+    } else {
+        (b"proof land", b"proof fly")
+    };
     let mut theirs = [0u8; 32];
     if fly_side {
-        stream.write_all(hmac::sign(&mac, mine_label).as_ref()).map_err(|e| e.to_string())?;
-        read_full(ctx, stream, &mut theirs, Duration::from_secs(60)).map_err(|_| "the landing machine refused the land secret".to_string())?;
+        stream
+            .write_all(hmac::sign(&mac, mine_label).as_ref())
+            .map_err(|e| e.to_string())?;
+        read_full(ctx, stream, &mut theirs, Duration::from_secs(60))
+            .map_err(|_| "the landing machine refused the land secret".to_string())?;
     } else {
         read_full(ctx, stream, &mut theirs, Duration::from_secs(60))?;
         if hmac::verify(&mac, peer_label, &theirs).is_err() {
             return Err("the flyer does not know this machine's land secret; refused".into());
         }
-        stream.write_all(hmac::sign(&mac, mine_label).as_ref()).map_err(|e| e.to_string())?;
+        stream
+            .write_all(hmac::sign(&mac, mine_label).as_ref())
+            .map_err(|e| e.to_string())?;
     }
     if fly_side && hmac::verify(&mac, peer_label, &theirs).is_err() {
         return Err("the landing machine does not know the land secret; not sending".into());
     }
-    let key = |label: &[u8]| LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, &derive(&k, label)).expect("32-byte key"));
-    let (tx, rx) = if fly_side { (key(b"fly to land"), key(b"land to fly")) } else { (key(b"land to fly"), key(b"fly to land")) };
-    Ok(Secure { tx, rx, n_tx: 0, n_rx: 0 })
+    let key = |label: &[u8]| {
+        LessSafeKey::new(
+            UnboundKey::new(&CHACHA20_POLY1305, &derive(&k, label)).expect("32-byte key"),
+        )
+    };
+    let (tx, rx) = if fly_side {
+        (key(b"fly to land"), key(b"land to fly"))
+    } else {
+        (key(b"land to fly"), key(b"fly to land"))
+    };
+    Ok(Secure {
+        tx,
+        rx,
+        n_tx: 0,
+        n_rx: 0,
+    })
 }
 
-fn send_archive_secret(ctx: &Ctx, stream: &mut TcpStream, ch: &mut Secure, path: &std::path::Path, len: u64) -> Result<(), String> {
+fn send_archive_secret(
+    ctx: &Ctx,
+    stream: &mut TcpStream,
+    ch: &mut Secure,
+    path: &std::path::Path,
+    len: u64,
+) -> Result<(), String> {
     ch.send(stream, &len.to_be_bytes())?;
     let mut file = File::open(path).map_err(|e| e.to_string())?;
     let mut hasher = Sha256::new();
@@ -799,9 +945,19 @@ fn send_archive_secret(ctx: &Ctx, stream: &mut TcpStream, ch: &mut Secure, path:
     Ok(())
 }
 
-fn recv_archive_secret(ctx: &Ctx, stream: &TcpStream, ch: &mut Secure, path: &std::path::Path) -> Result<(), String> {
+fn recv_archive_secret(
+    ctx: &Ctx,
+    stream: &TcpStream,
+    ch: &mut Secure,
+    path: &std::path::Path,
+) -> Result<(), String> {
     let first = ch.recv(ctx, stream, Duration::from_secs(120))?;
-    let len = u64::from_be_bytes(first.as_slice().try_into().map_err(|_| "bad archive header".to_string())?);
+    let len = u64::from_be_bytes(
+        first
+            .as_slice()
+            .try_into()
+            .map_err(|_| "bad archive header".to_string())?,
+    );
     if len == 0 {
         return Err("archive is empty".into());
     }
@@ -829,12 +985,20 @@ fn recv_archive_secret(ctx: &Ctx, stream: &TcpStream, ch: &mut Secure, path: &st
         return Err("archive checksum did not match".into());
     }
     file.flush().map_err(|e| e.to_string())?;
-    ctx.log(format!("land: received {}, checksum good", human_bytes(len)));
+    ctx.log(format!(
+        "land: received {}, checksum good",
+        human_bytes(len)
+    ));
     Ok(())
 }
 
 /// The landing side of one encrypted flight: proof, archive into `path`, ack.
-fn land_session_secret(ctx: &Ctx, stream: &mut TcpStream, secret: &str, path: &std::path::Path) -> Result<(), String> {
+fn land_session_secret(
+    ctx: &Ctx,
+    stream: &mut TcpStream,
+    secret: &str,
+    path: &std::path::Path,
+) -> Result<(), String> {
     let mut ch = handshake_secret(ctx, stream, false, secret)?;
     ctx.log("land: the flyer knows the land secret; receiving its archive");
     recv_archive_secret(ctx, stream, &mut ch, path)?;
@@ -842,7 +1006,13 @@ fn land_session_secret(ctx: &Ctx, stream: &mut TcpStream, secret: &str, path: &s
 }
 
 /// The flying side of one encrypted flight.
-fn fly_session_secret(ctx: &Ctx, stream: &mut TcpStream, secret: &str, archive: &std::path::Path, len: u64) -> Result<(), String> {
+fn fly_session_secret(
+    ctx: &Ctx,
+    stream: &mut TcpStream,
+    secret: &str,
+    archive: &std::path::Path,
+    len: u64,
+) -> Result<(), String> {
     let mut ch = handshake_secret(ctx, stream, true, secret)?;
     ctx.log("fly: the landing machine knows the land secret");
     send_archive_secret(ctx, stream, &mut ch, archive, len)?;
@@ -853,9 +1023,19 @@ fn fly_session_secret(ctx: &Ctx, stream: &mut TcpStream, secret: &str, archive: 
     Ok(())
 }
 
-fn fly_archive_secret(ctx: &Ctx, host: &str, port: u16, timeout: Duration, archive: &std::path::Path, len: u64, secret: &str) -> Result<String, String> {
+fn fly_archive_secret(
+    ctx: &Ctx,
+    host: &str,
+    port: u16,
+    timeout: Duration,
+    archive: &std::path::Path,
+    len: u64,
+    secret: &str,
+) -> Result<String, String> {
     let addr = resolve(host, port)?;
-    ctx.log(format!("fly: connecting to {addr} (land secret, encrypted)"));
+    ctx.log(format!(
+        "fly: connecting to {addr} (land secret, encrypted)"
+    ));
     let mut stream = connect_cancel(ctx, addr, timeout)?;
     prepare_stream(&stream)?;
     fly_session_secret(ctx, &mut stream, secret, archive, len)?;
@@ -864,12 +1044,19 @@ fn fly_archive_secret(ctx: &Ctx, host: &str, port: u16, timeout: Duration, archi
 
 /// Wait for a flight that proves it knows `secret`; anything else is logged and
 /// dropped, and the machine keeps waiting.
-fn land_with_secret(ctx: &Ctx, port: u16, timeout: Duration, secret: &str) -> Result<String, String> {
+fn land_with_secret(
+    ctx: &Ctx,
+    port: u16,
+    timeout: Duration,
+    secret: &str,
+) -> Result<String, String> {
     let listener = TcpListener::bind(("::", port))
         .or_else(|_| TcpListener::bind(("0.0.0.0", port)))
         .map_err(|e| format!("tcp {port}: {e}"))?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    ctx.log(format!("land: waiting on TCP {port} for a flight that knows this machine's land secret"));
+    ctx.log(format!(
+        "land: waiting on TCP {port} for a flight that knows this machine's land secret"
+    ));
     let start = Instant::now();
     let path = PathBuf::from(ARCHIVE_IN);
     if let Some(parent) = path.parent() {
@@ -913,12 +1100,21 @@ fn land_with_secret(ctx: &Ctx, port: u16, timeout: Duration, secret: &str) -> Re
 
 fn prepare_stream(stream: &TcpStream) -> Result<(), String> {
     stream.set_nodelay(true).ok();
-    stream.set_read_timeout(Some(Duration::from_millis(250))).map_err(|e| e.to_string())?;
-    stream.set_write_timeout(Some(Duration::from_secs(30))).map_err(|e| e.to_string())?;
+    stream
+        .set_read_timeout(Some(Duration::from_millis(250)))
+        .map_err(|e| e.to_string())?;
+    stream
+        .set_write_timeout(Some(Duration::from_secs(30)))
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
-fn read_full(ctx: &Ctx, mut stream: &TcpStream, buf: &mut [u8], timeout: Duration) -> Result<(), String> {
+fn read_full(
+    ctx: &Ctx,
+    mut stream: &TcpStream,
+    buf: &mut [u8],
+    timeout: Duration,
+) -> Result<(), String> {
     let mut off = 0;
     let start = Instant::now();
     while off < buf.len() {
@@ -929,7 +1125,9 @@ fn read_full(ctx: &Ctx, mut stream: &TcpStream, buf: &mut [u8], timeout: Duratio
         match stream.read(&mut buf[off..]) {
             Ok(0) => return Err("peer closed the connection".into()),
             Ok(n) => off += n,
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::TimedOut => {}
+            Err(e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut => {}
             Err(e) => return Err(e.to_string()),
         }
     }
@@ -938,8 +1136,17 @@ fn read_full(ctx: &Ctx, mut stream: &TcpStream, buf: &mut [u8], timeout: Duratio
 
 fn hostname() -> String {
     let raw = std::fs::read_to_string("/etc/hostname").unwrap_or_else(|_| "bia".into());
-    let name: String = raw.trim().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(63).collect();
-    if name.is_empty() { "bia".into() } else { name }
+    let name: String = raw
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(63)
+        .collect();
+    if name.is_empty() {
+        "bia".into()
+    } else {
+        name
+    }
 }
 
 fn beacon(port: u16) -> Vec<u8> {
@@ -965,7 +1172,11 @@ fn parse_beacon(buf: &[u8], ip: Ipv4Addr) -> Option<LandHost> {
     if port == 0 {
         return None;
     }
-    let name = String::from_utf8_lossy(&buf[6..]).chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(63).collect();
+    let name = String::from_utf8_lossy(&buf[6..])
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(63)
+        .collect();
     Some(LandHost { ip, port, name })
 }
 
@@ -997,7 +1208,11 @@ fn iface_v4(broadcast: bool) -> Vec<Ipv4Addr> {
             let up = libc::IFF_UP as u32;
             let loopback = libc::IFF_LOOPBACK as u32;
             if flags & up != 0 && flags & loopback == 0 {
-                let ptr = if broadcast { broad_ptr(ifa) } else { ifa.ifa_addr };
+                let ptr = if broadcast {
+                    broad_ptr(ifa)
+                } else {
+                    ifa.ifa_addr
+                };
                 if let Some(ip) = ipv4_of(ptr) {
                     if !ip.is_unspecified() && !ip.is_loopback() {
                         out.push(ip);
@@ -1062,7 +1277,10 @@ mod tests {
             progress_line(1_200_000_000, 3_400_000_000, Duration::from_secs(100)),
             "1.2 GB of 3.4 GB (35%) · 12.0 MB/s · about 3 min left"
         );
-        assert_eq!(progress_line(0, 3_400_000_000, Duration::ZERO), "0 B of 3.4 GB (0%)");
+        assert_eq!(
+            progress_line(0, 3_400_000_000, Duration::ZERO),
+            "0 B of 3.4 GB (0%)"
+        );
     }
 
     fn pair() -> (TcpStream, TcpStream) {
@@ -1086,8 +1304,22 @@ mod tests {
         let dst = tmp("dst");
         let (mut fly_s, mut land_s) = pair();
         let d2 = dst.clone();
-        let t = std::thread::spawn(move || land_session_secret(&Ctx::console(), &mut land_s, "ABCDEFGHJKLMNPQRSTUVWXYZ2345", &d2));
-        fly_session_secret(&Ctx::console(), &mut fly_s, &normalize_secret("abcd-efgh-jklm-npqr-stuv-wxyz-2345"), &src, data.len() as u64).unwrap();
+        let t = std::thread::spawn(move || {
+            land_session_secret(
+                &Ctx::console(),
+                &mut land_s,
+                "ABCDEFGHJKLMNPQRSTUVWXYZ2345",
+                &d2,
+            )
+        });
+        fly_session_secret(
+            &Ctx::console(),
+            &mut fly_s,
+            &normalize_secret("abcd-efgh-jklm-npqr-stuv-wxyz-2345"),
+            &src,
+            data.len() as u64,
+        )
+        .unwrap();
         t.join().unwrap().unwrap();
         assert_eq!(std::fs::read(&dst).unwrap(), data);
         let _ = std::fs::remove_file(&src);
@@ -1101,16 +1333,41 @@ mod tests {
         let dst = tmp("dst2");
         let (mut fly_s, mut land_s) = pair();
         let d2 = dst.clone();
-        let t = std::thread::spawn(move || land_session_secret(&Ctx::console(), &mut land_s, "RIGHTSECRET123RIGHTSECRET12", &d2));
-        assert!(fly_session_secret(&Ctx::console(), &mut fly_s, "WRONGSECRET123WRONGSECRET12", &src, 5).is_err());
+        let t = std::thread::spawn(move || {
+            land_session_secret(
+                &Ctx::console(),
+                &mut land_s,
+                "RIGHTSECRET123RIGHTSECRET12",
+                &d2,
+            )
+        });
+        assert!(fly_session_secret(
+            &Ctx::console(),
+            &mut fly_s,
+            "WRONGSECRET123WRONGSECRET12",
+            &src,
+            5
+        )
+        .is_err());
         assert!(t.join().unwrap().unwrap_err().contains("does not know"));
         assert!(!dst.exists(), "nothing received");
         // a BIA1 (code) flyer
         let (mut fly_s, mut land_s) = pair();
         let d3 = dst.clone();
-        let t = std::thread::spawn(move || land_session_secret(&Ctx::console(), &mut land_s, "RIGHTSECRET123RIGHTSECRET12", &d3));
+        let t = std::thread::spawn(move || {
+            land_session_secret(
+                &Ctx::console(),
+                &mut land_s,
+                "RIGHTSECRET123RIGHTSECRET12",
+                &d3,
+            )
+        });
         let _ = handshake(&Ctx::console(), &mut fly_s, true);
-        assert!(t.join().unwrap().unwrap_err().contains("without this machine's land secret"));
+        assert!(t
+            .join()
+            .unwrap()
+            .unwrap_err()
+            .contains("without this machine's land secret"));
         let _ = std::fs::remove_file(&src);
     }
 
@@ -1126,11 +1383,26 @@ mod tests {
 
     #[test]
     fn host_with_port_and_saved_secrets() {
-        assert_eq!(split_host_port("10.0.2.2:14791", 4791), ("10.0.2.2".to_string(), 14791));
-        assert_eq!(split_host_port("[2001:db8::1]:14791", 4791), ("2001:db8::1".to_string(), 14791));
-        assert_eq!(split_host_port("2001:db8::1", 4791), ("2001:db8::1".to_string(), 4791));
-        assert_eq!(split_host_port("vps.example.com:99", 4791), ("vps.example.com".to_string(), 99));
-        assert_eq!(resolve("10.0.2.2:14791", 4791).unwrap().to_string(), "10.0.2.2:14791");
+        assert_eq!(
+            split_host_port("10.0.2.2:14791", 4791),
+            ("10.0.2.2".to_string(), 14791)
+        );
+        assert_eq!(
+            split_host_port("[2001:db8::1]:14791", 4791),
+            ("2001:db8::1".to_string(), 14791)
+        );
+        assert_eq!(
+            split_host_port("2001:db8::1", 4791),
+            ("2001:db8::1".to_string(), 4791)
+        );
+        assert_eq!(
+            split_host_port("vps.example.com:99", 4791),
+            ("vps.example.com".to_string(), 99)
+        );
+        assert_eq!(
+            resolve("10.0.2.2:14791", 4791).unwrap().to_string(),
+            "10.0.2.2:14791"
+        );
         // files/state/land-secrets.json, files owned by user bia (uid 1000 here) while this runs as root
         let files = tmp("own-files");
         std::fs::create_dir_all(files.join("state")).unwrap();
@@ -1151,17 +1423,30 @@ mod tests {
             }
         }
         assert_eq!(saved_secret("vps.example.com").as_deref(), Some(s.as_str()));
-        assert_eq!(saved_secret("vps.example.com:4791").as_deref(), Some(s.as_str()), "the port does not matter");
+        assert_eq!(
+            saved_secret("vps.example.com:4791").as_deref(),
+            Some(s.as_str()),
+            "the port does not matter"
+        );
         assert!(saved_secret("other").is_none());
         forget_secret("vps.example.com");
-        assert!(saved_secret("vps.example.com").is_none(), "forgotten after the landing");
+        assert!(
+            saved_secret("vps.example.com").is_none(),
+            "forgotten after the landing"
+        );
         let _ = std::fs::remove_dir_all(files);
     }
 
     #[test]
     fn hosts_resolve() {
-        assert_eq!(resolve("203.0.113.7", 4791).unwrap().to_string(), "203.0.113.7:4791");
-        assert_eq!(resolve("[2001:db8::1]", 4791).unwrap().to_string(), "[2001:db8::1]:4791");
+        assert_eq!(
+            resolve("203.0.113.7", 4791).unwrap().to_string(),
+            "203.0.113.7:4791"
+        );
+        assert_eq!(
+            resolve("[2001:db8::1]", 4791).unwrap().to_string(),
+            "[2001:db8::1]:4791"
+        );
         assert_eq!(resolve("localhost", 1).unwrap().port(), 1);
         assert_eq!(normalize_secret(" abcd-EFGH 12 "), "ABCDEFGH12");
     }

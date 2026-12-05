@@ -213,7 +213,11 @@ fn run_within(bin: &str, args: &[&str], secs: u32) -> Result<String, String> {
     let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
     match out.status.code() {
-        Some(TIMED_OUT) | None => return Err(format!("{bin} did not finish within {secs}s and was stopped")),
+        Some(TIMED_OUT) | None => {
+            return Err(format!(
+                "{bin} did not finish within {secs}s and was stopped"
+            ))
+        }
         Some(126) | Some(127) => return Err(format!("{bin} is not installed")),
         _ => {}
     }
@@ -229,7 +233,9 @@ fn xy(args: &Value, xkey: &str, ykey: &str) -> Result<(i32, i32), String> {
 }
 
 fn num(args: &Value, key: &str) -> Result<i32, String> {
-    let v = args.get(key).ok_or_else(|| format!("missing argument: {key}"))?;
+    let v = args
+        .get(key)
+        .ok_or_else(|| format!("missing argument: {key}"))?;
     let n = v
         .as_i64()
         .or_else(|| v.as_f64().map(|f| f as i64))
@@ -242,7 +248,9 @@ fn size() -> Result<(u32, u32), String> {
     let text = run("xdpyinfo", &[])?;
     for line in text.lines() {
         let line = line.trim();
-        let Some(rest) = line.strip_prefix("dimensions:") else { continue };
+        let Some(rest) = line.strip_prefix("dimensions:") else {
+            continue;
+        };
         let dims = rest.split_whitespace().next().unwrap_or("");
         if let Some((w, h)) = dims.split_once('x') {
             if let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>()) {
@@ -261,8 +269,14 @@ fn info() -> Result<String, String> {
     let mx = shell_val(&mouse, "X");
     let my = shell_val(&mouse, "Y");
     let window = run("xdotool", &["getactivewindow", "getwindowname"]).unwrap_or_default();
-    let window = if window.is_empty() { "none".into() } else { window };
-    Ok(format!("display :0\nresolution {w}x{h}\nmouse {mx},{my}\nwindow {window}"))
+    let window = if window.is_empty() {
+        "none".into()
+    } else {
+        window
+    };
+    Ok(format!(
+        "display :0\nresolution {w}x{h}\nmouse {mx},{my}\nwindow {window}"
+    ))
 }
 
 fn shell_val(text: &str, key: &str) -> String {
@@ -276,7 +290,10 @@ fn shot() -> Result<String, String> {
     let (w, h) = size()?;
     let dir = files_dir().join("state").join("screen");
     std::fs::create_dir_all(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
     let path = dir.join(format!("{stamp}.png"));
     let path_s = path.display().to_string();
     run("scrot", &["-o", &path_s])?;
@@ -292,7 +309,12 @@ fn shot() -> Result<String, String> {
 fn ocr(args: &Value) -> Result<String, String> {
     let area = match (args.get("x"), args.get("y"), args.get("w"), args.get("h")) {
         (None, None, None, None) => None,
-        _ => Some(bia_ocr::Rect { x: num(args, "x")?, y: num(args, "y")?, w: num(args, "w")?, h: num(args, "h")? }),
+        _ => Some(bia_ocr::Rect {
+            x: num(args, "x")?,
+            y: num(args, "y")?,
+            w: num(args, "w")?,
+            h: num(args, "h")?,
+        }),
     };
     let path = std::env::temp_dir().join(format!("bia-ocr-{}.png", std::process::id()));
     let path_s = path.display().to_string();
@@ -304,13 +326,18 @@ fn ocr(args: &Value) -> Result<String, String> {
 
 fn prune(dir: &Path) {
     let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let p = e.path();
         if p.extension().and_then(|s| s.to_str()) != Some("png") {
             continue;
         }
-        let t = e.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH);
+        let t = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .unwrap_or(UNIX_EPOCH);
         files.push((t, p));
     }
     files.sort_by_key(|(t, _)| *t);
@@ -350,8 +377,12 @@ fn click(args: &Value) -> Result<String, String> {
 
 fn mouse_xy() -> Result<(i32, i32), String> {
     let mouse = run("xdotool", &["getmouselocation", "--shell"])?;
-    let mx = shell_val(&mouse, "X").parse::<i32>().map_err(|_| "mouse x unknown".to_string())?;
-    let my = shell_val(&mouse, "Y").parse::<i32>().map_err(|_| "mouse y unknown".to_string())?;
+    let mx = shell_val(&mouse, "X")
+        .parse::<i32>()
+        .map_err(|_| "mouse x unknown".to_string())?;
+    let my = shell_val(&mouse, "Y")
+        .parse::<i32>()
+        .map_err(|_| "mouse y unknown".to_string())?;
     Ok((mx, my))
 }
 
@@ -359,7 +390,10 @@ fn cursor_move_human(args: &Value) -> Result<String, String> {
     let (x1, y1) = mouse_xy()?;
     let (x2, y2) = xy(args, "x", "y")?;
     let seed = Instant::now().elapsed().as_nanos() as u64
-        ^ SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1)
+        ^ SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(1)
         ^ ((x1 as u64) << 32)
         ^ (y1 as u64);
     let duration = arg_u32_opt(args, "duration_ms")
@@ -401,7 +435,8 @@ fn human_path(x1: i32, y1: i32, x2: i32, y2: i32, duration_ms: u32, seed: u64) -
     let dy = (y2 - y1) as f64;
     let dist = dx.hypot(dy).max(1.0);
     let (nx, ny) = (-dy / dist, dx / dist);
-    let bend = (dist * (0.12 + rng.f01() * 0.28)).clamp(8.0, 140.0) * if rng.bool() { 1.0 } else { -1.0 };
+    let bend =
+        (dist * (0.12 + rng.f01() * 0.28)).clamp(8.0, 140.0) * if rng.bool() { 1.0 } else { -1.0 };
     let c1x = x1 as f64 + dx * (0.20 + rng.f01() * 0.15) + nx * bend * (0.4 + rng.f01() * 0.6);
     let c1y = y1 as f64 + dy * (0.20 + rng.f01() * 0.15) + ny * bend * (0.4 + rng.f01() * 0.6);
     let c2x = x1 as f64 + dx * (0.65 + rng.f01() * 0.15) - nx * bend * (0.2 + rng.f01() * 0.5);
@@ -411,7 +446,9 @@ fn human_path(x1: i32, y1: i32, x2: i32, y2: i32, duration_ms: u32, seed: u64) -
     for i in 0..=n {
         let t = i as f64 / n as f64;
         let e = ease_in_out(t);
-        let (bx, by) = bezier(e, x1 as f64, y1 as f64, c1x, c1y, c2x, c2y, x2 as f64, y2 as f64);
+        let (bx, by) = bezier(
+            e, x1 as f64, y1 as f64, c1x, c1y, c2x, c2y, x2 as f64, y2 as f64,
+        );
         let jitter = if i == 0 || i == n {
             0.0
         } else {
@@ -445,7 +482,17 @@ fn ease_in_out(t: f64) -> f64 {
     }
 }
 
-fn bezier(t: f64, x0: f64, y0: f64, x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64) -> (f64, f64) {
+fn bezier(
+    t: f64,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    x2: f64,
+    y2: f64,
+    x3: f64,
+    y3: f64,
+) -> (f64, f64) {
     let u = 1.0 - t;
     let uu = u * u;
     let tt = t * t;
@@ -513,7 +560,10 @@ fn scroll(args: &Value) -> Result<String, String> {
             button,
         ],
     )?;
-    Ok(format!("scrolled {} {n} at {x},{y}", if dy > 0 { "down" } else { "up" }))
+    Ok(format!(
+        "scrolled {} {n} at {x},{y}",
+        if dy > 0 { "down" } else { "up" }
+    ))
 }
 
 fn type_text(text: &str) -> Result<String, String> {
@@ -541,7 +591,10 @@ fn key(combo: &str) -> Result<String, String> {
     if combo.is_empty() || combo.chars().count() > 64 {
         return Err("key is empty or too long".into());
     }
-    if combo.chars().any(|c| c.is_control() || matches!(c, ' ' | '\'' | '"' | ';' | '|' | '&')) {
+    if combo
+        .chars()
+        .any(|c| c.is_control() || matches!(c, ' ' | '\'' | '"' | ';' | '|' | '&'))
+    {
         return Err("key must be one xdotool name, such as Return or ctrl+l".into());
     }
     run("xdotool", &["key", "--", combo])?;
@@ -558,7 +611,9 @@ mod run_tests {
         let e = run_within("sleep", &["30"], 1).unwrap_err();
         assert!(e.contains("did not finish within 1s"), "{e}");
         assert!(start.elapsed().as_secs() < 10);
-        assert!(run_within("no-such-program-here", &[], 5).unwrap_err().contains("is not installed"));
+        assert!(run_within("no-such-program-here", &[], 5)
+            .unwrap_err()
+            .contains("is not installed"));
         assert_eq!(run_within("echo", &["fine"], 5).unwrap(), "fine");
         assert!(run_within("false", &[], 5).unwrap_err().contains("failed"));
     }
@@ -578,7 +633,10 @@ mod tests {
         assert_eq!(steps[0].at_ms, 0);
         let mid = &steps[steps.len() / 2];
         let line_y = 10.0 + (300.0 - 10.0) * ((mid.x - 10) as f64 / 390.0);
-        assert!((mid.y as f64 - line_y).abs() > 2.0, "path should bend off the straight line");
+        assert!(
+            (mid.y as f64 - line_y).abs() > 2.0,
+            "path should bend off the straight line"
+        );
     }
 
     #[test]

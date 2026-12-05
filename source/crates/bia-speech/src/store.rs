@@ -35,7 +35,13 @@ fn body_timeout(size: u64) -> Duration {
 }
 
 /// Download to `dest` (verified), reporting progress in `pct_from..pct_to`.
-pub fn download(ctx: &dyn Report, w: &Want, dest: &Path, pct_from: u32, pct_to: u32) -> Result<(), String> {
+pub fn download(
+    ctx: &dyn Report,
+    w: &Want,
+    dest: &Path,
+    pct_from: u32,
+    pct_to: u32,
+) -> Result<(), String> {
     if let Some(dir) = dest.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
     }
@@ -48,7 +54,8 @@ pub fn download(ctx: &dyn Report, w: &Want, dest: &Path, pct_from: u32, pct_to: 
         .call()
         .map_err(|e| format!("download {}: {e}", w.label))?;
     let mut body = resp.into_body().into_reader();
-    let mut f = std::fs::File::create(&part).map_err(|e| format!("create {}: {e}", part.display()))?;
+    let mut f =
+        std::fs::File::create(&part).map_err(|e| format!("create {}: {e}", part.display()))?;
     let mut h = Sha256::new();
     let mut buf = vec![0u8; 1 << 16];
     let (mut got, mut shown) = (0u64, u32::MAX);
@@ -57,19 +64,30 @@ pub fn download(ctx: &dyn Report, w: &Want, dest: &Path, pct_from: u32, pct_to: 
             let _ = std::fs::remove_file(&part);
             return Err("cancelled".into());
         }
-        let n = body.read(&mut buf).map_err(|e| format!("download {}: {e}", w.label))?;
+        let n = body
+            .read(&mut buf)
+            .map_err(|e| format!("download {}: {e}", w.label))?;
         if n == 0 {
             break;
         }
         h.update(&buf[..n]);
-        f.write_all(&buf[..n]).map_err(|e| format!("write {}: {e}", part.display()))?;
+        f.write_all(&buf[..n])
+            .map_err(|e| format!("write {}: {e}", part.display()))?;
         got += n as u64;
         if w.size > 0 {
             let frac = (got as f64 / w.size as f64).min(1.0);
             let pct = pct_from + ((pct_to - pct_from) as f64 * frac) as u32;
             if pct != shown {
                 shown = pct;
-                ctx.progress(pct, &format!("{}: {} / {}", w.label, crate::catalog::mb(got), crate::catalog::mb(w.size)));
+                ctx.progress(
+                    pct,
+                    &format!(
+                        "{}: {} / {}",
+                        w.label,
+                        crate::catalog::mb(got),
+                        crate::catalog::mb(w.size)
+                    ),
+                );
             }
         }
     }
@@ -81,7 +99,10 @@ pub fn download(ctx: &dyn Report, w: &Want, dest: &Path, pct_from: u32, pct_to: 
     let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if !w.sha256.is_empty() && hex != w.sha256 {
         let _ = std::fs::remove_file(&part);
-        return Err(format!("{}: sha256 mismatch ({hex}); not installed", w.label));
+        return Err(format!(
+            "{}: sha256 mismatch ({hex}); not installed",
+            w.label
+        ));
     }
     std::fs::rename(&part, dest).map_err(|e| format!("rename {}: {e}", dest.display()))
 }
@@ -112,7 +133,11 @@ pub fn unpack(archive: &Path, dest: &Path) -> Result<(), String> {
         .flatten()
         .map(|e| e.path())
         .collect();
-    let top = if entries.len() == 1 && entries[0].is_dir() { entries[0].clone() } else { tmp.clone() };
+    let top = if entries.len() == 1 && entries[0].is_dir() {
+        entries[0].clone()
+    } else {
+        tmp.clone()
+    };
     let _ = std::fs::remove_dir_all(dest);
     std::fs::rename(&top, dest).map_err(|e| format!("rename {}: {e}", dest.display()))?;
     let _ = std::fs::remove_dir_all(&tmp);
@@ -120,13 +145,17 @@ pub fn unpack(archive: &Path, dest: &Path) -> Result<(), String> {
 }
 
 fn files(dir: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map(|r| r.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
     v.sort();
     v
 }
 
 fn name(p: &Path) -> String {
-    p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    p.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 fn s(p: &Path) -> String {
@@ -134,7 +163,12 @@ fn s(p: &Path) -> String {
 }
 
 /// Find the model files of an unpacked voice.
-pub fn resolve_voice(dir: &Path, kind: &str, langs: &[String], locale: &str) -> Result<Voice, String> {
+pub fn resolve_voice(
+    dir: &Path,
+    kind: &str,
+    langs: &[String],
+    locale: &str,
+) -> Result<Voice, String> {
     if kind == "phonon" {
         // a Phonon checkpoint folder: loaded whole by its runtime
         for f in ["config.json", "tokenizer.json", "model.q8.gguf"] {
@@ -263,7 +297,11 @@ pub fn resolve_online(dir: &Path, langs: &[String]) -> Result<Asr, String> {
         encoder: pick("encoder")?,
         decoder: pick("decoder")?,
         joiner: pick("joiner")?,
-        tokens: all.iter().find(|p| name(p) == "tokens.txt").map(|p| s(p)).ok_or_else(|| format!("no tokens.txt in {}", dir.display()))?,
+        tokens: all
+            .iter()
+            .find(|p| name(p) == "tokens.txt")
+            .map(|p| s(p))
+            .ok_or_else(|| format!("no tokens.txt in {}", dir.display()))?,
         ..Default::default()
     })
 }
@@ -271,7 +309,12 @@ pub fn resolve_online(dir: &Path, langs: &[String]) -> Result<Asr, String> {
 /// The files of a Moonshine model (sherpa-onnx's int8 export).
 pub fn resolve_moonshine(dir: &Path, langs: &[String]) -> Result<Asr, String> {
     let all = files(dir);
-    let pick = |want: &str| all.iter().find(|p| name(p) == want).map(|p| s(p)).ok_or_else(|| format!("no {want} in {}", dir.display()));
+    let pick = |want: &str| {
+        all.iter()
+            .find(|p| name(p) == want)
+            .map(|p| s(p))
+            .ok_or_else(|| format!("no {want} in {}", dir.display()))
+    };
     Ok(Asr {
         kind: "moonshine".into(),
         langs: langs.to_vec(),
@@ -292,12 +335,22 @@ pub fn resolve_ctc(dir: &Path, langs: &[String]) -> Result<Asr, String> {
     let model = find(&|n| n.ends_with(".int8.onnx"))
         .or_else(|| find(&|n| n.ends_with(".onnx")))
         .ok_or_else(|| format!("no .onnx model in {}", dir.display()))?;
-    let tokens = find(&|n| n.ends_with("tokens.txt")).ok_or_else(|| format!("no tokens.txt in {}", dir.display()))?;
-    Ok(Asr { kind: "nemo_ctc".into(), langs: langs.to_vec(), dir: s(dir), encoder: model, tokens, ..Default::default() })
+    let tokens = find(&|n| n.ends_with("tokens.txt"))
+        .ok_or_else(|| format!("no tokens.txt in {}", dir.display()))?;
+    Ok(Asr {
+        kind: "nemo_ctc".into(),
+        langs: langs.to_vec(),
+        dir: s(dir),
+        encoder: model,
+        tokens,
+        ..Default::default()
+    })
 }
 
 pub fn dir_size(p: &Path) -> u64 {
-    let Ok(md) = std::fs::symlink_metadata(p) else { return 0 };
+    let Ok(md) = std::fs::symlink_metadata(p) else {
+        return 0;
+    };
     if md.is_file() {
         return md.len();
     }
@@ -318,7 +371,13 @@ pub fn own_like_parent(dir: &Path) {
     while let Some(p) = stack.pop() {
         let _ = std::os::unix::fs::lchown(&p, Some(m.uid()), Some(m.gid()));
         if p.is_dir() && !p.is_symlink() {
-            stack.extend(std::fs::read_dir(&p).into_iter().flatten().flatten().map(|e| e.path()));
+            stack.extend(
+                std::fs::read_dir(&p)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|e| e.path()),
+            );
         }
     }
 }
@@ -337,11 +396,17 @@ mod tests {
             std::fs::write(dir.join(f), b"x").unwrap();
         }
         let a = resolve_ctc(&dir, &["fa".into()]).unwrap();
-        assert_eq!((a.kind.as_str(), a.langs.as_slice()), ("nemo_ctc", &["fa".to_string()][..]));
+        assert_eq!(
+            (a.kind.as_str(), a.langs.as_slice()),
+            ("nemo_ctc", &["fa".to_string()][..])
+        );
         assert!(a.encoder.ends_with("/model.onnx") && a.tokens.ends_with("/tokens.txt"));
         // an int8 copy is preferred
         std::fs::write(dir.join("model.int8.onnx"), b"x").unwrap();
-        assert!(resolve_ctc(&dir, &[]).unwrap().encoder.ends_with("/model.int8.onnx"));
+        assert!(resolve_ctc(&dir, &[])
+            .unwrap()
+            .encoder
+            .ends_with("/model.int8.onnx"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

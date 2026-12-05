@@ -6,8 +6,8 @@ use ferogram::reactions::InputReactions;
 use ferogram::tl;
 use ferogram::update::Update;
 use ferogram::{
-    BinaryFileBackend, Client, CodeDelivery, ExponentialBackoff, InputMessage, LoginToken, PasswordToken,
-    SendCodeOutcome, SessionBackend, SignInError, ShutdownToken,
+    BinaryFileBackend, Client, CodeDelivery, ExponentialBackoff, InputMessage, LoginToken,
+    PasswordToken, SendCodeOutcome, SessionBackend, ShutdownToken, SignInError,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -34,7 +34,13 @@ static CATCHUP_DONE: AtomicBool = AtomicBool::new(false);
 /// Telegram app credentials, compiled in from the build environment (repo `.env`,
 /// read by builders/build.sh) so they ship in the binary but never in git.
 /// The steps of a login under way (a reconnect keeps them).
-const LOGIN_PHASES: [&str; 5] = ["waiting_code", "waiting_email", "waiting_email_code", "waiting_password", "waiting_qr"];
+const LOGIN_PHASES: [&str; 5] = [
+    "waiting_code",
+    "waiting_email",
+    "waiting_email_code",
+    "waiting_password",
+    "waiting_qr",
+];
 
 pub const API_ID: i32 = parse_api_id(env!(
     "BIA_TG_API_ID",
@@ -173,7 +179,10 @@ impl Tg {
     pub fn set_ctx(&self, ctx: Ctx) {
         self.inner.lock().unwrap().ctx = Some(ctx.clone());
         // messages that arrived before the agent link existed
-        let held: Vec<_> = held_inbound().lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
+        let held: Vec<_> = held_inbound()
+            .lock()
+            .map(|mut h| std::mem::take(&mut *h))
+            .unwrap_or_default();
         for (identity, channel, id, text, issued) in held {
             ctx.inbound_at(&identity, &channel, &id, &text, issued);
         }
@@ -466,18 +475,18 @@ impl Tg {
         }
         match self.connect_async_once().await {
             Ok(c) => Ok(c),
-            Err(e) if Self::is_msg_id_time_window(&e) => {
-                match Self::reset_session_time_offsets() {
-                    Ok(true) => {
-                        self.log(
+            Err(e) if Self::is_msg_id_time_window(&e) => match Self::reset_session_time_offsets() {
+                Ok(true) => {
+                    self.log(
                             "connect: cleared stale session time_offset after MsgIdTimeWindow; retrying",
                         );
-                        self.connect_async_once().await
-                    }
-                    Ok(false) => Err(e),
-                    Err(reset_err) => Err(format!("{e}; also failed to clear time_offset: {reset_err}")),
+                    self.connect_async_once().await
                 }
-            }
+                Ok(false) => Err(e),
+                Err(reset_err) => Err(format!(
+                    "{e}; also failed to clear time_offset: {reset_err}"
+                )),
+            },
             Err(e) => Err(e),
         }
     }
@@ -580,7 +589,14 @@ impl Tg {
             format!("telegram:{chat_id}")
         };
         // who wrote it, by id; a group (negative chat id) is not that person
-        let from = bia_mcp::members::From::new(if uid != 0 { format!("telegram:{uid}") } else { String::new() }, chat_id < 0);
+        let from = bia_mcp::members::From::new(
+            if uid != 0 {
+                format!("telegram:{uid}")
+            } else {
+                String::new()
+            },
+            chat_id < 0,
+        );
         if from.group && bia_mcp::members::tracker().due(&format!("telegram:{chat_id}")) {
             send_members(client, chat_id, msg.peer_id().cloned()).await;
         }
@@ -604,9 +620,15 @@ impl Tg {
         let mut media = None;
         if let Some(tl::enums::MessageMedia::GeoLive(geo_live)) = msg.media() {
             // The first point of a share reaches the model; the moves come as edits.
-            let Some((lat, lon, acc)) = geo_of(&geo_live.geo) else { return Ok(false) };
+            let Some((lat, lon, acc)) = geo_of(&geo_live.geo) else {
+                return Ok(false);
+            };
             let (until, _) = live_until(msg.date(), geo_live.period);
-            let lk = bia_mcp::share::live_key(&chat_id.to_string(), &msg.sender_user_id().unwrap_or(0).to_string(), chat_id < 0);
+            let lk = bia_mcp::share::live_key(
+                &chat_id.to_string(),
+                &msg.sender_user_id().unwrap_or(0).to_string(),
+                chat_id < 0,
+            );
             let ev = live().seen(&lk, &identity, lat, lon, acc, until, false, now_secs());
             if ev != bia_mcp::share::LiveEvent::Started {
                 return Ok(false);
@@ -618,17 +640,27 @@ impl Tg {
             );
         } else if let Some(shared) = msg.media().and_then(shared_text) {
             // A location or contact: nothing to download, the text is the content.
-            text = if text.is_empty() { shared } else { format!("{text}\n{shared}") };
+            text = if text.is_empty() {
+                shared
+            } else {
+                format!("{text}\n{shared}")
+            };
         } else {
             use tl::enums::MessageMedia;
             match msg.media() {
-                Some(m @ (MessageMedia::Photo(_) | MessageMedia::Document(_))) => media = Some(m.clone()),
+                Some(m @ (MessageMedia::Photo(_) | MessageMedia::Document(_))) => {
+                    media = Some(m.clone())
+                }
                 // a link preview: the link is in the text; nothing to download
                 None | Some(MessageMedia::WebPage(_)) | Some(MessageMedia::Empty) => {}
                 // a poll, dice, story…: say what it was instead of a failed download
                 Some(m) => {
                     let note = format!("[{}]", media_kind(m));
-                    text = if text.is_empty() { note } else { format!("{text}\n{note}") };
+                    text = if text.is_empty() {
+                        note
+                    } else {
+                        format!("{text}\n{note}")
+                    };
                 }
             }
         }
@@ -646,10 +678,17 @@ impl Tg {
                 }
                 Err(e) => {
                     tg.log(format!("media chat={chat_id} msg={mid}: {e}"));
-                    format!("[{} not received: {e}; ask them to send it again if you need it]", media_kind(&media))
+                    format!(
+                        "[{} not received: {e}; ask them to send it again if you need it]",
+                        media_kind(&media)
+                    )
                 }
             };
-            text = if text.is_empty() { note } else { format!("{text}\n{note}") };
+            text = if text.is_empty() {
+                note
+            } else {
+                format!("{text}\n{note}")
+            };
         }
         if let Some(f) = forward_note(client, &msg.raw).await {
             text = format!("{f}\n{text}");
@@ -666,10 +705,12 @@ impl Tg {
         if let Some(rel) = voice {
             let abs = Self::files_dir().join(&rel);
             let lang = bia_speech::contacts::lang_for(&format!("telegram:{chat_id}"));
-            let heard = tokio::task::spawn_blocking(move || bia_speech::transcribe_note_from(&abs, lang.as_deref()))
-                .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r);
+            let heard = tokio::task::spawn_blocking(move || {
+                bia_speech::transcribe_note_from(&abs, lang.as_deref())
+            })
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r);
             text = with_transcript(heard, &text, &format!("telegram/{rel}"));
         }
         tg.inbound_by(&identity, chat_id, &msg_id, &text, date, &from);
@@ -684,18 +725,44 @@ impl Tg {
 
     /// [`Tg::inbound`] with when it was written (Telegram's date, Unix seconds; 0 = now).
     /// Returns what the chat's ignore rules made of it (an ignored one stays unread).
-    pub fn inbound_at(&self, identity: &str, chat_id: i64, id: &str, text: &str, issued: i64) -> bia_mcp::ignore::Verdict {
-        self.inbound_by(identity, chat_id, id, text, issued, &bia_mcp::members::From::default())
+    pub fn inbound_at(
+        &self,
+        identity: &str,
+        chat_id: i64,
+        id: &str,
+        text: &str,
+        issued: i64,
+    ) -> bia_mcp::ignore::Verdict {
+        self.inbound_by(
+            identity,
+            chat_id,
+            id,
+            text,
+            issued,
+            &bia_mcp::members::From::default(),
+        )
     }
 
     /// [`Tg::inbound_at`] with who wrote it (their id) and whether the chat is a group.
-    pub fn inbound_by(&self, identity: &str, chat_id: i64, id: &str, text: &str, issued: i64, from: &bia_mcp::members::From) -> bia_mcp::ignore::Verdict {
+    pub fn inbound_by(
+        &self,
+        identity: &str,
+        chat_id: i64,
+        id: &str,
+        text: &str,
+        issued: i64,
+        from: &bia_mcp::members::From,
+    ) -> bia_mcp::ignore::Verdict {
         let channel = format!("telegram:{chat_id}");
         match self.ctx_clone() {
             Some(ctx) => ctx.inbound_by(identity, &channel, id, text, issued, from),
             None => {
                 hold_inbound(identity, &channel, id, text, issued);
-                if identity == "system" { bia_mcp::ignore::Verdict::Deliver } else { bia_mcp::ignore::check(&channel, text) }
+                if identity == "system" {
+                    bia_mcp::ignore::Verdict::Deliver
+                } else {
+                    bia_mcp::ignore::check(&channel, text)
+                }
             }
         }
     }
@@ -813,8 +880,12 @@ impl Tg {
         };
         let setup = token.delivery == CodeDelivery::SetUpEmailRequired;
         let resend = match (&token.next, token.timeout) {
-            (Some(n), Some(t)) => format!(" If it does not arrive, telegram_resend_code sends it again by {n} (after {t} s)."),
-            (Some(n), None) => format!(" If it does not arrive, telegram_resend_code sends it again by {n}."),
+            (Some(n), Some(t)) => format!(
+                " If it does not arrive, telegram_resend_code sends it again by {n} (after {t} s)."
+            ),
+            (Some(n), None) => {
+                format!(" If it does not arrive, telegram_resend_code sends it again by {n}.")
+            }
             _ => String::new(),
         };
         self.inner.lock().unwrap().auth.login = Some(token);
@@ -839,7 +910,9 @@ impl Tg {
             self.set_phase("ready");
             return Ok("already logged in".into());
         }
-        let first = self.block_on(client.export_login_token()).map_err(|e| self.qr_error(&e))?;
+        let first = self
+            .block_on(client.export_login_token())
+            .map_err(|e| self.qr_error(&e))?;
         if first.0.is_empty() {
             return Ok(self.qr_done(&client, "logged in"));
         }
@@ -853,10 +926,16 @@ impl Tg {
 
     fn show_qr(token: &[u8], seq: u64, expires: i32) -> String {
         fn unix_now() -> i64 {
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0)
         }
         use base64::Engine;
-        let link = format!("tg://login?token={}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(token));
+        let link = format!(
+            "tg://login?token={}",
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(token)
+        );
         let secs = (expires as i64 - unix_now()).max(5) as u64;
         match crate::qr_win::show(&link, "", seq, secs) {
             Ok(notice) => notice,
@@ -906,7 +985,10 @@ impl Tg {
     /// Wait for the scan: check the token every 2 s, a fresh one when it runs out; up to 5 min.
     fn qr_loop(&self, first: Client, mut token: Vec<u8>, mut expires: i32) {
         fn unix_now() -> i64 {
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0)
         }
         let end = std::time::Instant::now() + std::time::Duration::from_secs(300);
         let mut seq = 1u64;
@@ -940,7 +1022,9 @@ impl Tg {
                     Err(e) => {
                         crate::qr_win::close();
                         self.set_phase("waiting_phone");
-                        self.qr_notice(&format!("[telegram] QR login stopped: {e}; start again with telegram_login"));
+                        self.qr_notice(&format!(
+                            "[telegram] QR login stopped: {e}; start again with telegram_login"
+                        ));
                         return;
                     }
                 }
@@ -956,7 +1040,14 @@ impl Tg {
     /// Telegram asked for a login email: send its verification code there.
     pub fn submit_email(&self, email: &str) -> Result<String, String> {
         let client = self.ensure_connected()?;
-        let token = self.inner.lock().unwrap().auth.login.clone().ok_or_else(|| "no pending code login; telegram_login(phone) starts one".to_string())?;
+        let token = self
+            .inner
+            .lock()
+            .unwrap()
+            .auth
+            .login
+            .clone()
+            .ok_or_else(|| "no pending code login; telegram_login(phone) starts one".to_string())?;
         if token.delivery != CodeDelivery::SetUpEmailRequired {
             return Err("Telegram did not ask for a login email for this login; send the code with telegram_submit_code".into());
         }
@@ -976,7 +1067,14 @@ impl Tg {
     /// The code did not arrive: Telegram sends it again, by the next method it offers.
     pub fn resend_code(&self) -> Result<String, String> {
         let client = self.ensure_connected()?;
-        let token = self.inner.lock().unwrap().auth.login.clone().ok_or_else(|| "no pending code login; telegram_login(phone) starts one".to_string())?;
+        let token = self
+            .inner
+            .lock()
+            .unwrap()
+            .auth
+            .login
+            .clone()
+            .ok_or_else(|| "no pending code login; telegram_login(phone) starts one".to_string())?;
         self.block_on(async {
             match client.resend_code(&token, Some("the code did not arrive")).await {
                 Ok(SendCodeOutcome::CodeRequired(t)) => Ok(self.code_pending(t)),
@@ -1015,7 +1113,9 @@ impl Tg {
                         let _ = client.save_session().await;
                         Ok(format!("auth: ready — welcome, {name}"))
                     }
-                    Err(e) if e.is("CODE_INVALID") || e.is("EMAIL_CODE_*") => Err("invalid or expired email code".into()),
+                    Err(e) if e.is("CODE_INVALID") || e.is("EMAIL_CODE_*") => {
+                        Err("invalid or expired email code".into())
+                    }
                     Err(e) => Err(format!("verify_login_email: {e}")),
                 }
             });
@@ -1214,7 +1314,13 @@ impl Tg {
     }
 
     /// `send` that stops (dropping an upload in progress) once `cancelled` turns true.
-    pub fn send_cancellable(&self, target: &str, text: &str, files: &[String], cancelled: &dyn Fn() -> bool) -> Result<String, String> {
+    pub fn send_cancellable(
+        &self,
+        target: &str,
+        text: &str,
+        files: &[String],
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<String, String> {
         let client = self.require_ready()?;
         let (chat_id, title, username) = self.resolve_target(target)?;
         let work = async {
@@ -1222,7 +1328,9 @@ impl Tg {
             if files.is_empty() {
                 let (msg, _) = formatted_tagged(text, &people);
                 let m = match client.send_message(chat_id, msg).await {
-                    Err(e) if entities_refused(&e.to_string()) => client.send_message(chat_id, InputMessage::text(text)).await,
+                    Err(e) if entities_refused(&e.to_string()) => {
+                        client.send_message(chat_id, InputMessage::text(text)).await
+                    }
                     r => r,
                 }
                 .map_err(|e| format!("send: {e}"))?;
@@ -1253,7 +1361,11 @@ impl Tg {
                     uploaded.into()
                 };
                 let m = match client.send_file(chat_id, media.clone(), &msg).await {
-                    Err(e) if entities_refused(&e.to_string()) => client.send_file(chat_id, media, &InputMessage::text(caption)).await,
+                    Err(e) if entities_refused(&e.to_string()) => {
+                        client
+                            .send_file(chat_id, media, &InputMessage::text(caption))
+                            .await
+                    }
                     r => r,
                 }
                 .map_err(|e| format!("send_file: {e}"))?;
@@ -1265,7 +1377,11 @@ impl Tg {
                 (v, 0) => format!("{v} voice message(s)"),
                 (v, f) => format!("{v} voice message(s) and {f} file(s)"),
             };
-            Ok(format!("sent {what}{} → {}", id_note(&ids), Self::format_chat(chat_id, &title, &username)))
+            Ok(format!(
+                "sent {what}{} → {}",
+                id_note(&ids),
+                Self::format_chat(chat_id, &title, &username)
+            ))
         };
         self.block_on(async {
             tokio::select! {
@@ -1276,17 +1392,32 @@ impl Tg {
     }
 
     /// Send a map pin; with a name or address it goes out as a venue (place card).
-    pub fn send_location(&self, target: &str, lat: f64, lon: f64, name: &str, address: &str) -> Result<String, String> {
+    pub fn send_location(
+        &self,
+        target: &str,
+        lat: f64,
+        lon: f64,
+        name: &str,
+        address: &str,
+    ) -> Result<String, String> {
         bia_mcp::share::check_coords(lat, lon)?;
         let client = self.require_ready()?;
         let (chat_id, title, username) = self.resolve_target(target)?;
-        let geo = tl::enums::InputGeoPoint::InputGeoPoint(tl::types::InputGeoPoint { lat, long: lon, accuracy_radius: None });
+        let geo = tl::enums::InputGeoPoint::InputGeoPoint(tl::types::InputGeoPoint {
+            lat,
+            long: lon,
+            accuracy_radius: None,
+        });
         let media = if name.trim().is_empty() && address.trim().is_empty() {
             tl::enums::InputMedia::GeoPoint(tl::types::InputMediaGeoPoint { geo_point: geo })
         } else {
             tl::enums::InputMedia::Venue(tl::types::InputMediaVenue {
                 geo_point: geo,
-                title: if name.trim().is_empty() { address.trim().into() } else { name.trim().into() },
+                title: if name.trim().is_empty() {
+                    address.trim().into()
+                } else {
+                    name.trim().into()
+                },
                 address: address.trim().into(),
                 provider: String::new(),
                 venue_id: String::new(),
@@ -1307,13 +1438,23 @@ impl Tg {
     }
 
     /// Send a contact card (name + phone, optional e-mail in its vCard).
-    pub fn send_contact(&self, target: &str, name: &str, phone: &str, email: &str) -> Result<String, String> {
+    pub fn send_contact(
+        &self,
+        target: &str,
+        name: &str,
+        phone: &str,
+        email: &str,
+    ) -> Result<String, String> {
         if name.trim().is_empty() || phone.trim().is_empty() {
             return Err("a contact needs a name and a phone number".into());
         }
         let client = self.require_ready()?;
         let (chat_id, title, username) = self.resolve_target(target)?;
-        let vcard = if email.trim().is_empty() { String::new() } else { bia_mcp::share::build_vcard(name, phone, email, false) };
+        let vcard = if email.trim().is_empty() {
+            String::new()
+        } else {
+            bia_mcp::share::build_vcard(name, phone, email, false)
+        };
         let media = tl::enums::InputMedia::Contact(tl::types::InputMediaContact {
             phone_number: phone.trim().into(),
             first_name: name.trim().into(),
@@ -1466,7 +1607,10 @@ impl Tg {
             let mut lines = Vec::new();
             for m in page.messages {
                 let id = m.id();
-                let body = match (m.text().filter(|t| !t.is_empty()), m.media().and_then(shared_text)) {
+                let body = match (
+                    m.text().filter(|t| !t.is_empty()),
+                    m.media().and_then(shared_text),
+                ) {
                     (Some(t), Some(sh)) => format!("{t} {sh}"),
                     (Some(t), None) => t.to_string(),
                     (None, Some(sh)) => sh,
@@ -1484,7 +1628,10 @@ impl Tg {
                         .map(|u| u.to_string())
                         .unwrap_or_else(|| "?".into())
                 };
-                lines.push(format!("{id}  {}  [{who}]  {body}", bia_mcp::share::rfc3339(m.date() as i64)));
+                lines.push(format!(
+                    "{id}  {}  [{who}]  {body}",
+                    bia_mcp::share::rfc3339(m.date() as i64)
+                ));
             }
             Ok((chat_id, title, username, lines))
         })
@@ -1503,7 +1650,11 @@ impl Tg {
             .ok_or_else(|| format!("bad message id: {message_id}"))?;
         self.block_on(async {
             match client.edit_message(chat_id, msg_id, formatted(text)).await {
-                Err(e) if entities_refused(&e.to_string()) => client.edit_message(chat_id, msg_id, InputMessage::text(text)).await,
+                Err(e) if entities_refused(&e.to_string()) => {
+                    client
+                        .edit_message(chat_id, msg_id, InputMessage::text(text))
+                        .await
+                }
                 r => r,
             }
             .map_err(|e| format!("edit: {e}"))?;
@@ -1526,7 +1677,8 @@ impl Tg {
         }
         let client = self.require_ready()?;
         let (chat_id, title, username) = self.resolve_target(target)?;
-        let msg_id = i32::try_from(message_id).map_err(|_| format!("bad message id: {message_id}"))?;
+        let msg_id =
+            i32::try_from(message_id).map_err(|_| format!("bad message id: {message_id}"))?;
         let emoji = emoji.trim();
         self.block_on(async {
             let reaction = if emoji.is_empty() {
@@ -1647,8 +1799,14 @@ impl Tg {
 
 /// Mark a chat read up to `max_id` (and everything before it); later messages stay unread.
 async fn read_up_to(client: &Client, chat_id: i64, max_id: i32) -> Result<(), String> {
-    let peer = client.resolve(chat_id).await.map_err(|e| format!("resolve: {e}"))?;
-    let input = client.resolve_to_input_peer(&peer).await.map_err(|e| format!("peer: {e}"))?;
+    let peer = client
+        .resolve(chat_id)
+        .await
+        .map_err(|e| format!("resolve: {e}"))?;
+    let input = client
+        .resolve_to_input_peer(&peer)
+        .await
+        .map_err(|e| format!("peer: {e}"))?;
     let res = match input {
         tl::enums::InputPeer::Channel(c) => client
             .invoke(&tl::functions::channels::ReadHistory {
@@ -1660,7 +1818,10 @@ async fn read_up_to(client: &Client, chat_id: i64, max_id: i32) -> Result<(), St
             })
             .await
             .map(|_| ()),
-        peer => client.invoke(&tl::functions::messages::ReadHistory { peer, max_id }).await.map(|_| ()),
+        peer => client
+            .invoke(&tl::functions::messages::ReadHistory { peer, max_id })
+            .await
+            .map(|_| ()),
     };
     res.map_err(|e| e.to_string())
 }
@@ -1691,9 +1852,7 @@ mod watermark {
 
     fn mark() -> &'static Mutex<Mark> {
         static M: OnceLock<Mutex<Mark>> = OnceLock::new();
-        M.get_or_init(|| {
-            Mutex::new(bia_mcp::statefile::read_or_default(&path()))
-        })
+        M.get_or_init(|| Mutex::new(bia_mcp::statefile::read_or_default(&path())))
     }
 
     fn save(m: &Mark) {
@@ -1850,7 +2009,10 @@ async fn deliver_unread_catchup(client: &Client) -> usize {
             continue;
         }
 
-        let page = match client.get_message_history(chat_id, CATCHUP_MAX_PER_CHAT, 0, 0).await {
+        let page = match client
+            .get_message_history(chat_id, CATCHUP_MAX_PER_CHAT, 0, 0)
+            .await
+        {
             Ok(p) => p,
             Err(e) => {
                 Tg::global().log(format!("catch-up history chat={chat_id}: {e}"));
@@ -1862,7 +2024,13 @@ async fn deliver_unread_catchup(client: &Client) -> usize {
             .messages
             .into_iter()
             .filter(|m| !m.outgoing())
-            .filter(|m| if since > 0 { m.date() as i64 > since } else { true })
+            .filter(|m| {
+                if since > 0 {
+                    m.date() as i64 > since
+                } else {
+                    true
+                }
+            })
             .collect();
         if since == 0 {
             batch.truncate(unread.clamp(0, CATCHUP_MAX_PER_CHAT) as usize);
@@ -1902,7 +2070,12 @@ async fn deliver_unread_catchup(client: &Client) -> usize {
     }
     if !more.is_empty() {
         more.dedup();
-        if let Some(first) = more.first().and_then(|m| m.split_whitespace().next()).and_then(|c| c.strip_prefix("telegram:")).and_then(|c| c.parse::<i64>().ok()) {
+        if let Some(first) = more
+            .first()
+            .and_then(|m| m.split_whitespace().next())
+            .and_then(|c| c.strip_prefix("telegram:"))
+            .and_then(|c| c.parse::<i64>().ok())
+        {
             Tg::global().inbound(
                 "system",
                 first,
@@ -1914,7 +2087,9 @@ async fn deliver_unread_catchup(client: &Client) -> usize {
     watermark::advance(started);
 
     if delivered > 0 {
-        Tg::global().log(format!("catch-up: delivered {delivered} message(s) from while offline"));
+        Tg::global().log(format!(
+            "catch-up: delivered {delivered} message(s) from while offline"
+        ));
     }
     delivered
 }
@@ -2091,9 +2266,17 @@ fn media_kind(media: &tl::enums::MessageMedia) -> &'static str {
 /// `[reply to <id> from <who>: "…"]` for a message that answers another one: the quoted
 /// part when the sender picked one, else the replied message's text (fetched; the text
 /// cache when that fails). Topic roots in forum groups are not replies.
-async fn reply_note(client: &Client, msg: &ferogram::update::IncomingMessage, chat_id: i64) -> Option<String> {
-    let tl::enums::Message::Message(m) = &msg.raw else { return None };
-    let Some(tl::enums::MessageReplyHeader::MessageReplyHeader(h)) = &m.reply_to else { return None };
+async fn reply_note(
+    client: &Client,
+    msg: &ferogram::update::IncomingMessage,
+    chat_id: i64,
+) -> Option<String> {
+    let tl::enums::Message::Message(m) = &msg.raw else {
+        return None;
+    };
+    let Some(tl::enums::MessageReplyHeader::MessageReplyHeader(h)) = &m.reply_to else {
+        return None;
+    };
     let id = h.reply_to_msg_id?;
     if h.forum_topic && h.reply_to_top_id.is_none() {
         return None;
@@ -2110,28 +2293,47 @@ async fn reply_note(client: &Client, msg: &ferogram::update::IncomingMessage, ch
                 }
             };
             let text = match (r.text().unwrap_or(""), r.media()) {
-                ("", Some(media)) => shared_text(media).unwrap_or_else(|| format!("[{}]", media_kind(media))),
+                ("", Some(media)) => {
+                    shared_text(media).unwrap_or_else(|| format!("[{}]", media_kind(media)))
+                }
                 (t, _) => t.to_string(),
             };
             (from, text)
         }
-        _ => (String::new(), texts().get(&format!("{chat_id}:{id}")).map(|(_, t)| t).unwrap_or_default()),
+        _ => (
+            String::new(),
+            texts()
+                .get(&format!("{chat_id}:{id}"))
+                .map(|(_, t)| t)
+                .unwrap_or_default(),
+        ),
     };
-    Some(bia_mcp::share::reply_text(&id.to_string(), &from, &text, &quote))
+    Some(bia_mcp::share::reply_text(
+        &id.to_string(),
+        &from,
+        &text,
+        &quote,
+    ))
 }
 
 /// `[forwarded from <who>, sent <time>]` for a forwarded message: the original author
 /// (a user, a channel or group and its signature, or the name a hidden account shows),
 /// and when they wrote it.
 async fn forward_note(client: &Client, raw: &tl::enums::Message) -> Option<String> {
-    let tl::enums::Message::Message(m) = raw else { return None };
+    let tl::enums::Message::Message(m) = raw else {
+        return None;
+    };
     let tl::enums::MessageFwdHeader::MessageFwdHeader(h) = m.fwd_from.as_ref()?;
     let mut from = match &h.from_id {
         Some(p) => fwd_peer_label(client, p).await,
         None => h.from_name.clone().unwrap_or_default(),
     };
     if let Some(a) = h.post_author.as_deref().filter(|a| !a.trim().is_empty()) {
-        from = if from.is_empty() { a.to_string() } else { format!("{from} ({a})") };
+        from = if from.is_empty() {
+            a.to_string()
+        } else {
+            format!("{from} ({a})")
+        };
     }
     Some(bia_mcp::share::forward_text(&from, h.date as i64, false))
 }
@@ -2152,7 +2354,12 @@ async fn fwd_peer_label(client: &Client, peer: &tl::enums::Peer) -> String {
                 _ => 0,
             };
             let req = tl::functions::channels::GetChannels {
-                id: vec![tl::enums::InputChannel::InputChannel(tl::types::InputChannel { channel_id: c.channel_id, access_hash })],
+                id: vec![tl::enums::InputChannel::InputChannel(
+                    tl::types::InputChannel {
+                        channel_id: c.channel_id,
+                        access_hash,
+                    },
+                )],
             };
             let chats = match client.invoke(&req).await {
                 Ok(tl::enums::messages::Chats::Chats(x)) => x.chats,
@@ -2162,10 +2369,12 @@ async fn fwd_peer_label(client: &Client, peer: &tl::enums::Peer) -> String {
             chats
                 .into_iter()
                 .find_map(|ch| match ch {
-                    tl::enums::Chat::Channel(x) if x.id == c.channel_id => Some(match x.username.as_deref().filter(|u| !u.is_empty()) {
-                        Some(un) => format!("channel \"{}\" (@{un})", x.title),
-                        None => format!("channel \"{}\"", x.title),
-                    }),
+                    tl::enums::Chat::Channel(x) if x.id == c.channel_id => {
+                        Some(match x.username.as_deref().filter(|u| !u.is_empty()) {
+                            Some(un) => format!("channel \"{}\" (@{un})", x.title),
+                            None => format!("channel \"{}\"", x.title),
+                        })
+                    }
                     _ => None,
                 })
                 .unwrap_or_else(|| format!("channel:{}", c.channel_id))
@@ -2180,8 +2389,11 @@ async fn my_username(client: &Client) -> String {
     if let Some(u) = ME.get() {
         return u.clone();
     }
-    let Ok(me) = client.get_me().await else { return String::new() };
-    ME.get_or_init(|| me.username.clone().unwrap_or_default().to_lowercase()).clone()
+    let Ok(me) = client.get_me().await else {
+        return String::new();
+    };
+    ME.get_or_init(|| me.username.clone().unwrap_or_default().to_lowercase())
+        .clone()
 }
 
 /// `[mentions: you, Ann (@ann, 123)]` for a message that tags people: a tag by name
@@ -2202,7 +2414,11 @@ async fn mentions_note(client: &Client, msg: &ferogram::update::IncomingMessage)
     for e in msg.entities().into_iter().flatten() {
         match e {
             tl::enums::MessageEntity::MentionName(m) => {
-                who.push(if m.user_id == me_id { "you".into() } else { user_label(client, m.user_id).await });
+                who.push(if m.user_id == me_id {
+                    "you".into()
+                } else {
+                    user_label(client, m.user_id).await
+                });
             }
             tl::enums::MessageEntity::Mention(m) => {
                 let un = span(m.offset, m.length).trim_start_matches('@').to_string();
@@ -2220,7 +2436,11 @@ async fn mentions_note(client: &Client, msg: &ferogram::update::IncomingMessage)
 
 /// The members of a group bia can tag by name (`@Ann`): Telegram needs the user and its
 /// access hash. A direct chat or a failed lookup gives none.
-async fn taggable(client: &Client, chat_id: i64, text: &str) -> Vec<(tl::types::User, bia_mcp::share::Taggable)> {
+async fn taggable(
+    client: &Client,
+    chat_id: i64,
+    text: &str,
+) -> Vec<(tl::types::User, bia_mcp::share::Taggable)> {
     if chat_id >= 0 || !text.contains('@') {
         return vec![];
     }
@@ -2236,9 +2456,18 @@ async fn taggable(client: &Client, chat_id: i64, text: &str) -> Vec<(tl::types::
         .filter(|p| p.user.id != me)
         .map(|p| {
             let u = p.user;
-            let full = [u.first_name.as_deref(), u.last_name.as_deref()].into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+            let full = [u.first_name.as_deref(), u.last_name.as_deref()]
+                .into_iter()
+                .flatten()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
             let mut names = vec![full.clone()];
-            if let Some(f) = u.first_name.as_deref().filter(|f| !f.is_empty() && *f != full) {
+            if let Some(f) = u
+                .first_name
+                .as_deref()
+                .filter(|f| !f.is_empty() && *f != full)
+            {
                 names.push(f.to_string());
             }
             if let Some(un) = u.username.as_deref().filter(|s| !s.is_empty()) {
@@ -2252,7 +2481,10 @@ async fn taggable(client: &Client, chat_id: i64, text: &str) -> Vec<(tl::types::
 
 /// [`formatted`] plus tags: `@Ann` or `@+number` of a member becomes a tag by name
 /// (Telegram links an `@username` by itself, so that stays text).
-fn formatted_tagged(md: &str, people: &[(tl::types::User, bia_mcp::share::Taggable)]) -> (InputMessage, usize) {
+fn formatted_tagged(
+    md: &str,
+    people: &[(tl::types::User, bia_mcp::share::Taggable)],
+) -> (InputMessage, usize) {
     if people.is_empty() {
         return (formatted(md), 0);
     }
@@ -2262,17 +2494,25 @@ fn formatted_tagged(md: &str, people: &[(tl::types::User, bia_mcp::share::Taggab
     for t in bia_mcp::share::find_tags(&r.text, &members) {
         let u = &people[t.who].0;
         let said = r.text[t.start + 1..t.end].to_lowercase();
-        if u.username.as_deref().is_some_and(|un| un.to_lowercase() == said) {
+        if u.username
+            .as_deref()
+            .is_some_and(|un| un.to_lowercase() == said)
+        {
             continue;
         }
         let Some(hash) = u.access_hash else { continue };
         let offset = r.text[..t.start].encode_utf16().count() as i32;
         let length = r.text[t.start..t.end].encode_utf16().count() as i32;
-        tags.push(tl::enums::MessageEntity::InputMessageEntityMentionName(tl::types::InputMessageEntityMentionName {
-            offset,
-            length,
-            user_id: tl::enums::InputUser::InputUser(tl::types::InputUser { user_id: u.id, access_hash: hash }),
-        }));
+        tags.push(tl::enums::MessageEntity::InputMessageEntityMentionName(
+            tl::types::InputMessageEntityMentionName {
+                offset,
+                length,
+                user_id: tl::enums::InputUser::InputUser(tl::types::InputUser {
+                    user_id: u.id,
+                    access_hash: hash,
+                }),
+            },
+        ));
     }
     if tags.is_empty() {
         return (formatted(md), 0);
@@ -2295,14 +2535,17 @@ async fn my_user_id(client: &Client) -> Option<i64> {
 
 /// Inbound messages to the model, in order per chat (see [`bia_mcp::lanes`]).
 fn lanes() -> &'static bia_mcp::lanes::Lanes {
-    static L: std::sync::LazyLock<bia_mcp::lanes::Lanes> = std::sync::LazyLock::new(Default::default);
+    static L: std::sync::LazyLock<bia_mcp::lanes::Lanes> =
+        std::sync::LazyLock::new(Default::default);
     &L
 }
 
 /// Live locations per chat (`files/state/telegram-live.json`).
 fn live() -> &'static bia_mcp::share::LiveTracker {
     static T: OnceLock<bia_mcp::share::LiveTracker> = OnceLock::new();
-    T.get_or_init(|| bia_mcp::share::LiveTracker::open(Tg::files_dir().join("state").join("telegram-live.json")))
+    T.get_or_init(|| {
+        bia_mcp::share::LiveTracker::open(Tg::files_dir().join("state").join("telegram-live.json"))
+    })
 }
 
 /// The model's markdown as Telegram shows it: plain text with formatting entities.
@@ -2310,24 +2553,55 @@ fn formatted(md: &str) -> InputMessage {
     let r = bia_mcp::md::rich(md);
     let ents = formatted_entities(&r);
     let m = InputMessage::text(r.text);
-    if ents.is_empty() { m } else { m.entities(ents) }
+    if ents.is_empty() {
+        m
+    } else {
+        m.entities(ents)
+    }
 }
 
 fn formatted_entities(r: &bia_mcp::md::Rich) -> Vec<tl::enums::MessageEntity> {
     use bia_mcp::md::Style;
-    r
-        .spans
+    r.spans
         .iter()
         .map(|sp| {
             let (offset, length) = (sp.offset as i32, sp.len as i32);
             match &sp.style {
-                Style::Bold => tl::enums::MessageEntity::Bold(tl::types::MessageEntityBold { offset, length }),
-                Style::Italic => tl::enums::MessageEntity::Italic(tl::types::MessageEntityItalic { offset, length }),
-                Style::Strike => tl::enums::MessageEntity::Strike(tl::types::MessageEntityStrike { offset, length }),
-                Style::Code => tl::enums::MessageEntity::Code(tl::types::MessageEntityCode { offset, length }),
-                Style::Pre(language) => tl::enums::MessageEntity::Pre(tl::types::MessageEntityPre { offset, length, language: language.clone() }),
-                Style::Link(url) => tl::enums::MessageEntity::TextUrl(tl::types::MessageEntityTextUrl { offset, length, url: url.clone() }),
-                Style::Quote => tl::enums::MessageEntity::Blockquote(tl::types::MessageEntityBlockquote { collapsed: false, offset, length }),
+                Style::Bold => {
+                    tl::enums::MessageEntity::Bold(tl::types::MessageEntityBold { offset, length })
+                }
+                Style::Italic => tl::enums::MessageEntity::Italic(tl::types::MessageEntityItalic {
+                    offset,
+                    length,
+                }),
+                Style::Strike => tl::enums::MessageEntity::Strike(tl::types::MessageEntityStrike {
+                    offset,
+                    length,
+                }),
+                Style::Code => {
+                    tl::enums::MessageEntity::Code(tl::types::MessageEntityCode { offset, length })
+                }
+                Style::Pre(language) => {
+                    tl::enums::MessageEntity::Pre(tl::types::MessageEntityPre {
+                        offset,
+                        length,
+                        language: language.clone(),
+                    })
+                }
+                Style::Link(url) => {
+                    tl::enums::MessageEntity::TextUrl(tl::types::MessageEntityTextUrl {
+                        offset,
+                        length,
+                        url: url.clone(),
+                    })
+                }
+                Style::Quote => {
+                    tl::enums::MessageEntity::Blockquote(tl::types::MessageEntityBlockquote {
+                        collapsed: false,
+                        offset,
+                        length,
+                    })
+                }
             }
         })
         .collect()
@@ -2340,12 +2614,17 @@ fn entities_refused(err: &str) -> bool {
 }
 
 fn now_secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn geo_of(g: &tl::enums::GeoPoint) -> Option<(f64, f64, Option<u32>)> {
     match g {
-        tl::enums::GeoPoint::GeoPoint(p) => Some((p.lat, p.long, p.accuracy_radius.map(|a| a.max(0) as u32))),
+        tl::enums::GeoPoint::GeoPoint(p) => {
+            Some((p.lat, p.long, p.accuracy_radius.map(|a| a.max(0) as u32)))
+        }
         tl::enums::GeoPoint::Empty => None,
     }
 }
@@ -2367,7 +2646,8 @@ fn texts() -> &'static bia_mcp::share::TextMemory {
     static T: OnceLock<bia_mcp::share::TextMemory> = OnceLock::new();
     T.get_or_init(|| {
         let old = Tg::files_dir().join("state").join("telegram-texts.json");
-        let path = if unsafe { libc::geteuid() } == 0 && std::path::Path::new("/var/cache").is_dir() {
+        let path = if unsafe { libc::geteuid() } == 0 && std::path::Path::new("/var/cache").is_dir()
+        {
             let dir = PathBuf::from("/var/cache/bia");
             let _ = std::fs::create_dir_all(&dir);
             let new = dir.join("telegram-texts.json");
@@ -2399,7 +2679,9 @@ async fn handle_edit(client: &Client, msg: ferogram::update::IncomingMessage) {
     if msg.edit_hide() {
         return;
     }
-    let Some(edited) = msg.edit_date() else { return };
+    let Some(edited) = msg.edit_date() else {
+        return;
+    };
     let chat_id = marked_chat_id(msg.peer_id());
     if chat_id == 0 || Tg::global().is_banned(chat_id) {
         return;
@@ -2416,22 +2698,42 @@ async fn handle_edit(client: &Client, msg: ferogram::update::IncomingMessage) {
         uid => user_label(client, uid).await,
     };
     let sent = old.as_ref().map(|(s, _)| *s).or(Some(msg.date() as i64));
-    let text = bia_mcp::share::edit_text(&mid.to_string(), sent, edited as i64, old.as_ref().map(|(_, t)| t.as_str()), &new);
+    let text = bia_mcp::share::edit_text(
+        &mid.to_string(),
+        sent,
+        edited as i64,
+        old.as_ref().map(|(_, t)| t.as_str()),
+        &new,
+    );
     texts().put(&key, msg.date() as i64, &new);
-    Tg::global().inbound_at(&who, chat_id, &format!("{mid}-edit-{edited}"), &text, edited as i64);
+    Tg::global().inbound_at(
+        &who,
+        chat_id,
+        &format!("{mid}-edit-{edited}"),
+        &text,
+        edited as i64,
+    );
 }
 
 /// A live location moved: record the point; tell the model only when the share was
 /// stopped (or one started while bia was away).
 async fn handle_live_edit(client: &Client, msg: ferogram::update::IncomingMessage) {
-    let Some(tl::enums::MessageMedia::GeoLive(live_media)) = msg.media() else { return };
-    let Some((lat, lon, acc)) = geo_of(&live_media.geo) else { return };
+    let Some(tl::enums::MessageMedia::GeoLive(live_media)) = msg.media() else {
+        return;
+    };
+    let Some((lat, lon, acc)) = geo_of(&live_media.geo) else {
+        return;
+    };
     let chat_id = marked_chat_id(msg.peer_id());
     if chat_id == 0 || Tg::global().is_banned(chat_id) {
         return;
     }
     let (until, stopped) = live_until(msg.date(), live_media.period);
-    let chat = bia_mcp::share::live_key(&chat_id.to_string(), &msg.sender_user_id().unwrap_or(0).to_string(), chat_id < 0);
+    let chat = bia_mcp::share::live_key(
+        &chat_id.to_string(),
+        &msg.sender_user_id().unwrap_or(0).to_string(),
+        chat_id < 0,
+    );
     let who = match live().get(&chat) {
         Some(l) => l.who,
         None => match msg.sender_user_id().unwrap_or(0) {
@@ -2444,7 +2746,12 @@ async fn handle_live_edit(client: &Client, msg: ferogram::update::IncomingMessag
     match live().seen(&chat, &who, lat, lon, acc, until, stopped, now) {
         bia_mcp::share::LiveEvent::Stopped => {
             if let Some(l) = live().get(&chat) {
-                Tg::global().inbound(&who, chat_id, &id, &bia_mcp::share::live_ended_text(&l, now));
+                Tg::global().inbound(
+                    &who,
+                    chat_id,
+                    &id,
+                    &bia_mcp::share::live_ended_text(&l, now),
+                );
             }
         }
         bia_mcp::share::LiveEvent::Started if !stopped => {
@@ -2461,7 +2768,12 @@ fn live_sweep() {
     let now = now_secs();
     for (chat, l) in live().sweep(now) {
         if let Ok(chat_id) = bia_mcp::share::live_chat(&chat).parse::<i64>() {
-            Tg::global().inbound(&l.who, chat_id, &format!("live-end-{chat}-{now}"), &bia_mcp::share::live_ended_text(&l, now));
+            Tg::global().inbound(
+                &l.who,
+                chat_id,
+                &format!("live-end-{chat}-{now}"),
+                &bia_mcp::share::live_ended_text(&l, now),
+            );
         }
     }
 }
@@ -2472,7 +2784,10 @@ impl Tg {
         let (chat_id, title, username) = self.resolve_target(target)?;
         match live().status_for_chat(&chat_id.to_string(), now_secs()) {
             Some(s) => Ok(s),
-            None => Err(format!("no live location from {} (ask them to share one)", Self::format_chat(chat_id, &title, &username))),
+            None => Err(format!(
+                "no live location from {} (ask them to share one)",
+                Self::format_chat(chat_id, &title, &username)
+            )),
         }
     }
 }
@@ -2492,27 +2807,51 @@ fn shared_text(media: &tl::enums::MessageMedia) -> Option<String> {
         }
         MessageMedia::GeoLive(m) => {
             let (lat, lon, acc) = point(&m.geo)?;
-            Some(share::location_text(lat, lon, "", "", acc, Some(m.period.max(0) as u32), ""))
+            Some(share::location_text(
+                lat,
+                lon,
+                "",
+                "",
+                acc,
+                Some(m.period.max(0) as u32),
+                "",
+            ))
         }
         MessageMedia::Venue(m) => {
             let (lat, lon, acc) = point(&m.geo)?;
-            Some(share::location_text(lat, lon, &m.title, &m.address, acc, None, ""))
+            Some(share::location_text(
+                lat, lon, &m.title, &m.address, acc, None, "",
+            ))
         }
         MessageMedia::Contact(m) => {
-            let mut card = if m.vcard.trim().is_empty() { share::Card::default() } else { share::parse_vcard(&m.vcard) };
-            let name = format!("{} {}", m.first_name.trim(), m.last_name.trim()).trim().to_string();
+            let mut card = if m.vcard.trim().is_empty() {
+                share::Card::default()
+            } else {
+                share::parse_vcard(&m.vcard)
+            };
+            let name = format!("{} {}", m.first_name.trim(), m.last_name.trim())
+                .trim()
+                .to_string();
             if !name.is_empty() {
                 card.name = name;
             }
             let phone = m.phone_number.trim();
             if !phone.is_empty() {
-                let phone = if phone.starts_with('+') { phone.to_string() } else { format!("+{phone}") };
+                let phone = if phone.starts_with('+') {
+                    phone.to_string()
+                } else {
+                    format!("+{phone}")
+                };
                 let digits = |p: &str| p.chars().filter(|c| c.is_ascii_digit()).collect::<String>();
                 if !card.phones.iter().any(|p| digits(p) == digits(&phone)) {
                     card.phones.insert(0, phone);
                 }
             }
-            let extra = if m.user_id != 0 { format!("on Telegram as chat {}", m.user_id) } else { String::new() };
+            let extra = if m.user_id != 0 {
+                format!("on Telegram as chat {}", m.user_id)
+            } else {
+                String::new()
+            };
             Some(share::contact_text(&card, &extra))
         }
         _ => None,
@@ -2541,7 +2880,10 @@ fn media_file_name(media: &tl::enums::MessageMedia) -> String {
             if voice {
                 return format!("voice.{}", if ext == "bin" { "ogg" } else { ext });
             }
-            match file_name.map(|n| safe_file_name(&n)).filter(|n| !n.is_empty()) {
+            match file_name
+                .map(|n| safe_file_name(&n))
+                .filter(|n| !n.is_empty())
+            {
                 Some(n) if n.contains('.') => n,
                 Some(n) => format!("{n}.{ext}"),
                 None => format!("media.{ext}"),
@@ -2576,7 +2918,13 @@ fn ext_for_mime(mime: &str) -> &'static str {
 fn safe_file_name(name: &str) -> String {
     let s: String = name
         .chars()
-        .map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     s.trim_start_matches('.').chars().take(80).collect()
 }
@@ -2723,13 +3071,21 @@ fn format_reaction_summary(r: &tl::types::MessageReactions) -> String {
 
 /// Name and id of a Telegram user as a member: (telegram:<id>, name).
 fn member_of(u: &tl::types::User) -> bia_mcp::members::Member {
-    let name = [u.first_name.as_deref(), u.last_name.as_deref()].into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let name = [u.first_name.as_deref(), u.last_name.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     let name = match u.username.as_deref().filter(|s| !s.is_empty()) {
         Some(un) if name.is_empty() => format!("@{un}"),
         Some(un) => format!("{name} (@{un})"),
         None => name,
     };
-    bia_mcp::members::Member { id: format!("telegram:{}", u.id), name }
+    bia_mcp::members::Member {
+        id: format!("telegram:{}", u.id),
+        name,
+    }
 }
 
 /// Tell the agent who is in a group (bia left out; a big group only as partial).
@@ -2743,15 +3099,33 @@ async fn send_members(client: &Client, chat_id: i64, peer: Option<tl::enums::Pee
             return;
         }
     };
-    let me = my_user_id(client).await.map(|i| format!("telegram:{i}")).unwrap_or_default();
+    let me = my_user_id(client)
+        .await
+        .map(|i| format!("telegram:{i}"))
+        .unwrap_or_default();
     let full = list.len() >= limit;
     let members: Vec<bia_mcp::members::Member> = list.iter().map(|p| member_of(&p.user)).collect();
-    let snap = bia_mcp::members::Snapshot::new(&format!("telegram:{chat_id}"), "", members, &me, if full { bia_mcp::members::MAX_LISTED + 1 } else { 0 });
+    let snap = bia_mcp::members::Snapshot::new(
+        &format!("telegram:{chat_id}"),
+        "",
+        members,
+        &me,
+        if full {
+            bia_mcp::members::MAX_LISTED + 1
+        } else {
+            0
+        },
+    );
     Tg::global().members(&snap);
 }
 
 /// A service message that adds or removes members: tell the agent. Returns whether it was one.
-async fn member_action(client: &Client, chat_id: i64, actor: i64, action: &tl::enums::MessageAction) -> bool {
+async fn member_action(
+    client: &Client,
+    chat_id: i64,
+    actor: i64,
+    action: &tl::enums::MessageAction,
+) -> bool {
     use tl::enums::MessageAction as A;
     let (op, ids): (&str, Vec<i64>) = match action {
         A::ChatAddUser(a) => ("join", a.users.clone()),
@@ -2761,14 +3135,23 @@ async fn member_action(client: &Client, chat_id: i64, actor: i64, action: &tl::e
     };
     let channel = format!("telegram:{chat_id}");
     let me = my_user_id(client).await.unwrap_or(0);
-    let by = if actor != 0 { format!("telegram:{actor}") } else { String::new() };
+    let by = if actor != 0 {
+        format!("telegram:{actor}")
+    } else {
+        String::new()
+    };
     for id in ids.into_iter().filter(|&i| i != 0) {
         if id == me {
             // bia itself was added or removed: list the group again at its next message
             bia_mcp::members::tracker().forget(&channel);
             continue;
         }
-        let name = match client.get_users_by_id(&[id]).await.ok().and_then(|u| u.into_iter().flatten().next()) {
+        let name = match client
+            .get_users_by_id(&[id])
+            .await
+            .ok()
+            .and_then(|u| u.into_iter().flatten().next())
+        {
             Some(u) => match &u.raw {
                 tl::enums::User::User(x) => member_of(x).name,
                 _ => String::new(),
@@ -2829,8 +3212,13 @@ async fn resolve_target_async(
 /// with messages, dialogs, contacts and resolves. When it is missing, the contact list
 /// and the recent dialogs are loaded (they carry it); if it is still missing, the model
 /// is told how to get it.
-async fn ensure_access(client: &Client, peer: &tl::enums::Peer, chat_id: i64) -> Result<(), String> {
-    if matches!(peer, tl::enums::Peer::Chat(_)) || client.resolve_to_input_peer(peer).await.is_ok() {
+async fn ensure_access(
+    client: &Client,
+    peer: &tl::enums::Peer,
+    chat_id: i64,
+) -> Result<(), String> {
+    if matches!(peer, tl::enums::Peer::Chat(_)) || client.resolve_to_input_peer(peer).await.is_ok()
+    {
         return Ok(());
     }
     let _ = client.get_contacts().await;
@@ -2904,13 +3292,20 @@ fn is_voice_file(p: &Path) -> bool {
 /// Duration and waveform of an audio file (zero and none if it cannot be decoded).
 fn voice_meta(p: &Path) -> (f32, Vec<u8>) {
     match bia_speech::audio::decode_file(p) {
-        Ok(x) if !x.is_empty() => (x.len() as f32 / 16_000.0, bia_speech::audio::telegram_waveform(&x)),
+        Ok(x) if !x.is_empty() => (
+            x.len() as f32 / 16_000.0,
+            bia_speech::audio::telegram_waveform(&x),
+        ),
         _ => (0.0, vec![]),
     }
 }
 
 /// An uploaded OGG/Opus file as a Telegram voice message (voice bubble, not a file).
-fn voice_media(uploaded: &ferogram::media::UploadedFile, secs: f32, waveform: Vec<u8>) -> tl::enums::InputMedia {
+fn voice_media(
+    uploaded: &ferogram::media::UploadedFile,
+    secs: f32,
+    waveform: Vec<u8>,
+) -> tl::enums::InputMedia {
     let mut media = uploaded.as_auto_media();
     if let tl::enums::InputMedia::UploadedDocument(d) = &mut media {
         d.mime_type = "audio/ogg".into();
@@ -2935,7 +3330,11 @@ fn voice_media(uploaded: &ferogram::media::UploadedFile, secs: f32, waveform: Ve
 
 fn is_audio(rel: &str) -> bool {
     let l = rel.to_ascii_lowercase();
-    [".ogg", ".oga", ".opus", ".wav", ".mp3", ".m4a", ".aac", ".flac", ".webm"].iter().any(|e| l.ends_with(e))
+    [
+        ".ogg", ".oga", ".opus", ".wav", ".mp3", ".m4a", ".aac", ".flac", ".webm",
+    ]
+    .iter()
+    .any(|e| l.ends_with(e))
 }
 
 /// A received voice/audio message for the model: `[voice message, 4.2s, whisper-base 1.3s] [speech ru] …`, then
@@ -2977,11 +3376,7 @@ fn read_bans() -> HashSet<i64> {
     };
     v.get("chats")
         .and_then(|c| c.as_array())
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.as_i64())
-                .collect::<HashSet<_>>()
-        })
+        .map(|a| a.iter().filter_map(|x| x.as_i64()).collect::<HashSet<_>>())
         .unwrap_or_default()
 }
 
@@ -3033,10 +3428,20 @@ fn held_inbound() -> &'static Mutex<Vec<Held>> {
 
 fn hold_inbound(identity: &str, channel: &str, id: &str, text: &str, issued: i64) {
     // held ones reach the agent later: keep when they came even without Telegram's date
-    let issued = if issued > 0 { issued } else { now_secs() as i64 };
+    let issued = if issued > 0 {
+        issued
+    } else {
+        now_secs() as i64
+    };
     if let Ok(mut h) = held_inbound().lock() {
         if h.len() < 500 {
-            h.push((identity.to_string(), channel.to_string(), id.to_string(), text.to_string(), issued));
+            h.push((
+                identity.to_string(),
+                channel.to_string(),
+                id.to_string(),
+                text.to_string(),
+                issued,
+            ));
         }
     }
 }
@@ -3050,7 +3455,11 @@ pub(crate) async fn until_cancelled(cancelled: &dyn Fn() -> bool) {
 }
 
 fn id_note(ids: &[i32]) -> String {
-    let ids: Vec<String> = ids.iter().filter(|i| **i > 0).map(|i| i.to_string()).collect();
+    let ids: Vec<String> = ids
+        .iter()
+        .filter(|i| **i > 0)
+        .map(|i| i.to_string())
+        .collect();
     if ids.is_empty() {
         String::new()
     } else {
@@ -3063,13 +3472,20 @@ mod shared_tests {
     use super::*;
 
     fn geo(lat: f64, long: f64) -> tl::enums::GeoPoint {
-        tl::enums::GeoPoint::GeoPoint(tl::types::GeoPoint { long, lat, access_hash: 0, accuracy_radius: Some(15) })
+        tl::enums::GeoPoint::GeoPoint(tl::types::GeoPoint {
+            long,
+            lat,
+            access_hash: 0,
+            accuracy_radius: Some(15),
+        })
     }
 
     #[test]
     fn locations_and_contacts_become_text() {
         use tl::enums::MessageMedia as M;
-        let pin = M::Geo(tl::types::MessageMediaGeo { geo: geo(52.520008, 13.404954) });
+        let pin = M::Geo(tl::types::MessageMediaGeo {
+            geo: geo(52.520008, 13.404954),
+        });
         assert_eq!(
             shared_text(&pin).unwrap(),
             "[location] 52.520008, 13.404954 (±15 m) https://maps.google.com/?q=52.520008,13.404954"
@@ -3082,9 +3498,18 @@ mod shared_tests {
             venue_id: String::new(),
             venue_type: String::new(),
         });
-        assert!(shared_text(&venue).unwrap().starts_with("[location] Eiffel Tower, Champ de Mars — 48.858400, 2.294500"));
-        let live = M::GeoLive(tl::types::MessageMediaGeoLive { geo: geo(1.0, 2.0), heading: None, period: 3600, proximity_notification_radius: None });
-        assert!(shared_text(&live).unwrap().contains("[live location] 1.000000, 2.000000 (±15 m) (sharing live for 1 h)"));
+        assert!(shared_text(&venue)
+            .unwrap()
+            .starts_with("[location] Eiffel Tower, Champ de Mars — 48.858400, 2.294500"));
+        let live = M::GeoLive(tl::types::MessageMediaGeoLive {
+            geo: geo(1.0, 2.0),
+            heading: None,
+            period: 3600,
+            proximity_notification_radius: None,
+        });
+        assert!(shared_text(&live)
+            .unwrap()
+            .contains("[live location] 1.000000, 2.000000 (±15 m) (sharing live for 1 h)"));
         let contact = M::Contact(tl::types::MessageMediaContact {
             phone_number: "491701234567".into(),
             first_name: "Jane".into(),
@@ -3104,13 +3529,20 @@ mod shared_tests {
             user_id: 0,
         });
         assert_eq!(shared_text(&bare).unwrap(), "[contact] Bob, +15551234567");
-        assert!(shared_text(&M::Geo(tl::types::MessageMediaGeo { geo: tl::enums::GeoPoint::Empty })).is_none());
+        assert!(shared_text(&M::Geo(tl::types::MessageMediaGeo {
+            geo: tl::enums::GeoPoint::Empty
+        }))
+        .is_none());
     }
 
     #[test]
     fn live_share_timing() {
         let now = now_secs() as i32;
-        assert_eq!(live_until(now - 60, i32::MAX), (None, false), "until I stop");
+        assert_eq!(
+            live_until(now - 60, i32::MAX),
+            (None, false),
+            "until I stop"
+        );
         let (until, over) = live_until(now - 60, 3600);
         assert_eq!((until, over), (Some((now - 60 + 3600) as u64), false));
         // stopped early: Telegram shortens period to the time it ran

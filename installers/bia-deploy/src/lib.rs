@@ -16,8 +16,8 @@ mod check;
 mod disk;
 mod fmm;
 pub mod hf;
-pub mod lang;
 pub mod image;
+pub mod lang;
 mod local_files;
 pub mod release;
 pub mod remote;
@@ -26,14 +26,16 @@ mod write;
 
 pub use check::{test_model, Greeting};
 pub use disk::{list_removable, DiskInfo};
-pub use local_files::{LocalFiles, LOCAL_FILES_NAME};
 pub use fmm::{
     api_base, default_model, filter_models, fmm_config_json, is_deepseek_or_qwen_key, list_models,
-    probe_key, provider_for_key, starting_model, CloudModel, FmmInput, KeyGuide, ESP_FMM_REL, KEY_GUIDES, KEY_STEPS,
-    LOCAL_FMM_CANDIDATES, PROVIDERS,
+    probe_key, provider_for_key, starting_model, CloudModel, FmmInput, KeyGuide, ESP_FMM_REL,
+    KEY_GUIDES, KEY_STEPS, LOCAL_FMM_CANDIDATES, PROVIDERS,
 };
 pub use image::{build_image, ImageSources};
-pub use write::{parse_progress, write_stick, FlashOptions, ProgressFn, ESP_MODELS_REL, MODEL_HEADROOM};
+pub use local_files::{LocalFiles, LOCAL_FILES_NAME};
+pub use write::{
+    parse_progress, write_stick, FlashOptions, ProgressFn, ESP_MODELS_REL, MODEL_HEADROOM,
+};
 
 /// This app's own folder (ChatGPT registration, SSH keys and known servers, root
 /// certificates of the servers it set up). `BIA_DEPLOY_HOME` replaces it (tests).

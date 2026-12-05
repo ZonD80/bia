@@ -122,7 +122,8 @@ mod tests {
 
     #[test]
     fn shipped_catalog_parses() {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../flash/MCPs/lang/catalog.json");
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../flash/MCPs/lang/catalog.json");
         let c: Catalog = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
         assert!(c.languages.len() >= 99);
         let ru = &c.languages["ru"];
@@ -132,11 +133,17 @@ mod tests {
         assert!(c.voices.values().all(|v| if v.files.is_empty() {
             v.sha256.len() == 64 && v.size > 0 && v.url.starts_with("https://")
         } else {
-            v.url.is_empty() && v.files.iter().all(|f| f.sha256.len() == 64 && f.size > 0 && f.url.starts_with("https://"))
+            v.url.is_empty()
+                && v.files
+                    .iter()
+                    .all(|f| f.sha256.len() == 64 && f.size > 0 && f.url.starts_with("https://"))
         }));
         // English speaks with Phonon by default; the image's Piper voice is its fallback
         assert_eq!(c.languages["en"].default_voice, "phonon-31m-en");
-        assert!(c.languages["en"].voices.iter().any(|v| v == crate::registry::BUNDLED_VOICE));
+        assert!(c.languages["en"]
+            .voices
+            .iter()
+            .any(|v| v == crate::registry::BUNDLED_VOICE));
         // French, German, Spanish, Portuguese: Phonon too, in the image and in the catalog
         // (mirrored on bia's release) for images without it
         for (id, lang, _) in crate::registry::BUNDLED_PHONON_MORE {
@@ -149,13 +156,21 @@ mod tests {
         assert!(c.asr.values().all(|v| if v.files.is_empty() {
             v.sha256.len() == 64 && v.url.starts_with("https://")
         } else {
-            v.url.is_empty() && v.files.iter().all(|f| f.sha256.len() == 64 && f.size > 0 && f.url.starts_with("https://"))
+            v.url.is_empty()
+                && v.files
+                    .iter()
+                    .all(|f| f.sha256.len() == 64 && f.size > 0 && f.url.starts_with("https://"))
         }));
         let fa = &c.asr["shenava-fa"];
-        assert_eq!((fa.kind.as_str(), fa.langs.as_slice()), ("nemo_ctc", &["fa".to_string()][..]));
-        assert!(fa.files.iter().any(|f| f.url.ends_with("/model.onnx")) && fa.files.iter().any(|f| f.url.ends_with("/tokens.txt")));
+        assert_eq!(
+            (fa.kind.as_str(), fa.langs.as_slice()),
+            ("nemo_ctc", &["fa".to_string()][..])
+        );
+        assert!(
+            fa.files.iter().any(|f| f.url.ends_with("/model.onnx"))
+                && fa.files.iter().any(|f| f.url.ends_with("/tokens.txt"))
+        );
         assert!(fa.total_size() > 100_000_000);
         assert!(c.extras.contains_key("speaker-campplus"));
-
     }
 }

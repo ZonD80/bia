@@ -79,7 +79,15 @@ pub const KEY_GUIDES: &[KeyGuide] = &[
     },
 ];
 
-pub const PROVIDERS: &[&str] = &["openrouter", "openai", "anthropic", "gemini", "xai", "deepseek", "qwen"];
+pub const PROVIDERS: &[&str] = &[
+    "openrouter",
+    "openai",
+    "anthropic",
+    "gemini",
+    "xai",
+    "deepseek",
+    "qwen",
+];
 
 /// Provider implied by an API key's format, when the format alone settles it:
 /// OpenRouter `sk-or-`, Anthropic `sk-ant-`, Gemini `AIza`, xAI `xai-`, OpenAI `sk-proj-` /
@@ -95,7 +103,9 @@ pub fn provider_for_key(key: &str) -> Option<&'static str> {
         Some("xai")
     } else if k.starts_with("AIza") {
         Some("gemini")
-    } else if ["sk-proj-", "sk-svcacct-", "sk-admin-"].iter().any(|p| k.starts_with(p))
+    } else if ["sk-proj-", "sk-svcacct-", "sk-admin-"]
+        .iter()
+        .any(|p| k.starts_with(p))
         || (k.starts_with("sk-") && k.contains("T3BlbkFJ"))
     {
         Some("openai")
@@ -200,10 +210,15 @@ pub fn list_models(provider: &str, key: &str, base_url: &str) -> Result<Vec<Clou
         .into_iter()
         .map(|i| {
             // Gemini lists "models/gemini-…"; chat requests take the bare id
-            let id = i.id.strip_prefix("models/").map(str::to_string).unwrap_or(i.id);
+            let id =
+                i.id.strip_prefix("models/")
+                    .map(str::to_string)
+                    .unwrap_or(i.id);
             CloudModel {
                 name: i.display_name.or(i.name).unwrap_or_else(|| id.clone()),
-                ctx: i.context_length.map_or(0, |n| n.min(u32::MAX as u64) as u32),
+                ctx: i
+                    .context_length
+                    .map_or(0, |n| n.min(u32::MAX as u64) as u32),
                 id,
             }
         })
@@ -359,7 +374,10 @@ impl FmmInput {
         let detected = provider_for_key(&self.api_key);
         if p.is_empty() {
             if detected.is_none() && !is_deepseek_or_qwen_key(&self.api_key) {
-                bail!("cannot tell the provider from this key; set provider ({})", PROVIDERS.join(", "));
+                bail!(
+                    "cannot tell the provider from this key; set provider ({})",
+                    PROVIDERS.join(", ")
+                );
             }
             return Ok(());
         }
@@ -420,7 +438,11 @@ mod tests {
 
     #[test]
     fn starting_model_is_top_of_openrouters_list_only() {
-        let m = |id: &str| CloudModel { id: id.into(), name: id.into(), ctx: 1000 };
+        let m = |id: &str| CloudModel {
+            id: id.into(),
+            name: id.into(),
+            ctx: 1000,
+        };
         let list = [m("top/model"), m("x-ai/grok-4.6")];
         assert_eq!(starting_model("openrouter", &list).unwrap().id, "top/model");
         assert!(starting_model("openrouter", &[]).is_none());
@@ -460,7 +482,10 @@ mod tests {
         assert_eq!(provider_for_key(" sk-ant-api03-abc"), Some("anthropic"));
         assert_eq!(provider_for_key("xai-abc"), Some("xai"));
         assert_eq!(provider_for_key("AIzaSyA-abc"), Some("gemini"));
-        assert_eq!(input("google", "AIzaSyA-abc").normalize().provider, "gemini");
+        assert_eq!(
+            input("google", "AIzaSyA-abc").normalize().provider,
+            "gemini"
+        );
         assert_eq!(provider_for_key("sk-proj-abc"), Some("openai"));
         // Built at runtime: a literal sk-…T3BlbkFJ… trips GitHub secret scanning.
         let legacy_openai = format!("sk-abc{}{}xyz", "T3Blbk", "FJ");
@@ -472,7 +497,8 @@ mod tests {
         assert!(input("", ds).validate().is_ok());
         assert!(input("qwen", ds).validate().is_ok());
         let v: serde_json::Value =
-            serde_json::from_slice(&fmm_config_json(&input("", "sk-ant-api03-x")).unwrap()).unwrap();
+            serde_json::from_slice(&fmm_config_json(&input("", "sk-ant-api03-x")).unwrap())
+                .unwrap();
         assert_eq!(v["provider"], "anthropic");
         assert_eq!(v["model"], "claude-opus-4-6");
         assert!(input("openrouter", "sk-ant-api03-x").validate().is_err());

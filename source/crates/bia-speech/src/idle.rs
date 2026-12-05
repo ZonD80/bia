@@ -19,7 +19,10 @@ fn now_secs() -> u64 {
 }
 
 fn idle_secs() -> u64 {
-    std::env::var("BIA_SPEECH_IDLE_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_IDLE_SECS)
+    std::env::var("BIA_SPEECH_IDLE_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(DEFAULT_IDLE_SECS)
 }
 
 fn due(last: u64, now: u64, idle: u64) -> bool {
@@ -35,16 +38,21 @@ pub fn touch() {
         if idle == 0 {
             return;
         }
-        let _ = std::thread::Builder::new().name("speech-idle".into()).spawn(move || loop {
-            std::thread::sleep(CHECK_EVERY);
-            if due(LAST_USE.load(Ordering::Relaxed), now_secs(), idle) {
-                let n = crate::models::unload_unused() + crate::tts::unload_unused();
-                if n > 0 {
-                    trim();
-                    crate::diag::log("speech", format!("unloaded {n} idle model(s) after {idle}s without use"));
+        let _ = std::thread::Builder::new()
+            .name("speech-idle".into())
+            .spawn(move || loop {
+                std::thread::sleep(CHECK_EVERY);
+                if due(LAST_USE.load(Ordering::Relaxed), now_secs(), idle) {
+                    let n = crate::models::unload_unused() + crate::tts::unload_unused();
+                    if n > 0 {
+                        trim();
+                        crate::diag::log(
+                            "speech",
+                            format!("unloaded {n} idle model(s) after {idle}s without use"),
+                        );
+                    }
                 }
-            }
-        });
+            });
     });
 }
 
@@ -76,6 +84,9 @@ mod tests {
         assert!(!due(100, 399, 300));
         assert!(due(100, 400, 300));
         assert!(!due(100, 10_000, 0), "0 keeps models loaded");
-        assert!(!due(100, 50, 300), "clock never runs backwards into an unload");
+        assert!(
+            !due(100, 50, 300),
+            "clock never runs backwards into an unload"
+        );
     }
 }

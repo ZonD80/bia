@@ -52,13 +52,15 @@ pub fn init(p: Platform, on_event: fn(Value)) -> &'static Helper {
         on_event: OnceLock::new(),
     });
     let _ = h.on_event.set(on_event);
-    let _ = std::thread::Builder::new().name("meta-events".into()).spawn(move || {
-        while let Ok(ev) = rx.recv() {
-            if let Some(f) = get().on_event.get() {
-                f(ev);
+    let _ = std::thread::Builder::new()
+        .name("meta-events".into())
+        .spawn(move || {
+            while let Ok(ev) = rx.recv() {
+                if let Some(f) = get().on_event.get() {
+                    f(ev);
+                }
             }
-        }
-    });
+        });
     h
 }
 
@@ -69,11 +71,18 @@ fn max_script() -> Result<PathBuf, String> {
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // MCPs/max/bin/<arch>/bia-mcp-max → MCPs/max/bia_max.py
-    let script = exe.ancestors().nth(3).map(|d| d.join("bia_max.py")).unwrap_or_default();
+    let script = exe
+        .ancestors()
+        .nth(3)
+        .map(|d| d.join("bia_max.py"))
+        .unwrap_or_default();
     if script.is_file() {
         return Ok(script);
     }
-    Err(format!("{} is missing: the max MCP is incomplete; an OS update (carry_update) puts it back", script.display()))
+    Err(format!(
+        "{} is missing: the max MCP is incomplete; an OS update (carry_update) puts it back",
+        script.display()
+    ))
 }
 
 /// bia-meta: next to this binary, else in the messenger MCP (instagram shares it).
@@ -88,8 +97,17 @@ fn binary() -> Result<PathBuf, String> {
         return Ok(here);
     }
     // MCPs/<name>/bin/<arch>/ → MCPs/messenger/bin/<arch>/bia-meta
-    if let (Some(arch), Some(mcps)) = (dir.file_name(), dir.parent().and_then(|b| b.parent()).and_then(|m| m.parent())) {
-        let shared = mcps.join("messenger").join("bin").join(arch).join("bia-meta");
+    if let (Some(arch), Some(mcps)) = (
+        dir.file_name(),
+        dir.parent()
+            .and_then(|b| b.parent())
+            .and_then(|m| m.parent()),
+    ) {
+        let shared = mcps
+            .join("messenger")
+            .join("bin")
+            .join(arch)
+            .join("bia-meta");
         if shared.is_file() {
             return Ok(shared);
         }
@@ -144,22 +162,28 @@ impl Helper {
         let stdin = child.stdin.take().ok_or("no stdin")?;
         *g = Some(Proc { child, stdin, gen });
         drop(g);
-        let _ = std::thread::Builder::new().name("meta-out".into()).spawn(move || {
-            for line in BufReader::new(stdout).lines() {
-                let Ok(line) = line else { break };
-                let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-                get().incoming(v);
-            }
-            get().died(gen);
-        });
-        let _ = std::thread::Builder::new().name("meta-err".into()).spawn(move || {
-            for line in BufReader::new(stderr).lines() {
-                let Ok(line) = line else { break };
-                // all of it (a panic's stack too) into logs/mcp-<platform>.log
-                eprintln!("{}: {line}", get().p.helper());
-                warn_line(&line);
-            }
-        });
+        let _ = std::thread::Builder::new()
+            .name("meta-out".into())
+            .spawn(move || {
+                for line in BufReader::new(stdout).lines() {
+                    let Ok(line) = line else { break };
+                    let Ok(v) = serde_json::from_str::<Value>(&line) else {
+                        continue;
+                    };
+                    get().incoming(v);
+                }
+                get().died(gen);
+            });
+        let _ = std::thread::Builder::new()
+            .name("meta-err".into())
+            .spawn(move || {
+                for line in BufReader::new(stderr).lines() {
+                    let Ok(line) = line else { break };
+                    // all of it (a panic's stack too) into logs/mcp-<platform>.log
+                    eprintln!("{}: {line}", get().p.helper());
+                    warn_line(&line);
+                }
+            });
         Ok(())
     }
 
@@ -173,8 +197,12 @@ impl Helper {
             let _ = self.events.send(v);
             return;
         }
-        let Some(id) = v.get("id").and_then(Value::as_u64) else { return };
-        let Some(tx) = self.pending.lock().unwrap().remove(&id) else { return };
+        let Some(id) = v.get("id").and_then(Value::as_u64) else {
+            return;
+        };
+        let Some(tx) = self.pending.lock().unwrap().remove(&id) else {
+            return;
+        };
         let reply = match v.get("error").and_then(Value::as_str) {
             Some(e) => Err(e.to_string()),
             None => Ok(v.get("result").cloned().unwrap_or(Value::Null)),
@@ -192,7 +220,10 @@ impl Helper {
             }
         }
         for (_, tx) in self.pending.lock().unwrap().drain() {
-            let _ = tx.send(Err(format!("{} stopped (it is restarted by itself); try again", self.p.helper())));
+            let _ = tx.send(Err(format!(
+                "{} stopped (it is restarted by itself); try again",
+                self.p.helper()
+            )));
         }
         crate::inbound::log(&format!("{}: {} stopped", self.p.name(), self.p.helper()));
     }
@@ -207,7 +238,9 @@ impl Helper {
         let wrote = {
             let mut g = self.proc_.lock().unwrap();
             match g.as_mut() {
-                Some(p) => writeln!(p.stdin, "{line}").and_then(|_| p.stdin.flush()).map_err(|e| e.to_string()),
+                Some(p) => writeln!(p.stdin, "{line}")
+                    .and_then(|_| p.stdin.flush())
+                    .map_err(|e| e.to_string()),
                 None => Err(format!("{} is not running", self.p.helper())),
             }
         };
@@ -256,7 +289,9 @@ pub const LONG: Duration = Duration::from_secs(16 * 60);
 /// The helper logs on stderr (kept in the MCP's log); warnings and errors also reach the
 /// agent console (rate limited).
 fn warn_line(line: &str) {
-    let important = [" WRN ", " ERR ", " FTL ", "panic", "Traceback"].iter().any(|k| line.contains(k));
+    let important = [" WRN ", " ERR ", " FTL ", "panic", "Traceback"]
+        .iter()
+        .any(|k| line.contains(k));
     if !important {
         return;
     }

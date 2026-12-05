@@ -124,14 +124,27 @@ impl Daemon {
     }
 
     fn add(&self, mut e: Entry) {
-        let key = format!("{}/{}/{}", e.id, e.kind, if e.kind == "edit" { e.text.as_str() } else { "" });
+        let key = format!(
+            "{}/{}/{}",
+            e.id,
+            e.kind,
+            if e.kind == "edit" {
+                e.text.as_str()
+            } else {
+                ""
+            }
+        );
         let p = self.profile();
         let mut ib = self.inbox.lock().unwrap();
         if !ib.seen.insert(key) {
             return;
         }
         e.seq = ib.entries.last().map(|x| x.seq).unwrap_or(0) + 1;
-        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(p.path("inbox.jsonl")) {
+        if let Ok(mut f) = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(p.path("inbox.jsonl"))
+        {
             let _ = writeln!(f, "{}", serde_json::to_string(&e).unwrap_or_default());
         }
         ib.entries.push(e);
@@ -141,7 +154,13 @@ impl Daemon {
     /// What came after `consumer`'s cursor, waiting up to `wait` for something. `alive` says
     /// whether whoever asked is still there: a waiter that left (its command was stopped, its
     /// chat closed) takes nothing, so the next message is not handed to nobody.
-    fn take(&self, consumer: &str, peek: bool, wait: Option<Duration>, alive: &dyn Fn() -> bool) -> Vec<Entry> {
+    fn take(
+        &self,
+        consumer: &str,
+        peek: bool,
+        wait: Option<Duration>,
+        alive: &dyn Fn() -> bool,
+    ) -> Vec<Entry> {
         let end = wait.map(|w| Instant::now() + w);
         let mut ib = self.inbox.lock().unwrap();
         loop {
@@ -150,17 +169,26 @@ impl Daemon {
             }
             let cur = ib.cursors.get(consumer).copied().unwrap_or(0);
             let out: Vec<Entry> = ib.entries.iter().filter(|e| e.seq > cur).cloned().collect();
-            if !out.is_empty() || end.is_none_or(|t| Instant::now() >= t) || self.stop.load(Ordering::Relaxed) {
+            if !out.is_empty()
+                || end.is_none_or(|t| Instant::now() >= t)
+                || self.stop.load(Ordering::Relaxed)
+            {
                 if !peek {
                     let upto = ib.entries.last().map(|e| e.seq).unwrap_or(0);
                     if upto > cur {
                         ib.cursors.insert(consumer.to_string(), upto);
-                        let _ = fs::write(self.profile().path("cursors.json"), serde_json::to_vec(&ib.cursors).unwrap_or_default());
+                        let _ = fs::write(
+                            self.profile().path("cursors.json"),
+                            serde_json::to_vec(&ib.cursors).unwrap_or_default(),
+                        );
                     }
                 }
                 return out;
             }
-            let left = end.unwrap().saturating_duration_since(Instant::now()).min(Duration::from_secs(1));
+            let left = end
+                .unwrap()
+                .saturating_duration_since(Instant::now())
+                .min(Duration::from_secs(1));
             ib = self.cv.wait_timeout(ib, left).unwrap().0;
         }
     }
@@ -173,13 +201,22 @@ impl Daemon {
 
     fn save_outbox(&self) {
         let ob = self.outbox.lock().unwrap();
-        let v: Vec<Value> = ob.iter().map(|(cid, o)| json!({"cid": cid, "action": o.action, "files": o.files})).collect();
-        let _ = fs::write(self.profile().path("outbox.json"), serde_json::to_vec_pretty(&v).unwrap_or_default());
+        let v: Vec<Value> = ob
+            .iter()
+            .map(|(cid, o)| json!({"cid": cid, "action": o.action, "files": o.files}))
+            .collect();
+        let _ = fs::write(
+            self.profile().path("outbox.json"),
+            serde_json::to_vec_pretty(&v).unwrap_or_default(),
+        );
     }
 
     fn save_link(&self) {
         let lf = self.lf.lock().unwrap().clone();
-        let _ = fs::write(self.profile().path("link.json"), serde_json::to_vec_pretty(&lf).unwrap_or_default());
+        let _ = fs::write(
+            self.profile().path("link.json"),
+            serde_json::to_vec_pretty(&lf).unwrap_or_default(),
+        );
     }
 
     fn conn(&self) -> Option<Arc<Conn>> {
@@ -188,14 +225,20 @@ impl Daemon {
 
     /// Send an action now (when the link is up) and wait for its ack.
     fn ask(&self, mut action: Value, wait: Duration) -> Result<Value> {
-        let conn = self.conn().ok_or_else(|| anyhow!("not connected to the bia now (bia-bridge status)"))?;
+        let conn = self
+            .conn()
+            .ok_or_else(|| anyhow!("not connected to the bia now (bia-bridge status)"))?;
         let cid = format!("q{}", random_hex(6));
         action["cid"] = json!(cid);
         conn.json(&action)?;
         let end = Instant::now() + wait;
         loop {
             if let Some(a) = self.acks.lock().unwrap().remove(&cid) {
-                return if a["ok"] == true { Ok(a["r"].clone()) } else { Err(anyhow!("{}", a["error"].as_str().unwrap_or("refused"))) };
+                return if a["ok"] == true {
+                    Ok(a["r"].clone())
+                } else {
+                    Err(anyhow!("{}", a["error"].as_str().unwrap_or("refused")))
+                };
             }
             if Instant::now() >= end {
                 bail!("the bia did not answer in time");
@@ -215,26 +258,56 @@ pub fn run(agent: &str, name: &str) -> Result<()> {
     let port = listener.local_addr()?.port();
     let token = random_hex(24);
     let mut ib = Inbox::default();
-    for l in fs::read_to_string(p.path("inbox.jsonl")).unwrap_or_default().lines() {
+    for l in fs::read_to_string(p.path("inbox.jsonl"))
+        .unwrap_or_default()
+        .lines()
+    {
         if let Ok(e) = serde_json::from_str::<Entry>(l) {
-            ib.seen.insert(format!("{}/{}/{}", e.id, e.kind, if e.kind == "edit" { e.text.as_str() } else { "" }));
+            ib.seen.insert(format!(
+                "{}/{}/{}",
+                e.id,
+                e.kind,
+                if e.kind == "edit" {
+                    e.text.as_str()
+                } else {
+                    ""
+                }
+            ));
             ib.entries.push(e);
         }
     }
-    ib.cursors = fs::read(p.path("cursors.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    ib.cursors = fs::read(p.path("cursors.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
     let outbox: Vec<(String, Out)> = fs::read(p.path("outbox.json"))
         .ok()
         .and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok())
         .unwrap_or_default()
         .into_iter()
-        .filter_map(|v| Some((v["cid"].as_str()?.to_string(), serde_json::from_value(v).ok()?)))
+        .filter_map(|v| {
+            Some((
+                v["cid"].as_str()?.to_string(),
+                serde_json::from_value(v).ok()?,
+            ))
+        })
         .collect();
-    let mut lf: LinkFile = fs::read(p.path("link.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut lf: LinkFile = fs::read(p.path("link.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
     if lf.instance.is_empty() {
         lf.instance = random_hex(8);
     }
-    let texts = fs::read(p.path("msgs.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    let log = fs::OpenOptions::new().create(true).append(true).open(p.path("daemon.log")).ok();
+    let texts = fs::read(p.path("msgs.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let log = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(p.path("daemon.log"))
+        .ok();
     let d = Arc::new(Daemon {
         p: Mutex::new(p.clone()),
         inbox: Mutex::new(ib),
@@ -281,7 +354,8 @@ fn serve(d: Arc<Daemon>, conn: TcpStream, token: &str) {
         return;
     }
     let reply = match serde_json::from_str::<Value>(&line) {
-        Ok(v) if v["token"].as_str() == Some(token) => match handle(&d, &v, &|| still_there(&conn)) {
+        Ok(v) if v["token"].as_str() == Some(token) => match handle(&d, &v, &|| still_there(&conn))
+        {
             Ok(r) => r,
             Err(e) => json!({"ok": false, "error": format!("{e:#}")}),
         },
@@ -293,7 +367,8 @@ fn serve(d: Arc<Daemon>, conn: TcpStream, token: &str) {
         d.stop.store(true, Ordering::Relaxed);
         d.cv.notify_all();
         if let Some(c) = d.conn() {
-            let _ = c.json(&json!({"t": "bye", "reason": "shutdown", "why": "the bridge was stopped"}));
+            let _ =
+                c.json(&json!({"t": "bye", "reason": "shutdown", "why": "the bridge was stopped"}));
             c.tls.shutdown();
         }
         let _ = fs::remove_file(d.profile().path("daemon.json"));
@@ -318,12 +393,16 @@ fn still_there(conn: &TcpStream) -> bool {
 }
 
 fn v_is_stop(line: &str) -> bool {
-    serde_json::from_str::<Value>(line).map(|v| v["op"] == "stop").unwrap_or(false)
+    serde_json::from_str::<Value>(line)
+        .map(|v| v["op"] == "stop")
+        .unwrap_or(false)
 }
 
 fn handle(d: &Arc<Daemon>, v: &Value, alive: &dyn Fn() -> bool) -> Result<Value> {
     let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
-    let consumer = Some(s("consumer")).filter(|c| !c.is_empty()).unwrap_or_else(|| "default".into());
+    let consumer = Some(s("consumer"))
+        .filter(|c| !c.is_empty())
+        .unwrap_or_else(|| "default".into());
     match v["op"].as_str().unwrap_or("") {
         "ping" => Ok(json!({"ok": true, "pid": std::process::id()})),
         "stop" => Ok(json!({"ok": true})),
@@ -342,19 +421,31 @@ fn handle(d: &Arc<Daemon>, v: &Value, alive: &dyn Fn() -> bool) -> Result<Value>
                 "bridge_version": env!("CARGO_PKG_VERSION"),
             }))
         }
-        "read" => Ok(json!({"ok": true, "messages": d.take(&consumer, v["peek"] == true, None, alive)})),
+        "read" => {
+            Ok(json!({"ok": true, "messages": d.take(&consumer, v["peek"] == true, None, alive)}))
+        }
         "wait" => {
             let t = v["timeout"].as_u64().unwrap_or(300).min(3600);
-            Ok(json!({"ok": true, "messages": d.take(&consumer, false, Some(Duration::from_secs(t)), alive)}))
+            Ok(
+                json!({"ok": true, "messages": d.take(&consumer, false, Some(Duration::from_secs(t)), alive)}),
+            )
         }
         "send" => {
-            let files: Vec<String> = v["files"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect();
+            let files: Vec<String> = v["files"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect();
             let (id, sent) = send(d, &s("text"), &files, &s("reply_to"))?;
             Ok(json!({"ok": true, "id": id, "sent": sent}))
         }
         "history" => {
             let limit = v["limit"].as_u64().unwrap_or(20).clamp(1, 200);
-            let r = d.ask(json!({"t": "hist", "limit": limit}), Duration::from_secs(30))?;
+            let r = d.ask(
+                json!({"t": "hist", "limit": limit}),
+                Duration::from_secs(30),
+            )?;
             Ok(json!({"ok": true, "messages": r["messages"]}))
         }
         other => Err(anyhow!("unknown op {other}")),
@@ -371,7 +462,10 @@ fn send(d: &Arc<Daemon>, text: &str, files: &[String], reply_to: &str) -> Result
         let path = PathBuf::from(f);
         let data_len = fs::metadata(&path).map_err(|e| anyhow!("{f}: {e}"))?.len();
         let fid = sha256_file(&path).map_err(|e| anyhow!("{f}: {e}"))?;
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "file".into());
         offered.push(json!({"fid": fid, "name": name, "size": data_len}));
         // the bia pulls it after it acknowledged the message: remember where it is
         remember_sent(d, &fid, f);
@@ -385,7 +479,13 @@ fn send(d: &Arc<Daemon>, text: &str, files: &[String], reply_to: &str) -> Result
         action["reply_to"] = json!(reply_to);
     }
     let cid = format!("o{}", random_hex(6));
-    d.outbox.lock().unwrap().push((cid.clone(), Out { action: action.clone(), files: map }));
+    d.outbox.lock().unwrap().push((
+        cid.clone(),
+        Out {
+            action: action.clone(),
+            files: map,
+        },
+    ));
     d.save_outbox();
     let Some(conn) = d.conn() else {
         return Ok((id, false));
@@ -414,7 +514,12 @@ fn sha256_file(p: &std::path::Path) -> std::io::Result<String> {
         }
         ctx.update(&buf[..n]);
     }
-    Ok(ctx.finish().as_ref().iter().map(|x| format!("{x:02x}")).collect())
+    Ok(ctx
+        .finish()
+        .as_ref()
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect())
 }
 
 // ---- the link with the bia ----
@@ -443,11 +548,39 @@ fn link_loop(d: Arc<Daemon>) {
                 };
                 if p.state != "pending" {
                     let text = match p.state.as_str() {
-                        "active" => format!("[bridge] {} approved this client as {}.{}", p.name, p.identity, if p.message.is_empty() { String::new() } else { format!(" Its owner's message: {}", p.message) }),
-                        "denied" => format!("[bridge] {} denied the request.{}", p.name, if p.message.is_empty() { String::new() } else { format!(" Reason: {}", p.message) }),
-                        other => format!("[bridge] the request at {} is {other}; connect again to ask anew.", p.name),
+                        "active" => format!(
+                            "[bridge] {} approved this client as {}.{}",
+                            p.name,
+                            p.identity,
+                            if p.message.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" Its owner's message: {}", p.message)
+                            }
+                        ),
+                        "denied" => format!(
+                            "[bridge] {} denied the request.{}",
+                            p.name,
+                            if p.message.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" Reason: {}", p.message)
+                            }
+                        ),
+                        other => format!(
+                            "[bridge] the request at {} is {other}; connect again to ask anew.",
+                            p.name
+                        ),
                     };
-                    d.add(Entry { seq: 0, id: format!("request-{}", p.request), ts: now_secs(), kind: "note".into(), text, files: vec![], reply_to: None });
+                    d.add(Entry {
+                        seq: 0,
+                        id: format!("request-{}", p.request),
+                        ts: now_secs(),
+                        kind: "note".into(),
+                        text,
+                        files: vec![],
+                        reply_to: None,
+                    });
                 }
                 *d.p.lock().unwrap() = p;
                 sleep_unless_stopped(&d, Duration::from_secs(wait.max(1)));
@@ -474,7 +607,10 @@ fn link_loop(d: Arc<Daemon>) {
                         wait = 30;
                     }
                     Ok(Some(reason)) if reason == "banned" => {
-                        set_err(&d, "the bia banned this client; it tries again every 10 minutes");
+                        set_err(
+                            &d,
+                            "the bia banned this client; it tries again every 10 minutes",
+                        );
                         wait = 600;
                     }
                     Ok(_) => {}
@@ -495,15 +631,36 @@ fn link_loop(d: Arc<Daemon>) {
 /// The bia's `bye` names another port: its web app answers there after its restart. The
 /// profile follows (same host, same pinned CA), and the agent is told.
 fn moved(d: &Daemon, bye: &Value) {
-    let Some(port) = bye["port"].as_u64().and_then(|p| u16::try_from(p).ok()) else { return };
+    let Some(port) = bye["port"].as_u64().and_then(|p| u16::try_from(p).ok()) else {
+        return;
+    };
     let mut p = d.profile();
-    let Ok(Some(url)) = bia_pki::client::with_port(&p.url, port) else { return };
+    let Ok(Some(url)) = bia_pki::client::with_port(&p.url, port) else {
+        return;
+    };
     p.url = url.clone();
     if let Err(e) = p.save() {
-        set_err(d, &format!("{} moved to {url}, but the profile was not saved: {e:#}", p.name));
+        set_err(
+            d,
+            &format!(
+                "{} moved to {url}, but the profile was not saved: {e:#}",
+                p.name
+            ),
+        );
     }
-    let text = format!("[bridge] {} moved its web app to {url}; this client follows it there.", p.name);
-    d.add(Entry { seq: 0, id: format!("moved-{port}-{}", now_secs()), ts: now_secs(), kind: "note".into(), text, files: vec![], reply_to: None });
+    let text = format!(
+        "[bridge] {} moved its web app to {url}; this client follows it there.",
+        p.name
+    );
+    d.add(Entry {
+        seq: 0,
+        id: format!("moved-{port}-{}", now_secs()),
+        ts: now_secs(),
+        kind: "note".into(),
+        text,
+        files: vec![],
+        reply_to: None,
+    });
     d.log(&format!("the bia moved to {url}"));
     *d.p.lock().unwrap() = p;
 }
@@ -520,18 +677,29 @@ fn run_link(d: &Arc<Daemon>, p: &Profile) -> Result<Option<String>> {
     let mut ws = link::ws_connect(p)?;
     // the bia pings every 5 s when idle: 15 s of silence is a dead link
     let _ = ws.tls.set_read_timeout(Some(Duration::from_secs(15)));
-    let conn = Arc::new(Conn { tls: ws.tls.clone(), w: Mutex::new(()) });
+    let conn = Arc::new(Conn {
+        tls: ws.tls.clone(),
+        w: Mutex::new(()),
+    });
     let lf = d.lf.lock().unwrap().clone();
     conn.json(&json!({"t": "hello", "proto": 3, "name": p.identity, "ver": env!("CARGO_PKG_VERSION"), "instance": lf.instance, "rx": lf.rx}))?;
     let (op, b) = ws.recv()?;
-    let mut hello: Value = if op == 1 { serde_json::from_slice(&b)? } else { bail!("no hello") };
+    let mut hello: Value = if op == 1 {
+        serde_json::from_slice(&b)?
+    } else {
+        bail!("no hello")
+    };
     if hello["t"] == "challenge" {
         // the bia proves it holds the CA we pinned, then we sign in with our key
         let (ca, cert, key) = p.creds()?;
         let auth = bia_pki::signin::answer_challenge(&ca, &cert, &key, &ws.exporter, &hello)?;
         conn.json(&auth)?;
         let (op, b) = ws.recv()?;
-        hello = if op == 1 { serde_json::from_slice(&b)? } else { bail!("no hello") };
+        hello = if op == 1 {
+            serde_json::from_slice(&b)?
+        } else {
+            bail!("no hello")
+        };
     }
     if hello["t"] == "bye" {
         moved(d, &hello);
@@ -580,7 +748,9 @@ fn run_link(d: &Arc<Daemon>, p: &Profile) -> Result<Option<String>> {
             let (op, b) = ws.recv()?;
             match op {
                 1 => {
-                    let Ok(v) = serde_json::from_slice::<Value>(&b) else { continue };
+                    let Ok(v) = serde_json::from_slice::<Value>(&b) else {
+                        continue;
+                    };
                     match v["t"].as_str().unwrap_or("") {
                         "m" => {
                             take_msg(d, &conn, p, &v["m"]);
@@ -610,7 +780,18 @@ fn run_link(d: &Arc<Daemon>, p: &Profile) -> Result<Option<String>> {
                         "ack" => {
                             let cid = v["cid"].as_str().unwrap_or("").to_string();
                             if v["ok"] != true && cid.starts_with('o') {
-                                d.add(Entry { seq: 0, id: format!("refused-{cid}"), ts: now_secs(), kind: "note".into(), text: format!("[bridge] the bia refused a message of yours: {}", v["error"].as_str().unwrap_or("")), files: vec![], reply_to: None });
+                                d.add(Entry {
+                                    seq: 0,
+                                    id: format!("refused-{cid}"),
+                                    ts: now_secs(),
+                                    kind: "note".into(),
+                                    text: format!(
+                                        "[bridge] the bia refused a message of yours: {}",
+                                        v["error"].as_str().unwrap_or("")
+                                    ),
+                                    files: vec![],
+                                    reply_to: None,
+                                });
                             }
                             let n = d.outbox.lock().unwrap().len();
                             d.outbox.lock().unwrap().retain(|(c, _)| *c != cid);
@@ -661,7 +842,10 @@ fn take_msg(d: &Arc<Daemon>, conn: &Arc<Conn>, p: &Profile, m: &Value) {
     }
     let text = m["text"].as_str().unwrap_or("").to_string();
     let old = d.texts.lock().unwrap().insert(id.clone(), text.clone());
-    let _ = fs::write(p.path("msgs.json"), serde_json::to_vec(&*d.texts.lock().unwrap()).unwrap_or_default());
+    let _ = fs::write(
+        p.path("msgs.json"),
+        serde_json::to_vec(&*d.texts.lock().unwrap()).unwrap_or_default(),
+    );
     let kind = match old {
         None => "msg",
         Some(o) if o != text => "edit",
@@ -683,7 +867,13 @@ fn take_msg(d: &Arc<Daemon>, conn: &Arc<Conn>, p: &Profile, m: &Value) {
     let dir = p.dir().join("files");
     let mut fids = HashSet::new();
     for a in m["files"].as_array().into_iter().flatten() {
-        let name = a["name"].as_str().unwrap_or("file").rsplit(['/', '\\']).next().unwrap_or("file").to_string();
+        let name = a["name"]
+            .as_str()
+            .unwrap_or("file")
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or("file")
+            .to_string();
         let dest = dir.join(format!("{id}-{name}"));
         e.files.push(dest.display().to_string());
         let fid = a["fid"].as_str().unwrap_or("").to_string();
@@ -694,7 +884,10 @@ fn take_msg(d: &Arc<Daemon>, conn: &Arc<Conn>, p: &Profile, m: &Value) {
         let part = dir.join(".part").join(&fid);
         let _ = fs::create_dir_all(part.parent().unwrap());
         let have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-        d.pulls.lock().unwrap().insert(fid.clone(), Pull { part, dest, size });
+        d.pulls
+            .lock()
+            .unwrap()
+            .insert(fid.clone(), Pull { part, dest, size });
         fids.insert(fid.clone());
         if size == 0 {
             continue;
@@ -705,11 +898,25 @@ fn take_msg(d: &Arc<Daemon>, conn: &Arc<Conn>, p: &Profile, m: &Value) {
         d.add(e);
         return;
     }
-    d.waiting.lock().unwrap().push(Waiting { entry: e, fids: fids.clone() });
+    d.waiting.lock().unwrap().push(Waiting {
+        entry: e,
+        fids: fids.clone(),
+    });
     for fid in fids {
-        let empty = d.pulls.lock().unwrap().get(&fid).is_some_and(|p| p.size == 0);
+        let empty = d
+            .pulls
+            .lock()
+            .unwrap()
+            .get(&fid)
+            .is_some_and(|p| p.size == 0);
         if empty {
-            let part = d.pulls.lock().unwrap().get(&fid).map(|p| p.part.clone()).unwrap();
+            let part = d
+                .pulls
+                .lock()
+                .unwrap()
+                .get(&fid)
+                .map(|p| p.part.clone())
+                .unwrap();
             let _ = fs::write(&part, b"");
             finish(d, conn, &fid);
         }
@@ -717,8 +924,18 @@ fn take_msg(d: &Arc<Daemon>, conn: &Arc<Conn>, p: &Profile, m: &Value) {
 }
 
 fn on_chunk(d: &Arc<Daemon>, conn: &Arc<Conn>, b: &[u8]) {
-    let Some((fid, off, data)) = link::parse_chunk(b) else { return };
-    let Some((part, size)) = d.pulls.lock().unwrap().get(&fid).map(|p| (p.part.clone(), p.size)) else { return };
+    let Some((fid, off, data)) = link::parse_chunk(b) else {
+        return;
+    };
+    let Some((part, size)) = d
+        .pulls
+        .lock()
+        .unwrap()
+        .get(&fid)
+        .map(|p| (p.part.clone(), p.size))
+    else {
+        return;
+    };
     let have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     if off != have {
         if off > have {
@@ -727,8 +944,16 @@ fn on_chunk(d: &Arc<Daemon>, conn: &Arc<Conn>, b: &[u8]) {
         return;
     }
     let take = (data.len() as u64).min(size.saturating_sub(have)) as usize;
-    if fs::OpenOptions::new().create(true).append(true).open(&part).and_then(|mut f| f.write_all(&data[..take])).is_err() {
-        let _ = conn.json(&json!({"t": "frefuse", "fid": fid, "reason": "the receiver could not write it"}));
+    if fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&part)
+        .and_then(|mut f| f.write_all(&data[..take]))
+        .is_err()
+    {
+        let _ = conn.json(
+            &json!({"t": "frefuse", "fid": fid, "reason": "the receiver could not write it"}),
+        );
         d.pulls.lock().unwrap().remove(&fid);
         settle(d, &fid, None);
         return;
@@ -742,7 +967,9 @@ fn on_chunk(d: &Arc<Daemon>, conn: &Arc<Conn>, b: &[u8]) {
 
 /// A pull is complete: check the hash, keep it under its name.
 fn finish(d: &Arc<Daemon>, conn: &Arc<Conn>, fid: &str) {
-    let Some(pull) = d.pulls.lock().unwrap().remove(fid) else { return };
+    let Some(pull) = d.pulls.lock().unwrap().remove(fid) else {
+        return;
+    };
     let ok = sha256_file(&pull.part).map(|s| s == fid).unwrap_or(false);
     if ok && fs::rename(&pull.part, &pull.dest).is_ok() {
         let _ = conn.json(&json!({"t": "fdone", "fid": fid}));
@@ -761,14 +988,20 @@ fn settle(d: &Arc<Daemon>, fid: &str, got: Option<&std::path::Path>) {
         for x in w.iter_mut() {
             if x.fids.remove(fid) && got.is_none() {
                 // say which one did not come
-                let missing = x.entry.files.iter().position(|f| f.contains(&format!("{}-", x.entry.id)) && !std::path::Path::new(f).exists());
+                let missing = x.entry.files.iter().position(|f| {
+                    f.contains(&format!("{}-", x.entry.id)) && !std::path::Path::new(f).exists()
+                });
                 if let Some(i) = missing {
                     let f = x.entry.files.remove(i);
-                    x.entry.text.push_str(&format!("\n[file {} did not arrive]", f.rsplit(['/', '\\']).next().unwrap_or("")));
+                    x.entry.text.push_str(&format!(
+                        "\n[file {} did not arrive]",
+                        f.rsplit(['/', '\\']).next().unwrap_or("")
+                    ));
                 }
             }
         }
-        let (done, rest): (Vec<Waiting>, Vec<Waiting>) = w.drain(..).partition(|x| x.fids.is_empty());
+        let (done, rest): (Vec<Waiting>, Vec<Waiting>) =
+            w.drain(..).partition(|x| x.fids.is_empty());
         *w = rest;
         done.into_iter().map(|x| x.entry).collect()
     };
@@ -795,7 +1028,8 @@ fn serve_file(d: &Arc<Daemon>, conn: &Arc<Conn>, v: &Value) {
     let conn = conn.clone();
     std::thread::spawn(move || {
         let Ok(mut f) = fs::File::open(&path) else {
-            let _ = conn.json(&json!({"t": "frefuse", "fid": fid, "reason": "the file is gone here"}));
+            let _ =
+                conn.json(&json!({"t": "frefuse", "fid": fid, "reason": "the file is gone here"}));
             return;
         };
         let _ = f.seek(SeekFrom::Start(off));
@@ -817,13 +1051,18 @@ fn serve_file(d: &Arc<Daemon>, conn: &Arc<Conn>, v: &Value) {
 /// Files of ours the bia may pull (`sent.json`: fid → path), also after the send was
 /// acknowledged.
 fn sent_file(d: &Daemon, fid: &str) -> Option<String> {
-    let m: HashMap<String, String> = fs::read(d.profile().path("sent.json")).ok().and_then(|b| serde_json::from_slice(&b).ok())?;
+    let m: HashMap<String, String> = fs::read(d.profile().path("sent.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())?;
     m.get(fid).cloned()
 }
 
 fn remember_sent(d: &Daemon, fid: &str, path: &str) {
     let p = d.profile().path("sent.json");
-    let mut m: HashMap<String, String> = fs::read(&p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut m: HashMap<String, String> = fs::read(&p)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
     if m.insert(fid.to_string(), path.to_string()).is_none() {
         let _ = fs::write(&p, serde_json::to_vec(&m).unwrap_or_default());
     }

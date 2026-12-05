@@ -13,7 +13,10 @@ pub fn read_frame<R: Read>(r: &mut R) -> io::Result<Value> {
     let n = u32::from_le_bytes(lenb) as usize;
     if n > MAX_IN {
         io::copy(&mut r.take(n as u64), &mut io::sink())?;
-        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("frame length {n}")));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("frame length {n}"),
+        ));
     }
     let mut buf = vec![0u8; n];
     r.read_exact(&mut buf)?;
@@ -32,7 +35,10 @@ pub fn write_frame_to_chrome<W: Write>(w: &mut W, v: &Value) -> io::Result<()> {
 fn write_capped<W: Write>(w: &mut W, v: &Value, max: usize) -> io::Result<()> {
     let buf = serde_json::to_vec(v).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     if buf.len() > max {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("frame of {} bytes exceeds {max}", buf.len())));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("frame of {} bytes exceeds {max}", buf.len()),
+        ));
     }
     w.write_all(&(buf.len() as u32).to_le_bytes())?;
     w.write_all(&buf)?;
@@ -52,7 +58,10 @@ mod tests {
         data.extend_from_slice(b"{x}");
         write_frame(&mut data, &json!({"ok": 1})).unwrap();
         let mut r = &data[..];
-        assert_eq!(read_frame(&mut r).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            read_frame(&mut r).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
         assert_eq!(read_frame(&mut r).unwrap(), json!({"ok": 1}));
     }
 

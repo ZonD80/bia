@@ -111,7 +111,12 @@ impl Calls {
 
     /// Chat key of the active call, if any.
     pub fn active_key(&self) -> Option<String> {
-        self.st.lock().unwrap().active.as_ref().map(|a| a.key.clone())
+        self.st
+            .lock()
+            .unwrap()
+            .active
+            .as_ref()
+            .map(|a| a.key.clone())
     }
 
     pub fn status_cmd(&self) -> String {
@@ -145,7 +150,10 @@ impl Calls {
         if log.is_empty() {
             parts.join("  ")
         } else {
-            format!("{}\nrecent speech log (files/speech/logs/speech.log):\n{log}", parts.join("  "))
+            format!(
+                "{}\nrecent speech log (files/speech/logs/speech.log):\n{log}",
+                parts.join("  ")
+            )
         }
     }
 
@@ -169,14 +177,19 @@ impl Calls {
     fn set_greeting(&self, key: &str, greeting: &str) {
         // the speech models load and run once, and the voice runs on the greeting
         let _ = bia_speech::prepare_call(&format!("whatsapp:{key}"), None, greeting);
-        self.st.lock().unwrap().greeting = Some(greeting.trim().to_string()).filter(|g| !g.is_empty());
+        self.st.lock().unwrap().greeting =
+            Some(greeting.trim().to_string()).filter(|g| !g.is_empty());
     }
 
     /// The call is up: bia's greeting first, then [call ready] (saying so).
     fn announce_ready(&self, label: &str, key: &str) {
         let greeting = self.st.lock().unwrap().greeting.take();
         let greets = greeting.is_some_and(|g| self.say(key, &g, "").is_ok());
-        let ready = if greets { "[call ready] your greeting is playing: wait for [you finished speaking]" } else { "[call ready]" };
+        let ready = if greets {
+            "[call ready] your greeting is playing: wait for [you finished speaking]"
+        } else {
+            "[call ready]"
+        };
         Wa::global().inbound(label, key, "", ready);
     }
 
@@ -199,7 +212,15 @@ impl Calls {
         });
         match res {
             Ok(handle) => {
-                self.activate(handle, t.key.clone(), label_of(&t), false, mic_tx, spk_rx, false);
+                self.activate(
+                    handle,
+                    t.key.clone(),
+                    label_of(&t),
+                    false,
+                    mic_tx,
+                    spk_rx,
+                    false,
+                );
                 Ok(format!(
                     "calling whatsapp:{}; wait for [call ready] or [call ended]",
                     t.key
@@ -237,7 +258,15 @@ impl Calls {
         match res {
             Ok(handle) => {
                 let group = p.group.is_some();
-                self.activate(handle, p.key.clone(), p.label.clone(), group, mic_tx, spk_rx, true);
+                self.activate(
+                    handle,
+                    p.key.clone(),
+                    p.label.clone(),
+                    group,
+                    mic_tx,
+                    spk_rx,
+                    true,
+                );
                 Ok(format!("accepted call whatsapp:{}", p.key))
             }
             Err(e) => {
@@ -262,8 +291,7 @@ impl Calls {
                 .pending
                 .values()
                 .find(|p| {
-                    p.key == t.key
-                        || p.group.as_ref().is_some_and(|gj| key_of_jid(gj) == t.key)
+                    p.key == t.key || p.group.as_ref().is_some_and(|gj| key_of_jid(gj) == t.key)
                 })
                 .map(|p| p.key.clone());
             key.and_then(|k| g.pending.remove(&k))
@@ -284,7 +312,15 @@ impl Calls {
         });
         match res {
             Ok(handle) => {
-                self.activate(handle, t.key.clone(), label_of(&t), true, mic_tx, spk_rx, false);
+                self.activate(
+                    handle,
+                    t.key.clone(),
+                    label_of(&t),
+                    true,
+                    mic_tx,
+                    spk_rx,
+                    false,
+                );
                 Ok(format!(
                     "started group call in whatsapp:{}; members are rung, wait for [call ready]",
                     t.key
@@ -330,14 +366,24 @@ impl Calls {
         }
 
         // bia's goodbye replaces whatever it is still saying; the call ends once it played
-        let active_key = self.st.lock().unwrap().active.as_ref().filter(|a| want.as_ref().is_none_or(|k| *k == a.key)).map(|a| a.key.clone());
+        let active_key = self
+            .st
+            .lock()
+            .unwrap()
+            .active
+            .as_ref()
+            .filter(|a| want.as_ref().is_none_or(|k| *k == a.key))
+            .map(|a| a.key.clone());
         if let (Some(k), false) = (active_key, goodbye.trim().is_empty()) {
             let _ = self.say(&k, goodbye, "");
         }
         // Speaking: let the goodbye play out first ([you finished speaking] → hang up).
         {
             let mut g = self.st.lock().unwrap();
-            let ours = g.active.as_ref().is_some_and(|a| want.as_ref().is_none_or(|k| *k == a.key));
+            let ours = g
+                .active
+                .as_ref()
+                .is_some_and(|a| want.as_ref().is_none_or(|k| *k == a.key));
             if ours && g.speaking && g.hangup_after.is_none() {
                 let utt = g.speak_gen;
                 g.hangup_after = Some((want.clone(), utt));
@@ -577,8 +623,14 @@ impl Calls {
         std::thread::spawn(move || {
             if let Some(summary) = bia_speech::calllog::finish(&format!("whatsapp:{key}"), &label) {
                 match Wa::global().send(&key, &summary, &[]) {
-                    Ok(_) => bia_speech::diag::log("whatsapp", format!("transcript sent to whatsapp:{key}")),
-                    Err(e) => bia_speech::diag::log("whatsapp", format!("transcript for whatsapp:{key} not sent: {e}")),
+                    Ok(_) => bia_speech::diag::log(
+                        "whatsapp",
+                        format!("transcript sent to whatsapp:{key}"),
+                    ),
+                    Err(e) => bia_speech::diag::log(
+                        "whatsapp",
+                        format!("transcript for whatsapp:{key} not sent: {e}"),
+                    ),
                 }
             }
         });
@@ -587,7 +639,10 @@ impl Calls {
     async fn end_by_call(&self, call_id: &str, msg: &str) {
         let taken = {
             let mut g = self.st.lock().unwrap();
-            if g.active.as_ref().is_some_and(|a| a.handle.call_id() == call_id) {
+            if g.active
+                .as_ref()
+                .is_some_and(|a| a.handle.call_id() == call_id)
+            {
                 g.speaking = false;
                 g.active.take()
             } else {
@@ -604,7 +659,11 @@ impl Calls {
     fn speak_done(&self, pacer: u64, utt: u64, key: &str) {
         let (finished, hangup) = {
             let mut g = self.st.lock().unwrap();
-            let cur = g.active.as_ref().and_then(|a| a.audio.as_ref()).map(Outbound::id);
+            let cur = g
+                .active
+                .as_ref()
+                .and_then(|a| a.audio.as_ref())
+                .map(Outbound::id);
             if cur == Some(pacer) && utt == g.speak_gen {
                 g.speaking = false;
                 (true, g.hangup_after.take().map(|(t, _)| t))
@@ -680,7 +739,12 @@ impl Calls {
                 } else {
                     ""
                 };
-                wa.inbound(&label, &key, "", &format!("[incoming call] from {label}{in_group}{video}"));
+                wa.inbound(
+                    &label,
+                    &key,
+                    "",
+                    &format!("[incoming call] from {label}{in_group}{video}"),
+                );
             }
             CallAction::Accept { call_id, .. } => {
                 self.mark_ready_by_call(call_id);
@@ -750,7 +814,11 @@ fn spoken() -> &'static Mutex<Option<(String, Instant)>> {
 }
 
 fn echo_ref() -> Option<String> {
-    let speaking = Calls::global().st.lock().map(|g| g.speaking).unwrap_or(false);
+    let speaking = Calls::global()
+        .st
+        .lock()
+        .map(|g| g.speaking)
+        .unwrap_or(false);
     let g = spoken().lock().ok()?;
     let (text, at) = g.as_ref()?;
     (speaking || at.elapsed().as_secs() < ECHO_SECS).then(|| text.clone())
@@ -761,9 +829,15 @@ fn spawn_stt(rx: Receiver<Vec<i16>>, id: u64, key: String, label: String) {
         .name("call-stt".into())
         .spawn(move || {
             bia_speech::warm();
-            let mut listener = match bia_speech::Listener::with_lang(16_000, bia_speech::contacts::lang_for(&format!("whatsapp:{key}"))) {
+            let mut listener = match bia_speech::Listener::with_lang(
+                16_000,
+                bia_speech::contacts::lang_for(&format!("whatsapp:{key}")),
+            ) {
                 Ok(l) => {
-                    bia_speech::diag::log("whatsapp", format!("listener ready call={id} chat={key} (16 kHz mono)"));
+                    bia_speech::diag::log(
+                        "whatsapp",
+                        format!("listener ready call={id} chat={key} (16 kHz mono)"),
+                    );
                     Some(l)
                 }
                 Err(e) => {
@@ -783,13 +857,22 @@ fn spawn_stt(rx: Receiver<Vec<i16>>, id: u64, key: String, label: String) {
                 frames += 1;
                 peak = peak.max(frame.iter().map(|s| (*s as i32).abs()).max().unwrap_or(0));
                 if frames == 1 || since.elapsed().as_secs() >= 5 {
-                    bia_speech::diag::log("whatsapp", format!("call={id} frames={frames} samples/frame={} peak={peak}", frame.len()));
+                    bia_speech::diag::log(
+                        "whatsapp",
+                        format!(
+                            "call={id} frames={frames} samples/frame={} peak={peak}",
+                            frame.len()
+                        ),
+                    );
                     since = Instant::now();
                     peak = 0;
                 }
                 let Some(l) = listener.as_mut() else { continue };
                 if let Some(utt) = l.push(&frame) {
-                    bia_speech::diag::log("whatsapp", format!("utterance call={id} {:.2}s of speech", utt.secs()));
+                    bia_speech::diag::log(
+                        "whatsapp",
+                        format!("utterance call={id} {:.2}s of speech", utt.secs()),
+                    );
                     transcribe(utt, key.clone(), label.clone());
                 }
             }

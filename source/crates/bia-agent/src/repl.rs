@@ -71,11 +71,15 @@ const FALLBACK_PAUSE_SECS: u64 = 10;
 /// System notice after the cloud brain failed and earlier settings (`kind`: previous or
 /// original (vendored)) took over; `tried` are earlier candidates that failed too.
 fn fallback_notice(kind: &str, main: &str, err: &str, tried: &[String], now: &str) -> String {
-    let flat = |s: &str| trunc_bytes(&s.split_whitespace().collect::<Vec<_>>().join(" "), 600).to_string();
+    let flat =
+        |s: &str| trunc_bytes(&s.split_whitespace().collect::<Vec<_>>().join(" "), 600).to_string();
     let also = if tried.is_empty() {
         String::new()
     } else {
-        format!(" Also failed: {}.", tried.iter().map(|t| flat(t)).collect::<Vec<_>>().join("; "))
+        format!(
+            " Also failed: {}.",
+            tried.iter().map(|t| flat(t)).collect::<Vec<_>>().join("; ")
+        )
     };
     format!(
         "Brain switched to the {kind} configuration: the main brain {main} stopped working with error: {}.{also} Now answering: {now}. \
@@ -191,13 +195,20 @@ fn for_label(msgs: &[crate::jobs::ForMsg]) -> String {
 /// The open messages a call works for: its for_ids (resolved on the turn's chat first),
 /// else the turn's (the last writer's open messages, or the finished job's). An explicit
 /// empty list is bia's own work.
-fn resolve_for(open: &crate::unanswered::Set, turn: Option<&TurnFor>, arg: Option<&Value>) -> Vec<crate::jobs::ForMsg> {
+fn resolve_for(
+    open: &crate::unanswered::Set,
+    turn: Option<&TurnFor>,
+    arg: Option<&Value>,
+) -> Vec<crate::jobs::ForMsg> {
     let to_msg = |e: crate::unanswered::Entry| crate::jobs::ForMsg {
         id: e.id,
         channel: e.channel,
         identity: e.identity,
     };
-    let still_open = |m: &crate::jobs::ForMsg| open.find(&m.id, &m.channel).is_some_and(|e| e.channel == m.channel);
+    let still_open = |m: &crate::jobs::ForMsg| {
+        open.find(&m.id, &m.channel)
+            .is_some_and(|e| e.channel == m.channel)
+    };
     let prefer = match turn {
         Some(TurnFor::Chat { channel, .. }) => channel.clone(),
         Some(TurnFor::Msgs(m)) => m.first().map(|m| m.channel.clone()).unwrap_or_default(),
@@ -207,7 +218,11 @@ fn resolve_for(open: &crate::unanswered::Set, turn: Option<&TurnFor>, arg: Optio
         let ids: Vec<String> = match v {
             Value::Array(a) => a
                 .iter()
-                .filter_map(|x| x.as_str().map(String::from).or_else(|| x.as_u64().map(|n| n.to_string())))
+                .filter_map(|x| {
+                    x.as_str()
+                        .map(String::from)
+                        .or_else(|| x.as_u64().map(|n| n.to_string()))
+                })
                 .collect(),
             Value::String(s) => s.split([',', ' ']).map(String::from).collect(),
             Value::Number(n) => vec![n.to_string()],
@@ -225,7 +240,11 @@ fn resolve_for(open: &crate::unanswered::Set, turn: Option<&TurnFor>, arg: Optio
         return out;
     }
     match turn {
-        Some(TurnFor::Chat { identity, channel }) => open.open_of(identity, channel).into_iter().map(to_msg).collect(),
+        Some(TurnFor::Chat { identity, channel }) => open
+            .open_of(identity, channel)
+            .into_iter()
+            .map(to_msg)
+            .collect(),
         Some(TurnFor::Msgs(m)) => m.iter().filter(|m| still_open(m)).cloned().collect(),
         None => vec![],
     }
@@ -237,7 +256,10 @@ fn resolve_for(open: &crate::unanswered::Set, turn: Option<&TurnFor>, arg: Optio
 fn for_note(open: &mut crate::unanswered::Set, msgs: Vec<crate::jobs::ForMsg>, now: u64) -> String {
     let msgs: Vec<crate::jobs::ForMsg> = msgs
         .into_iter()
-        .filter(|m| open.find(&m.id, &m.channel).is_some_and(|e| e.channel == m.channel))
+        .filter(|m| {
+            open.find(&m.id, &m.channel)
+                .is_some_and(|e| e.channel == m.channel)
+        })
         .collect();
     if msgs.is_empty() {
         return String::new();
@@ -255,7 +277,10 @@ fn for_note(open: &mut crate::unanswered::Set, msgs: Vec<crate::jobs::ForMsg>, n
             busy.push(ch);
         } else if let Some(waited) = open.claim_status(&ch, now) {
             let call = open.in_call(&ch);
-            late.push(format!("{ch} has heard nothing for {waited}s{}", if call { " (in a voice call)" } else { "" }));
+            late.push(format!(
+                "{ch} has heard nothing for {waited}s{}",
+                if call { " (in a voice call)" } else { "" }
+            ));
         }
     }
     let mut note = format!("\n[for {}]", for_label(&msgs));
@@ -282,7 +307,13 @@ fn call_reserve(budget: usize) -> usize {
 /// What bia said into a call has played, was cut, or could not be made.
 fn speech_done(text: &str) -> bool {
     let t = text.trim_start();
-    ["[you finished speaking]", "[voice cancelled]", "[voice failed"].iter().any(|p| t.starts_with(p))
+    [
+        "[you finished speaking]",
+        "[voice cancelled]",
+        "[voice failed",
+    ]
+    .iter()
+    .any(|p| t.starts_with(p))
 }
 
 /// A voice call on the envelope's chat started (true) or ended (false).
@@ -290,7 +321,15 @@ fn call_state(text: &str) -> Option<bool> {
     let t = text.trim_start();
     if t.starts_with("[call ready]") || t.starts_with("[call started]") {
         Some(true)
-    } else if ["[call ended]", "[call rejected]", "[call declined]", "[missed call]"].iter().any(|p| t.starts_with(p)) {
+    } else if [
+        "[call ended]",
+        "[call rejected]",
+        "[call declined]",
+        "[missed call]",
+    ]
+    .iter()
+    .any(|p| t.starts_with(p))
+    {
         Some(false)
     } else {
         None
@@ -424,7 +463,11 @@ pub enum Exit {
 }
 
 fn or_dash(s: &str) -> &str {
-    if s.is_empty() { "-" } else { s }
+    if s.is_empty() {
+        "-"
+    } else {
+        s
+    }
 }
 
 impl Repl {
@@ -499,7 +542,10 @@ impl Repl {
                     .tools
                     .unanswered
                     .secs_until_due(now)
-                    .map_or(DREAM_IDLE_SECS, |s| s.clamp(1, crate::unanswered::TICK_SECS).min(DREAM_IDLE_SECS));
+                    .map_or(DREAM_IDLE_SECS, |s| {
+                        s.clamp(1, crate::unanswered::TICK_SECS)
+                            .min(DREAM_IDLE_SECS)
+                    });
                 match self
                     .con
                     .read_inbound_timeout(std::time::Duration::from_secs(wait))
@@ -635,7 +681,10 @@ impl Repl {
         let mut candidates: Vec<(&str, Vec<u8>)> = vec![];
         for (kind, path) in [
             ("previous", self.fmm_prev_path()),
-            ("original (vendored)", crate::remote::vendored_path(&self.fmm_path)),
+            (
+                "original (vendored)",
+                crate::remote::vendored_path(&self.fmm_path),
+            ),
         ] {
             if let Ok(b) = std::fs::read(&path) {
                 if b != cur && !candidates.iter().any(|(_, c)| *c == b) {
@@ -649,7 +698,8 @@ impl Repl {
         self.con.writeln(&self.con.c(GRAY, &format!("  FMM: {main} failed; one more try in {FALLBACK_PAUSE_SECS}s before switching brains")));
         std::thread::sleep(std::time::Duration::from_secs(FALLBACK_PAUSE_SECS));
         if self.probe_remote().is_ok() {
-            self.con.writeln(&self.con.c(GRAY, &format!("  FMM: {main} answers again")));
+            self.con
+                .writeln(&self.con.c(GRAY, &format!("  FMM: {main} answers again")));
             return true;
         }
         let mut tried = vec![];
@@ -671,7 +721,13 @@ impl Repl {
                 }
             };
             if !works {
-                self.con.writeln(&self.con.c(GRAY, &format!("  FMM: {}", tried.last().map(String::as_str).unwrap_or(kind))));
+                self.con.writeln(&self.con.c(
+                    GRAY,
+                    &format!(
+                        "  FMM: {}",
+                        tried.last().map(String::as_str).unwrap_or(kind)
+                    ),
+                ));
                 continue;
             }
             self.save_prev_fmm(&cur);
@@ -680,17 +736,26 @@ impl Repl {
                 Some(r) => format!("cloud brain {}", r.label()),
                 None => format!(
                     "local model {}",
-                    self.llm.as_ref().map(|l| l.info.name.clone()).unwrap_or_default()
+                    self.llm
+                        .as_ref()
+                        .map(|l| l.info.name.clone())
+                        .unwrap_or_default()
                 ),
             };
-            self.con.writeln(&self.con.c(GRAY, &format!("  FMM: {main} failed ({err}); switched to the {kind} brain: {now}")));
+            self.con.writeln(&self.con.c(
+                GRAY,
+                &format!("  FMM: {main} failed ({err}); switched to the {kind} brain: {now}"),
+            ));
             self.system_message(&fallback_notice(kind, &main, err, &tried, &now));
             return true;
         }
         let _ = std::fs::write(&self.fmm_path, &cur);
         unsafe { libc::sync() };
         let back = self.reload_fmm(false);
-        self.con.writeln(&self.con.c(GRAY, &format!("  FMM: no earlier settings work either; kept {main} ({back})")));
+        self.con.writeln(&self.con.c(
+            GRAY,
+            &format!("  FMM: no earlier settings work either; kept {main} ({back})"),
+        ));
         false
     }
 
@@ -858,7 +923,10 @@ impl Repl {
             if let Some(key) = self.tools.dream.reset_open() {
                 // reading the journal filled the window: no reflection of that reading; the
                 // task is posted again with the model's notes
-                self.prune_dream(&key, "the context filled up; this task comes again with your notes");
+                self.prune_dream(
+                    &key,
+                    "the context filled up; this task comes again with your notes",
+                );
                 if !self.need_watermark() {
                     return;
                 }
@@ -928,7 +996,10 @@ impl Repl {
         for (channel, lang) in self.tools.unanswered.calls_now() {
             let text = crate::unanswered::think_text(&lang);
             if self.tools.speak_in_call(&channel, text, &lang) {
-                self.con.writeln(&self.con.c(GRAY, &format!("  [{channel}: \"{text}\" while bia reflects]")));
+                self.con.writeln(&self.con.c(
+                    GRAY,
+                    &format!("  [{channel}: \"{text}\" while bia reflects]"),
+                ));
             }
         }
         let span: Vec<Msg> = self.history[start..end].to_vec();
@@ -1115,11 +1186,15 @@ impl Repl {
                         .tools
                         .prompt_specs()
                         .iter()
-                        .map(|t| t.name.len() + t.description.len() + t.parameters.to_string().len())
+                        .map(|t| {
+                            t.name.len() + t.description.len() + t.parameters.to_string().len()
+                        })
                         .sum::<usize>())
                 .div_ceil(4)
             };
-            return self.fmm_ctx_used.max(self.history_token_estimate() + overhead);
+            return self
+                .fmm_ctx_used
+                .max(self.history_token_estimate() + overhead);
         }
         self.live_tokens()
     }
@@ -1138,7 +1213,10 @@ impl Repl {
     fn worked_tail_tokens(&self) -> usize {
         let spine = self.spine_len();
         let fresh = self.fresh_from().max(spine);
-        self.history[spine..fresh].iter().map(|m| m.content.chars().count().div_ceil(4)).sum()
+        self.history[spine..fresh]
+            .iter()
+            .map(|m| m.content.chars().count().div_ceil(4))
+            .sum()
     }
 
     /// One reflection of what the model already worked on, to make room for waiting messages.
@@ -1151,7 +1229,11 @@ impl Repl {
     /// The queue is empty: the busy spell is over.
     fn queue_idle(&mut self) {
         if self.queue_reserve {
-            self.con.writeln(&self.con.c(GRAY, "  [queue: empty again; the context is used whole]"));
+            self.con.writeln(
+                &self
+                    .con
+                    .c(GRAY, "  [queue: empty again; the context is used whole]"),
+            );
         }
         self.queue_reserve = false;
         self.tight_reflects = 0;
@@ -1161,12 +1243,21 @@ impl Repl {
     /// A group message counts as unanswered only when it is meant for bia (queue.rs).
     fn wants_answer(&self, ib: &Inbound) -> bool {
         let me = crate::me::Me::load(&self.tools.files_dir).name;
-        crate::queue::Ranker { book: &self.tools.addressbook, groups: &self.tools.chat_groups, me: &me }.wants_answer(ib)
+        crate::queue::Ranker {
+            book: &self.tools.addressbook,
+            groups: &self.tools.chat_groups,
+            me: &me,
+        }
+        .wants_answer(ib)
     }
 
     fn ranker_tiers(&self, msgs: &[Inbound]) -> Vec<crate::queue::Tier> {
         let me = crate::me::Me::load(&self.tools.files_dir).name;
-        let rk = crate::queue::Ranker { book: &self.tools.addressbook, groups: &self.tools.chat_groups, me: &me };
+        let rk = crate::queue::Ranker {
+            book: &self.tools.addressbook,
+            groups: &self.tools.chat_groups,
+            me: &me,
+        };
         msgs.iter().map(|ib| rk.tier(ib)).collect()
     }
 
@@ -1184,7 +1275,11 @@ impl Repl {
             let files = self.tools.files_dir.clone();
             let long_dir = files.join("inbox").join("long");
             let mut cut = vec![];
-            for ib in self.pending.iter_mut().filter(|ib| console_command(ib).is_none()) {
+            for ib in self
+                .pending
+                .iter_mut()
+                .filter(|ib| console_command(ib).is_none())
+            {
                 let n = ib.text.chars().count();
                 if crate::queue::cut_long(ib, lim, &long_dir, &files) {
                     cut.push(format!("  [queue: a {n}-character message from {}@{} was cut to fit the context; whole in files/inbox/long]", ib.identity, ib.channel));
@@ -1197,7 +1292,12 @@ impl Repl {
             // already worked on (once, and only when that is worth a reflection); the waiting
             // messages are still in `pending` here, so the loop guard counts them
             let reserve = self.queue_reserve_tokens(lim);
-            let need: usize = self.pending.iter().filter(|ib| console_command(ib).is_none()).map(crate::queue::tokens).sum();
+            let need: usize = self
+                .pending
+                .iter()
+                .filter(|ib| console_command(ib).is_none())
+                .map(crate::queue::tokens)
+                .sum();
             let free = lim.saturating_sub(self.used_tokens() + reserve);
             if free < need.min(lim / 2) && self.worked_tail_tokens() >= lim / 8 {
                 self.compact_worked();
@@ -1241,7 +1341,13 @@ impl Repl {
         } else {
             self.con.writeln(&self.con.c(
                 GRAY,
-                &format!("  [queue: {} delivered, {} wait (context {}/{} tokens)]", out.len(), rest.len(), self.used_tokens().min(lim), lim),
+                &format!(
+                    "  [queue: {} delivered, {} wait (context {}/{} tokens)]",
+                    out.len(),
+                    rest.len(),
+                    self.used_tokens().min(lim),
+                    lim
+                ),
             ));
             if !out.is_empty() {
                 if let Some(n) = self.queue_notice(&rest) {
@@ -1256,7 +1362,8 @@ impl Repl {
     /// `[queue] …` for the model, when chats started waiting since it was last told or a
     /// while has passed (queue::NOTICE_EVERY_SECS).
     fn queue_notice(&mut self, rest: &[(crate::queue::Tier, Inbound)]) -> Option<Inbound> {
-        let refs: Vec<(crate::queue::Tier, &Inbound)> = rest.iter().map(|(t, ib)| (*t, ib)).collect();
+        let refs: Vec<(crate::queue::Tier, &Inbound)> =
+            rest.iter().map(|(t, ib)| (*t, ib)).collect();
         let w = crate::queue::waiting(&refs);
         let chats: std::collections::HashSet<&str> = w.iter().map(|x| x.chat.as_str()).collect();
         self.queue_told.retain(|c| chats.contains(c.as_str()));
@@ -1267,7 +1374,9 @@ impl Repl {
             .map(|x| x.chat.clone())
             .collect();
         let now = crate::clock::unix(crate::clock::now());
-        if newly.is_empty() && now.saturating_sub(self.queue_noticed_at) < crate::queue::NOTICE_EVERY_SECS {
+        if newly.is_empty()
+            && now.saturating_sub(self.queue_noticed_at) < crate::queue::NOTICE_EVERY_SECS
+        {
             return None;
         }
         self.queue_told.extend(newly.iter().cloned());
@@ -1286,8 +1395,17 @@ impl Repl {
     /// queue_take: move waiting messages into the conversation now (they follow the round's
     /// tool results), as many as fit.
     fn take_call(&mut self, args: &serde_json::Value) -> (String, bool) {
-        let chat = args.get("chat").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-        let count = args.get("count").and_then(|v| v.as_u64()).unwrap_or(20).clamp(1, 500) as usize;
+        let chat = args
+            .get("chat")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let count = args
+            .get("count")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(20)
+            .clamp(1, 500) as usize;
         let lim = self.ctx_budget();
         let taken_tokens: usize = self.taken.iter().map(crate::queue::tokens).sum();
         let free = if lim == 0 {
@@ -1300,7 +1418,11 @@ impl Repl {
             .filter(|&i| chat.is_empty() || self.pending[i].channel == chat)
             .collect();
         if idx.is_empty() {
-            let left = self.pending.iter().filter(|ib| console_command(ib).is_none()).count();
+            let left = self
+                .pending
+                .iter()
+                .filter(|ib| console_command(ib).is_none())
+                .count();
             return (
                 if chat.is_empty() {
                     "nothing waits".into()
@@ -1357,7 +1479,11 @@ impl Repl {
         let n = moved.len();
         self.taken.extend(moved);
         let left = waiting_there - n;
-        let total_left = self.pending.iter().filter(|ib| console_command(ib).is_none()).count();
+        let total_left = self
+            .pending
+            .iter()
+            .filter(|ib| console_command(ib).is_none())
+            .count();
         (
             format!(
                 "took {n} of {waiting_there} waiting{} (they follow this result); {left} still wait{}{}",
@@ -1623,10 +1749,14 @@ impl Repl {
             }
             match m.role {
                 Role::Assistant if !m.tool_calls.is_empty() => {
-                    let (dream, other): (Vec<ToolCall>, Vec<ToolCall>) = m
-                        .tool_calls
-                        .into_iter()
-                        .partition(|c| crate::dream::DREAM_TOOLS.contains(&crate::tools::Tools::expand_call(&c.name, &c.args).0.as_str()));
+                    let (dream, other): (Vec<ToolCall>, Vec<ToolCall>) =
+                        m.tool_calls.into_iter().partition(|c| {
+                            crate::dream::DREAM_TOOLS.contains(
+                                &crate::tools::Tools::expand_call(&c.name, &c.args)
+                                    .0
+                                    .as_str(),
+                            )
+                        });
                     drop_calls.extend(dream.into_iter().map(|c| c.id));
                     if other.is_empty() {
                         continue;
@@ -1641,7 +1771,11 @@ impl Repl {
             }
         }
         self.history = kept;
-        let line = if note.is_empty() { format!("dreamed: {key}") } else { format!("dreamed: {key}: {note}") };
+        let line = if note.is_empty() {
+            format!("dreamed: {key}")
+        } else {
+            format!("dreamed: {key}: {note}")
+        };
         let m = Msg::user(envelope(
             ID_SYSTEM,
             crate::dream::CH_DREAM,
@@ -1662,14 +1796,22 @@ impl Repl {
     /// live context become the calendar's (facts, last month, this month's weeks, this
     /// week's days); today's own reflections and everything after them stay.
     fn dream_spine(&mut self) {
-        let Some(stubs) = self.tools.dream.take_spine() else { return };
+        let Some(stubs) = self.tools.dream.take_spine() else {
+            return;
+        };
         let today = crate::dream::Day::of(crate::clock::unix(crate::clock::now())).start();
         let spine = self.spine_len();
         let mut old = std::mem::take(&mut self.history);
         let tail = old.split_off(spine);
         let mut fresh = vec![];
         for body in stubs {
-            let mut m = Msg::user(envelope(ID_SYSTEM, CH_CONSOLE, crate::clock::now(), &crate::console::mint_msg_id(), &body));
+            let mut m = Msg::user(envelope(
+                ID_SYSTEM,
+                CH_CONSOLE,
+                crate::clock::now(),
+                &crate::console::mint_msg_id(),
+                &body,
+            ));
             m.name = crate::memory::stub_name().into();
             m.id = self.memory.next_msg_id();
             fresh.push(m);
@@ -1691,7 +1833,10 @@ impl Repl {
         }
         self.fmm_ctx_used = self.history_token_estimate();
         self.save_state(false);
-        self.con.writeln(&self.con.c(GRAY, "  [memory: the live context starts from the calendar reflections again]"));
+        self.con.writeln(&self.con.c(
+            GRAY,
+            "  [memory: the live context starts from the calendar reflections again]",
+        ));
     }
 
     fn after_turn(&mut self) {
@@ -2198,7 +2343,10 @@ impl Repl {
     fn after_round_limit(&mut self, calls: &[ToolCall]) {
         self.con
             .writeln(&self.con.c(RED, "  [tool round limit reached]"));
-        self.answer_unrun(calls, "not run: a pause in a long task; call it again after the pause");
+        self.answer_unrun(
+            calls,
+            "not run: a pause in a long task; call it again after the pause",
+        );
         // no number here: a model that knows it starts counting and stops by itself
         self.system_message(
             "pause: long tasks are paused now and then, so the calls above were not run. Reply now in plain text, without any tool call: a short note for yourself on what is done and what is next. Then you will be told to go on.",
@@ -2208,7 +2356,10 @@ impl Repl {
     /// The model's plain reply after a round limit: close any calls it made anyway and let it
     /// go on, telling the person where it is first.
     fn finish_status(&mut self, calls: &[ToolCall]) {
-        self.answer_unrun(calls, "not run: this reply was only for your note; call it again now if it is still needed");
+        self.answer_unrun(
+            calls,
+            "not run: this reply was only for your note; call it again now if it is still needed",
+        );
         self.system_message(
             "continue: go on with the task where you left off. First post a short status to the person who asked with say (what is done, what is next), then carry on calling tools as the task needs. These pauses come by themselves: never stop, wait or end your reply because of them. If the person writes to stop or change course, do what they say.",
         );
@@ -2217,7 +2368,13 @@ impl Repl {
     /// memory_cut: erase one message, or list the messages holding a fragment. The conversation
     /// is saved twice so that its .bak is clean too, then the old copies are overwritten.
     fn cut_call(&mut self, args: &Value) -> (String, bool) {
-        let arg = |k: &str| args.get(k).and_then(|v| v.as_str()).map(str::trim).unwrap_or("").to_string();
+        let arg = |k: &str| {
+            args.get(k)
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .unwrap_or("")
+                .to_string()
+        };
         let (id, fragment) = (arg("id"), arg("find"));
         let Some(files) = self.memory.dir.parent().map(|p| p.to_path_buf()) else {
             return ("error: no files directory".into(), true);
@@ -2231,7 +2388,10 @@ impl Repl {
         if id.is_empty() {
             return ("error: id or find required".into(), true);
         }
-        let old = crate::cut::hold(&[self.state_path.clone(), self.state_path.with_extension("json.bak")]);
+        let old = crate::cut::hold(&[
+            self.state_path.clone(),
+            self.state_path.with_extension("json.bak"),
+        ]);
         match crate::cut::cut_message(&files, &mut self.history, &id) {
             Ok(report) => {
                 self.tools.forget_schemas();
@@ -2257,7 +2417,14 @@ impl Repl {
         let mut me = crate::me::Me::load(&files);
         let asks = args.get("name").is_some() || args.get("gender").is_some();
         if !asks {
-            return (format!("name: {}, gender: {}", or_dash(&me.name), or_dash(&me.gender)), false);
+            return (
+                format!(
+                    "name: {}, gender: {}",
+                    or_dash(&me.name),
+                    or_dash(&me.gender)
+                ),
+                false,
+            );
         }
         if let Some(why) = crate::me::refuse(&me, args, by_root, by_system) {
             return (format!("error: {why}"), true);
@@ -2302,7 +2469,11 @@ impl Repl {
                     ch.apply_sampling(&mut new);
                     self.set_local_sampling(&new);
                     // the cloud brain does not use it; test it on the local model when it runs
-                    let check = if self.remote.is_none() { self.check_brain() } else { Ok(String::new()) };
+                    let check = if self.remote.is_none() {
+                        self.check_brain()
+                    } else {
+                        Ok(String::new())
+                    };
                     match check {
                         Ok(how) => {
                             let p = crate::config::LocalRuntime::path(&self.files_dir());
@@ -2313,7 +2484,8 @@ impl Repl {
                                 "local sampling {}{}",
                                 sampling_line(&new),
                                 if how.is_empty() {
-                                    " (for the local model; the cloud brain keeps its own)".to_string()
+                                    " (for the local model; the cloud brain keeps its own)"
+                                        .to_string()
                                 } else {
                                     format!("; test request ok, {how}")
                                 }
@@ -2338,8 +2510,15 @@ impl Repl {
             match self.check_brain() {
                 Ok(how) => done.push(format!("{line}; test request ok, {how}")),
                 Err(e) => {
-                    let back = if old > 0 { self.apply_context(old) } else { "nothing to restore".into() };
-                    let again = self.check_brain().map(|h| format!("works again, {h}")).unwrap_or_else(|e| format!("still failing: {e}"));
+                    let back = if old > 0 {
+                        self.apply_context(old)
+                    } else {
+                        "nothing to restore".into()
+                    };
+                    let again = self
+                        .check_brain()
+                        .map(|h| format!("works again, {h}"))
+                        .unwrap_or_else(|e| format!("still failing: {e}"));
                     done.push(format!("context NOT changed: the test request failed after it ({e}); {back}; {again}"));
                     failed = true;
                 }
@@ -2349,8 +2528,14 @@ impl Repl {
         if done.is_empty() {
             (now, false)
         } else {
-            (format!("{}
-now: {now}", done.join("\n")), failed)
+            (
+                format!(
+                    "{}
+now: {now}",
+                    done.join("\n")
+                ),
+                failed,
+            )
         }
     }
 
@@ -2400,16 +2585,32 @@ now: {now}", done.join("\n")), failed)
     /// system prompt alone when the conversation no longer fits; FMM gets probe_remote.
     fn check_brain(&mut self) -> Result<String, String> {
         if self.remote.is_some() {
-            return self.probe_remote().map(|_| "the cloud brain answered".into()).map_err(|e| format!("{e:#}"));
+            return self
+                .probe_remote()
+                .map(|_| "the cloud brain answered".into())
+                .map_err(|e| format!("{e:#}"));
         }
         if self.llm.is_none() {
             return Ok("local model not loaded yet".into());
         }
-        let check = Msg::user("[settings check] Reply with the single word OK. Call no tools.".into());
+        let check =
+            Msg::user("[settings check] Reply with the single word OK. Call no tools.".into());
         let mut h = self.history.clone();
         h.push(check.clone());
-        let full = self.format.render(&self.system, &self.tools.prompt_specs(), &h, true, self.think);
-        let small = self.format.render(&self.system, &self.tools.prompt_specs(), &[check], true, self.think);
+        let full = self.format.render(
+            &self.system,
+            &self.tools.prompt_specs(),
+            &h,
+            true,
+            self.think,
+        );
+        let small = self.format.render(
+            &self.system,
+            &self.tools.prompt_specs(),
+            &[check],
+            true,
+            self.think,
+        );
         let llm = self.llm.as_mut().unwrap();
         let bos = llm.info.has_bos;
         let mut toks = llm.tokenize(&full, bos).map_err(|e| format!("{e:#}"))?;
@@ -2423,7 +2624,10 @@ now: {now}", done.join("\n")), failed)
         if text.is_empty() {
             return Err("the local model answered nothing".into());
         }
-        Ok(format!("the local model answered \"{}\"", text.chars().take(30).collect::<String>()))
+        Ok(format!(
+            "the local model answered \"{}\"",
+            text.chars().take(30).collect::<String>()
+        ))
     }
 
     /// Calls stored but not run: each still needs its result, or the next request is refused
@@ -2603,7 +2807,10 @@ now: {now}", done.join("\n")), failed)
         if msgs.is_empty() && arg.is_some_and(|v| !matches!(v, Value::Array(a) if a.is_empty())) {
             msgs = self.for_msgs(None);
             if !msgs.is_empty() {
-                note = format!(" (for_ids {} named no open message)", arg.map(|v| v.to_string()).unwrap_or_default());
+                note = format!(
+                    " (for_ids {} named no open message)",
+                    arg.map(|v| v.to_string()).unwrap_or_default()
+                );
             }
         }
         if msgs.is_empty() {
@@ -2630,7 +2837,11 @@ now: {now}", done.join("\n")), failed)
             let st = self.tools.jobs.lock().unwrap_or_else(|e| e.into_inner());
             st.get(id).map(|j| j.for_msgs.clone()).unwrap_or_default()
         };
-        for_note(&mut self.tools.unanswered, msgs, crate::clock::unix(crate::clock::now()))
+        for_note(
+            &mut self.tools.unanswered,
+            msgs,
+            crate::clock::unix(crate::clock::now()),
+        )
     }
 
     /// Fire an MCP function as a job. FMM calls keep the current fmm.json, restored when the
@@ -2986,7 +3197,8 @@ now: {now}", done.join("\n")), failed)
         let looped = guard.into_inner().tripped().map(str::to_string);
         if let Some(tail) = &looped {
             self.log("assistant", &r.text);
-            self.con.writeln(&self.con.c(RED, "  [stopped: the reply kept repeating]"));
+            self.con
+                .writeln(&self.con.c(RED, "  [stopped: the reply kept repeating]"));
             self.push_history(Msg::assistant(crate::runaway::cut(&r.text), vec![]));
             self.system_message(&crate::runaway::notice(tail));
             return Ok(looped);
@@ -2995,7 +3207,10 @@ now: {now}", done.join("\n")), failed)
         if r.calls.is_empty() && r.stop != "interrupted" {
             let known: Vec<String> = self.tools.specs.iter().map(|t| t.name.clone()).collect();
             if let Some(f) = crate::runaway::fake_call(&r.text, &known) {
-                self.con.writeln(&self.con.c(RED, &format!("  [{f} was written as text, not called; nothing ran]")));
+                self.con.writeln(&self.con.c(
+                    RED,
+                    &format!("  [{f} was written as text, not called; nothing ran]"),
+                ));
                 self.push_history(Msg::assistant(r.text, vec![]));
                 self.system_message(&crate::runaway::fake_notice(&f));
                 return Ok(Some(f));
@@ -3087,20 +3302,40 @@ now: {now}", done.join("\n")), failed)
     /// First look at an arriving message: group member events are kept here (groups.rs) and
     /// become a notice for the model only when they change how a root group ranks.
     fn intake(&mut self, ib: Inbound) -> Option<Inbound> {
-        if ib.channel != crate::groups::CH_MEMBERS || ib.identity != ID_SYSTEM || !ib.text.starts_with('{') {
+        if ib.channel != crate::groups::CH_MEMBERS
+            || ib.identity != ID_SYSTEM
+            || !ib.text.starts_with('{')
+        {
             return Some(ib);
         }
         let ev: serde_json::Value = serde_json::from_str(&ib.text).ok()?;
-        let ch = ev.get("channel").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let ch = ev
+            .get("channel")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
         let book = &self.tools.addressbook;
         let is_root = |id: &str| book.is_root_id(id);
-        let was_root = self.tools.chat_groups.get(&ch).is_some_and(|g| g.all_root(&is_root));
+        let was_root = self
+            .tools
+            .chat_groups
+            .get(&ch)
+            .is_some_and(|g| g.all_root(&is_root));
         let changed = self.tools.chat_groups.apply(&ev)?;
         let g = self.tools.chat_groups.get(&ch)?.clone();
         let line = format!(
             "  [members] {ch}: {} {}",
             changed.op,
-            changed.who.iter().map(|(id, n)| if n.is_empty() { id.clone() } else { format!("{n} ({id})") }).collect::<Vec<_>>().join(", ")
+            changed
+                .who
+                .iter()
+                .map(|(id, n)| if n.is_empty() {
+                    id.clone()
+                } else {
+                    format!("{n} ({id})")
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
         );
         self.con.writeln(&self.con.c(GRAY, line.trim_end()));
         let (text, tier) = crate::groups::notice(&changed, &g, was_root, &is_root)?;
@@ -3216,7 +3451,10 @@ now: {now}", done.join("\n")), failed)
                     }
                     format!("unanswered: no reply after nudges; sent fallback ({r}); muted until a new message or job event")
                 }
-                Err(e) => format!("unanswered: fallback to {}@{} failed: {e:#}", fb.identity, fb.channel),
+                Err(e) => format!(
+                    "unanswered: fallback to {}@{} failed: {e:#}",
+                    fb.identity, fb.channel
+                ),
             };
             self.con.writeln(&self.con.c(GRAY, &format!("  {line}")));
             self.log("system", &line);
@@ -3229,7 +3467,11 @@ now: {now}", done.join("\n")), failed)
             let work: Vec<crate::unanswered::Work> = st
                 .running_for()
                 .into_iter()
-                .map(|(m, job)| crate::unanswered::Work { channel: m.channel, id: m.id, job })
+                .map(|(m, job)| crate::unanswered::Work {
+                    channel: m.channel,
+                    id: m.id,
+                    job,
+                })
                 .collect();
             (st.running_brief(), work)
         };
@@ -3247,9 +3489,14 @@ now: {now}", done.join("\n")), failed)
     fn record_inbound(&mut self, ib: &Inbound) {
         self.con.journal_done(&ib.id);
         // the agent's own notes on the queue and on group members: neither a request nor a bus
-        let note = ib.identity == ID_SYSTEM && (ib.channel == crate::queue::CH_QUEUE || crate::groups::is_notice_channel(&ib.channel));
+        let note = ib.identity == ID_SYSTEM
+            && (ib.channel == crate::queue::CH_QUEUE
+                || crate::groups::is_notice_channel(&ib.channel));
         if note {
-        } else if ib.identity == ID_SYSTEM && !ib.channel.starts_with(crate::jobs::PREFIX) && ib.channel != crate::tools::CH_SCHEDULE {
+        } else if ib.identity == ID_SYSTEM
+            && !ib.channel.starts_with(crate::jobs::PREFIX)
+            && ib.channel != crate::tools::CH_SCHEDULE
+        {
             self.asker_system = true;
             self.asker_root = false;
         } else if ib.identity != ID_SYSTEM {
@@ -3261,7 +3508,12 @@ now: {now}", done.join("\n")), failed)
             // in a group the chat is not the person: only the sender's own id counts
             let root = ib.identity == crate::tools::ID_ROOT
                 || self.tools.addressbook.is_root_id(&ib.sender)
-                || (!ib.group && self.tools.addressbook.find_for(&ib.identity, &ib.channel).is_some_and(|c| c.trust == "root"));
+                || (!ib.group
+                    && self
+                        .tools
+                        .addressbook
+                        .find_for(&ib.identity, &ib.channel)
+                        .is_some_and(|c| c.trust == "root"));
             self.asker_root = root;
             self.tools.dream.note_human(root);
         }
@@ -3336,8 +3588,12 @@ now: {now}", done.join("\n")), failed)
         }
         // read receipts go out when the model gets a message, not when it arrives: one that
         // waits in the queue stays unread for its sender (sent per chat by flush_reads)
-        if ib.identity != ID_SYSTEM && !ib.id.is_empty() && crate::tools::chat_bus(&ib.channel).is_some() {
-            self.to_read.push((ib.channel.clone(), ib.id.clone(), ib.sender.clone()));
+        if ib.identity != ID_SYSTEM
+            && !ib.id.is_empty()
+            && crate::tools::chat_bus(&ib.channel).is_some()
+        {
+            self.to_read
+                .push((ib.channel.clone(), ib.id.clone(), ib.sender.clone()));
         }
         let now = crate::clock::unix(crate::clock::now());
         let mut closed_with_call = vec![];
@@ -3349,7 +3605,15 @@ now: {now}", done.join("\n")), failed)
             }
             // what was said in the call is done with it, unless work still runs for it
             if !on {
-                let busy: Vec<String> = self.tools.jobs.lock().unwrap_or_else(|e| e.into_inner()).running_for().into_iter().map(|(m, _)| m.id).collect();
+                let busy: Vec<String> = self
+                    .tools
+                    .jobs
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .running_for()
+                    .into_iter()
+                    .map(|(m, _)| m.id)
+                    .collect();
                 closed_with_call = self.tools.unanswered.close_call(&ib.channel, &busy);
             }
         }
@@ -3370,7 +3634,14 @@ now: {now}", done.join("\n")), failed)
             let msgs = ib
                 .channel
                 .strip_prefix(crate::jobs::PREFIX)
-                .and_then(|id| self.tools.jobs.lock().unwrap_or_else(|e| e.into_inner()).get(id).map(|j| j.for_msgs.clone()))
+                .and_then(|id| {
+                    self.tools
+                        .jobs
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .get(id)
+                        .map(|j| j.for_msgs.clone())
+                })
                 .unwrap_or_default();
             if !msgs.is_empty() {
                 self.turn_for = Some(TurnFor::Msgs(msgs));
@@ -3380,7 +3651,10 @@ now: {now}", done.join("\n")), failed)
             self.tools
                 .unanswered
                 .add_msg(&id, &ib.channel, &ib.identity, now, ib.group, &lang);
-            self.turn_for = Some(TurnFor::Chat { identity: ib.identity.clone(), channel: ib.channel.clone() });
+            self.turn_for = Some(TurnFor::Chat {
+                identity: ib.identity.clone(),
+                channel: ib.channel.clone(),
+            });
         }
         let env = envelope(&ib.identity, &ib.channel, ib.issued, &id, &text);
         self.push_history(Msg::user(env));
@@ -3412,8 +3686,16 @@ now: {now}", done.join("\n")), failed)
     /// How many messages ignored chats had since the model was last told (at most every
     /// quarter of an hour), as one quiet `system|ignored` line riding with the turn.
     fn record_ignored_note(&mut self) {
-        let Some(text) = crate::ignored::note() else { return };
-        let env = envelope(ID_SYSTEM, crate::ignored::CH_IGNORED, crate::clock::now(), &crate::console::mint_msg_id(), &text);
+        let Some(text) = crate::ignored::note() else {
+            return;
+        };
+        let env = envelope(
+            ID_SYSTEM,
+            crate::ignored::CH_IGNORED,
+            crate::clock::now(),
+            &crate::console::mint_msg_id(),
+            &text,
+        );
         self.log("system", &text);
         self.push_history(Msg::user(env));
     }
@@ -3457,12 +3739,18 @@ now: {now}", done.join("\n")), failed)
     }
 
     fn turn_inner(&mut self, messages: Vec<Inbound>) {
-        self.tools.dream.set_ctx(self.ctx_budget(), self.live_tokens());
+        self.tools
+            .dream
+            .set_ctx(self.ctx_budget(), self.live_tokens());
         self.record_outbox_notes();
         self.record_ignored_note();
         // a call is ringing: make room now, while it rings, so no reflection (and the tool
         // reloading after it) stops bia mid-call with the caller in silence
-        if messages.iter().any(|ib| ib.text.starts_with("[incoming call]")) && self.call_needs_room() {
+        if messages
+            .iter()
+            .any(|ib| ib.text.starts_with("[incoming call]"))
+            && self.call_needs_room()
+        {
             self.tools.pending_reflect.set(true);
         }
         for ib in &messages {
@@ -3502,7 +3790,10 @@ now: {now}", done.join("\n")), failed)
                         if loops <= crate::runaway::RETRIES {
                             continue;
                         }
-                        self.con.writeln(&self.con.c(RED, "  [the model keeps failing to reply properly; turn stopped]"));
+                        self.con.writeln(&self.con.c(
+                            RED,
+                            "  [the model keeps failing to reply properly; turn stopped]",
+                        ));
                         break;
                     }
                     Err(e) => {
@@ -3561,7 +3852,7 @@ now: {now}", done.join("\n")), failed)
                     }
                 }
                 self.run_calls(&calls);
-            self.after_dream_calls();
+                self.after_dream_calls();
                 self.after_dream_calls();
                 if self.tools.fired_job.get() {
                     // Wait outside for the job; keep queued messages so they arrive with it.
@@ -3683,7 +3974,8 @@ now: {now}", done.join("\n")), failed)
             });
             if let Some(tail) = guard.tripped().map(str::to_string) {
                 self.log("assistant", &text);
-                self.con.writeln(&self.con.c(RED, "  [stopped: the reply kept repeating]"));
+                self.con
+                    .writeln(&self.con.c(RED, "  [stopped: the reply kept repeating]"));
                 self.push_history(Msg::assistant(crate::runaway::cut(&text), vec![]));
                 self.after_step();
                 self.system_message(&crate::runaway::notice(&tail));
@@ -3691,7 +3983,11 @@ now: {now}", done.join("\n")), failed)
                 if loops <= crate::runaway::RETRIES {
                     continue;
                 }
-                self.con.writeln(&self.con.c(RED, "  [the model keeps repeating itself; turn stopped]"));
+                self.con.writeln(
+                    &self
+                        .con
+                        .c(RED, "  [the model keeps repeating itself; turn stopped]"),
+                );
                 break;
             }
             // keep the raw text (thinking included) so the next prompt extends the cached sequence exactly
@@ -4241,11 +4537,32 @@ mod channel_tests {
             masked_args(&serde_json::json!({"provider": "openrouter", "api_key": "sk-or-secret"}));
         assert!(m.contains("openrouter") && !m.contains("secret"), "{m}");
         assert!(is_fmm_tool("system_fmm_back") && !is_fmm_tool("system_share_file"));
-        let n = fallback_notice("previous", "anthropic claude-opus-5-5", "HTTP 401\n  invalid x-api-key", &[], "cloud brain openrouter z-ai/glm-5");
+        let n = fallback_notice(
+            "previous",
+            "anthropic claude-opus-5-5",
+            "HTTP 401\n  invalid x-api-key",
+            &[],
+            "cloud brain openrouter z-ai/glm-5",
+        );
         assert!(n.starts_with("Brain switched to the previous configuration: the main brain anthropic claude-opus-5-5 stopped working with error: HTTP 401 invalid x-api-key. Now answering"), "{n}");
-        assert!(n.contains("Now answering: cloud brain openrouter z-ai/glm-5.") && n.contains("Tell root") && n.contains("fmm_back"), "{n}");
-        let n = fallback_notice("original (vendored)", "a", "e", &["previous: fails\n with this conversation (429)".into()], "local model q");
-        assert!(n.contains("to the original (vendored) configuration") && n.contains("Also failed: previous: fails with this conversation (429)."), "{n}");
+        assert!(
+            n.contains("Now answering: cloud brain openrouter z-ai/glm-5.")
+                && n.contains("Tell root")
+                && n.contains("fmm_back"),
+            "{n}"
+        );
+        let n = fallback_notice(
+            "original (vendored)",
+            "a",
+            "e",
+            &["previous: fails\n with this conversation (429)".into()],
+            "local model q",
+        );
+        assert!(
+            n.contains("to the original (vendored) configuration")
+                && n.contains("Also failed: previous: fails with this conversation (429)."),
+            "{n}"
+        );
         assert!(fallback_notice("previous", "a", &"x".repeat(5000), &[], "b").len() < 1200);
     }
 
@@ -4265,7 +4582,10 @@ mod channel_tests {
     fn web_messages_are_tracked_like_any_bus() {
         assert!(needs_answer(&ib("root", "web", "/status")));
         assert!(needs_answer(&ib("alex", "web:trip", "hi")));
-        assert!(needs_answer(&ib("fred", "web", "can you check?")), "another bia talks like anyone");
+        assert!(
+            needs_answer(&ib("fred", "web", "can you check?")),
+            "another bia talks like anyone"
+        );
         assert!(!needs_answer(&ib("root", "console", "hi")));
         assert!(!needs_answer(&ib("system", "web", "[call ended]")));
     }
@@ -4317,7 +4637,11 @@ mod for_ids_tests {
     use serde_json::json;
 
     fn fm(id: &str, ch: &str, who: &str) -> ForMsg {
-        ForMsg { id: id.into(), channel: ch.into(), identity: who.into() }
+        ForMsg {
+            id: id.into(),
+            channel: ch.into(),
+            identity: who.into(),
+        }
     }
 
     #[test]
@@ -4330,7 +4654,10 @@ mod for_ids_tests {
         assert_eq!(w, json!({"call": "bash", "arguments": {"command": "ls"}}));
         let mut none = json!({"command": "ls"});
         assert_eq!(take_for_ids(&mut none), None);
-        assert_eq!(crate::tools::without_for_ids(&json!({"q": 1, "for_ids": []})), json!({"q": 1}));
+        assert_eq!(
+            crate::tools::without_for_ids(&json!({"q": 1, "for_ids": []})),
+            json!({"q": 1})
+        );
     }
 
     #[test]
@@ -4351,9 +4678,18 @@ mod for_ids_tests {
         s.add_msg("1", "telegram:-5", "anna", 0, true, "");
         s.add_msg("2", "telegram:-5", "anna", 1, true, "");
         s.add_msg("3", "telegram:-5", "ben", 2, true, "");
-        let turn = TurnFor::Chat { identity: "anna".into(), channel: "telegram:-5".into() };
+        let turn = TurnFor::Chat {
+            identity: "anna".into(),
+            channel: "telegram:-5".into(),
+        };
         let got = resolve_for(&s, Some(&turn), None);
-        assert_eq!(got, [fm("1", "telegram:-5", "anna"), fm("2", "telegram:-5", "anna")]);
+        assert_eq!(
+            got,
+            [
+                fm("1", "telegram:-5", "anna"),
+                fm("2", "telegram:-5", "anna")
+            ]
+        );
         assert!(resolve_for(&s, None, None).is_empty());
     }
 
@@ -4365,12 +4701,27 @@ mod for_ids_tests {
         s.add_msg("12", "telegram:-5", "anna", 0, true, "");
         s.add_msg("16", "telegram:-5", "ben", 1, true, "");
         s.add_msg("12", "whatsapp:9", "carl", 2, false, "");
-        let turn = TurnFor::Chat { identity: "ben".into(), channel: "telegram:-5".into() };
+        let turn = TurnFor::Chat {
+            identity: "ben".into(),
+            channel: "telegram:-5".into(),
+        };
         let got = resolve_for(&s, Some(&turn), Some(&json!(["12", "16", "nope"])));
-        assert_eq!(got, [fm("12", "telegram:-5", "anna"), fm("16", "telegram:-5", "ben")]);
+        assert_eq!(
+            got,
+            [
+                fm("12", "telegram:-5", "anna"),
+                fm("16", "telegram:-5", "ben")
+            ]
+        );
         // a string list and a single number work too
-        assert_eq!(resolve_for(&s, Some(&turn), Some(&json!("12, 16"))).len(), 2);
-        assert_eq!(resolve_for(&s, Some(&turn), Some(&json!(16))), [fm("16", "telegram:-5", "ben")]);
+        assert_eq!(
+            resolve_for(&s, Some(&turn), Some(&json!("12, 16"))).len(),
+            2
+        );
+        assert_eq!(
+            resolve_for(&s, Some(&turn), Some(&json!(16))),
+            [fm("16", "telegram:-5", "ben")]
+        );
         assert!(resolve_for(&s, Some(&turn), Some(&json!([]))).is_empty());
     }
 
@@ -4381,7 +4732,10 @@ mod for_ids_tests {
         let mut s = Set::mem();
         s.add_msg("m1", "web", "root", 0, false, "");
         let turn = TurnFor::Msgs(vec![fm("m1", "web", "root"), fm("gone", "web", "root")]);
-        assert_eq!(resolve_for(&s, Some(&turn), None), [fm("m1", "web", "root")]);
+        assert_eq!(
+            resolve_for(&s, Some(&turn), None),
+            [fm("m1", "web", "root")]
+        );
         s.on_reply("web", &["m1".into()], 5);
         assert!(resolve_for(&s, Some(&turn), None).is_empty());
     }
@@ -4399,7 +4753,10 @@ mod for_ids_tests {
         assert!(n.contains("telegram:-5 has heard nothing for 25s: before the next step, say a short status there"), "{n}");
         // ...and a second result, or the reminder, a moment later do not ask again
         assert!(!for_note(&mut s, msgs.clone(), 126).contains("heard nothing"));
-        assert!(s.check(126).nudge.is_empty(), "asking in a job result counts as the reminder");
+        assert!(
+            s.check(126).nudge.is_empty(),
+            "asking in a job result counts as the reminder"
+        );
         // answered: nothing to note
         s.on_reply("telegram:-5", &["m12".into()], 132);
         assert_eq!(for_note(&mut s, msgs, 140), "");
@@ -4415,21 +4772,41 @@ mod for_ids_tests {
         s.speaking_started("phone:+1", 103);
         let n = for_note(&mut s, msgs.clone(), 112);
         assert!(!n.contains("heard nothing"), "{n}");
-        assert!(n.contains("still speaking into the call on phone:+1: wait for [you finished speaking]"), "{n}");
-        assert!(s.check(112).nudge.is_empty() && s.check(112).fallback.is_empty(), "no reminder, no fallback while speaking");
+        assert!(
+            n.contains(
+                "still speaking into the call on phone:+1: wait for [you finished speaking]"
+            ),
+            "{n}"
+        );
+        assert!(
+            s.check(112).nudge.is_empty() && s.check(112).fallback.is_empty(),
+            "no reminder, no fallback while speaking"
+        );
         // finished at 115: due 10s later, not before
         s.speaking_done("phone:+1", 115);
         assert!(!for_note(&mut s, msgs.clone(), 124).contains("heard nothing"));
         let n = for_note(&mut s, msgs.clone(), 125);
-        assert!(n.contains("phone:+1 has heard nothing for 10s (in a voice call)"), "{n}");
-        assert!(speech_done("[you finished speaking]") && speech_done("[voice cancelled]") && speech_done("[voice failed: x]"));
+        assert!(
+            n.contains("phone:+1 has heard nothing for 10s (in a voice call)"),
+            "{n}"
+        );
+        assert!(
+            speech_done("[you finished speaking]")
+                && speech_done("[voice cancelled]")
+                && speech_done("[voice failed: x]")
+        );
         // a call wants a quarter of the context free, at least 8k (never more than all of it)
         assert_eq!(call_reserve(128_000), 32_000);
         assert_eq!(call_reserve(16_000), 8_192);
         assert_eq!(call_reserve(4_000), 4_000);
-        assert_eq!(crate::unanswered::think_text("ru-RU"), "Минутку, мне нужно подумать.");
-        assert_eq!(crate::unanswered::think_text(""), "One moment, please, let me think.");
+        assert_eq!(
+            crate::unanswered::think_text("ru-RU"),
+            "Минутку, мне нужно подумать."
+        );
+        assert_eq!(
+            crate::unanswered::think_text(""),
+            "One moment, please, let me think."
+        );
         assert!(!speech_done("[speech en] done"));
     }
-
 }

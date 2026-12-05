@@ -17,17 +17,27 @@ pub fn mirror(line: &str) {
     if line.trim().is_empty() {
         return;
     }
-    let text: String = line.trim_start_matches('\n').lines().map(|l| format!("bia takeover: {l}\r\n")).collect();
+    let text: String = line
+        .trim_start_matches('\n')
+        .lines()
+        .map(|l| format!("bia takeover: {l}\r\n"))
+        .collect();
     let mut seen = own_ttys();
     for p in targets() {
-        let Ok(m) = std::fs::metadata(&p) else { continue };
+        let Ok(m) = std::fs::metadata(&p) else {
+            continue;
+        };
         let dev = split(m.rdev());
         if !m.file_type().is_char_device() || seen.contains(&dev) {
             continue;
         }
         seen.push(dev);
         // never block on a stuck serial line, never become its controlling process
-        if let Ok(mut f) = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK).open(&p) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK)
+            .open(&p)
+        {
             let _ = f.write_all(text.as_bytes());
         }
     }
@@ -43,14 +53,23 @@ fn targets() -> Vec<std::path::PathBuf> {
     let mut out = vec![];
     if let Ok(rd) = std::fs::read_dir("/dev/pts") {
         for e in rd.flatten() {
-            if e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
+            if e.file_name()
+                .to_string_lossy()
+                .bytes()
+                .all(|b| b.is_ascii_digit())
+            {
                 out.push(e.path());
             }
         }
     }
-    for name in std::fs::read_to_string("/sys/class/tty/console/active").unwrap_or_default().split_whitespace() {
+    for name in std::fs::read_to_string("/sys/class/tty/console/active")
+        .unwrap_or_default()
+        .split_whitespace()
+    {
         let name = if name == "tty0" {
-            std::fs::read_to_string("/sys/class/tty/tty0/active").map(|s| s.trim().to_string()).unwrap_or_else(|_| name.to_string())
+            std::fs::read_to_string("/sys/class/tty/tty0/active")
+                .map(|s| s.trim().to_string())
+                .unwrap_or_else(|_| name.to_string())
         } else {
             name.to_string()
         };
@@ -72,7 +91,10 @@ fn own_ttys() -> Vec<(u64, u64)> {
     // field 7 of /proc/self/stat (after the parenthesized command name) is tty_nr
     if let Some(n) = std::fs::read_to_string("/proc/self/stat")
         .ok()
-        .and_then(|s| s.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(4)?.parse::<u64>().ok()))
+        .and_then(|s| {
+            s.rsplit_once(')')
+                .and_then(|(_, rest)| rest.split_whitespace().nth(4)?.parse::<u64>().ok())
+        })
         .filter(|n| *n != 0)
     {
         own.push(((n >> 8) & 0xfff, (n & 0xff) | ((n >> 12) & 0xfff00)));
@@ -82,7 +104,10 @@ fn own_ttys() -> Vec<(u64, u64)> {
 
 /// Linux dev_t → (major, minor).
 fn split(dev: u64) -> (u64, u64) {
-    (((dev >> 8) & 0xfff) | ((dev >> 32) & !0xfff), (dev & 0xff) | ((dev >> 12) & !0xff))
+    (
+        ((dev >> 8) & 0xfff) | ((dev >> 32) & !0xfff),
+        (dev & 0xff) | ((dev >> 12) & !0xff),
+    )
 }
 
 #[cfg(test)]
@@ -93,6 +118,9 @@ mod tests {
         assert_eq!(super::split((136 << 8) | 3), (136, 3));
         assert_eq!(super::split((4 << 8) | 64), (4, 64));
         let minor: u64 = 0x12345;
-        assert_eq!(super::split((136 << 8) | (minor & 0xff) | ((minor & !0xff) << 12)), (136, minor));
+        assert_eq!(
+            super::split((136 << 8) | (minor & 0xff) | ((minor & !0xff) << 12)),
+            (136, minor)
+        );
     }
 }

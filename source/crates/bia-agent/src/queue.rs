@@ -59,7 +59,15 @@ pub fn calls_bia(text: &str, me: &str) -> bool {
         return true;
     }
     if text.lines().any(|l| {
-        l.trim_start().strip_prefix("[reply to ").and_then(|r| r.split_once(' ')).map(|(_, rest)| rest.starts_with("from you,") || rest.starts_with("from you:") || rest.starts_with("from you]")).unwrap_or(false)
+        l.trim_start()
+            .strip_prefix("[reply to ")
+            .and_then(|r| r.split_once(' '))
+            .map(|(_, rest)| {
+                rest.starts_with("from you,")
+                    || rest.starts_with("from you:")
+                    || rest.starts_with("from you]")
+            })
+            .unwrap_or(false)
     }) {
         return true;
     }
@@ -71,8 +79,14 @@ pub fn calls_bia(text: &str, me: &str) -> bool {
     let mut from = 0;
     while let Some(i) = low[from..].find(&me) {
         let (a, b) = (from + i, from + i + me.len());
-        let before = low[..a].chars().next_back().map_or(true, |c| !c.is_alphanumeric());
-        let after = low[b..].chars().next().map_or(true, |c| !c.is_alphanumeric());
+        let before = low[..a]
+            .chars()
+            .next_back()
+            .map_or(true, |c| !c.is_alphanumeric());
+        let after = low[b..]
+            .chars()
+            .next()
+            .map_or(true, |c| !c.is_alphanumeric());
         if before && after {
             return true;
         }
@@ -138,7 +152,10 @@ impl Ranker<'_> {
         if let Some(t) = fixed {
             return t;
         }
-        let contact = self.book.find_for(&ib.identity, &ib.channel).or_else(|| self.book.find_by_id(&ib.sender));
+        let contact = self
+            .book
+            .find_for(&ib.identity, &ib.channel)
+            .or_else(|| self.book.find_by_id(&ib.sender));
         match contact {
             Some(c) if c.trust == "root" => 0,
             Some(_) => 1,
@@ -237,7 +254,12 @@ pub fn delivery_order(items: &[Item], picked: &[usize]) -> Vec<usize> {
 /// Cut a body that alone would take more than 1/[`CUT_SHARE`] of the context. The whole text
 /// goes to `dir/<id>.txt`; the body keeps its head and says where the rest is. Envelope, id
 /// and times stay. Returns whether it was cut.
-pub fn cut_long(ib: &mut Inbound, ctx: usize, dir: &std::path::Path, files: &std::path::Path) -> bool {
+pub fn cut_long(
+    ib: &mut Inbound,
+    ctx: usize,
+    dir: &std::path::Path,
+    files: &std::path::Path,
+) -> bool {
     if ctx == 0 || tokens(ib) <= ctx / CUT_SHARE {
         return false;
     }
@@ -247,10 +269,30 @@ pub fn cut_long(ib: &mut Inbound, ctx: usize, dir: &std::path::Path, files: &std
         return false;
     }
     let _ = std::fs::create_dir_all(dir);
-    let safe: String = ib.id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
-    let path = dir.join(format!("{}.txt", if safe.is_empty() { crate::console::mint_msg_id() } else { safe }));
+    let safe: String = ib
+        .id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let path = dir.join(format!(
+        "{}.txt",
+        if safe.is_empty() {
+            crate::console::mint_msg_id()
+        } else {
+            safe
+        }
+    ));
     let saved = std::fs::write(&path, &ib.text).is_ok();
-    let shown = path.strip_prefix(files).map(|p| p.display().to_string()).unwrap_or_else(|_| path.display().to_string());
+    let shown = path
+        .strip_prefix(files)
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| path.display().to_string());
     let head: String = ib.text.chars().take(keep_chars).collect();
     ib.text = if saved {
         format!("{head}\n[cut: the message is {total} characters, too long for your context; this is its start. The whole text is in files/{shown}: read it in parts with bash (head, sed -n, grep)]")
@@ -275,7 +317,13 @@ pub fn waiting(pending: &[(Tier, &Inbound)]) -> Vec<Waiting> {
     let mut by: BTreeMap<String, Waiting> = BTreeMap::new();
     for (t, ib) in pending {
         let issued = crate::clock::unix(ib.issued);
-        let w = by.entry(ib.channel.clone()).or_insert_with(|| Waiting { chat: ib.channel.clone(), who: ib.identity.clone(), count: 0, oldest: issued, tier: *t });
+        let w = by.entry(ib.channel.clone()).or_insert_with(|| Waiting {
+            chat: ib.channel.clone(),
+            who: ib.identity.clone(),
+            count: 0,
+            oldest: issued,
+            tier: *t,
+        });
         w.count += 1;
         w.oldest = w.oldest.min(issued);
         w.tier = w.tier.min(*t);
@@ -311,8 +359,18 @@ pub fn notice(w: &[Waiting], newly: &[String], now: u64, reserve: bool) -> Strin
         mins(now, oldest)
     )];
     for x in w.iter().take(12) {
-        let who = if x.who.is_empty() { String::new() } else { format!(" {}", x.who) };
-        lines.push(format!("- {}{who}: {} waiting, P{}, oldest {} ago", x.chat, x.count, x.tier, mins(now, x.oldest)));
+        let who = if x.who.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", x.who)
+        };
+        lines.push(format!(
+            "- {}{who}: {} waiting, P{}, oldest {} ago",
+            x.chat,
+            x.count,
+            x.tier,
+            mins(now, x.oldest)
+        ));
     }
     if w.len() > 12 {
         lines.push(format!("- … and {} more chat(s)", w.len() - 12));
@@ -335,7 +393,12 @@ mod tests {
     use super::*;
 
     fn it(tier: Tier, chat: &str, issued: u64, tokens: usize) -> Item {
-        Item { tier, chat: chat.into(), issued, tokens }
+        Item {
+            tier,
+            chat: chat.into(),
+            issued,
+            tokens,
+        }
     }
 
     #[test]
@@ -362,7 +425,12 @@ mod tests {
 
     #[test]
     fn delivery_keeps_chat_order_and_puts_the_most_important_chat_last() {
-        let items = vec![it(0, "root", 9, 1), it(3, "group", 2, 1), it(3, "group", 1, 1), it(1, "friend", 5, 1)];
+        let items = vec![
+            it(0, "root", 9, 1),
+            it(3, "group", 2, 1),
+            it(3, "group", 1, 1),
+            it(1, "friend", 5, 1),
+        ];
         let picked = pick(&items, 100);
         let order = delivery_order(&items, &picked);
         assert_eq!(order, vec![2, 1, 3, 0]);
@@ -389,47 +457,175 @@ mod tests {
             {"id":"insta","name":"Insta","trust":"root","channels":["instagram:t77"],"ids":["instagram:777"]}]}"#).unwrap();
         let book = crate::addressbook::AddressBook::load(&path);
         let mut groups = crate::groups::Groups::empty();
-        let snap = |ch: &str, ids: &[&str]| serde_json::json!({"t": "members", "channel": ch, "count": ids.len(), "complete": true,
-            "members": ids.iter().map(|i| serde_json::json!({"id": i, "name": ""})).collect::<Vec<_>>()});
+        let snap = |ch: &str, ids: &[&str]| {
+            serde_json::json!({"t": "members", "channel": ch, "count": ids.len(), "complete": true,
+            "members": ids.iter().map(|i| serde_json::json!({"id": i, "name": ""})).collect::<Vec<_>>()})
+        };
         groups.apply(&snap("telegram:-100", &["telegram:1", "telegram:2"]));
         groups.apply(&snap("telegram:-200", &["telegram:1", "telegram:8"]));
-        let rk = Ranker { book: &book, groups: &groups, me: "Milo" };
+        let rk = Ranker {
+            book: &book,
+            groups: &groups,
+            me: "Milo",
+        };
         // root and system
         assert_eq!(rk.tier(&Inbound::console("hi")), 0);
-        assert_eq!(rk.tier(&ib("system", "members", "", false, "[members] …")), 0);
-        assert_eq!(rk.tier(&ib("system", "members:p3", "", false, "[members] Eve joined")), 3);
-        assert_eq!(rk.tier(&ib("system", "members:p1", "", false, "[members] Wife left")), 1);
+        assert_eq!(
+            rk.tier(&ib("system", "members", "", false, "[members] …")),
+            0
+        );
+        assert_eq!(
+            rk.tier(&ib(
+                "system",
+                "members:p3",
+                "",
+                false,
+                "[members] Eve joined"
+            )),
+            3
+        );
+        assert_eq!(
+            rk.tier(&ib(
+                "system",
+                "members:p1",
+                "",
+                false,
+                "[members] Wife left"
+            )),
+            1
+        );
         // direct chats: root-trust contact, contact, stranger
-        assert_eq!(rk.tier(&ib("Boss (1)", "telegram:1", "telegram:1", false, "hi")), 0);
-        assert_eq!(rk.tier(&ib("Friend (5)", "telegram:5", "telegram:5", false, "hi")), 1);
-        assert_eq!(rk.tier(&ib("Who (7)", "telegram:7", "telegram:7", false, "hi")), 2);
+        assert_eq!(
+            rk.tier(&ib("Boss (1)", "telegram:1", "telegram:1", false, "hi")),
+            0
+        );
+        assert_eq!(
+            rk.tier(&ib("Friend (5)", "telegram:5", "telegram:5", false, "hi")),
+            1
+        );
+        assert_eq!(
+            rk.tier(&ib("Who (7)", "telegram:7", "telegram:7", false, "hi")),
+            2
+        );
         // a root person known by their platform id (the direct chat has another id)
-        assert_eq!(rk.tier(&ib("Insta", "instagram:t99", "instagram:777", true, "hi")), 1);
+        assert_eq!(
+            rk.tier(&ib("Insta", "instagram:t99", "instagram:777", true, "hi")),
+            1
+        );
         // a group of only root people
-        assert_eq!(rk.tier(&ib("Wife (2)", "telegram:-100", "telegram:2", true, "dinner?")), 0);
+        assert_eq!(
+            rk.tier(&ib(
+                "Wife (2)",
+                "telegram:-100",
+                "telegram:2",
+                true,
+                "dinner?"
+            )),
+            0
+        );
         // a mixed group: root sender P1, a reply or a mention P2, the rest P3
-        assert_eq!(rk.tier(&ib("Boss (1)", "telegram:-200", "telegram:1", true, "prices")), 1);
-        assert_eq!(rk.tier(&ib("T (8)", "telegram:-200", "telegram:8", true, "[reply to 5 from you: \"ok\"]\nsure?")), 2);
-        assert_eq!(rk.tier(&ib("T (8)", "telegram:-200", "telegram:8", true, "Milo, look")), 2);
-        assert_eq!(rk.tier(&ib("T (8)", "telegram:-200", "telegram:8", true, "talk")), 3);
+        assert_eq!(
+            rk.tier(&ib(
+                "Boss (1)",
+                "telegram:-200",
+                "telegram:1",
+                true,
+                "prices"
+            )),
+            1
+        );
+        assert_eq!(
+            rk.tier(&ib(
+                "T (8)",
+                "telegram:-200",
+                "telegram:8",
+                true,
+                "[reply to 5 from you: \"ok\"]\nsure?"
+            )),
+            2
+        );
+        assert_eq!(
+            rk.tier(&ib(
+                "T (8)",
+                "telegram:-200",
+                "telegram:8",
+                true,
+                "Milo, look"
+            )),
+            2
+        );
+        assert_eq!(
+            rk.tier(&ib("T (8)", "telegram:-200", "telegram:8", true, "talk")),
+            3
+        );
         // a group never listed counts as mixed even when its channel was linked to root
-        assert_eq!(rk.tier(&ib("T (8)", "telegram:-300", "telegram:8", true, "talk")), 3);
+        assert_eq!(
+            rk.tier(&ib("T (8)", "telegram:-300", "telegram:8", true, "talk")),
+            3
+        );
         // unanswered: direct chats always; in a group only what is meant for bia, or a P0 group
         assert!(rk.wants_answer(&ib("Who (7)", "telegram:7", "telegram:7", false, "hi")));
-        assert!(rk.wants_answer(&ib("Wife (2)", "telegram:-100", "telegram:2", true, "dinner?")));
+        assert!(rk.wants_answer(&ib(
+            "Wife (2)",
+            "telegram:-100",
+            "telegram:2",
+            true,
+            "dinner?"
+        )));
         assert!(!rk.wants_answer(&ib("T (8)", "telegram:-200", "telegram:8", true, "talk")));
-        assert!(!rk.wants_answer(&ib("Boss (1)", "telegram:-200", "telegram:1", true, "prices")));
-        assert!(rk.wants_answer(&ib("T (8)", "telegram:-200", "telegram:8", true, "Milo, look")));
-        assert!(rk.wants_answer(&ib("T (8)", "telegram:-200", "telegram:8", true, "[reply to 5 from you: \"ok\"]\nsure?")));
+        assert!(!rk.wants_answer(&ib(
+            "Boss (1)",
+            "telegram:-200",
+            "telegram:1",
+            true,
+            "prices"
+        )));
+        assert!(rk.wants_answer(&ib(
+            "T (8)",
+            "telegram:-200",
+            "telegram:8",
+            true,
+            "Milo, look"
+        )));
+        assert!(rk.wants_answer(&ib(
+            "T (8)",
+            "telegram:-200",
+            "telegram:8",
+            true,
+            "[reply to 5 from you: \"ok\"]\nsure?"
+        )));
         assert!(!rk.wants_answer(&ib("T (8)", "telegram:-300", "telegram:8", true, "talk")));
         // the model's level holds, but a root sender still ranks at least P1
         groups.set_level("telegram:-200", "p2", "").unwrap();
-        let rk = Ranker { book: &book, groups: &groups, me: "Milo" };
-        assert_eq!(rk.tier(&ib("T (8)", "telegram:-200", "telegram:8", true, "talk")), 2);
-        assert_eq!(rk.tier(&ib("Boss (1)", "telegram:-200", "telegram:1", true, "prices")), 1);
+        let rk = Ranker {
+            book: &book,
+            groups: &groups,
+            me: "Milo",
+        };
+        assert_eq!(
+            rk.tier(&ib("T (8)", "telegram:-200", "telegram:8", true, "talk")),
+            2
+        );
+        assert_eq!(
+            rk.tier(&ib(
+                "Boss (1)",
+                "telegram:-200",
+                "telegram:1",
+                true,
+                "prices"
+            )),
+            1
+        );
         groups.set_level("telegram:7", "p0", "").unwrap();
-        let rk = Ranker { book: &book, groups: &groups, me: "Milo" };
-        assert_eq!(rk.tier(&ib("Who (7)", "telegram:7", "telegram:7", false, "hi")), 0);
+        let rk = Ranker {
+            book: &book,
+            groups: &groups,
+            me: "Milo",
+        };
+        assert_eq!(
+            rk.tier(&ib("Who (7)", "telegram:7", "telegram:7", false, "hi")),
+            0
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -437,12 +633,24 @@ mod tests {
     fn replies_mentions_and_wakes_call_bia() {
         assert!(calls_bia("[reply to 55 from you: \"ok\"]\nreally?", "Milo"));
         assert!(calls_bia("[reply to 55 from you, quoting: \"x\"]\nhm", ""));
-        assert!(!calls_bia("[reply to 55 from Ann: \"ok\"]\nreally?", "Milo"));
+        assert!(!calls_bia(
+            "[reply to 55 from Ann: \"ok\"]\nreally?",
+            "Milo"
+        ));
         assert!(calls_bia("what does milo think?", "Milo"));
         assert!(!calls_bia("milonga tonight", "Milo"));
-        assert!(calls_bia("[ignored chat telegram:-5: this message woke you (wake pattern)]", ""));
-        assert!(calls_bia("[mentions: Les (+1646), you]\nare you ready?", ""));
-        assert!(!calls_bia("[mentions: Les (+1646)]\nare you ready?", "Milo"));
+        assert!(calls_bia(
+            "[ignored chat telegram:-5: this message woke you (wake pattern)]",
+            ""
+        ));
+        assert!(calls_bia(
+            "[mentions: Les (+1646), you]\nare you ready?",
+            ""
+        ));
+        assert!(!calls_bia(
+            "[mentions: Les (+1646)]\nare you ready?",
+            "Milo"
+        ));
     }
 
     #[test]
@@ -453,8 +661,17 @@ mod tests {
         ib.id = "m1".into();
         assert!(cut_long(&mut ib, 8192, &dir.join("inbox/long"), &files));
         assert!(tokens(&ib) <= 8192 / CUT_SHARE, "{}", tokens(&ib));
-        assert!(ib.text.contains("files/inbox/long/m1.txt"), "{}", &ib.text[ib.text.len() - 200..]);
-        assert_eq!(std::fs::read_to_string(dir.join("inbox/long/m1.txt")).unwrap().len(), 40_000);
+        assert!(
+            ib.text.contains("files/inbox/long/m1.txt"),
+            "{}",
+            &ib.text[ib.text.len() - 200..]
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("inbox/long/m1.txt"))
+                .unwrap()
+                .len(),
+            40_000
+        );
         let mut short = Inbound::console("hello");
         assert!(!cut_long(&mut short, 8192, &dir, &files));
         let _ = std::fs::remove_dir_all(&dir);
@@ -462,9 +679,32 @@ mod tests {
 
     #[test]
     fn the_notice_names_chats_newly_waiting_and_how_to_take_more() {
-        let w = vec![Waiting { chat: "telegram:-5".into(), who: String::new(), count: 20, oldest: 1000, tier: 3 }, Waiting { chat: "telegram:7".into(), who: "Ann (@ann, 7)".into(), count: 2, oldest: 1500, tier: 1 }];
+        let w = vec![
+            Waiting {
+                chat: "telegram:-5".into(),
+                who: String::new(),
+                count: 20,
+                oldest: 1000,
+                tier: 3,
+            },
+            Waiting {
+                chat: "telegram:7".into(),
+                who: "Ann (@ann, 7)".into(),
+                count: 2,
+                oldest: 1500,
+                tier: 1,
+            },
+        ];
         let n = notice(&w, &["telegram:7".into()], 1000 + 23 * 60, true);
-        assert!(n.contains("22 message(s) from 2 chat(s)") && n.contains("23 min"), "{n}");
-        assert!(n.contains("Started waiting: telegram:7") && n.contains("queue_take") && n.contains("20%"), "{n}");
+        assert!(
+            n.contains("22 message(s) from 2 chat(s)") && n.contains("23 min"),
+            "{n}"
+        );
+        assert!(
+            n.contains("Started waiting: telegram:7")
+                && n.contains("queue_take")
+                && n.contains("20%"),
+            "{n}"
+        );
     }
 }

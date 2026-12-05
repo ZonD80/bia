@@ -9,20 +9,51 @@ use ferogram::Client;
 
 /// What a member may do, by name (each maps to one ChatBannedRights flag).
 pub const MEMBER_ACTIONS: &[&str] = &[
-    "send_text", "send_photos", "send_videos", "send_video_notes", "send_voices", "send_audios", "send_files",
-    "send_stickers", "send_gifs", "send_games", "send_inline", "add_links", "send_polls", "send_reactions",
-    "invite_users", "pin_messages", "change_info", "manage_topics",
+    "send_text",
+    "send_photos",
+    "send_videos",
+    "send_video_notes",
+    "send_voices",
+    "send_audios",
+    "send_files",
+    "send_stickers",
+    "send_gifs",
+    "send_games",
+    "send_inline",
+    "add_links",
+    "send_polls",
+    "send_reactions",
+    "invite_users",
+    "pin_messages",
+    "change_info",
+    "manage_topics",
 ];
 
 /// Admin rights by name (ChatAdminRights flags).
 pub const ADMIN_RIGHTS: &[&str] = &[
-    "change_info", "delete_messages", "ban_users", "invite_users", "pin_messages", "manage_call", "manage_topics",
-    "post_stories", "edit_stories", "delete_stories", "add_admins", "anonymous",
+    "change_info",
+    "delete_messages",
+    "ban_users",
+    "invite_users",
+    "pin_messages",
+    "manage_call",
+    "manage_topics",
+    "post_stories",
+    "edit_stories",
+    "delete_stories",
+    "add_admins",
+    "anonymous",
 ];
 
 /// Rights a new admin gets when none are named: running the group, not making admins.
 const DEFAULT_ADMIN: &[&str] = &[
-    "change_info", "delete_messages", "ban_users", "invite_users", "pin_messages", "manage_call", "manage_topics",
+    "change_info",
+    "delete_messages",
+    "ban_users",
+    "invite_users",
+    "pin_messages",
+    "manage_call",
+    "manage_topics",
 ];
 
 fn banned_flag<'a>(r: &'a mut tl::types::ChatBannedRights, name: &str) -> Option<&'a mut bool> {
@@ -51,7 +82,16 @@ fn banned_flag<'a>(r: &'a mut tl::types::ChatBannedRights, name: &str) -> Option
 
 /// Expand `send_media` / `send_messages` / `all` into the actions they stand for.
 fn expand(names: &[String]) -> Result<Vec<String>, String> {
-    let media = ["send_photos", "send_videos", "send_video_notes", "send_voices", "send_audios", "send_files", "send_stickers", "send_gifs"];
+    let media = [
+        "send_photos",
+        "send_videos",
+        "send_video_notes",
+        "send_voices",
+        "send_audios",
+        "send_files",
+        "send_stickers",
+        "send_gifs",
+    ];
     let mut out = Vec::new();
     for n in names {
         let n = n.trim().to_ascii_lowercase().replace([' ', '-'], "_");
@@ -61,11 +101,18 @@ fn expand(names: &[String]) -> Result<Vec<String>, String> {
             "send_messages" | "send" => {
                 out.push("send_text".into());
                 out.extend(media.iter().map(|s| s.to_string()));
-                out.extend(["send_games", "send_inline", "add_links", "send_polls"].map(String::from));
+                out.extend(
+                    ["send_games", "send_inline", "add_links", "send_polls"].map(String::from),
+                );
             }
             "all" => out.extend(MEMBER_ACTIONS.iter().map(|s| s.to_string())),
             other if MEMBER_ACTIONS.contains(&other) => out.push(other.to_string()),
-            other => return Err(format!("unknown member action {other:?}; known: {}, send_media, send_messages, all", MEMBER_ACTIONS.join(", "))),
+            other => {
+                return Err(format!(
+                    "unknown member action {other:?}; known: {}, send_media, send_messages, all",
+                    MEMBER_ACTIONS.join(", ")
+                ))
+            }
         }
     }
     Ok(out)
@@ -73,7 +120,12 @@ fn expand(names: &[String]) -> Result<Vec<String>, String> {
 
 /// Keep Telegram's summary flags consistent with the detailed ones.
 fn settle(r: &mut tl::types::ChatBannedRights) {
-    r.send_media = r.send_photos && r.send_videos && r.send_roundvideos && r.send_voices && r.send_audios && r.send_docs;
+    r.send_media = r.send_photos
+        && r.send_videos
+        && r.send_roundvideos
+        && r.send_voices
+        && r.send_audios
+        && r.send_docs;
     r.send_messages = r.send_plain && r.send_media && r.send_stickers && r.send_gifs;
 }
 
@@ -97,11 +149,18 @@ fn describe_banned(r: &tl::types::ChatBannedRights) -> (Vec<&'static str>, Vec<&
 }
 
 fn admin_rights(names: &[String]) -> Result<tl::types::ChatAdminRights, String> {
-    let mut r = tl::types::ChatAdminRights { other: true, ..no_admin() };
+    let mut r = tl::types::ChatAdminRights {
+        other: true,
+        ..no_admin()
+    };
     let names: Vec<String> = if names.is_empty() {
         DEFAULT_ADMIN.iter().map(|s| s.to_string()).collect()
     } else if names.iter().any(|n| n.trim() == "all") {
-        ADMIN_RIGHTS.iter().filter(|n| **n != "anonymous").map(|s| s.to_string()).collect()
+        ADMIN_RIGHTS
+            .iter()
+            .filter(|n| **n != "anonymous")
+            .map(|s| s.to_string())
+            .collect()
     } else {
         names.to_vec()
     };
@@ -120,7 +179,12 @@ fn admin_rights(names: &[String]) -> Result<tl::types::ChatAdminRights, String> 
             "delete_stories" => &mut r.delete_stories,
             "add_admins" => &mut r.add_admins,
             "anonymous" => &mut r.anonymous,
-            other => return Err(format!("unknown admin right {other:?}; known: {}, all", ADMIN_RIGHTS.join(", "))),
+            other => {
+                return Err(format!(
+                    "unknown admin right {other:?}; known: {}, all",
+                    ADMIN_RIGHTS.join(", ")
+                ))
+            }
         };
         *f = true;
     }
@@ -130,32 +194,60 @@ fn admin_rights(names: &[String]) -> Result<tl::types::ChatAdminRights, String> 
 /// No admin rights at all (taking admin away).
 fn no_admin() -> tl::types::ChatAdminRights {
     tl::types::ChatAdminRights {
-        change_info: false, post_messages: false, edit_messages: false, delete_messages: false, ban_users: false,
-        invite_users: false, pin_messages: false, add_admins: false, anonymous: false, manage_call: false,
-        other: false, manage_topics: false, post_stories: false, edit_stories: false, delete_stories: false,
-        manage_direct_messages: false, manage_ranks: false, manage_linked_peers: false,
+        change_info: false,
+        post_messages: false,
+        edit_messages: false,
+        delete_messages: false,
+        ban_users: false,
+        invite_users: false,
+        pin_messages: false,
+        add_admins: false,
+        anonymous: false,
+        manage_call: false,
+        other: false,
+        manage_topics: false,
+        post_stories: false,
+        edit_stories: false,
+        delete_stories: false,
+        manage_direct_messages: false,
+        manage_ranks: false,
+        manage_linked_peers: false,
     }
 }
 
 fn admin_names(r: &tl::enums::ChatAdminRights) -> Vec<&'static str> {
     let tl::enums::ChatAdminRights::ChatAdminRights(r) = r;
     let all = [
-        ("change_info", r.change_info), ("delete_messages", r.delete_messages), ("ban_users", r.ban_users),
-        ("invite_users", r.invite_users), ("pin_messages", r.pin_messages), ("manage_call", r.manage_call),
-        ("manage_topics", r.manage_topics), ("post_stories", r.post_stories), ("edit_stories", r.edit_stories),
-        ("delete_stories", r.delete_stories), ("add_admins", r.add_admins), ("anonymous", r.anonymous),
+        ("change_info", r.change_info),
+        ("delete_messages", r.delete_messages),
+        ("ban_users", r.ban_users),
+        ("invite_users", r.invite_users),
+        ("pin_messages", r.pin_messages),
+        ("manage_call", r.manage_call),
+        ("manage_topics", r.manage_topics),
+        ("post_stories", r.post_stories),
+        ("edit_stories", r.edit_stories),
+        ("delete_stories", r.delete_stories),
+        ("add_admins", r.add_admins),
+        ("anonymous", r.anonymous),
     ];
-    all.into_iter().filter(|(_, on)| *on).map(|(n, _)| n).collect()
+    all.into_iter()
+        .filter(|(_, on)| *on)
+        .map(|(n, _)| n)
+        .collect()
 }
 
 fn name_in(users: &[tl::enums::User], id: i64) -> String {
     for u in users {
         if let tl::enums::User::User(u) = u {
             if u.id == id {
-                let name = [u.first_name.clone().unwrap_or_default(), u.last_name.clone().unwrap_or_default()]
-                    .join(" ")
-                    .trim()
-                    .to_string();
+                let name = [
+                    u.first_name.clone().unwrap_or_default(),
+                    u.last_name.clone().unwrap_or_default(),
+                ]
+                .join(" ")
+                .trim()
+                .to_string();
                 return match u.username.as_deref().filter(|s| !s.is_empty()) {
                     Some(un) if !name.is_empty() => format!("{name} (@{un}, {id})"),
                     Some(un) => format!("@{un} ({id})"),
@@ -179,10 +271,30 @@ fn duration(secs: i32) -> String {
 }
 
 /// The group as Telegram describes it: (title, full info, chat object, users).
-async fn full(client: &Client, g: &Group) -> Result<(tl::enums::ChatFull, Option<tl::enums::Chat>, Vec<tl::enums::User>), String> {
+async fn full(
+    client: &Client,
+    g: &Group,
+) -> Result<
+    (
+        tl::enums::ChatFull,
+        Option<tl::enums::Chat>,
+        Vec<tl::enums::User>,
+    ),
+    String,
+> {
     let r = match g {
-        Group::Super(ch) => client.invoke(&tl::functions::channels::GetFullChannel { channel: ch.clone() }).await,
-        Group::Basic(id) => client.invoke(&tl::functions::messages::GetFullChat { chat_id: *id }).await,
+        Group::Super(ch) => {
+            client
+                .invoke(&tl::functions::channels::GetFullChannel {
+                    channel: ch.clone(),
+                })
+                .await
+        }
+        Group::Basic(id) => {
+            client
+                .invoke(&tl::functions::messages::GetFullChat { chat_id: *id })
+                .await
+        }
     }
     .map_err(|e| format!("group info: {e}"))?;
     let tl::enums::messages::ChatFull::ChatFull(r) = r;
@@ -205,7 +317,8 @@ fn defaults_of(chat: &Option<tl::enums::Chat>) -> tl::types::ChatBannedRights {
         Some(tl::enums::Chat::Chat(c)) => c.default_banned_rights.clone(),
         _ => None,
     };
-    d.map(|r| rights_of(&r)).unwrap_or_else(|| rights_of(&no_rights()))
+    d.map(|r| rights_of(&r))
+        .unwrap_or_else(|| rights_of(&no_rights()))
 }
 
 impl Tg {
@@ -216,23 +329,52 @@ impl Tg {
             let (fullc, c, users) = full(&client, &g).await?;
             let mut out = Vec::new();
             let (title, me_creator, my_rights, noforwards, join_request) = match &c {
-                Some(tl::enums::Chat::Channel(x)) => (x.title.clone(), x.creator, x.admin_rights.clone(), x.noforwards, x.join_request),
-                Some(tl::enums::Chat::Chat(x)) => (x.title.clone(), x.creator, x.admin_rights.clone(), x.noforwards, false),
+                Some(tl::enums::Chat::Channel(x)) => (
+                    x.title.clone(),
+                    x.creator,
+                    x.admin_rights.clone(),
+                    x.noforwards,
+                    x.join_request,
+                ),
+                Some(tl::enums::Chat::Chat(x)) => (
+                    x.title.clone(),
+                    x.creator,
+                    x.admin_rights.clone(),
+                    x.noforwards,
+                    false,
+                ),
                 _ => (String::new(), false, None, false, false),
             };
-            let kind = if matches!(g, Group::Super(_)) { "supergroup" } else { "basic group" };
+            let kind = if matches!(g, Group::Super(_)) {
+                "supergroup"
+            } else {
+                "basic group"
+            };
             out.push(format!("{kind} {chat} \"{title}\""));
             let (about, members, slow, hidden, ttl, pending) = match &fullc {
                 tl::enums::ChatFull::ChannelFull(f) => (
-                    f.about.clone(), f.participants_count, f.slowmode_seconds.unwrap_or(0), f.hidden_prehistory,
-                    f.ttl_period.unwrap_or(0), f.requests_pending.unwrap_or(0),
+                    f.about.clone(),
+                    f.participants_count,
+                    f.slowmode_seconds.unwrap_or(0),
+                    f.hidden_prehistory,
+                    f.ttl_period.unwrap_or(0),
+                    f.requests_pending.unwrap_or(0),
                 ),
                 tl::enums::ChatFull::ChatFull(f) => {
                     let n = match &f.participants {
-                        tl::enums::ChatParticipants::ChatParticipants(p) => Some(p.participants.len() as i32),
+                        tl::enums::ChatParticipants::ChatParticipants(p) => {
+                            Some(p.participants.len() as i32)
+                        }
                         _ => None,
                     };
-                    (f.about.clone(), n, 0, false, f.ttl_period.unwrap_or(0), f.requests_pending.unwrap_or(0))
+                    (
+                        f.about.clone(),
+                        n,
+                        0,
+                        false,
+                        f.ttl_period.unwrap_or(0),
+                        f.requests_pending.unwrap_or(0),
+                    )
                 }
                 _ => (String::new(), None, 0, false, 0, 0),
             };
@@ -243,7 +385,14 @@ impl Tg {
                 out.push(format!("description: {}", about.trim()));
             }
             let (can, cannot) = describe_banned(&defaults_of(&c));
-            out.push(format!("members can: {}", if can.is_empty() { "nothing".into() } else { can.join(", ") }));
+            out.push(format!(
+                "members can: {}",
+                if can.is_empty() {
+                    "nothing".into()
+                } else {
+                    can.join(", ")
+                }
+            ));
             if !cannot.is_empty() {
                 out.push(format!("members cannot: {}", cannot.join(", ")));
             }
@@ -261,7 +410,9 @@ impl Tg {
                 duration(ttl)
             ));
             if pending > 0 {
-                out.push(format!("pending join requests: {pending} (telegram_join_requests)"));
+                out.push(format!(
+                    "pending join requests: {pending} (telegram_join_requests)"
+                ));
             }
             // admins
             let mut admins = Vec::new();
@@ -274,19 +425,27 @@ impl Tg {
                         limit: 100,
                         hash: 0,
                     };
-                    if let Ok(tl::enums::channels::ChannelParticipants::ChannelParticipants(p)) = client.invoke(&req).await {
+                    if let Ok(tl::enums::channels::ChannelParticipants::ChannelParticipants(p)) =
+                        client.invoke(&req).await
+                    {
                         for part in &p.participants {
                             match part {
                                 tl::enums::ChannelParticipant::Creator(x) => admins.push(format!(
                                     "{} — owner{}",
                                     name_in(&p.users, x.user_id),
-                                    x.rank.as_deref().map(|r| format!(", title \"{r}\"")).unwrap_or_default()
+                                    x.rank
+                                        .as_deref()
+                                        .map(|r| format!(", title \"{r}\""))
+                                        .unwrap_or_default()
                                 )),
                                 tl::enums::ChannelParticipant::Admin(x) => admins.push(format!(
                                     "{} — admin: {}{}",
                                     name_in(&p.users, x.user_id),
                                     admin_names(&x.admin_rights).join(", "),
-                                    x.rank.as_deref().map(|r| format!("; title \"{r}\"")).unwrap_or_default()
+                                    x.rank
+                                        .as_deref()
+                                        .map(|r| format!("; title \"{r}\""))
+                                        .unwrap_or_default()
                                 )),
                                 _ => {}
                             }
@@ -298,8 +457,10 @@ impl Tg {
                         if let tl::enums::ChatParticipants::ChatParticipants(p) = &f.participants {
                             for part in &p.participants {
                                 match part {
-                                    tl::enums::ChatParticipant::Creator(x) => admins.push(format!("{} — owner", name_in(&users, x.user_id))),
-                                    tl::enums::ChatParticipant::Admin(x) => admins.push(format!("{} — admin", name_in(&users, x.user_id))),
+                                    tl::enums::ChatParticipant::Creator(x) => admins
+                                        .push(format!("{} — owner", name_in(&users, x.user_id))),
+                                    tl::enums::ChatParticipant::Admin(x) => admins
+                                        .push(format!("{} — admin", name_in(&users, x.user_id))),
                                     _ => {}
                                 }
                             }
@@ -322,7 +483,14 @@ impl Tg {
     }
 
     /// Make someone an admin (with rights and a title) or take it back.
-    pub fn set_admin(&self, chat: &str, member: &str, admin: bool, rights: &[String], title: &str) -> Result<String, String> {
+    pub fn set_admin(
+        &self,
+        chat: &str,
+        member: &str,
+        admin: bool,
+        rights: &[String],
+        title: &str,
+    ) -> Result<String, String> {
         let client = self.require_ready()?;
         self.block_on(async {
             let (g, _) = group(&client, chat).await?;
@@ -398,12 +566,21 @@ impl Tg {
                     Err(e) => return Err(format!("permissions: {e}")),
                 }
                 let (can, _) = describe_banned(&r);
-                done.push(format!("members can now: {}", if can.is_empty() { "nothing".into() } else { can.join(", ") }));
+                done.push(format!(
+                    "members can now: {}",
+                    if can.is_empty() {
+                        "nothing".into()
+                    } else {
+                        can.join(", ")
+                    }
+                ));
             }
             let need_super = |what: &str| -> Result<tl::enums::InputChannel, String> {
                 match &g {
                     Group::Super(ch) => Ok(ch.clone()),
-                    Group::Basic(_) => Err(format!("{what} works only in supergroups (this is a basic group)")),
+                    Group::Basic(_) => Err(format!(
+                        "{what} works only in supergroups (this is a basic group)"
+                    )),
                 }
             };
             if let Some(s) = slow_mode {
@@ -412,28 +589,67 @@ impl Tg {
                     return Err(format!("slow_mode_seconds must be one of {allowed:?}"));
                 }
                 let channel = need_super("slow mode")?;
-                client.invoke(&tl::functions::channels::ToggleSlowMode { channel, seconds: s }).await.map_err(|e| format!("slow mode: {e}"))?;
+                client
+                    .invoke(&tl::functions::channels::ToggleSlowMode {
+                        channel,
+                        seconds: s,
+                    })
+                    .await
+                    .map_err(|e| format!("slow mode: {e}"))?;
                 done.push(format!("slow mode {}", duration(s)));
             }
             if let Some(on) = join_approval {
                 let channel = need_super("join approval")?;
-                let req = tl::functions::channels::ToggleJoinRequest { apply_to_invites: false, channel, enabled: on, guard_bot: None };
-                client.invoke(&req).await.map_err(|e| format!("join approval: {e}"))?;
+                let req = tl::functions::channels::ToggleJoinRequest {
+                    apply_to_invites: false,
+                    channel,
+                    enabled: on,
+                    guard_bot: None,
+                };
+                client
+                    .invoke(&req)
+                    .await
+                    .map_err(|e| format!("join approval: {e}"))?;
                 done.push(format!("join approval {}", if on { "on" } else { "off" }));
             }
             if let Some(see) = history_for_new {
                 let channel = need_super("history for new members")?;
-                client.invoke(&tl::functions::channels::TogglePreHistoryHidden { channel, enabled: !see }).await.map_err(|e| format!("history: {e}"))?;
-                done.push(format!("new members {} earlier messages", if see { "see" } else { "do not see" }));
+                client
+                    .invoke(&tl::functions::channels::TogglePreHistoryHidden {
+                        channel,
+                        enabled: !see,
+                    })
+                    .await
+                    .map_err(|e| format!("history: {e}"))?;
+                done.push(format!(
+                    "new members {} earlier messages",
+                    if see { "see" } else { "do not see" }
+                ));
             }
             if let Some(on) = protect_content {
-                let req = tl::functions::messages::ToggleNoForwards { peer: peer.clone(), enabled: on, request_msg_id: None };
-                client.invoke(&req).await.map_err(|e| format!("protected content: {e}"))?;
-                done.push(format!("protected content {}", if on { "on" } else { "off" }));
+                let req = tl::functions::messages::ToggleNoForwards {
+                    peer: peer.clone(),
+                    enabled: on,
+                    request_msg_id: None,
+                };
+                client
+                    .invoke(&req)
+                    .await
+                    .map_err(|e| format!("protected content: {e}"))?;
+                done.push(format!(
+                    "protected content {}",
+                    if on { "on" } else { "off" }
+                ));
             }
             if let Some(secs) = disappearing {
-                let req = tl::functions::messages::SetHistoryTtl { peer: peer.clone(), period: secs.max(0) };
-                client.invoke(&req).await.map_err(|e| format!("disappearing messages: {e}"))?;
+                let req = tl::functions::messages::SetHistoryTtl {
+                    peer: peer.clone(),
+                    period: secs.max(0),
+                };
+                client
+                    .invoke(&req)
+                    .await
+                    .map_err(|e| format!("disappearing messages: {e}"))?;
                 done.push(format!("disappearing messages {}", duration(secs.max(0))));
             }
             if done.is_empty() {
@@ -445,7 +661,13 @@ impl Tg {
 
     /// Restrict one member of a supergroup (deny actions, optionally for a while), ban them
     /// from it (deny=["all"]), or lift it all (deny empty).
-    pub fn restrict_member(&self, chat: &str, member: &str, deny: &[String], seconds: i64) -> Result<String, String> {
+    pub fn restrict_member(
+        &self,
+        chat: &str,
+        member: &str,
+        deny: &[String],
+        seconds: i64,
+    ) -> Result<String, String> {
         let client = self.require_ready()?;
         self.block_on(async {
             let (g, _) = group(&client, chat).await?;
@@ -480,7 +702,13 @@ impl Tg {
     }
 
     /// Title, description and photo of a group (only what is passed changes).
-    pub fn set_group_info(&self, chat: &str, title: Option<&str>, description: Option<&str>, photo: Option<&str>) -> Result<String, String> {
+    pub fn set_group_info(
+        &self,
+        chat: &str,
+        title: Option<&str>,
+        description: Option<&str>,
+        photo: Option<&str>,
+    ) -> Result<String, String> {
         if title.is_none() && description.is_none() && photo.is_none() {
             return Err("pass title, description and/or photo".into());
         }
@@ -501,8 +729,14 @@ impl Tg {
             if let Some(d) = description {
                 // an empty description clears it; the builder skips empty strings, so send it directly
                 if d.trim().is_empty() {
-                    let req = tl::functions::messages::EditChatAbout { peer: peer.clone(), about: String::new() };
-                    client.invoke(&req).await.map_err(|e| format!("description: {e}"))?;
+                    let req = tl::functions::messages::EditChatAbout {
+                        peer: peer.clone(),
+                        about: String::new(),
+                    };
+                    client
+                        .invoke(&req)
+                        .await
+                        .map_err(|e| format!("description: {e}"))?;
                     what.push("description cleared".into());
                 } else {
                     b = b.about(d.trim());
@@ -532,8 +766,10 @@ impl Tg {
                 offset_user: tl::enums::InputUser::Empty,
                 limit: 100,
             };
-            let tl::enums::messages::ChatInviteImporters::ChatInviteImporters(r) =
-                client.invoke(&req).await.map_err(|e| format!("join requests: {e}"))?;
+            let tl::enums::messages::ChatInviteImporters::ChatInviteImporters(r) = client
+                .invoke(&req)
+                .await
+                .map_err(|e| format!("join requests: {e}"))?;
             if r.importers.is_empty() {
                 return Ok(format!("no pending join requests in {chat}"));
             }
@@ -541,22 +777,50 @@ impl Tg {
                 .importers
                 .iter()
                 .map(|tl::enums::ChatInviteImporter::ChatInviteImporter(i)| {
-                    let about = i.about.as_deref().filter(|a| !a.is_empty()).map(|a| format!(" — \"{a}\"")).unwrap_or_default();
-                    format!("{} asked {}{about}", name_in(&r.users, i.user_id), bia_mcp::share::rfc3339(i.date as i64))
+                    let about = i
+                        .about
+                        .as_deref()
+                        .filter(|a| !a.is_empty())
+                        .map(|a| format!(" — \"{a}\""))
+                        .unwrap_or_default();
+                    format!(
+                        "{} asked {}{about}",
+                        name_in(&r.users, i.user_id),
+                        bia_mcp::share::rfc3339(i.date as i64)
+                    )
                 })
                 .collect();
-            Ok(format!("{} join request(s) in {chat} (answer with telegram_answer_join_request):\n{}", r.count, lines.join("\n")))
+            Ok(format!(
+                "{} join request(s) in {chat} (answer with telegram_answer_join_request):\n{}",
+                r.count,
+                lines.join("\n")
+            ))
         })
     }
 
-    pub fn answer_join_request(&self, chat: &str, member: &str, approve: bool) -> Result<String, String> {
+    pub fn answer_join_request(
+        &self,
+        chat: &str,
+        member: &str,
+        approve: bool,
+    ) -> Result<String, String> {
         let client = self.require_ready()?;
         self.block_on(async {
             let (_, peer) = group(&client, chat).await?;
             let (u, _) = input_user(&client, member).await?;
-            let req = tl::functions::messages::HideChatJoinRequest { approved: approve, peer, user_id: u };
-            client.invoke(&req).await.map_err(|e| format!("join request: {e}"))?;
-            Ok(format!("{} {member}'s request to join {chat}", if approve { "approved" } else { "declined" }))
+            let req = tl::functions::messages::HideChatJoinRequest {
+                approved: approve,
+                peer,
+                user_id: u,
+            };
+            client
+                .invoke(&req)
+                .await
+                .map_err(|e| format!("join request: {e}"))?;
+            Ok(format!(
+                "{} {member}'s request to join {chat}",
+                if approve { "approved" } else { "declined" }
+            ))
         })
     }
 }
@@ -570,7 +834,9 @@ mod tests {
         let all = expand(&["all".into()]).unwrap();
         assert_eq!(all.len(), MEMBER_ACTIONS.len());
         let media = expand(&["send media".into()]).unwrap();
-        assert!(media.contains(&"send_photos".to_string()) && !media.contains(&"send_text".to_string()));
+        assert!(
+            media.contains(&"send_photos".to_string()) && !media.contains(&"send_text".to_string())
+        );
         assert!(expand(&["fly".into()]).is_err());
         let mut r = rights_of(&no_rights());
         for n in MEMBER_ACTIONS {
@@ -592,7 +858,10 @@ mod tests {
         let a = admin_rights(&["all".into()]).unwrap();
         assert!(a.add_admins && !a.anonymous);
         let p = admin_rights(&["pin_messages".into()]).unwrap();
-        assert_eq!(admin_names(&tl::enums::ChatAdminRights::ChatAdminRights(p)), vec!["pin_messages"]);
+        assert_eq!(
+            admin_names(&tl::enums::ChatAdminRights::ChatAdminRights(p)),
+            vec!["pin_messages"]
+        );
         assert!(admin_rights(&["rule_world".into()]).is_err());
         assert_eq!(duration(86400), "1 day(s)");
         assert_eq!(duration(0), "off");

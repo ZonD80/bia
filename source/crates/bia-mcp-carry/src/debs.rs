@@ -30,13 +30,18 @@ pub fn parse_name(file: &str) -> Option<(String, String, String)> {
     if it.next().is_some() || name.is_empty() || ver.is_empty() || arch.is_empty() {
         return None;
     }
-    Some((name.into(), ver.replace("%3a", ":").replace("%3A", ":"), arch.into()))
+    Some((
+        name.into(),
+        ver.replace("%3a", ":").replace("%3A", ":"),
+        arch.into(),
+    ))
 }
 
 /// (name, version, arch) of every package in state `install ok installed`.
 pub fn installed(status: &str) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
-    let (mut name, mut ver, mut arch, mut ok) = (String::new(), String::new(), String::new(), false);
+    let (mut name, mut ver, mut arch, mut ok) =
+        (String::new(), String::new(), String::new(), false);
     for line in status.lines().chain(std::iter::once("")) {
         if line.is_empty() {
             if ok && !name.is_empty() {
@@ -72,7 +77,12 @@ pub fn list(dir: &Path) -> Vec<Deb> {
         .filter(|e| e.path().is_file())
         .filter_map(|e| {
             let (name, version, arch) = parse_name(&e.file_name().to_string_lossy())?;
-            Some(Deb { name, version, arch, path: e.path() })
+            Some(Deb {
+                name,
+                version,
+                arch,
+                path: e.path(),
+            })
         })
         .collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -100,7 +110,11 @@ fn deb_fields(path: &Path) -> Option<(String, String, String)> {
             .find_map(|l| l.strip_prefix(k).map(|v| v.trim().to_string()))
             .filter(|v| !v.is_empty())
     };
-    Some((field("Package:")?, field("Version:")?, field("Architecture:")?))
+    Some((
+        field("Package:")?,
+        field("Version:")?,
+        field("Architecture:")?,
+    ))
 }
 
 /// .deb files under `roots` (a few levels deep), skipping `skip`.
@@ -153,7 +167,12 @@ pub fn refresh(
     let have = list(&store);
     let mut missing: Vec<&(String, String, String)> = custom
         .iter()
-        .filter(|(n, v, a)| !v.is_empty() && !have.iter().any(|d| d.name == *n && d.version == *v && d.arch == *a))
+        .filter(|(n, v, a)| {
+            !v.is_empty()
+                && !have
+                    .iter()
+                    .any(|d| d.name == *n && d.version == *v && d.arch == *a)
+        })
         .collect();
     let mut added = 0;
     if !missing.is_empty() {
@@ -165,11 +184,18 @@ pub fn refresh(
             if missing.is_empty() {
                 break;
             }
-            let Some((n, v, a)) = deb_fields(&path) else { continue };
-            let Some(i) = missing.iter().position(|m| m.0 == n && m.1 == v && m.2 == a) else {
+            let Some((n, v, a)) = deb_fields(&path) else {
                 continue;
             };
-            if fs::create_dir_all(&store).is_ok() && link_or_copy(&path, &store.join(file_name(&n, &v, &a))) {
+            let Some(i) = missing
+                .iter()
+                .position(|m| m.0 == n && m.1 == v && m.2 == a)
+            else {
+                continue;
+            };
+            if fs::create_dir_all(&store).is_ok()
+                && link_or_copy(&path, &store.join(file_name(&n, &v, &a)))
+            {
                 missing.remove(i);
                 added += 1;
             }
@@ -186,7 +212,9 @@ pub fn refresh(
                 .output()
                 .map(|o| o.status.success())
                 .unwrap_or(false)
-                && list(&store).iter().any(|d| d.name == *n && d.version == *v && d.arch == *a);
+                && list(&store)
+                    .iter()
+                    .any(|d| d.name == *n && d.version == *v && d.arch == *a);
             if ok {
                 repacked += 1;
             }
@@ -214,9 +242,16 @@ mod tests {
         assert_eq!(f, "google-chrome-stable_1%3a155.0.8059.39-1_amd64.deb");
         assert_eq!(
             parse_name(&f),
-            Some(("google-chrome-stable".into(), "1:155.0.8059.39-1".into(), "amd64".into()))
+            Some((
+                "google-chrome-stable".into(),
+                "1:155.0.8059.39-1".into(),
+                "amd64".into()
+            ))
         );
-        assert_eq!(parse_name("jq_1.6-2.1+deb12u2_arm64.deb").unwrap().1, "1.6-2.1+deb12u2");
+        assert_eq!(
+            parse_name("jq_1.6-2.1+deb12u2_arm64.deb").unwrap().1,
+            "1.6-2.1+deb12u2"
+        );
         assert_eq!(parse_name("bad.deb"), None);
         assert_eq!(parse_name("a_b_c_d.deb"), None);
         assert_eq!(parse_name("jq_1_arm64.txt"), None);
@@ -249,7 +284,7 @@ mod tests {
         fs::write(store.join("vendor_3_all.deb"), b"v").unwrap();
         fs::write(store.join("vendor_2_all.deb"), b"old").unwrap();
         fs::write(store.join("jq_1.6_arm64.deb"), b"jq").unwrap(); // now in a repository
-        // a downloaded installer with a non-canonical name, found by its control fields
+                                                                   // a downloaded installer with a non-canonical name, found by its control fields
         let pkg = base.join("pkg");
         fs::create_dir_all(pkg.join("DEBIAN")).unwrap();
         fs::write(pkg.join("DEBIAN/control"), "Package: mytool\nVersion: 2.1\nArchitecture: all\nMaintainer: t <t@t>\nDescription: t\n").unwrap();
@@ -264,8 +299,11 @@ mod tests {
             ("mytool".to_string(), "2.1".to_string(), "all".to_string()),
             ("vendor".to_string(), "3".to_string(), "all".to_string()),
         ];
-        let repo: std::collections::HashMap<String, String> =
-            [("jq".to_string(), "http://deb.debian.org/debian bookworm/main".to_string())].into();
+        let repo: std::collections::HashMap<String, String> = [(
+            "jq".to_string(),
+            "http://deb.debian.org/debian bookworm/main".to_string(),
+        )]
+        .into();
         refresh(&Ctx::console(), &base, &custom, &repo);
         let names: Vec<String> = list(&store)
             .iter()

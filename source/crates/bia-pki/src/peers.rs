@@ -114,15 +114,26 @@ impl Pki {
 
     /// The id chosen when the CA was made (CAs since 2.1.0 carry it in their name).
     pub(crate) fn stored_id(&self) -> Option<String> {
-        self.agent_json()["id"].as_str().map(str::to_string).filter(|n| sanitize_id(n).is_ok())
+        self.agent_json()["id"]
+            .as_str()
+            .map(str::to_string)
+            .filter(|n| sanitize_id(n).is_ok())
     }
 
     /// This bia's id: `bia-` + 6 hex characters. Since 2.1.0 chosen with the CA and kept in
     /// `pki/agent.json` `id` (the CA's name carries it); older bias: the first 6 hex
     /// characters of the CA fingerprint (stable across hostname changes).
     pub fn bia_id(&self) -> String {
-        self.stored_id()
-            .unwrap_or_else(|| format!("bia-{}", &self.ca_sha256().unwrap_or_default().get(..6).unwrap_or("000000")))
+        self.stored_id().unwrap_or_else(|| {
+            format!(
+                "bia-{}",
+                &self
+                    .ca_sha256()
+                    .unwrap_or_default()
+                    .get(..6)
+                    .unwrap_or("000000")
+            )
+        })
     }
 
     /// This bia's agent name (its identity at other bias): `pki/agent.json` `name`, else its id.
@@ -157,14 +168,20 @@ impl Pki {
             .and_then(|p| fs::read(p).ok())
             .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
             .and_then(|v| v["name"].as_str().map(|n| n.trim().to_string()))
-            .filter(|n| !n.is_empty() && n.chars().count() <= 40 && !n.chars().any(char::is_control) && !n.contains(crate::ISSUER_CN_SEP.trim()))
+            .filter(|n| {
+                !n.is_empty()
+                    && n.chars().count() <= 40
+                    && !n.chars().any(char::is_control)
+                    && !n.contains(crate::ISSUER_CN_SEP.trim())
+            })
     }
 
     /// CSR (PEM) for the agent key, under the agent name. Public: it holds no secret.
     pub fn agent_csr(&self) -> Result<String> {
         let key = self.agent_key()?;
         let mut p = CertificateParams::new(Vec::<String>::new())?;
-        p.distinguished_name.push(DnType::CommonName, self.agent_name());
+        p.distinguished_name
+            .push(DnType::CommonName, self.agent_name());
         Ok(p.serialize_request(&key)?.pem()?)
     }
 
@@ -187,13 +204,18 @@ impl Pki {
         let chain = pem_to_cert_ders(&g.cert).context("grant cert")?;
         let leaf = chain.first().ok_or_else(|| anyhow!("grant cert: empty"))?;
         let mut roots = RootCertStore::empty();
-        roots.add(ca[0].clone()).map_err(|e| anyhow!("grant ca: {e}"))?;
+        roots
+            .add(ca[0].clone())
+            .map_err(|e| anyhow!("grant ca: {e}"))?;
         let v = WebPkiClientVerifier::builder(Arc::new(roots))
             .build()
             .map_err(|e| anyhow!("verifier: {e}"))?;
         v.verify_client_cert(leaf, &[], UnixTime::now())
-            .map_err(|e| anyhow!("grant cert is not a valid client certificate from that CA ({e})"))?;
-        let (_, x) = x509_parser::parse_x509_certificate(leaf.as_ref()).map_err(|_| anyhow!("grant cert: cannot parse"))?;
+            .map_err(|e| {
+                anyhow!("grant cert is not a valid client certificate from that CA ({e})")
+            })?;
+        let (_, x) = x509_parser::parse_x509_certificate(leaf.as_ref())
+            .map_err(|_| anyhow!("grant cert: cannot parse"))?;
         if x.public_key().raw != self.agent_key()?.public_key_der().as_slice() {
             bail!("grant cert is for another key, not this bia's agent key (GET /v1/pki/agent)");
         }
@@ -236,8 +258,12 @@ impl Pki {
     /// A peer said (on its own link) that its web app moves to another port: dial it there
     /// from now on. Returns the new address, or None when nothing changed.
     pub fn peer_moved(&self, name: &str, port: u16) -> Result<Option<String>> {
-        let Some(mut p) = self.peer(name) else { return Ok(None) };
-        let Some(url) = crate::client::with_port(&p.url, port)? else { return Ok(None) };
+        let Some(mut p) = self.peer(name) else {
+            return Ok(None);
+        };
+        let Some(url) = crate::client::with_port(&p.url, port)? else {
+            return Ok(None);
+        };
         p.url = url.clone();
         self.save_peer(&p, None, None)?;
         Ok(Some(url))
@@ -304,7 +330,10 @@ impl Pki {
         let ca_pem = r.text();
         let ca = pem_to_cert_ders(&ca_pem).context("their CA")?;
         let ca_sha = crate::hex_sha256(ca[0].as_ref());
-        if let Some(pin) = pin.map(|p| p.trim().to_ascii_lowercase().replace(':', "")).filter(|p| !p.is_empty()) {
+        if let Some(pin) = pin
+            .map(|p| p.trim().to_ascii_lowercase().replace(':', ""))
+            .filter(|p| !p.is_empty())
+        {
             if pin != ca_sha {
                 bail!("{url} has CA fingerprint {ca_sha}, not the expected {pin}; not connecting");
             }
@@ -313,9 +342,18 @@ impl Pki {
             bail!("{url} is this bia itself");
         }
         // 2. their agent CSR, now over a connection their CA vouches for
-        let r = client::request(&url, "GET", "/v1/pki/agent", None, ServerTrust::Ca(&ca_pem), None)?;
+        let r = client::request(
+            &url,
+            "GET",
+            "/v1/pki/agent",
+            None,
+            ServerTrust::Ca(&ca_pem),
+            None,
+        )?;
         if r.status == 404 {
-            bail!("{url} runs an older bia without mutual trust (no /v1/pki/agent); update it first");
+            bail!(
+                "{url} runs an older bia without mutual trust (no /v1/pki/agent); update it first"
+            );
         }
         let a = r.json()?;
         let their_name = a["name"].as_str().unwrap_or("").to_string();
@@ -325,33 +363,70 @@ impl Pki {
         }
         if let Some(p) = self.peer(&their_name) {
             if p.status == "active" || p.status == "pending" {
-                bail!("{their_name} is already a peer ({}); remove it first to connect again", p.status);
+                bail!(
+                    "{their_name} is already a peer ({}); remove it first to connect again",
+                    p.status
+                );
             }
         }
         let their_csr = a["csr"].as_str().unwrap_or("");
         // 3. the grant: their key, signed by our CA
         let (chain, meta) = self.issue_csr(&their_name, "agent", "normal", their_csr)?;
-        let leaf_end = chain.find("-----END CERTIFICATE-----").map(|i| i + 25).unwrap_or(chain.len());
+        let leaf_end = chain
+            .find("-----END CERTIFICATE-----")
+            .map(|i| i + 25)
+            .unwrap_or(chain.len());
         let grant_cert = format!("{}\n", chain[..leaf_end].trim());
         let mine = self.agent_csr()?;
-        let mut grant = Grant { cert: grant_cert, ca: self.ca_pem()?, url: String::new() };
-        let body = |g: &Grant| {
-            json!({"identity": self.agent_name(), "role": "agent", "note": note, "csr": mine, "grant": g})
+        let mut grant = Grant {
+            cert: grant_cert,
+            ca: self.ca_pem()?,
+            url: String::new(),
         };
+        let body = |g: &Grant| json!({"identity": self.agent_name(), "role": "agent", "note": note, "csr": mine, "grant": g});
         grant.url = match my_url {
             Some(u) => client::origin(u)?,
             None => {
                 // what they see of us: the local address of a connection to them
-                let probe = client::request(&url, "GET", "/v1/pki/agent", None, ServerTrust::Ca(&ca_pem), None)?;
-                let ip = probe.local.map(|a| a.ip()).ok_or_else(|| anyhow!("no local address; pass my_url"))?;
-                let host = if ip.is_ipv6() { format!("[{ip}]") } else { ip.to_string() };
-                if port == 443 { format!("https://{host}") } else { format!("https://{host}:{port}") }
+                let probe = client::request(
+                    &url,
+                    "GET",
+                    "/v1/pki/agent",
+                    None,
+                    ServerTrust::Ca(&ca_pem),
+                    None,
+                )?;
+                let ip = probe
+                    .local
+                    .map(|a| a.ip())
+                    .ok_or_else(|| anyhow!("no local address; pass my_url"))?;
+                let host = if ip.is_ipv6() {
+                    format!("[{ip}]")
+                } else {
+                    ip.to_string()
+                };
+                if port == 443 {
+                    format!("https://{host}")
+                } else {
+                    format!("https://{host}:{port}")
+                }
             }
         };
-        let r = client::request(&url, "POST", "/v1/pki/requests", Some(&body(&grant)), ServerTrust::Ca(&ca_pem), None)?;
+        let r = client::request(
+            &url,
+            "POST",
+            "/v1/pki/requests",
+            Some(&body(&grant)),
+            ServerTrust::Ca(&ca_pem),
+            None,
+        )?;
         if r.status != 202 && r.status != 200 {
             let _ = self.revoke(&meta.serial);
-            bail!("{url} refused the request: HTTP {} {}", r.status, r.text().trim());
+            bail!(
+                "{url} refused the request: HTTP {} {}",
+                r.status,
+                r.text().trim()
+            );
         }
         let v = r.json()?;
         let id = v["id"].as_str().unwrap_or("").to_string();
@@ -374,17 +449,37 @@ impl Pki {
 
     /// Check a pending peer once. Returns the peer when its state changed.
     pub fn peer_poll(&self, name: &str) -> Result<Option<Peer>> {
-        let Some(mut p) = self.peer(name) else { bail!("no peer {name}") };
+        let Some(mut p) = self.peer(name) else {
+            bail!("no peer {name}")
+        };
         if p.status != "pending" {
             return Ok(None);
         }
         let (ca_path, cert_path, _) = self.peer_files(name)?;
         let ca_pem = fs::read_to_string(&ca_path)?;
-        let r = client::request(&p.url, "GET", &format!("/v1/pki/requests/{}", p.request), None, ServerTrust::Ca(&ca_pem), None)?;
-        let status = if r.status == 404 { "expired".to_string() } else { r.json()?["status"].as_str().unwrap_or("").to_string() };
+        let r = client::request(
+            &p.url,
+            "GET",
+            &format!("/v1/pki/requests/{}", p.request),
+            None,
+            ServerTrust::Ca(&ca_pem),
+            None,
+        )?;
+        let status = if r.status == 404 {
+            "expired".to_string()
+        } else {
+            r.json()?["status"].as_str().unwrap_or("").to_string()
+        };
         match status.as_str() {
             "approved" | "issued" => {
-                let c = client::request(&p.url, "GET", &format!("/v1/pki/requests/{}/cert", p.request), None, ServerTrust::Ca(&ca_pem), None)?;
+                let c = client::request(
+                    &p.url,
+                    "GET",
+                    &format!("/v1/pki/requests/{}/cert", p.request),
+                    None,
+                    ServerTrust::Ca(&ca_pem),
+                    None,
+                )?;
                 if c.status != 200 {
                     bail!("collect certificate: HTTP {}", c.status);
                 }
@@ -394,15 +489,20 @@ impl Pki {
                 for d in pem_to_cert_ders(&ca_pem)? {
                     roots.add(d).map_err(|e| anyhow!("{e}"))?;
                 }
-                let v = WebPkiClientVerifier::builder(Arc::new(roots)).build().map_err(|e| anyhow!("{e}"))?;
+                let v = WebPkiClientVerifier::builder(Arc::new(roots))
+                    .build()
+                    .map_err(|e| anyhow!("{e}"))?;
                 v.verify_client_cert(&ders[0], &[], UnixTime::now())
                     .map_err(|e| anyhow!("their certificate does not check out ({e})"))?;
-                let (_, x) = x509_parser::parse_x509_certificate(ders[0].as_ref()).map_err(|_| anyhow!("parse"))?;
+                let (_, x) = x509_parser::parse_x509_certificate(ders[0].as_ref())
+                    .map_err(|_| anyhow!("parse"))?;
                 if x.public_key().raw != self.agent_key()?.public_key_der().as_slice() {
                     bail!("their certificate is not for this bia's agent key");
                 }
                 fs::write(&cert_path, &chain)?;
-                p.my_identity = crate::client_id_from_certs(Some(&ders[..1])).map(|c| c.identity).unwrap_or(p.my_identity);
+                p.my_identity = crate::client_id_from_certs(Some(&ders[..1]))
+                    .map(|c| c.identity)
+                    .unwrap_or(p.my_identity);
                 p.status = "active".into();
             }
             "denied" | "expired" => {
@@ -418,12 +518,18 @@ impl Pki {
 
     /// What this bia presents to an active peer: (their CA, its certificate there, agent key), PEM.
     pub fn peer_tls(&self, name: &str) -> Result<(String, String, String)> {
-        let p = self.peer(name).ok_or_else(|| anyhow!("no peer {name} (see the peer list)"))?;
+        let p = self
+            .peer(name)
+            .ok_or_else(|| anyhow!("no peer {name} (see the peer list)"))?;
         if p.status != "active" {
             bail!("peer {name} is {}", p.status);
         }
         let (ca, cert, key) = self.peer_files(name)?;
-        Ok((fs::read_to_string(ca)?, fs::read_to_string(cert)?, fs::read_to_string(key)?))
+        Ok((
+            fs::read_to_string(ca)?,
+            fs::read_to_string(cert)?,
+            fs::read_to_string(key)?,
+        ))
     }
 
     /// Days until this bia's certificate at `name` expires (None when unreadable).
@@ -442,7 +548,8 @@ impl Pki {
     pub fn peer_save_cert(&self, name: &str, chain: &str) -> Result<()> {
         let mut p = self.peer(name).ok_or_else(|| anyhow!("no peer {name}"))?;
         let ders = pem_to_cert_ders(chain)?;
-        let (_, x) = x509_parser::parse_x509_certificate(ders[0].as_ref()).map_err(|_| anyhow!("parse"))?;
+        let (_, x) =
+            x509_parser::parse_x509_certificate(ders[0].as_ref()).map_err(|_| anyhow!("parse"))?;
         if x.public_key().raw != self.agent_key()?.public_key_der().as_slice() {
             bail!("that certificate is not for this bia's agent key");
         }
@@ -478,7 +585,9 @@ impl Pki {
     pub fn is_peer_cert(&self, id: &crate::ClientId) -> Option<Peer> {
         let p = self.peer(&id.identity)?;
         let serial_ok = !p.issued_serial.is_empty()
-            && (id.serial_hint == p.issued_serial || id.serial_hint.starts_with(&p.issued_serial) || p.issued_serial.starts_with(&id.serial_hint));
+            && (id.serial_hint == p.issued_serial
+                || id.serial_hint.starts_with(&p.issued_serial)
+                || p.issued_serial.starts_with(&id.serial_hint));
         (p.status == "active" && id.role == "agent" && serial_ok).then_some(p)
     }
 
@@ -513,23 +622,51 @@ mod tests {
         let (b, db) = temp_pki("b");
         assert_ne!(a.agent_name(), b.agent_name());
         // A: sign B's agent key
-        let (chain, meta) = a.issue_csr(&b.agent_name(), "agent", "normal", &b.agent_csr().unwrap()).unwrap();
+        let (chain, meta) = a
+            .issue_csr(&b.agent_name(), "agent", "normal", &b.agent_csr().unwrap())
+            .unwrap();
         let leaf = chain[..chain.find("-----END CERTIFICATE-----").unwrap() + 25].to_string();
-        let grant = Grant { cert: leaf, ca: a.ca_pem().unwrap(), url: "https://10.0.0.1".into() };
+        let grant = Grant {
+            cert: leaf,
+            ca: a.ca_pem().unwrap(),
+            url: "https://10.0.0.1".into(),
+        };
         let (ca_sha, me_at_a) = b.check_grant(&grant).unwrap();
         assert_eq!(ca_sha, a.ca_sha256().unwrap());
         assert_eq!(me_at_a, b.agent_name());
         // a grant for someone else's key, or signed by B's own CA, is refused
-        let (other, _) = a.issue_csr("x", "agent", "normal", &a.agent_csr().unwrap()).unwrap();
-        assert!(b.check_grant(&Grant { cert: other, ..grant.clone() }).is_err());
-        assert!(b.check_grant(&Grant { ca: b.ca_pem().unwrap(), ..grant.clone() }).is_err());
+        let (other, _) = a
+            .issue_csr("x", "agent", "normal", &a.agent_csr().unwrap())
+            .unwrap();
+        assert!(b
+            .check_grant(&Grant {
+                cert: other,
+                ..grant.clone()
+            })
+            .is_err());
+        assert!(b
+            .check_grant(&Grant {
+                ca: b.ca_pem().unwrap(),
+                ..grant.clone()
+            })
+            .is_err());
         // B: the request with the grant, approved
         let r = b
-            .create_request_grant(&a.agent_name(), "agent", "hi", "10.0.0.1", &a.agent_csr().unwrap(), Some(grant))
+            .create_request_grant(
+                &a.agent_name(),
+                "agent",
+                "hi",
+                "10.0.0.1",
+                &a.agent_csr().unwrap(),
+                Some(grant),
+            )
             .unwrap();
         let d = b.decide_request(&r.id, true, "root", "").unwrap();
         let peer = b.peer(&a.agent_name()).unwrap();
-        assert_eq!((peer.status.as_str(), peer.asked_by.as_str()), ("active", "them"));
+        assert_eq!(
+            (peer.status.as_str(), peer.asked_by.as_str()),
+            ("active", "them")
+        );
         assert_eq!(peer.issued_serial, d.serial);
         // B can now present A's certificate (its agent key) to A
         let (ca_path, cert_path, key_path) = b.peer_files(&a.agent_name()).unwrap();
@@ -538,12 +675,19 @@ mod tests {
         let id = a.check_client(Some(&ders)).unwrap().unwrap();
         assert_eq!(id.identity, b.agent_name());
         assert_eq!(id.serial_hint, meta.serial);
-        assert!(fs::read_to_string(ca_path).unwrap().contains("BEGIN CERTIFICATE"));
-        assert!(fs::read_to_string(key_path).unwrap().contains("PRIVATE KEY"));
+        assert!(fs::read_to_string(ca_path)
+            .unwrap()
+            .contains("BEGIN CERTIFICATE"));
+        assert!(fs::read_to_string(key_path)
+            .unwrap()
+            .contains("PRIVATE KEY"));
         // and A's certificate from B works at B
         let (a_chain, _) = b.collect_request(&r.id).unwrap();
         let ders = pem_to_cert_ders(&a_chain).unwrap();
-        assert_eq!(b.check_client(Some(&ders[..1])).unwrap().unwrap().identity, a.agent_name());
+        assert_eq!(
+            b.check_client(Some(&ders[..1])).unwrap().unwrap().identity,
+            a.agent_name()
+        );
         // removing the peer revokes what B issued
         b.peer_remove(&a.agent_name()).unwrap();
         assert!(b.is_revoked(&d.serial));
@@ -557,7 +701,8 @@ mod tests {
         use std::io::{BufRead, BufReader, Read, Write};
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
-        b.ensure_server_sans(&["127.0.0.1".parse().unwrap()]).unwrap();
+        b.ensure_server_sans(&["127.0.0.1".parse().unwrap()])
+            .unwrap();
         let cfg = b.server_config().unwrap();
         std::thread::spawn(move || {
             for tcp in l.incoming().flatten() {
@@ -594,16 +739,32 @@ mod tests {
                 let mut body = vec![0u8; len];
                 rd.read_exact(&mut body).unwrap();
                 let mut parts = line.split_whitespace();
-                let (m, path) = (parts.next().unwrap().to_string(), parts.next().unwrap().to_string());
-                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+                let (m, path) = (
+                    parts.next().unwrap().to_string(),
+                    parts.next().unwrap().to_string(),
+                );
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_secs() as i64;
                 let who = b.verify_request(&auth, &m, &path, &exporter, now, Some(peer));
                 let (code, out) = match (m.as_str(), path.as_str()) {
                     ("GET", "/v1/pki/ca") => (200, b.ca_pem().unwrap()),
-                    ("GET", "/v1/pki/agent") => (200, json!({"name": b.agent_name(), "csr": b.agent_csr().unwrap()}).to_string()),
+                    ("GET", "/v1/pki/agent") => (
+                        200,
+                        json!({"name": b.agent_name(), "csr": b.agent_csr().unwrap()}).to_string(),
+                    ),
                     ("POST", "/v1/pki/requests") => {
                         let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
                         let g: Option<Grant> = serde_json::from_value(v["grant"].clone()).ok();
-                        match b.create_request_grant(v["identity"].as_str().unwrap(), "agent", "", &peer.to_string(), v["csr"].as_str().unwrap(), g) {
+                        match b.create_request_grant(
+                            v["identity"].as_str().unwrap(),
+                            "agent",
+                            "",
+                            &peer.to_string(),
+                            v["csr"].as_str().unwrap(),
+                            g,
+                        ) {
                             Ok(r) => {
                                 b.decide_request(&r.id, true, "root@test", "").unwrap();
                                 (202, json!({"id": r.id}).to_string())
@@ -616,7 +777,9 @@ mod tests {
                         _ => (401, "no".into()),
                     },
                     ("GET", p) if p.ends_with("/cert") => {
-                        let id = p.trim_start_matches("/v1/pki/requests/").trim_end_matches("/cert");
+                        let id = p
+                            .trim_start_matches("/v1/pki/requests/")
+                            .trim_end_matches("/cert");
                         (200, b.collect_request(id).unwrap().0)
                     }
                     ("GET", p) => {
@@ -625,7 +788,11 @@ mod tests {
                     }
                     _ => (404, String::new()),
                 };
-                let _ = write!(tls, "HTTP/1.1 {code} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{out}", out.len());
+                let _ = write!(
+                    tls,
+                    "HTTP/1.1 {code} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{out}",
+                    out.len()
+                );
                 tls.conn.send_close_notify();
                 let _ = tls.flush();
             }
@@ -642,13 +809,29 @@ mod tests {
         let b_ca = b.ca_sha256().unwrap();
         let b_check = Pki { dir: b.dir.clone() };
         let url = format!("https://127.0.0.1:{}", serve(b));
-        assert!(a.peer_connect(&url, Some("00"), None, 8443, "").is_err(), "wrong pin");
-        let p = a.peer_connect(&url, Some(&b_ca), None, 8443, "hello").unwrap();
-        assert_eq!((p.name.as_str(), p.status.as_str()), (b_name.as_str(), "pending"));
+        assert!(
+            a.peer_connect(&url, Some("00"), None, 8443, "").is_err(),
+            "wrong pin"
+        );
+        let p = a
+            .peer_connect(&url, Some(&b_ca), None, 8443, "hello")
+            .unwrap();
+        assert_eq!(
+            (p.name.as_str(), p.status.as_str()),
+            (b_name.as_str(), "pending")
+        );
         let p = a.peer_poll(&b_name).unwrap().unwrap();
         assert_eq!(p.status, "active");
         let (ca, cert, key) = a.peer_tls(&b_name).unwrap();
-        let r = client::request(&url, "GET", "/whoami", None, ServerTrust::Ca(&ca), Some((&cert, &key))).unwrap();
+        let r = client::request(
+            &url,
+            "GET",
+            "/whoami",
+            None,
+            ServerTrust::Ca(&ca),
+            Some((&cert, &key)),
+        )
+        .unwrap();
         assert_eq!((r.status, r.text()), (200, a.agent_name()));
         // without the identity: refused
         let r = client::request(&url, "GET", "/whoami", None, ServerTrust::Ca(&ca), None).unwrap();
@@ -660,7 +843,10 @@ mod tests {
         // B keeps A as a peer with the address A saw itself at
         let back = b_check.peer(&a.agent_name()).unwrap();
         assert_eq!(back.url, "https://127.0.0.1:8443");
-        assert!(a.peer_connect(&url, None, None, 8443, "").is_err(), "already a peer");
+        assert!(
+            a.peer_connect(&url, None, None, 8443, "").is_err(),
+            "already a peer"
+        );
         let _ = fs::remove_dir_all(da);
         let _ = fs::remove_dir_all(db);
     }
@@ -670,9 +856,20 @@ mod tests {
         crate::install_crypto_provider();
         let (a, da) = temp_pki("ga");
         let (b, db) = temp_pki("gb");
-        let bad = Grant { cert: "x".into(), ca: a.ca_pem().unwrap(), url: "https://10.0.0.1".into() };
+        let bad = Grant {
+            cert: "x".into(),
+            ca: a.ca_pem().unwrap(),
+            url: "https://10.0.0.1".into(),
+        };
         assert!(b
-            .create_request_grant("bia-a", "agent", "", "10.0.0.1", &a.agent_csr().unwrap(), Some(bad))
+            .create_request_grant(
+                "bia-a",
+                "agent",
+                "",
+                "10.0.0.1",
+                &a.agent_csr().unwrap(),
+                Some(bad)
+            )
             .is_err());
         let _ = fs::remove_dir_all(da);
         let _ = fs::remove_dir_all(db);

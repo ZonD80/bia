@@ -116,7 +116,11 @@ impl Live {
                 }
             })
             .ok()?;
-        Some(Self { tx, on: false, idle: 0 })
+        Some(Self {
+            tx,
+            on: false,
+            idle: 0,
+        })
     }
 
     /// The text so far, for an utterance that just ended (starts a new stretch).
@@ -149,11 +153,17 @@ impl Listener {
             carry: Vec::new(),
             fed: 0,
             pieces: Vec::new(),
-            state: Arc::new(Mutex::new(LangState::new(start.as_deref().unwrap_or(&reg.default_lang)))),
+            state: Arc::new(Mutex::new(LangState::new(
+                start.as_deref().unwrap_or(&reg.default_lang),
+            ))),
             gap: GAP_SECS,
             audio: Vec::new(),
             audio_at: 0,
-            live: reg.asr.get(&reg.asr_call).filter(|a| a.kind == models::ONLINE).and_then(|_| Live::start(reg.asr_call.clone())),
+            live: reg
+                .asr
+                .get(&reg.asr_call)
+                .filter(|a| a.kind == models::ONLINE)
+                .and_then(|_| Live::start(reg.asr_call.clone())),
             pre: None,
             forced: None,
             rec: crate::callrec::Track::open("peer", rate),
@@ -164,9 +174,13 @@ impl Listener {
     /// detection, which also keeps a short "Hello" from being taken for another language.
     /// The streaming call model is dropped when it does not know `lang` (Whisper takes it).
     pub fn force_lang(&mut self, lang: &str) -> Result<(), String> {
-        let code = crate::langs::parse(lang).map(|l| l.code).ok_or_else(|| format!("unknown language {lang}"))?;
+        let code = crate::langs::parse(lang)
+            .map(|l| l.code)
+            .ok_or_else(|| format!("unknown language {lang}"))?;
         if !crate::langs::can_hear(&code) {
-            return Err(format!("{code} can not be heard (no speech model knows it)"));
+            return Err(format!(
+                "{code} can not be heard (no speech model knows it)"
+            ));
         }
         let _ = crate::learn::enable_hearing(&code);
         let reg = registry::current();
@@ -222,20 +236,30 @@ impl Listener {
         if let Some(live) = &mut self.live {
             if live.on {
                 let _ = live.tx.send(LiveMsg::Audio(x.clone()));
-                live.idle = if self.vad.speaking() { 0 } else { live.idle + x.len() };
+                live.idle = if self.vad.speaking() {
+                    0
+                } else {
+                    live.idle + x.len()
+                };
                 if self.pieces.is_empty() && live.idle as f32 >= LIVE_IDLE_SECS * 16_000.0 {
                     let _ = live.finish(); // a false start: drop what it heard
                 }
             } else if speaking {
                 let n = ((LIVE_PREROLL_SECS * 16_000.0) as usize).min(self.audio.len());
-                let _ = live.tx.send(LiveMsg::Audio(self.audio[self.audio.len() - n..].to_vec()));
+                let _ = live
+                    .tx
+                    .send(LiveMsg::Audio(self.audio[self.audio.len() - n..].to_vec()));
                 live.on = true;
                 live.idle = 0;
             }
         }
         // nothing pending: keep only the last moments (the VAD reports a segment a little
         // after it began, and the padding reaches back)
-        let keep = if self.pieces.is_empty() { 2.0 } else { MAX_SECS + 5.0 };
+        let keep = if self.pieces.is_empty() {
+            2.0
+        } else {
+            MAX_SECS + 5.0
+        };
         let keep = (keep * 16_000.0) as usize;
         if self.audio.len() > keep {
             let cut = self.audio.len() - keep;
@@ -245,14 +269,23 @@ impl Listener {
         let last = self.pieces.last()?;
         let end = last.start + last.samples.len();
         let total: usize = self.pieces.iter().map(|p| p.samples.len()).sum();
-        let quiet = !self.vad.speaking() && self.fed.saturating_sub(end) as f32 >= self.gap * 16_000.0;
+        let quiet =
+            !self.vad.speaking() && self.fed.saturating_sub(end) as f32 >= self.gap * 16_000.0;
         if quiet || total as f32 >= MAX_SECS * 16_000.0 {
             let pieces = join_close(std::mem::take(&mut self.pieces), &self.audio, self.audio_at);
             let live = self.live.as_mut().and_then(Live::finish);
             let pre = self.pre.take().filter(|_| pieces.len() == 1);
             let at = self.rec.start + pieces.first().map_or(0.0, |p| p.start as f32 / 16_000.0);
             let track = self.rec.name.clone();
-            return Some(Utterance { pieces, state: self.state.clone(), live, pre, forced: self.forced.clone(), track, at });
+            return Some(Utterance {
+                pieces,
+                state: self.state.clone(),
+                live,
+                pre,
+                forced: self.forced.clone(),
+                track,
+                at,
+            });
         }
         None
     }
@@ -282,7 +315,9 @@ fn join_close(pieces: Vec<Segment>, audio: &[f32], at: usize) -> Vec<Segment> {
         groups.push((s, e, vec![p]));
     }
     let pad = (PAD_SECS * rate) as usize;
-    groups.retain(|(_, _, parts)| parts.len() > 1 || parts[0].samples.len() as f32 / rate >= LONE_MIN_SECS);
+    groups.retain(|(_, _, parts)| {
+        parts.len() > 1 || parts[0].samples.len() as f32 / rate >= LONE_MIN_SECS
+    });
     groups
         .into_iter()
         .map(|(s, e, mut parts)| {
@@ -299,7 +334,10 @@ fn join_close(pieces: Vec<Segment>, audio: &[f32], at: usize) -> Vec<Segment> {
                 }
                 return Segment { start: s, samples };
             }
-            Segment { start: from, samples: audio[from - at..to - at].to_vec() }
+            Segment {
+                start: from,
+                samples: audio[from - at..to - at].to_vec(),
+            }
         })
         .collect()
 }
@@ -318,24 +356,45 @@ impl Utterance {
 
     /// Transcribe with the call model. Utterances of one participant are serialised
     /// on their language state, so they come out in order.
-    pub fn transcribe(self, echo: Option<&str>, speaker_key: Option<&str>) -> Result<Heard, String> {
+    pub fn transcribe(
+        self,
+        echo: Option<&str>,
+        speaker_key: Option<&str>,
+    ) -> Result<Heard, String> {
         self.transcribe_call(echo, speaker_key, false)
     }
 
     /// `echo_always`: drop speech that repeats `echo` even when the echo filter setting
     /// is off (web calls, where the browser's echo cancellation may let bia through).
-    pub fn transcribe_call(self, echo: Option<&str>, speaker_key: Option<&str>, echo_always: bool) -> Result<Heard, String> {
+    pub fn transcribe_call(
+        self,
+        echo: Option<&str>,
+        speaker_key: Option<&str>,
+        echo_always: bool,
+    ) -> Result<Heard, String> {
         models::nice_thread();
         let secs = self.secs();
         let reg = registry::current();
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let asr = reg.asr_call.clone();
-        let pre = self.pre.and_then(|r| r.recv_timeout(std::time::Duration::from_secs(10)).ok());
-        let opts = Opts { asr: &asr, forced: self.forced.as_deref(), echo, speaker_key, echo_always, live: self.live.as_ref(), pre: pre.as_ref() };
+        let pre = self
+            .pre
+            .and_then(|r| r.recv_timeout(std::time::Duration::from_secs(10)).ok());
+        let opts = Opts {
+            asr: &asr,
+            forced: self.forced.as_deref(),
+            echo,
+            speaker_key,
+            echo_always,
+            live: self.live.as_ref(),
+            pre: pre.as_ref(),
+        };
         let mut heard = match pipeline::transcribe(&reg, self.pieces, &mut st, &opts) {
             Ok(h) => h,
             Err(e) => {
-                crate::callrec::event(serde_json::json!({"track": self.track, "at": self.at, "secs": secs, "error": e}));
+                crate::callrec::event(
+                    serde_json::json!({"track": self.track, "at": self.at, "secs": secs, "error": e}),
+                );
                 return Err(e);
             }
         };
@@ -367,19 +426,30 @@ mod tests {
     fn seg(start_s: f32, secs: f32, audio: &[f32]) -> Segment {
         let s = (start_s * 16_000.0) as usize;
         let n = (secs * 16_000.0) as usize;
-        Segment { start: s, samples: audio[s..s + n].to_vec() }
+        Segment {
+            start: s,
+            samples: audio[s..s + n].to_vec(),
+        }
     }
 
     #[test]
     fn counted_words_become_one_stretch_with_their_pauses() {
         let audio: Vec<f32> = (0..16_000 * 10).map(|i| i as f32).collect();
         // one, two, three, four: 0.4 s words 0.5 s apart
-        let pieces = vec![seg(1.0, 0.4, &audio), seg(1.9, 0.4, &audio), seg(2.8, 0.4, &audio), seg(3.7, 0.4, &audio)];
+        let pieces = vec![
+            seg(1.0, 0.4, &audio),
+            seg(1.9, 0.4, &audio),
+            seg(2.8, 0.4, &audio),
+            seg(3.7, 0.4, &audio),
+        ];
         let out = join_close(pieces, &audio, 0);
         assert_eq!(out.len(), 1);
         // from 0.15 s before the first word to 0.15 s after the last, the real samples
         assert_eq!(out[0].start, (0.85 * 16_000.0) as usize);
-        assert_eq!(out[0].samples.len(), ((4.1 + 0.15 - 0.85) * 16_000.0) as usize);
+        assert_eq!(
+            out[0].samples.len(),
+            ((4.1 + 0.15 - 0.85) * 16_000.0) as usize
+        );
         assert_eq!(out[0].samples[0], out[0].start as f32);
     }
 
@@ -404,14 +474,21 @@ mod tests {
         let pieces = vec![seg(0.5, 0.4, &audio), seg(3.0, 0.4, &audio)];
         let out = join_close(pieces, &audio, 0);
         assert_eq!(out.len(), 2);
-        assert_eq!(out[0].start, (0.5 * 16_000.0) as usize - (0.15 * 16_000.0) as usize);
+        assert_eq!(
+            out[0].start,
+            (0.5 * 16_000.0) as usize - (0.15 * 16_000.0) as usize
+        );
     }
 
     #[test]
     fn a_lone_blip_is_dropped_but_a_short_word_near_others_is_kept() {
         let audio = vec![0.0f32; 16_000 * 10];
         // a 0.15 s click far from anything, then "five" (0.4 s) and "six" (0.2 s)
-        let pieces = vec![seg(0.5, 0.15, &audio), seg(4.0, 0.4, &audio), seg(4.8, 0.2, &audio)];
+        let pieces = vec![
+            seg(0.5, 0.15, &audio),
+            seg(4.0, 0.4, &audio),
+            seg(4.8, 0.2, &audio),
+        ];
         let out = join_close(pieces, &audio, 0);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].start, (3.85 * 16_000.0) as usize);

@@ -17,13 +17,13 @@ use time::{Duration, OffsetDateTime};
 
 pub mod biaconfig;
 pub mod client;
-pub mod signin;
 pub mod keys;
 mod net;
 mod p12;
 mod peers;
 mod requests;
 mod seed;
+pub mod signin;
 pub use net::{parse_ip, Cidr};
 pub use peers::{Grant, Peer};
 pub use requests::{CertRequest, Status as RequestStatus, POLL_SECS, REQUEST_TTL_SECS};
@@ -39,7 +39,11 @@ pub const ISSUER_CN_SEP: &str = " · ";
 /// a legacy bare "root" all give "root".
 pub fn identity_from_cn(cn: &str) -> String {
     let s = cn.strip_prefix(IDENTITY_CN_PREFIX).unwrap_or(cn);
-    s.split(ISSUER_CN_SEP).next().unwrap_or("").trim().to_string()
+    s.split(ISSUER_CN_SEP)
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string()
 }
 const PICKUP_TTL_SECS: i64 = 15 * 60;
 /// Password of every PKCS#12 bia hands out. Not a secret (the file itself is the secret);
@@ -117,14 +121,21 @@ impl Pki {
             let _ = fs::remove_file(&path);
             return None;
         }
-        if let Some(c) = fs::read_to_string(&path).ok().map(|c| c.trim().to_string()).filter(|c| c.len() >= 8) {
+        if let Some(c) = fs::read_to_string(&path)
+            .ok()
+            .map(|c| c.trim().to_string())
+            .filter(|c| c.len() >= 8)
+        {
             return Some(c);
         }
         // 8 letters a person reads off a screen, about 40 bits (wrong tries are rate-limited)
         const LETTERS: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
         let mut b = [0u8; 8];
         ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b).ok()?;
-        let s: String = b.iter().map(|x| LETTERS[*x as usize % LETTERS.len()] as char).collect();
+        let s: String = b
+            .iter()
+            .map(|x| LETTERS[*x as usize % LETTERS.len()] as char)
+            .collect();
         let code = format!("{}-{}", &s[..4], &s[4..]);
         fs::write(&path, &code).ok()?;
         self.private(&path);
@@ -133,12 +144,23 @@ impl Pki {
 
     /// Whether `given` is the setup code (spaces, dashes and case do not matter).
     pub fn check_setup_code(&self, given: &str) -> bool {
-        let norm = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
+        let norm = |s: &str| {
+            s.chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .collect::<String>()
+                .to_ascii_lowercase()
+        };
         match self.setup_code() {
             Some(c) => {
                 // equal-length digests compared without an early exit
-                let (a, b) = (Sha256::digest(norm(&c).as_bytes()), Sha256::digest(norm(given).as_bytes()));
-                a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+                let (a, b) = (
+                    Sha256::digest(norm(&c).as_bytes()),
+                    Sha256::digest(norm(given).as_bytes()),
+                );
+                a.iter()
+                    .zip(b.iter())
+                    .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+                    == 0
             }
             None => false,
         }
@@ -186,7 +208,9 @@ impl Pki {
             .and_then(|p| pem_to_cert_ders(&p).ok())
             .and_then(|d| d.into_iter().next())
             .map(|der| {
-                let Ok((_, c)) = x509_parser::parse_x509_certificate(der.as_ref()) else { return vec![] };
+                let Ok((_, c)) = x509_parser::parse_x509_certificate(der.as_ref()) else {
+                    return vec![];
+                };
                 c.subject_alternative_name()
                     .ok()
                     .flatten()
@@ -195,9 +219,14 @@ impl Pki {
                             .general_names
                             .iter()
                             .filter_map(|g| match g {
-                                x509_parser::extensions::GeneralName::IPAddress(b) => match b.len() {
-                                    4 => Some(std::net::IpAddr::from(<[u8; 4]>::try_from(*b).ok()?)),
-                                    16 => Some(std::net::IpAddr::from(<[u8; 16]>::try_from(*b).ok()?)),
+                                x509_parser::extensions::GeneralName::IPAddress(b) => match b.len()
+                                {
+                                    4 => {
+                                        Some(std::net::IpAddr::from(<[u8; 4]>::try_from(*b).ok()?))
+                                    }
+                                    16 => {
+                                        Some(std::net::IpAddr::from(<[u8; 16]>::try_from(*b).ok()?))
+                                    }
                                     _ => None,
                                 },
                                 _ => None,
@@ -234,7 +263,13 @@ impl Pki {
             .and_then(|d| d.into_iter().next())
             .and_then(|der| {
                 let (_, c) = x509_parser::parse_x509_certificate(der.as_ref()).ok()?;
-                let cn = c.subject().iter_common_name().next()?.as_str().ok()?.to_string();
+                let cn = c
+                    .subject()
+                    .iter_common_name()
+                    .next()?
+                    .as_str()
+                    .ok()?
+                    .to_string();
                 Some(cn)
             })
             .unwrap_or_else(|| "bia agent CA".into())
@@ -266,7 +301,9 @@ impl Pki {
         // nothing it signs can serve TLS even where someone trusted it as a root.
         params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
         params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ClientAuth];
-        params.distinguished_name.push(DnType::CommonName, format!("{id} agent CA"));
+        params
+            .distinguished_name
+            .push(DnType::CommonName, format!("{id} agent CA"));
         params
             .distinguished_name
             .push(DnType::OrganizationName, "bia");
@@ -349,9 +386,10 @@ impl Pki {
     /// the names and addresses of `server_extra` are always added.
     pub fn reissue_server(&self, extra_ips: &[std::net::IpAddr]) -> Result<()> {
         let mut params = CertificateParams::new(vec!["bia".into(), "localhost".into()])?;
-        params
-            .distinguished_name
-            .push(DnType::CommonName, format!("{}{ISSUER_CN_SEP}bia web", self.display_name()));
+        params.distinguished_name.push(
+            DnType::CommonName,
+            format!("{}{ISSUER_CN_SEP}bia web", self.display_name()),
+        );
         params
             .distinguished_name
             .push(DnType::OrganizationName, "bia");
@@ -404,9 +442,18 @@ impl Pki {
     /// Whether the server certificate is valid for longer than Apple's TLS accepts: bias before
     /// 2.0.0 issued one a day too long.
     fn server_too_long(&self) -> bool {
-        let Ok(pem) = fs::read_to_string(self.server_cert_path()) else { return false };
-        let Some(der) = pem_to_cert_ders(&pem).ok().and_then(|d| d.into_iter().next()) else { return false };
-        let Ok((_, cert)) = x509_parser::parse_x509_certificate(der.as_ref()) else { return false };
+        let Ok(pem) = fs::read_to_string(self.server_cert_path()) else {
+            return false;
+        };
+        let Some(der) = pem_to_cert_ders(&pem)
+            .ok()
+            .and_then(|d| d.into_iter().next())
+        else {
+            return false;
+        };
+        let Ok((_, cert)) = x509_parser::parse_x509_certificate(der.as_ref()) else {
+            return false;
+        };
         let v = cert.validity();
         (v.not_after.timestamp() - v.not_before.timestamp()) / 86_400 > SERVER_MAX_DAYS
     }
@@ -453,17 +500,32 @@ impl Pki {
         else {
             return IpProbe::Unknown;
         };
-        let Ok((conn, _)) = client::connect(&url) else { return IpProbe::Unknown };
+        let Ok((conn, _)) = client::connect(&url) else {
+            return IpProbe::Unknown;
+        };
         let chain = conn.peer_certificates().unwrap_or_default();
-        if chain.iter().any(|c| ours.iter().any(|o| o.as_ref() == c.as_ref())) {
+        if chain
+            .iter()
+            .any(|c| ours.iter().any(|o| o.as_ref() == c.as_ref()))
+        {
             return IpProbe::Ours;
         }
         let bia_leaf = chain.first().and_then(|d| {
             let (_, c) = x509_parser::parse_x509_certificate(d.as_ref()).ok()?;
-            let org = c.subject().iter_organization().next()?.as_str().ok()?.to_string();
+            let org = c
+                .subject()
+                .iter_organization()
+                .next()?
+                .as_str()
+                .ok()?
+                .to_string();
             Some(org == "bia")
         });
-        if bia_leaf == Some(true) { IpProbe::OtherBia } else { IpProbe::Unknown }
+        if bia_leaf == Some(true) {
+            IpProbe::OtherBia
+        } else {
+            IpProbe::Unknown
+        }
     }
 
     /// Drop the fixed extra addresses (`server_extra.json` "ips") where another bia lives:
@@ -495,7 +557,8 @@ impl Pki {
             }
         }
         if !gone.is_empty() {
-            let keep: Vec<std::net::IpAddr> = ips.into_iter().filter(|i| !gone.contains(i)).collect();
+            let keep: Vec<std::net::IpAddr> =
+                ips.into_iter().filter(|i| !gone.contains(i)).collect();
             if self.set_server_extra(&names, &keep).is_err() {
                 return vec![];
             }
@@ -626,7 +689,10 @@ impl Pki {
             _ => bail!("trust must be root or normal"),
         };
         let (ca_cert, ca_key, ca_pem) = self.load_ca_issuer()?;
-        let cn = format!("{IDENTITY_CN_PREFIX}{identity}{ISSUER_CN_SEP}{}", self.display_name());
+        let cn = format!(
+            "{IDENTITY_CN_PREFIX}{identity}{ISSUER_CN_SEP}{}",
+            self.display_name()
+        );
         let mut params = CertificateParams::new(Vec::<String>::new())?;
         params
             .distinguished_name
@@ -745,7 +811,11 @@ impl Pki {
         self.list_issued()
             .unwrap_or_default()
             .into_iter()
-            .filter(|m| !m.revoked && !m.parent.is_empty() && (m.parent == serial || serial.starts_with(&m.parent)))
+            .filter(|m| {
+                !m.revoked
+                    && !m.parent.is_empty()
+                    && (m.parent == serial || serial.starts_with(&m.parent))
+            })
             .collect()
     }
 
@@ -940,10 +1010,11 @@ impl Pki {
 
     /// Whether `serial` was replaced by a renewal (not revoked to take access away).
     pub fn renewed(&self, serial: &str) -> bool {
-        self.list_issued()
-            .unwrap_or_default()
-            .iter()
-            .any(|m| m.via == "renewal" && !m.parent.is_empty() && (m.parent == serial || serial.starts_with(&m.parent)))
+        self.list_issued().unwrap_or_default().iter().any(|m| {
+            m.via == "renewal"
+                && !m.parent.is_empty()
+                && (m.parent == serial || serial.starts_with(&m.parent))
+        })
     }
 
     /// Another certificate for `current`'s identity, role, trust and networks on a new key
@@ -963,7 +1034,13 @@ impl Pki {
             .issued_meta(&current.serial_hint)
             .map(|m| m.from.iter().filter_map(|c| Cidr::parse(c).ok()).collect())
             .unwrap_or_default();
-        self.issue_csr_from(&current.identity, &current.role, &current.trust, csr_pem, &from)
+        self.issue_csr_from(
+            &current.identity,
+            &current.role,
+            &current.trust,
+            csr_pem,
+            &from,
+        )
     }
 }
 
@@ -1059,7 +1136,10 @@ pub fn client_id_from_certs(certs: Option<&[CertificateDer<'_>]>) -> Option<Clie
 pub struct FixedCert(pub Arc<rustls::sign::CertifiedKey>);
 
 impl rustls::server::ResolvesServerCert for FixedCert {
-    fn resolve(&self, _: rustls::server::ClientHello<'_>) -> Option<Arc<rustls::sign::CertifiedKey>> {
+    fn resolve(
+        &self,
+        _: rustls::server::ClientHello<'_>,
+    ) -> Option<Arc<rustls::sign::CertifiedKey>> {
         Some(self.0.clone())
     }
 }
@@ -1184,7 +1264,8 @@ fn valid_dns_name(n: &str) -> bool {
                 && l.len() <= 63
                 && !l.starts_with('-')
                 && !l.ends_with('-')
-                && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '*')
+                && l.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '*')
         })
 }
 
@@ -1222,10 +1303,20 @@ pub fn read_p12(p12: &[u8], password: &str) -> Result<(String, Vec<String>)> {
     let pem = |label: &str, der: &[u8]| {
         use base64::Engine as _;
         let b = base64::engine::general_purpose::STANDARD.encode(der);
-        let body: Vec<&str> = b.as_bytes().chunks(64).map(|c| std::str::from_utf8(c).unwrap_or("")).collect();
-        format!("-----BEGIN {label}-----\n{}\n-----END {label}-----\n", body.join("\n"))
+        let body: Vec<&str> = b
+            .as_bytes()
+            .chunks(64)
+            .map(|c| std::str::from_utf8(c).unwrap_or(""))
+            .collect();
+        format!(
+            "-----BEGIN {label}-----\n{}\n-----END {label}-----\n",
+            body.join("\n")
+        )
     };
-    Ok((pem("PRIVATE KEY", &key), certs.iter().map(|c| pem("CERTIFICATE", c)).collect()))
+    Ok((
+        pem("PRIVATE KEY", &key),
+        certs.iter().map(|c| pem("CERTIFICATE", c)).collect(),
+    ))
 }
 
 /// Write `data` readable by the owner only (keys).
@@ -1283,7 +1374,11 @@ mod server_cert_tests {
         let _ = fs::remove_dir_all(&dir);
         let pki = Pki::load_or_create(&dir).unwrap();
         pki.ensure_server_sans(&[]).unwrap();
-        assert!(validity_days(&pki) <= SERVER_MAX_DAYS, "{}", validity_days(&pki));
+        assert!(
+            validity_days(&pki) <= SERVER_MAX_DAYS,
+            "{}",
+            validity_days(&pki)
+        );
         assert!(!pki.ensure_server_sans(&[]).unwrap(), "a good one stays");
         // what a bia before 2.0.0 has: 826 days
         let (ca, key, _) = pki.load_ca_issuer().unwrap();
@@ -1291,7 +1386,11 @@ mod server_cert_tests {
         params.not_before = OffsetDateTime::now_utc() - Duration::days(1);
         params.not_after = OffsetDateTime::now_utc() + Duration::days(825);
         let leaf = KeyPair::generate().unwrap();
-        fs::write(pki.server_cert_path(), params.signed_by(&leaf, &ca, &key).unwrap().pem()).unwrap();
+        fs::write(
+            pki.server_cert_path(),
+            params.signed_by(&leaf, &ca, &key).unwrap().pem(),
+        )
+        .unwrap();
         assert_eq!(validity_days(&pki), 826);
         assert!(pki.ensure_server_sans(&[]).unwrap(), "it is reissued");
         assert!(validity_days(&pki) <= SERVER_MAX_DAYS);
@@ -1306,7 +1405,14 @@ mod naming_tests {
     fn cn_of(pem: &str) -> (String, String) {
         let der = pem_to_cert_ders(pem).unwrap().into_iter().next().unwrap();
         let (_, c) = x509_parser::parse_x509_certificate(der.as_ref()).unwrap();
-        let cn = |n: &x509_parser::x509::X509Name| n.iter_common_name().next().unwrap().as_str().unwrap().to_string();
+        let cn = |n: &x509_parser::x509::X509Name| {
+            n.iter_common_name()
+                .next()
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
         (cn(c.subject()), cn(c.issuer()))
     }
 
@@ -1328,7 +1434,11 @@ mod naming_tests {
         assert_eq!(subject, format!("{id} agent CA"));
         assert_eq!(pki.ca_name(), subject);
         // recomputable from the CA certificate: sha256 of its public key
-        let der = pem_to_cert_ders(&pki.ca_pem().unwrap()).unwrap().into_iter().next().unwrap();
+        let der = pem_to_cert_ders(&pki.ca_pem().unwrap())
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
         let (_, c) = x509_parser::parse_x509_certificate(der.as_ref()).unwrap();
         assert_eq!(&id[4..], &hex_sha256(c.public_key().raw)[..6]);
         // a peer name set later keeps the id
@@ -1342,7 +1452,10 @@ mod naming_tests {
         let (dir, pki) = fresh("old");
         // a bia from before 2.1.0: no id in agent.json
         fs::remove_file(pki.dir.join("agent.json")).unwrap();
-        assert_eq!(pki.bia_id(), format!("bia-{}", &pki.ca_sha256().unwrap()[..6]));
+        assert_eq!(
+            pki.bia_id(),
+            format!("bia-{}", &pki.ca_sha256().unwrap()[..6])
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1350,11 +1463,24 @@ mod naming_tests {
     fn certificates_name_the_bia_and_the_identity_still_reads() {
         let (dir, pki) = fresh("certs");
         let id = pki.bia_id();
-        assert_eq!(cn_of(&fs::read_to_string(pki.server_cert_path()).unwrap()).0, format!("{id} · bia web"));
-        fs::write(dir.join("state/self.json"), r#"{"name": "Фред", "gender": "male"}"#).unwrap();
+        assert_eq!(
+            cn_of(&fs::read_to_string(pki.server_cert_path()).unwrap()).0,
+            format!("{id} · bia web")
+        );
+        fs::write(
+            dir.join("state/self.json"),
+            r#"{"name": "Фред", "gender": "male"}"#,
+        )
+        .unwrap();
         assert_eq!(pki.display_name(), "Фред");
-        assert!(pki.ensure_server_sans(&[]).unwrap(), "a new name reissues the server certificate");
-        assert_eq!(cn_of(&fs::read_to_string(pki.server_cert_path()).unwrap()).0, "Фред · bia web");
+        assert!(
+            pki.ensure_server_sans(&[]).unwrap(),
+            "a new name reissues the server certificate"
+        );
+        assert_eq!(
+            cn_of(&fs::read_to_string(pki.server_cert_path()).unwrap()).0,
+            "Фред · bia web"
+        );
         let key = KeyPair::generate().unwrap();
         let (cert, _, _) = pki.sign_client("root", "user", "root", &key, &[]).unwrap();
         let (subject, issuer) = cn_of(&cert.pem());
@@ -1362,7 +1488,12 @@ mod naming_tests {
         assert_eq!(issuer, format!("{id} agent CA"));
         let der = cert.der().clone();
         assert_eq!(client_id_from_certs(Some(&[der])).unwrap().identity, "root");
-        for (cn, want) in [("Identity: root · Фред", "root"), ("Identity: root", "root"), ("root", "root"), ("Identity: a@b.c · x · y", "a@b.c")] {
+        for (cn, want) in [
+            ("Identity: root · Фред", "root"),
+            ("Identity: root", "root"),
+            ("root", "root"),
+            ("Identity: a@b.c · x · y", "a@b.c"),
+        ] {
             assert_eq!(identity_from_cn(cn), want);
         }
         let _ = fs::remove_dir_all(&dir);
@@ -1386,7 +1517,8 @@ mod server_ip_tests {
     fn listen(p: &Pki) -> u16 {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
-        p.ensure_server_sans(&["127.0.0.1".parse().unwrap()]).unwrap();
+        p.ensure_server_sans(&["127.0.0.1".parse().unwrap()])
+            .unwrap();
         let cfg = p.server_config().unwrap();
         std::thread::spawn(move || {
             for mut tcp in l.incoming().flatten() {
@@ -1407,8 +1539,16 @@ mod server_ip_tests {
         let (db, b) = fresh("b");
         let lo: IpAddr = "127.0.0.1".parse().unwrap();
         assert_eq!(a.probe_server_ip(lo, listen(&a)), IpProbe::Ours);
-        assert_eq!(a.probe_server_ip(lo, listen(&b)), IpProbe::OtherBia, "another bia's CA");
-        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        assert_eq!(
+            a.probe_server_ip(lo, listen(&b)),
+            IpProbe::OtherBia,
+            "another bia's CA"
+        );
+        let free = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
         assert_eq!(a.probe_server_ip(lo, free), IpProbe::Unknown, "refused");
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let plain = l.local_addr().unwrap().port();
@@ -1427,8 +1567,18 @@ mod server_ip_tests {
     fn an_address_where_another_bia_lives_leaves_the_certificate() {
         let (dir, p) = fresh("prune");
         let ip = |s: &str| -> IpAddr { s.parse().unwrap() };
-        let (other, nat, silent, mine, lan) = (ip("51.91.177.37"), ip("203.0.113.9"), ip("198.51.100.4"), ip("192.0.2.10"), ip("10.0.0.5"));
-        p.set_server_extra(&["bia.example.org".into()], &[other, nat, silent, mine, lan]).unwrap();
+        let (other, nat, silent, mine, lan) = (
+            ip("51.91.177.37"),
+            ip("203.0.113.9"),
+            ip("198.51.100.4"),
+            ip("192.0.2.10"),
+            ip("10.0.0.5"),
+        );
+        p.set_server_extra(
+            &["bia.example.org".into()],
+            &[other, nat, silent, mine, lan],
+        )
+        .unwrap();
         p.ensure_server_sans(&[lan]).unwrap();
         let answers = |i: IpAddr, port: u16| match (i, port) {
             (i, 443) if i == other || i == nat || i == lan => IpProbe::OtherBia,
@@ -1440,22 +1590,42 @@ mod server_ip_tests {
         assert_eq!(p.prune_server_ips_with(443, &[lan], answers), vec![other]);
         let (names, ips) = p.server_extra();
         assert_eq!(names, vec!["bia.example.org".to_string()]);
-        assert_eq!(ips, vec![nat, silent, mine, lan], "forwarded, silent, ours and the machine's own stay");
-        assert!(p.prune_server_ips_with(443, &[lan], answers).is_empty(), "stable");
+        assert_eq!(
+            ips,
+            vec![nat, silent, mine, lan],
+            "forwarded, silent, ours and the machine's own stay"
+        );
+        assert!(
+            p.prune_server_ips_with(443, &[lan], answers).is_empty(),
+            "stable"
+        );
         // the other bia on 8443, this one on 443
         p.set_server_extra(&[], &[other]).unwrap();
-        let on_8443 = |i: IpAddr, port: u16| if i == other && port == 8443 { IpProbe::OtherBia } else { IpProbe::Unknown };
+        let on_8443 = |i: IpAddr, port: u16| {
+            if i == other && port == 8443 {
+                IpProbe::OtherBia
+            } else {
+                IpProbe::Unknown
+            }
+        };
         assert_eq!(p.prune_server_ips_with(443, &[], on_8443), vec![other]);
-        p.set_server_extra(&["bia.example.org".into()], &[nat, silent, mine, lan]).unwrap();
+        p.set_server_extra(&["bia.example.org".into()], &[nat, silent, mine, lan])
+            .unwrap();
         // the certificate is made again without it
         assert!(p.ensure_server_sans(&[lan]).unwrap());
         let marker = fs::read_to_string(p.dir.join("server.sans")).unwrap();
-        assert!(!marker.contains("51.91.177.37") && marker.contains("fixed:203.0.113.9"), "{marker}");
+        assert!(
+            !marker.contains("51.91.177.37") && marker.contains("fixed:203.0.113.9"),
+            "{marker}"
+        );
         let pem = fs::read_to_string(p.server_cert_path()).unwrap();
         let der = pem_to_cert_ders(&pem).unwrap().into_iter().next().unwrap();
         let (_, c) = x509_parser::parse_x509_certificate(der.as_ref()).unwrap();
         let sans = format!("{:?}", c.subject_alternative_name().unwrap().unwrap().value);
-        assert!(!sans.contains("[51, 91, 177, 37]") && sans.contains("[198, 51, 100, 4]"), "{sans}");
+        assert!(
+            !sans.contains("[51, 91, 177, 37]") && sans.contains("[198, 51, 100, 4]"),
+            "{sans}"
+        );
         let _ = fs::remove_dir_all(dir);
     }
 }

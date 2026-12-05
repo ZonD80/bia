@@ -23,14 +23,11 @@ pub fn target(args: &Value) -> Result<(String, String), String> {
         return Err(format!("{channel} is not a web channel (use web)"));
     }
     if identity.is_empty() {
-        return Err(
-            "identity is required: whose web chat this is (from their envelope)".into(),
-        );
+        return Err("identity is required: whose web chat this is (from their envelope)".into());
     }
     if identity == chat::BIA {
         return Err(
-            "identity bia is this machine itself; use the identity from their envelope"
-                .into(),
+            "identity bia is this machine itself; use the identity from their envelope".into(),
         );
     }
     if !chat::known_identity(&identity) {
@@ -87,7 +84,10 @@ pub fn send(_: &Ctx, args: Value) -> Result<String, String> {
             Err(e) => format!("sent to {identity}@{channel} (message id {id}); NOT spoken in the active web call: {e}"),
         });
     }
-    Ok(format!("sent to {identity}@{channel} (message id {id}){}", waits()))
+    Ok(format!(
+        "sent to {identity}@{channel} (message id {id}){}",
+        waits()
+    ))
 }
 
 pub fn edit(_: &Ctx, args: Value) -> Result<String, String> {
@@ -226,7 +226,10 @@ fn port_file(files: &std::path::Path) -> std::path::PathBuf {
 /// The HTTPS port root chose with web_port, if any: it wins over the one the agent passes.
 pub fn saved_port(files: &std::path::Path) -> Option<u16> {
     let v: Value = bia_mcp::statefile::read(&port_file(files))?;
-    v["port"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0)
+    v["port"]
+        .as_u64()
+        .and_then(|p| u16::try_from(p).ok())
+        .filter(|p| *p > 0)
 }
 
 /// Keep another HTTPS port for the next start; `http` is the plain-HTTP redirect's port and
@@ -239,22 +242,34 @@ fn set_port(files: &std::path::Path, port: u64, http: u16, now: u16) -> Result<S
     }
     let port = u16::try_from(port).map_err(|_| "port: 1 to 65535".to_string())?;
     if port == http {
-        return Err(format!("port {port} is the plain HTTP one that sends browsers on to HTTPS: pick another"));
+        return Err(format!(
+            "port {port} is the plain HTTP one that sends browsers on to HTTPS: pick another"
+        ));
     }
     if port != now {
         // taken ports are refused now, not found out after the restart
         if let Err(e) = std::net::TcpListener::bind(("0.0.0.0", port)) {
-            return Err(format!("port {port} cannot be used ({}; {e})", crate::listen::describe_port(files, port)));
+            return Err(format!(
+                "port {port} cannot be used ({}; {e})",
+                crate::listen::describe_port(files, port)
+            ));
         }
     }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    bia_mcp::statefile::write_json(&path, &serde_json::json!({"port": port})).map_err(|e| format!("{}: {e}", path.display()))?;
+    bia_mcp::statefile::write_json(&path, &serde_json::json!({"port": port}))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     if port == now {
-        return Ok(format!("The web app already answers on port {port}; it is saved and stays so."));
+        return Ok(format!(
+            "The web app already answers on port {port}; it is saved and stays so."
+        ));
     }
-    let at = if port == 443 { String::new() } else { format!(":{port}") };
+    let at = if port == 443 {
+        String::new()
+    } else {
+        format!(":{port}")
+    };
     Ok(format!(
         "Saved: the web app answers on port {port} (https://<address>{at}/) once this MCP restarts. First tell root the new address and that a firewall in front of this machine must let TCP {port} in, then discover(path=\"mcp/web\", restart=true). Everyone connected is told the new port as the restart cuts them off: an open web app shows the new address, a bia deploy app with the chat open, bia-bridge and other bias follow by themselves. Port 80 keeps sending http:// to the new address (https://<address>{at}/) and answering Let's Encrypt. Whoever is not connected at that moment keeps the old port: a bia deploy app needs a new .biaconfig (web_pki_biaconfig), an offline bia or bia-bridge the new URL."
     ))
@@ -274,7 +289,10 @@ pub fn http(_: &Ctx, args: Value) -> Result<String, String> {
         }
     }
     if let Some(r) = args.get("redirect").and_then(Value::as_str) {
-        let keep = args.get("keep_path").and_then(Value::as_bool).unwrap_or(true);
+        let keep = args
+            .get("keep_path")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
         w.set_http_redirect(r, keep)?;
         out.push("Saved; it applies at once.".into());
     }
@@ -295,11 +313,28 @@ pub fn moving_to() -> Option<u16> {
 
 /// The tool: root moves the web app to another HTTPS port.
 pub fn port(_: &Ctx, args: Value) -> Result<String, String> {
-    let port = args.get("port").and_then(Value::as_u64).ok_or("port: a number, 1 to 65535 (0 = back to the standard port)")?;
-    let env = |k: &str, d: u16| std::env::var(k).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(d);
-    let said = set_port(&crate::files_dir(), port, env("BIA_WEB_HTTP_PORT", 80), crate::WEB.get().map_or(0, |w| w.port))?;
+    let port = args
+        .get("port")
+        .and_then(Value::as_u64)
+        .ok_or("port: a number, 1 to 65535 (0 = back to the standard port)")?;
+    let env = |k: &str, d: u16| {
+        std::env::var(k)
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(d)
+    };
+    let said = set_port(
+        &crate::files_dir(),
+        port,
+        env("BIA_WEB_HTTP_PORT", 80),
+        crate::WEB.get().map_or(0, |w| w.port),
+    )?;
     // 0 forgot the saved port: the next start is on the one the agent passes
-    let next = if port == 0 { env("BIA_WEB_PORT", 443) } else { port as u16 };
+    let next = if port == 0 {
+        env("BIA_WEB_PORT", 443)
+    } else {
+        port as u16
+    };
     NEXT_PORT.store(next as u32, std::sync::atomic::Ordering::SeqCst);
     Ok(said)
 }
@@ -316,17 +351,30 @@ mod port_tests {
         // a port somebody holds is refused, and nothing is saved
         let held = std::net::TcpListener::bind(("0.0.0.0", 0)).unwrap();
         let busy = held.local_addr().unwrap().port();
-        assert!(set_port(&files, busy as u64, 80, 443).unwrap_err().contains("cannot be used"));
-        assert!(set_port(&files, 80, 80, 443).unwrap_err().contains("plain HTTP"));
+        assert!(set_port(&files, busy as u64, 80, 443)
+            .unwrap_err()
+            .contains("cannot be used"));
+        assert!(set_port(&files, 80, 80, 443)
+            .unwrap_err()
+            .contains("plain HTTP"));
         assert!(set_port(&files, 70000, 80, 443).is_err());
         assert_eq!(saved_port(&files), None);
         // the one served now needs no free port
-        assert!(set_port(&files, busy as u64, 80, busy).unwrap().contains("already answers"));
+        assert!(set_port(&files, busy as u64, 80, busy)
+            .unwrap()
+            .contains("already answers"));
         assert_eq!(saved_port(&files), Some(busy));
         drop(held);
-        let free = std::net::TcpListener::bind(("0.0.0.0", 0)).unwrap().local_addr().unwrap().port();
+        let free = std::net::TcpListener::bind(("0.0.0.0", 0))
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
         let said = set_port(&files, free as u64, 80, 443).unwrap();
-        assert!(said.contains(&format!(":{free}/")) && said.contains("restart=true"), "{said}");
+        assert!(
+            said.contains(&format!(":{free}/")) && said.contains("restart=true"),
+            "{said}"
+        );
         assert_eq!(saved_port(&files), Some(free));
         assert!(set_port(&files, 0, 80, free).is_ok());
         assert_eq!(saved_port(&files), None);
@@ -357,7 +405,11 @@ mod tests {
         let e = send(&ctx(), json!({"identity": "nobody", "text": "hi"})).unwrap_err();
         assert!(e.contains("no web user nobody"), "{e}");
         for ch in ["console", "telegram:1"] {
-            let e = send(&ctx(), json!({"identity": "root", "channel": ch, "text": "hi"})).unwrap_err();
+            let e = send(
+                &ctx(),
+                json!({"identity": "root", "channel": ch, "text": "hi"}),
+            )
+            .unwrap_err();
             assert!(e.contains("not a web channel"), "{e}");
         }
     }
@@ -371,7 +423,10 @@ mod tests {
             json!({"identity": "alex", "channel": "web", "text": "hello Alex"}),
         )
         .unwrap();
-        assert!(r.starts_with("sent to alex@web (message id b") && r.contains("not connected now"), "{r}");
+        assert!(
+            r.starts_with("sent to alex@web (message id b") && r.contains("not connected now"),
+            "{r}"
+        );
         let main = std::fs::read_to_string(files.join("state/web/alex/main.json")).unwrap();
         assert!(main.contains("hello Alex"));
         assert!(
@@ -379,8 +434,14 @@ mod tests {
             "nothing is written under web/bia"
         );
         // a chat named the old way is the same one chat
-        send(&ctx(), json!({"identity": "alex", "channel": "web:trip", "text": "tickets"})).unwrap();
-        assert!(history(&ctx(), json!({"identity": "alex"})).unwrap().contains("tickets"));
+        send(
+            &ctx(),
+            json!({"identity": "alex", "channel": "web:trip", "text": "tickets"}),
+        )
+        .unwrap();
+        assert!(history(&ctx(), json!({"identity": "alex"}))
+            .unwrap()
+            .contains("tickets"));
         let id = r
             .split("message id ")
             .nth(1)
@@ -416,19 +477,17 @@ mod tests {
     fn old_peer_channel_names_the_identity() {
         let (_, files) = crate::chat::tests::setup();
         std::fs::create_dir_all(files.join("state/web/fred")).unwrap();
-        assert_eq!(target(&json!({"channel": "peer:fred"})).unwrap(), ("fred".to_string(), "web".to_string()));
+        assert_eq!(
+            target(&json!({"channel": "peer:fred"})).unwrap(),
+            ("fred".to_string(), "web".to_string())
+        );
     }
 
     #[test]
     fn messages_reach_the_agent_as_web_envelopes() {
         let (bus, files) = crate::chat::tests::setup();
         std::fs::create_dir_all(files.join("state/web/dave")).unwrap();
-        chat::action(
-            "dave",
-            false,
-            &json!({"t": "send", "text": "ping"}),
-        )
-        .unwrap();
+        chat::action("dave", false, &json!({"t": "send", "text": "ping"})).unwrap();
         let ib = crate::chat::tests::next_for(&bus, "dave");
         assert_eq!(ib.channel, "web");
         assert!(ib.text.contains("ping"), "{}", ib.text);
@@ -481,7 +540,9 @@ fn tried(w: &crate::server::Web, n: &crate::acme::Name) -> String {
 }
 
 fn web() -> Result<&'static std::sync::Arc<crate::server::Web>, String> {
-    crate::WEB.get().ok_or_else(|| "web server is not listening".to_string())
+    crate::WEB
+        .get()
+        .ok_or_else(|| "web server is not listening".to_string())
 }
 
 /// The tool: root's hostnames with their own Let's Encrypt certificates.
@@ -489,7 +550,11 @@ pub fn hostname(_: &Ctx, args: Value) -> Result<String, String> {
     let w = web()?;
     let files = crate::files_dir();
     let mut names = crate::acme::hostnames(&files);
-    if let Some(h) = args.get("remove").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+    if let Some(h) = args
+        .get("remove")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
         let h = crate::acme::check_hostname(h)?;
         if !names.contains(&h) {
             return Err(format!("{h} is not one of this bia's hostnames"));
@@ -501,12 +566,21 @@ pub fn hostname(_: &Ctx, args: Value) -> Result<String, String> {
         w.refresh();
         return Ok(format!("{h} is no longer served with its own certificate."));
     }
-    if let Some(h) = args.get("add").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+    if let Some(h) = args
+        .get("add")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
         let h = crate::acme::check_hostname(h)?;
-        let found: Vec<std::net::IpAddr> = std::net::ToSocketAddrs::to_socket_addrs(&(h.as_str(), 443))
-            .map_err(|e| format!("{h} does not resolve ({e}): root must point its A record at this bia first"))?
-            .map(|a| a.ip())
-            .collect();
+        let found: Vec<std::net::IpAddr> = std::net::ToSocketAddrs::to_socket_addrs(&(
+            h.as_str(),
+            443,
+        ))
+        .map_err(|e| {
+            format!("{h} does not resolve ({e}): root must point its A record at this bia first")
+        })?
+        .map(|a| a.ip())
+        .collect();
         let mut ours: Vec<std::net::IpAddr> = w
             .acme_wanted()
             .into_iter()
@@ -517,7 +591,12 @@ pub fn hostname(_: &Ctx, args: Value) -> Result<String, String> {
             .collect();
         ours.sort();
         if !found.iter().any(|i| ours.contains(i)) {
-            let shown = |v: &[std::net::IpAddr]| v.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(", ");
+            let shown = |v: &[std::net::IpAddr]| {
+                v.iter()
+                    .map(|i| i.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
             return Err(format!(
                 "{h} points at {}, but this bia's public addresses are {}. Fix the DNS record; if this bia sits behind a router that forwards ports 80 and 443 to it, add the router's public address with web_public_ip first.",
                 shown(&found),
@@ -546,13 +625,20 @@ pub fn public_ip(_: &Ctx, args: Value) -> Result<String, String> {
     let files = crate::files_dir();
     let mut ips = crate::acme::declared_ips(&files);
     let parse = |s: &str| -> Result<std::net::IpAddr, String> {
-        let ip: std::net::IpAddr = s.trim().parse().map_err(|_| format!("{s:?} is not an IP address"))?;
+        let ip: std::net::IpAddr = s
+            .trim()
+            .parse()
+            .map_err(|_| format!("{s:?} is not an IP address"))?;
         if !crate::acme::is_public(&ip) {
             return Err(format!("{ip} is a private address: only addresses the internet reaches get a Let's Encrypt certificate"));
         }
         Ok(ip)
     };
-    if let Some(s) = args.get("remove").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+    if let Some(s) = args
+        .get("remove")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
         let ip = parse(s)?;
         if !ips.contains(&ip) {
             return Err(format!("{ip} was not added with web_public_ip"));
@@ -566,7 +652,11 @@ pub fn public_ip(_: &Ctx, args: Value) -> Result<String, String> {
         w.refresh();
         return Ok(format!("{ip} removed."));
     }
-    if let Some(s) = args.get("add").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+    if let Some(s) = args
+        .get("add")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
         let ip = parse(s)?;
         if !ips.contains(&ip) {
             ips.push(ip);

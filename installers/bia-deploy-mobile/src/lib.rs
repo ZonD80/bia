@@ -15,21 +15,33 @@ uniffi::setup_scaffolding!();
 #[derive(Debug, uniffi::Error)]
 pub enum DeployError {
     // not `message`: Kotlin exceptions have one already
-    Failed { reason: String },
+    Failed {
+        reason: String,
+    },
     /// A server this phone knows answered with another host key (reinstalled, or someone in
     /// between). Connecting again with `accept = now` trusts the new one.
-    HostKeyChanged { known: String, now: String },
+    HostKeyChanged {
+        known: String,
+        now: String,
+    },
     /// A .biaconfig for an address that already has a different key on this phone. It may be
     /// the only copy of root's: importing with `replace` is a person's decision.
-    OtherKeyHere { host: String },
+    OtherKeyHere {
+        host: String,
+    },
 }
 
 impl std::fmt::Display for DeployError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             DeployError::Failed { reason } => f.write_str(reason),
-            DeployError::OtherKeyHere { host } => write!(f, "another key for {host} is already on this phone"),
-            DeployError::HostKeyChanged { known, now } => write!(f, "this server's identity changed: it was {known}, now it is {now}"),
+            DeployError::OtherKeyHere { host } => {
+                write!(f, "another key for {host} is already on this phone")
+            }
+            DeployError::HostKeyChanged { known, now } => write!(
+                f,
+                "this server's identity changed: it was {known}, now it is {now}"
+            ),
         }
     }
 }
@@ -39,8 +51,13 @@ impl std::error::Error for DeployError {}
 impl From<anyhow::Error> for DeployError {
     fn from(e: anyhow::Error) -> Self {
         match e.downcast_ref::<HostKey>() {
-            Some(HostKey::Changed { known, now }) => DeployError::HostKeyChanged { known: known.clone(), now: now.clone() },
-            None => DeployError::Failed { reason: format!("{e:#}") },
+            Some(HostKey::Changed { known, now }) => DeployError::HostKeyChanged {
+                known: known.clone(),
+                now: now.clone(),
+            },
+            None => DeployError::Failed {
+                reason: format!("{e:#}"),
+            },
         }
     }
 }
@@ -79,7 +96,13 @@ pub struct CloudModel {
 }
 
 fn models(v: Vec<bia_deploy::CloudModel>) -> Vec<CloudModel> {
-    v.into_iter().map(|m| CloudModel { id: m.id, name: m.name, ctx: m.ctx }).collect()
+    v.into_iter()
+        .map(|m| CloudModel {
+            id: m.id,
+            name: m.name,
+            ctx: m.ctx,
+        })
+        .collect()
 }
 
 #[derive(uniffi::Record)]
@@ -108,7 +131,10 @@ pub fn key_guides() -> Vec<KeyGuide> {
 
 #[uniffi::export]
 pub fn key_steps() -> Vec<String> {
-    bia_deploy::KEY_STEPS.iter().map(|s| s.to_string()).collect()
+    bia_deploy::KEY_STEPS
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
 }
 
 #[derive(uniffi::Record)]
@@ -121,9 +147,16 @@ pub struct KeyInfo {
 }
 
 fn key_info(provider: &str, base_url: String, list: Vec<bia_deploy::CloudModel>) -> KeyInfo {
-    let default_model = bia_deploy::starting_model(provider, &list)
-        .map_or_else(|| bia_deploy::default_model(provider).to_string(), |m| m.id.clone());
-    KeyInfo { provider: provider.into(), base_url, models: models(list), default_model }
+    let default_model = bia_deploy::starting_model(provider, &list).map_or_else(
+        || bia_deploy::default_model(provider).to_string(),
+        |m| m.id.clone(),
+    );
+    KeyInfo {
+        provider: provider.into(),
+        base_url,
+        models: models(list),
+        default_model,
+    }
 }
 
 /// The provider of a pasted key and its models (asks the APIs when the format is shared).
@@ -156,7 +189,9 @@ pub struct Brain {
 
 fn fmm(b: &Brain) -> R<FmmInput> {
     let chatgpt = match &b.chatgpt_json {
-        Some(j) => Some(serde_json::from_str(j).map_err(|e| DeployError::Failed { reason: format!("ChatGPT sign-in: {e}") })?),
+        Some(j) => Some(serde_json::from_str(j).map_err(|e| DeployError::Failed {
+            reason: format!("ChatGPT sign-in: {e}"),
+        })?),
         None => None,
     };
     Ok(FmmInput {
@@ -186,8 +221,15 @@ pub fn wake(brain: Brain) -> R<Greeting> {
     let mut f = fmm(&brain)?.resolve()?;
     f.refresh_chatgpt()?;
     let g = bia_deploy::test_model(&f)?;
-    let chatgpt_json = f.chatgpt.as_ref().map(|a| serde_json::to_string(a).unwrap_or_default());
-    Ok(Greeting { hello: g.hello, summary: g.summary, chatgpt_json })
+    let chatgpt_json = f
+        .chatgpt
+        .as_ref()
+        .map(|a| serde_json::to_string(a).unwrap_or_default());
+    Ok(Greeting {
+        hello: g.hello,
+        summary: g.summary,
+        chatgpt_json,
+    })
 }
 
 #[derive(uniffi::Record)]
@@ -222,7 +264,14 @@ pub struct Language {
 
 #[uniffi::export]
 pub fn languages() -> Vec<Language> {
-    bia_deploy::lang::languages().into_iter().map(|l| Language { code: l.code, name: l.name, voice: l.voice }).collect()
+    bia_deploy::lang::languages()
+        .into_iter()
+        .map(|l| Language {
+            code: l.code,
+            name: l.name,
+            voice: l.voice,
+        })
+        .collect()
 }
 
 // ---- the server ----
@@ -239,17 +288,40 @@ pub struct Login {
 }
 
 fn login(l: &Login) -> R<remote::Login> {
-    let host = l.host.trim().trim_start_matches('[').trim_end_matches(']').to_string();
+    let host = l
+        .host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_string();
     if host.is_empty() {
-        return Err(DeployError::Failed { reason: "type the server's address".into() });
+        return Err(DeployError::Failed {
+            reason: "type the server's address".into(),
+        });
     }
     let auth = match (&l.private_key, &l.password) {
-        (Some(k), _) if !k.trim().is_empty() => Auth::Key { pem: k.clone(), passphrase: l.passphrase.clone().filter(|p| !p.is_empty()) },
+        (Some(k), _) if !k.trim().is_empty() => Auth::Key {
+            pem: k.clone(),
+            passphrase: l.passphrase.clone().filter(|p| !p.is_empty()),
+        },
         (_, Some(p)) if !p.is_empty() => Auth::Password(p.clone()),
-        _ => return Err(DeployError::Failed { reason: "type the server's password, or give its key".into() }),
+        _ => {
+            return Err(DeployError::Failed {
+                reason: "type the server's password, or give its key".into(),
+            })
+        }
     };
-    let user = if l.user.trim().is_empty() { "root".to_string() } else { l.user.trim().to_string() };
-    Ok(remote::Login { host, port: if l.port == 0 { 22 } else { l.port }, user, auth })
+    let user = if l.user.trim().is_empty() {
+        "root".to_string()
+    } else {
+        l.user.trim().to_string()
+    };
+    Ok(remote::Login {
+        host,
+        port: if l.port == 0 { 22 } else { l.port },
+        user,
+        auth,
+    })
 }
 
 #[derive(uniffi::Record)]
@@ -292,13 +364,30 @@ fn deploy(t: &Target) -> R<Deploy> {
         (Some(b), _) => Agent::New {
             fmm: fmm(b)?,
             lang: t.lang.clone(),
-            persona: bia_deploy::lang::Persona::new(&t.bia_name, &t.gender).map_err(|e| DeployError::Failed { reason: e.to_string() })?,
+            persona: bia_deploy::lang::Persona::new(&t.bia_name, &t.gender).map_err(|e| {
+                DeployError::Failed {
+                    reason: e.to_string(),
+                }
+            })?,
             setup: String::new(),
         },
         (None, Some(s)) => Agent::Land { secret: s.clone() },
-        (None, None) => return Err(DeployError::Failed { reason: "no brain and no land secret".into() }),
+        (None, None) => {
+            return Err(DeployError::Failed {
+                reason: "no brain and no land secret".into(),
+            })
+        }
     };
-    Ok(Deploy { host: t.host.trim().trim_start_matches('[').trim_end_matches(']').to_string(), agent, os: None })
+    Ok(Deploy {
+        host: t
+            .host
+            .trim()
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .to_string(),
+        agent,
+        os: None,
+    })
 }
 
 #[derive(uniffi::Record)]
@@ -330,7 +419,13 @@ pub struct Server {
 
 impl Server {
     fn session(&self) -> R<Arc<ssh::Ssh>> {
-        self.ssh.lock().unwrap().clone().ok_or_else(|| DeployError::Failed { reason: "not connected".into() })
+        self.ssh
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| DeployError::Failed {
+                reason: "not connected".into(),
+            })
     }
 }
 
@@ -338,7 +433,9 @@ impl Server {
 impl Server {
     #[uniffi::constructor]
     pub fn new() -> Arc<Self> {
-        Arc::new(Server { ssh: Mutex::new(None) })
+        Arc::new(Server {
+            ssh: Mutex::new(None),
+        })
     }
 
     /// Log in and look at the server. A server seen for the first time is trusted; a
@@ -352,7 +449,13 @@ impl Server {
         let s = ssh::Ssh::connect(&l, accept.as_deref())?;
         let f = remote::facts(&s)?;
         *self.ssh.lock().unwrap() = Some(Arc::new(s));
-        Ok(Facts { hostname: f.hostname, os: f.os, arch: f.arch, ram_mib: f.ram_mib, root_login: f.root_login })
+        Ok(Facts {
+            hostname: f.hostname,
+            os: f.os,
+            arch: f.arch,
+            ram_mib: f.ram_mib,
+            root_login: f.root_login,
+        })
     }
 
     /// Every check on the server; nothing changes.
@@ -362,7 +465,12 @@ impl Server {
         Ok(Plan {
             disk: p.disk,
             land: p.land,
-            rows: p.rows.into_iter().filter(|r| r.0 != "staging").map(|(what, value, _)| PlanRow { what, value }).collect(),
+            rows: p
+                .rows
+                .into_iter()
+                .filter(|r| r.0 != "staging")
+                .map(|(what, value, _)| PlanRow { what, value })
+                .collect(),
         })
     }
 
@@ -403,9 +511,19 @@ pub trait WaitListener: Send + Sync {
 
 /// Wait until the new bia answers (its web app with that CA; a land: its land port).
 #[uniffi::export]
-pub fn wait_up(host: String, ca_pem: Option<String>, minutes: u32, listener: Arc<dyn WaitListener>) -> R<()> {
+pub fn wait_up(
+    host: String,
+    ca_pem: Option<String>,
+    minutes: u32,
+    listener: Arc<dyn WaitListener>,
+) -> R<()> {
     let ca = ca_pem.filter(|c| !c.is_empty());
-    remote::wait_up(&host, ca.as_deref(), Duration::from_secs(minutes as u64 * 60), &mut |t| listener.waited(t.as_secs()))?;
+    remote::wait_up(
+        &host,
+        ca.as_deref(),
+        Duration::from_secs(minutes as u64 * 60),
+        &mut |t| listener.waited(t.as_secs()),
+    )?;
     Ok(())
 }
 
@@ -423,24 +541,38 @@ pub struct SshKey {
 #[uniffi::export]
 pub fn new_key(comment: String) -> R<SshKey> {
     let k = remote::keys::generate(&comment)?;
-    Ok(SshKey { public: k.public, path: k.path.display().to_string() })
+    Ok(SshKey {
+        public: k.public,
+        path: k.path.display().to_string(),
+    })
 }
 
 /// The keys made earlier, newest first.
 #[uniffi::export]
 pub fn saved_keys() -> Vec<SshKey> {
-    remote::keys::saved().into_iter().map(|(p, k)| SshKey { public: k, path: p.display().to_string() }).collect()
+    remote::keys::saved()
+        .into_iter()
+        .map(|(p, k)| SshKey {
+            public: k,
+            path: p.display().to_string(),
+        })
+        .collect()
 }
 
 #[uniffi::export]
 pub fn read_key(path: String) -> R<String> {
-    std::fs::read_to_string(&path).map_err(|e| DeployError::Failed { reason: format!("{path}: {e}") })
+    std::fs::read_to_string(&path).map_err(|e| DeployError::Failed {
+        reason: format!("{path}: {e}"),
+    })
 }
 
 /// The public line of a pasted private key (to check it reads).
 #[uniffi::export]
 pub fn public_key_of(private_key: String, passphrase: Option<String>) -> R<String> {
-    Ok(remote::keys::public_of(&private_key, passphrase.as_deref())?)
+    Ok(remote::keys::public_of(
+        &private_key,
+        passphrase.as_deref(),
+    )?)
 }
 
 /// A land secret for a land (140 bits, groups of four).
@@ -477,14 +609,18 @@ fn remove_saved(servers: &Path, folder: &Path) -> Result<(), String> {
 /// Forget a bia on this phone. See `remove_saved`.
 #[uniffi::export]
 pub fn forget_bia(folder: String) -> R<()> {
-    let servers = bia_deploy::app_dir().map(|d| d.join("servers")).ok_or_else(|| failed("no app folder"))?;
+    let servers = bia_deploy::app_dir()
+        .map(|d| d.join("servers"))
+        .ok_or_else(|| failed("no app folder"))?;
     remove_saved(&servers, Path::new(&folder)).map_err(failed)
 }
 
 /// The bias whose keys are on this phone, newest first: for sharing a key again later.
 #[uniffi::export]
 pub fn saved_bias() -> Vec<SavedBia> {
-    let Some(dir) = bia_deploy::app_dir().map(|d| d.join("servers")) else { return vec![] };
+    let Some(dir) = bia_deploy::app_dir().map(|d| d.join("servers")) else {
+        return vec![];
+    };
     let mut out: Vec<SavedBia> = std::fs::read_dir(&dir)
         .into_iter()
         .flatten()
@@ -498,10 +634,21 @@ pub fn saved_bias() -> Vec<SavedBia> {
                 .map(|d| d.as_secs())
                 .unwrap_or(0);
             // a folder's name is made safe for a file system: an import says the real address
-            let read = |f: &str| std::fs::read_to_string(folder.join(f)).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-            let host = read(ADDRESS_FILE).unwrap_or_else(|| e.file_name().to_string_lossy().into_owned());
+            let read = |f: &str| {
+                std::fs::read_to_string(folder.join(f))
+                    .ok()
+                    .map(|t| t.trim().to_string())
+                    .filter(|t| !t.is_empty())
+            };
+            let host =
+                read(ADDRESS_FILE).unwrap_or_else(|| e.file_name().to_string_lossy().into_owned());
             let name = read(NAME_FILE).unwrap_or_default();
-            Some(SavedBia { host, name, folder: folder.display().to_string(), saved_at })
+            Some(SavedBia {
+                host,
+                name,
+                folder: folder.display().to_string(),
+                saved_at,
+            })
         })
         .collect();
     out.sort_by(|a, b| b.saved_at.cmp(&a.saved_at));
@@ -511,7 +658,9 @@ pub fn saved_bias() -> Vec<SavedBia> {
 use remote::{ADDRESS_FILE, NAME_FILE};
 
 fn failed(e: impl std::fmt::Display) -> DeployError {
-    DeployError::Failed { reason: e.to_string() }
+    DeployError::Failed {
+        reason: e.to_string(),
+    }
 }
 
 /// Whether a file is a .biaconfig at all, before asking anyone for its password.
@@ -529,8 +678,15 @@ pub fn biaconfig_password() -> R<String> {
 /// This phone's key for one bia as a .biaconfig to pass on; returns the file's path. Whoever
 /// opens it holds this same certificate: it cannot be revoked apart from this phone's.
 #[uniffi::export]
-pub fn biaconfig_export(folder: String, host: String, name: String, password: String, out_dir: String) -> R<String> {
-    let sealed = biaconfig::seal_folder(Path::new(&folder), &host, &name, &password).map_err(|e| failed(format!("{e:#}")))?;
+pub fn biaconfig_export(
+    folder: String,
+    host: String,
+    name: String,
+    password: String,
+    out_dir: String,
+) -> R<String> {
+    let sealed = biaconfig::seal_folder(Path::new(&folder), &host, &name, &password)
+        .map_err(|e| failed(format!("{e:#}")))?;
     let out = Path::new(&out_dir);
     std::fs::create_dir_all(out).map_err(failed)?;
     let path = out.join(biaconfig::file_name(&host));
@@ -556,7 +712,11 @@ const BROWSER_PASSWORD: &str = "browser.password";
 pub fn browser_key(folder: String, host: String, name: String, out_dir: String) -> R<BrowserKey> {
     use base64::Engine;
     let pw_file = Path::new(&folder).join(BROWSER_PASSWORD);
-    let password = match std::fs::read_to_string(&pw_file).ok().map(|p| p.trim().to_string()).filter(|p| biaconfig::check_password(p).is_ok()) {
+    let password = match std::fs::read_to_string(&pw_file)
+        .ok()
+        .map(|p| p.trim().to_string())
+        .filter(|p| biaconfig::check_password(p).is_ok())
+    {
         Some(p) => p,
         None => {
             let p = biaconfig::generate_password().map_err(|e| failed(format!("{e:#}")))?;
@@ -566,7 +726,11 @@ pub fn browser_key(folder: String, host: String, name: String, out_dir: String) 
     };
     let path = biaconfig_export(folder, host, name, password.clone(), out_dir)?;
     let bytes = std::fs::read(&path).map_err(failed)?;
-    Ok(BrowserKey { path, password, hash: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes) })
+    Ok(BrowserKey {
+        path,
+        password,
+        hash: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes),
+    })
 }
 
 /// A .biaconfig kept on this phone: its key and CA, for the chat and to pass on. The CA is only
@@ -575,7 +739,13 @@ pub fn browser_key(folder: String, host: String, name: String, out_dir: String) 
 pub fn biaconfig_import(path: String, password: String, replace: bool) -> R<SavedBia> {
     let raw = std::fs::read(&path).map_err(|e| failed(format!("{path}: {e}")))?;
     let c = biaconfig::open(&raw, &password).map_err(|e| failed(format!("{e:#}")))?;
-    let host = c.addresses.iter().map(|a| a.trim()).find(|a| !a.is_empty()).ok_or_else(|| failed("no address"))?.to_string();
+    let host = c
+        .addresses
+        .iter()
+        .map(|a| a.trim())
+        .find(|a| !a.is_empty())
+        .ok_or_else(|| failed("no address"))?
+        .to_string();
     let folder = remote::server_folder(&host)?;
     if !replace {
         if let Ok(old) = std::fs::read(folder.join("bia-root.p12")) {
@@ -589,20 +759,31 @@ pub fn biaconfig_import(path: String, password: String, replace: bool) -> R<Save
     std::fs::write(folder.join("ca.crt"), &c.ca).map_err(failed)?;
     std::fs::write(folder.join(ADDRESS_FILE), &host).map_err(failed)?;
     std::fs::write(folder.join(NAME_FILE), &c.name).map_err(failed)?;
-    Ok(SavedBia { host, name: c.name, folder: folder.display().to_string(), saved_at: 0 })
+    Ok(SavedBia {
+        host,
+        name: c.name,
+        folder: folder.display().to_string(),
+        saved_at: 0,
+    })
 }
 
 /// `host` as the apps keep it (a port only when not 443, IPv6 bare without one), on another port.
 fn host_on_port(host: &str, port: u16) -> Option<String> {
     let bare_v6 = !host.starts_with('[') && host.matches(':').count() > 1;
-    let url = if bare_v6 { format!("https://[{host}]") } else { format!("https://{host}") };
+    let url = if bare_v6 {
+        format!("https://[{host}]")
+    } else {
+        format!("https://{host}")
+    };
     let moved = bia_pki::client::with_port(&url, port).ok()??;
     let at = moved.strip_prefix("https://")?;
     // without a port an IPv6 address is kept bare
-    Some(match at.strip_prefix('[').and_then(|v6| v6.strip_suffix(']')) {
-        Some(v6) => v6.to_string(),
-        None => at.to_string(),
-    })
+    Some(
+        match at.strip_prefix('[').and_then(|v6| v6.strip_suffix(']')) {
+            Some(v6) => v6.to_string(),
+            None => at.to_string(),
+        },
+    )
 }
 
 fn move_saved(servers: &Path, folder: &Path, port: u16) -> Result<(String, PathBuf), String> {
@@ -611,13 +792,31 @@ fn move_saved(servers: &Path, folder: &Path, port: u16) -> Result<(String, PathB
     if folder.parent() != Some(servers.as_path()) || port == 0 {
         return Err(format!("{} is not a saved bia", folder.display()));
     }
-    let read = |f: &str| std::fs::read_to_string(folder.join(f)).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-    let old = read(ADDRESS_FILE).or_else(|| folder.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
-    let Some(host) = host_on_port(&old, port) else { return Ok((old, folder)) };
+    let read = |f: &str| {
+        std::fs::read_to_string(folder.join(f))
+            .ok()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+    };
+    let old = read(ADDRESS_FILE)
+        .or_else(|| folder.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_default();
+    let Some(host) = host_on_port(&old, port) else {
+        return Ok((old, folder));
+    };
     std::fs::write(folder.join(ADDRESS_FILE), &host).map_err(|e| e.to_string())?;
     // the folder is named after the address, so a later .biaconfig for the new one finds this key;
     // a folder already there is another key: then this one stays where it is
-    let safe: String = host.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect();
+    let safe: String = host
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     let to = servers.join(safe);
     if to != folder && !to.exists() && std::fs::rename(&folder, &to).is_ok() {
         return Ok((host, to));
@@ -629,7 +828,9 @@ fn move_saved(servers: &Path, folder: &Path, port: u16) -> Result<(String, PathB
 /// its key here is kept under the new address. Only the port changes, never the host.
 #[uniffi::export]
 pub fn bia_moved(folder: String, port: u16) -> R<SavedBia> {
-    let servers = bia_deploy::app_dir().map(|d| d.join("servers")).ok_or_else(|| failed("no app folder"))?;
+    let servers = bia_deploy::app_dir()
+        .map(|d| d.join("servers"))
+        .ok_or_else(|| failed("no app folder"))?;
     let (_, at) = move_saved(&servers, Path::new(&folder), port).map_err(failed)?;
     // the folder list holds canonical or plain paths alike: match by what the folder is
     saved_bias()
@@ -644,10 +845,22 @@ mod moved_tests {
 
     #[test]
     fn a_saved_address_follows_the_port() {
-        assert_eq!(host_on_port("bia.example", 8444).as_deref(), Some("bia.example:8444"));
-        assert_eq!(host_on_port("bia.example:8444", 443).as_deref(), Some("bia.example"));
-        assert_eq!(host_on_port("2001:db8::1", 8444).as_deref(), Some("[2001:db8::1]:8444"));
-        assert_eq!(host_on_port("[2001:db8::1]:8444", 443).as_deref(), Some("2001:db8::1"));
+        assert_eq!(
+            host_on_port("bia.example", 8444).as_deref(),
+            Some("bia.example:8444")
+        );
+        assert_eq!(
+            host_on_port("bia.example:8444", 443).as_deref(),
+            Some("bia.example")
+        );
+        assert_eq!(
+            host_on_port("2001:db8::1", 8444).as_deref(),
+            Some("[2001:db8::1]:8444")
+        );
+        assert_eq!(
+            host_on_port("[2001:db8::1]:8444", 443).as_deref(),
+            Some("2001:db8::1")
+        );
         assert_eq!(host_on_port("10.0.0.5:8444", 8444), None);
     }
 
@@ -660,15 +873,25 @@ mod moved_tests {
         std::fs::write(old.join("bia-root.p12"), b"key").unwrap();
         let (host, at) = move_saved(&servers, &old, 8444).unwrap();
         assert_eq!(host, "203.0.113.7:8444");
-        assert!(at.ends_with("203.0.113.7_8444") && !old.exists(), "{}", at.display());
-        assert_eq!(std::fs::read_to_string(at.join(ADDRESS_FILE)).unwrap(), "203.0.113.7:8444");
+        assert!(
+            at.ends_with("203.0.113.7_8444") && !old.exists(),
+            "{}",
+            at.display()
+        );
+        assert_eq!(
+            std::fs::read_to_string(at.join(ADDRESS_FILE)).unwrap(),
+            "203.0.113.7:8444"
+        );
         assert_eq!(std::fs::read(at.join("bia-root.p12")).unwrap(), b"key");
         // another key already lives under the next address: this one stays in its folder
         std::fs::create_dir_all(servers.join("203.0.113.7")).unwrap();
         let (host, kept) = move_saved(&servers, &at, 443).unwrap();
         assert_eq!(host, "203.0.113.7");
         assert_eq!(kept, at.canonicalize().unwrap());
-        assert_eq!(std::fs::read_to_string(kept.join(ADDRESS_FILE)).unwrap(), "203.0.113.7");
+        assert_eq!(
+            std::fs::read_to_string(kept.join(ADDRESS_FILE)).unwrap(),
+            "203.0.113.7"
+        );
         // not a saved bia
         assert!(move_saved(&servers, &servers, 8444).is_err());
         let _ = std::fs::remove_dir_all(&servers);
@@ -691,7 +914,9 @@ pub fn serve_profile(folder: String, name: String) -> R<String> {
     std::thread::spawn(move || {
         // a few tries: Safari may probe first
         for _ in 0..5 {
-            let Ok((mut c, _)) = listener.accept() else { return };
+            let Ok((mut c, _)) = listener.accept() else {
+                return;
+            };
             use std::io::{Read, Write};
             let mut buf = [0u8; 4096];
             let _ = c.read(&mut buf);
@@ -699,7 +924,9 @@ pub fn serve_profile(folder: String, name: String) -> R<String> {
                 "HTTP/1.1 200 OK\r\nContent-Type: application/x-apple-aspen-config\r\nContent-Disposition: attachment; filename=\"bia.mobileconfig\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 profile.len()
             );
-            let _ = c.write_all(head.as_bytes()).and_then(|_| c.write_all(&profile));
+            let _ = c
+                .write_all(head.as_bytes())
+                .and_then(|_| c.write_all(&profile));
         }
     });
     Ok(format!("http://127.0.0.1:{port}/bia.mobileconfig"))
@@ -709,13 +936,19 @@ fn mobileconfig(folder: &Path, name: &str) -> R<Vec<u8>> {
     use base64::Engine;
     let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
     let read = |f: &str| -> R<Vec<u8>> {
-        std::fs::read(folder.join(f)).map_err(|e| DeployError::Failed { reason: format!("{f}: {e}") })
+        std::fs::read(folder.join(f)).map_err(|e| DeployError::Failed {
+            reason: format!("{f}: {e}"),
+        })
     };
     let p12 = read("bia-root.p12")?;
     let ca_pem = String::from_utf8_lossy(&read("ca.crt")?).to_string();
     let ca_der: String = ca_pem.lines().filter(|l| !l.starts_with("-----")).collect();
     let id = uuid_like(&ca_der);
-    let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let esc = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
     let xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -767,7 +1000,13 @@ fn uuid_like(seed: &str) -> String {
     let mut b = std::collections::hash_map::DefaultHasher::new();
     (seed, x).hash(&mut b);
     let y = b.finish();
-    format!("{:08X}-{:04X}-{:04X}-{:04X}", (x >> 32) as u32, (x >> 16) as u16, x as u16, (y >> 48) as u16)
+    format!(
+        "{:08X}-{:04X}-{:04X}-{:04X}",
+        (x >> 32) as u32,
+        (x >> 16) as u16,
+        x as u16,
+        (y >> 48) as u16
+    )
 }
 
 /// Where bia's keys for `host` are kept on this phone.
@@ -826,8 +1065,16 @@ fn ca_id_of(pem: &str) -> Option<String> {
         .skip(1)
         .take_while(|l| !l.starts_with("-----END"))
         .collect();
-    let der = base64::engine::general_purpose::STANDARD.decode(body.trim()).ok()?;
-    Some(Sha256::digest(&der).iter().take(16).map(|b| format!("{b:02x}")).collect())
+    let der = base64::engine::general_purpose::STANDARD
+        .decode(body.trim())
+        .ok()?;
+    Some(
+        Sha256::digest(&der)
+            .iter()
+            .take(16)
+            .map(|b| format!("{b:02x}"))
+            .collect(),
+    )
 }
 
 struct Link {
@@ -839,32 +1086,55 @@ struct Link {
 
 fn read_link(url: &str) -> Option<Link> {
     let url = url.trim();
-    let rest = if let Some(r) = url.strip_prefix("https://ownbia.com/open").or_else(|| url.strip_prefix("https://www.ownbia.com/open")) {
+    let rest = if let Some(r) = url
+        .strip_prefix("https://ownbia.com/open")
+        .or_else(|| url.strip_prefix("https://www.ownbia.com/open"))
+    {
         r.strip_prefix('/').unwrap_or(r)
     } else {
-        url.strip_prefix("biadeploy://open")?.trim_start_matches('/')
+        url.strip_prefix("biadeploy://open")?
+            .trim_start_matches('/')
     };
     let params = rest.strip_prefix('#').or_else(|| rest.strip_prefix('?'))?;
-    let (mut ca, mut at, mut go, mut token) = (String::new(), vec![], "/".to_string(), String::new());
+    let (mut ca, mut at, mut go, mut token) =
+        (String::new(), vec![], "/".to_string(), String::new());
     for kv in params.split('&') {
         let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
         let v = unpercent(v)?;
         match k {
             "ca" => ca = v.to_ascii_lowercase(),
-            "at" => at = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
+            "at" => {
+                at = v
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            }
             "go" => go = v,
             "t" => token = v,
             _ => {}
         }
     }
     let ca_ok = ca.len() == 32 && ca.bytes().all(|c| c.is_ascii_hexdigit());
-    if !(token.len() == 32 && token.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))) {
+    if !(token.len() == 32
+        && token
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
+    {
         token.clear();
     }
     // addresses only: a host or IP with a port, nothing that changes the request
-    at.retain(|a| a.len() <= 100 && a.chars().all(|c| c.is_ascii_alphanumeric() || ".:-[]".contains(c)));
+    at.retain(|a| {
+        a.len() <= 100
+            && a.chars()
+                .all(|c| c.is_ascii_alphanumeric() || ".:-[]".contains(c))
+    });
     // a page of this bia only: no other host, scheme or control characters
-    let go_ok = go.starts_with('/') && !go.starts_with("//") && !go.contains('\\') && !go.contains("://") && !go.chars().any(char::is_control);
+    let go_ok = go.starts_with('/')
+        && !go.starts_with("//")
+        && !go.contains('\\')
+        && !go.contains("://")
+        && !go.chars().any(char::is_control);
     (ca_ok && go_ok).then_some(Link { ca, at, go, token })
 }
 
@@ -880,11 +1150,23 @@ pub fn app_link(url: String) -> Option<AppLink> {
     let Link { ca, at, go, token } = read_link(&url)?;
     let mut matches: Vec<SavedBia> = saved_bias()
         .into_iter()
-        .filter(|b| std::fs::read_to_string(Path::new(&b.folder).join("ca.crt")).ok().and_then(|p| ca_id_of(&p)).as_deref() == Some(ca.as_str()))
+        .filter(|b| {
+            std::fs::read_to_string(Path::new(&b.folder).join("ca.crt"))
+                .ok()
+                .and_then(|p| ca_id_of(&p))
+                .as_deref()
+                == Some(ca.as_str())
+        })
         .collect();
     matches.sort_by_key(|b| !at.iter().any(|a| same_host(&b.host, a)));
     let can_fetch = !token.is_empty() && !at.is_empty();
-    Some(AppLink { ca, at, path: go, bia: matches.into_iter().next(), can_fetch })
+    Some(AppLink {
+        ca,
+        at,
+        path: go,
+        bia: matches.into_iter().next(),
+        can_fetch,
+    })
 }
 
 fn https(host: &str) -> String {
@@ -924,18 +1206,29 @@ pub fn fetch_key(url: String) -> R<SavedBia> {
         if std::fs::read(folder.join("bia-root.p12")).is_ok() {
             return Err(failed(format!("this phone already keeps another bia's key for {host}: remove it under Your bias, then open the link again")));
         }
-        let r = client::request_raw(&base, "GET", &format!("/v1/pki/link/{}", link.token), None, ServerTrust::Ca(&ca), None)
-            .map_err(|e| failed(format!("{host}: {e:#}")))?;
+        let r = client::request_raw(
+            &base,
+            "GET",
+            &format!("/v1/pki/link/{}", link.token),
+            None,
+            ServerTrust::Ca(&ca),
+            None,
+        )
+        .map_err(|e| failed(format!("{host}: {e:#}")))?;
         if r.status != 200 {
             return Err(failed(String::from_utf8_lossy(&r.body).trim().to_string()));
         }
         // it must be a key this app can use, under the password every bia .p12 has
-        bia_pki::read_p12(&r.body, bia_pki::P12_PASSWORD).map_err(|e| failed(format!("bia's key: {e:#}")))?;
+        bia_pki::read_p12(&r.body, bia_pki::P12_PASSWORD)
+            .map_err(|e| failed(format!("bia's key: {e:#}")))?;
         std::fs::create_dir_all(&folder).map_err(failed)?;
         std::fs::write(folder.join("bia-root.p12"), &r.body).map_err(failed)?;
         std::fs::write(folder.join("ca.crt"), &ca).map_err(failed)?;
         std::fs::write(folder.join(ADDRESS_FILE), host).map_err(failed)?;
-        return saved_bias().into_iter().find(|b| Path::new(&b.folder) == folder).ok_or_else(|| failed("the key was not kept"));
+        return saved_bias()
+            .into_iter()
+            .find(|b| Path::new(&b.folder) == folder)
+            .ok_or_else(|| failed("the key was not kept"));
     }
     Err(failed(last))
 }
@@ -958,7 +1251,12 @@ mod link_tests {
         let l = read_link(&format!("biadeploy://open?ca={CA}&go=/dl/a%20b&t=short")).unwrap();
         assert!(l.at.is_empty() && l.token.is_empty());
         assert_eq!(l.go, "/dl/a b");
-        assert_eq!(read_link(&format!("https://ownbia.com/open/#ca={CA}")).unwrap().go, "/");
+        assert_eq!(
+            read_link(&format!("https://ownbia.com/open/#ca={CA}"))
+                .unwrap()
+                .go,
+            "/"
+        );
     }
 
     #[test]
@@ -988,7 +1286,11 @@ mod link_tests {
         let b = fetch_key(link.clone()).unwrap_or_else(|e| panic!("{e:?}"));
         println!("KEPT {} {}", b.host, b.folder);
         let l = app_link(link.clone()).unwrap();
-        assert_eq!(l.bia.map(|x| x.folder), Some(b.folder.clone()), "the link now finds the key");
+        assert_eq!(
+            l.bia.map(|x| x.folder),
+            Some(b.folder.clone()),
+            "the link now finds the key"
+        );
         std::fs::remove_dir_all(&b.folder).unwrap();
         let again = fetch_key(link).unwrap_err();
         println!("AGAIN {again:?}");

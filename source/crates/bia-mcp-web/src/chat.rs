@@ -371,14 +371,24 @@ fn make_att(files: &Path, rel_or_abs: &str, kind_hint: Option<&str>) -> Result<A
 /// An attachment the other side lists (`{fid, name, size, kind?, transcript?}`): it is
 /// pulled from there.
 fn remote_att(v: &Value) -> Result<Att, String> {
-    let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+    let s = |k: &str| {
+        v.get(k)
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    };
     let fid = s("fid").to_ascii_lowercase();
     if unhex32(&fid).is_none() {
         return Err("a file needs fid (its sha256 in hex)".into());
     }
     let size = v.get("size").and_then(|x| x.as_u64()).unwrap_or(0);
     if size > MAX_FILE {
-        return Err(format!("file too big ({} MB; the limit is {} MB)", size >> 20, MAX_FILE >> 20));
+        return Err(format!(
+            "file too big ({} MB; the limit is {} MB)",
+            size >> 20,
+            MAX_FILE >> 20
+        ));
     }
     let name = safe_file_name(&s("name"));
     let mime = mime_for(&name).to_string();
@@ -566,7 +576,11 @@ impl User {
         self.meta.rev += 1;
         let (rev, at) = (self.meta.rev, now_ms());
         for id in &gone {
-            self.meta.gone.push(Gone { id: id.clone(), rev, at });
+            self.meta.gone.push(Gone {
+                id: id.clone(),
+                rev,
+                at,
+            });
         }
         (gone, rev)
     }
@@ -576,7 +590,11 @@ impl User {
     fn ensure_fids(&mut self, files: &Path, range: std::ops::Range<usize>) -> bool {
         let mut changed = false;
         for m in &mut self.msgs[range] {
-            for a in m.files.iter_mut().filter(|a| a.fid.is_empty() && !a.pending && !a.path.is_empty()) {
+            for a in m
+                .files
+                .iter_mut()
+                .filter(|a| a.fid.is_empty() && !a.pending && !a.path.is_empty())
+            {
                 if let Some(sum) = att_abs(files, &a.path).and_then(|p| sha256_file(&p).ok()) {
                     a.fid = sum;
                     changed = true;
@@ -601,7 +619,10 @@ impl Hub {
     }
 
     fn user_dir(&self, identity: &str) -> PathBuf {
-        self.files.join("state").join("web").join(safe_seg(identity))
+        self.files
+            .join("state")
+            .join("web")
+            .join(safe_seg(identity))
     }
 
     /// A message's new state to the identity's live session.
@@ -718,15 +739,27 @@ fn agent_text(u: &User, m: &Msg) -> String {
         match u.find(r) {
             Some(o) => parts.push(format!(
                 "[reply to {r} from {}: \"{}\"]",
-                if o.from == BIA { "you" } else { o.from.as_str() },
+                if o.from == BIA {
+                    "you"
+                } else {
+                    o.from.as_str()
+                },
                 snippet(o)
             )),
             None => parts.push(format!("[reply to {r}]")),
         }
     }
     if let Some(f) = &m.fwd {
-        let from = if f.from == BIA { "you" } else { f.from.as_str() };
-        parts.push(bia_mcp::share::forward_text(from, (f.ts / 1000) as i64, false));
+        let from = if f.from == BIA {
+            "you"
+        } else {
+            f.from.as_str()
+        };
+        parts.push(bia_mcp::share::forward_text(
+            from,
+            (f.ts / 1000) as i64,
+            false,
+        ));
     }
     if !m.text.trim().is_empty() {
         parts.push(m.text.clone());
@@ -738,7 +771,11 @@ fn agent_text(u: &User, m: &Msg) -> String {
         parts.push(format!(
             "[file {} not received: {}]",
             a.name,
-            if a.err.is_empty() { "it did not arrive" } else { &a.err }
+            if a.err.is_empty() {
+                "it did not arrive"
+            } else {
+                &a.err
+            }
         ));
     }
     parts.join("\n")
@@ -964,7 +1001,13 @@ pub fn message_fids(identity: &str, id: &str) -> Vec<String> {
     let Ok(h) = hub() else { return vec![] };
     h.with_user(identity, |u| {
         u.find(id)
-            .map(|m| m.files.iter().map(|a| a.fid.clone()).filter(|f| !f.is_empty()).collect())
+            .map(|m| {
+                m.files
+                    .iter()
+                    .map(|a| a.fid.clone())
+                    .filter(|f| !f.is_empty())
+                    .collect()
+            })
             .unwrap_or_default()
     })
 }
@@ -1000,7 +1043,11 @@ pub fn file_settled(identity: &str, fid: &str, got: Result<&Path, &str>) {
         let mut ready = vec![];
         for i in 0..u.msgs.len() {
             let mut hit = false;
-            for a in u.msgs[i].files.iter_mut().filter(|a| a.fid == fid && a.pending) {
+            for a in u.msgs[i]
+                .files
+                .iter_mut()
+                .filter(|a| a.fid == fid && a.pending)
+            {
                 a.pending = false;
                 match (&rel, got) {
                     (Some(r), _) => a.path = r.clone(),
@@ -1104,7 +1151,11 @@ pub fn action(identity: &str, root: bool, v: &Value) -> Result<Value, String> {
             });
             if !gone.is_empty() {
                 h.emit_gone(identity, rev, &gone);
-                h.to_agent(identity, &mint_msg_id(), format!("[deleted] {}", gone.join(", ")));
+                h.to_agent(
+                    identity,
+                    &mint_msg_id(),
+                    format!("[deleted] {}", gone.join(", ")),
+                );
             }
             Ok(json!({"deleted": gone}))
         }
@@ -1311,20 +1362,36 @@ fn client_send(h: &Hub, identity: &str, root: bool, v: &Value) -> Result<Msg, St
         }
     }
     let mut atts = vec![];
-    for f in v.get("files").and_then(|x| x.as_array()).into_iter().flatten().take(32) {
+    for f in v
+        .get("files")
+        .and_then(|x| x.as_array())
+        .into_iter()
+        .flatten()
+        .take(32)
+    {
         atts.push(remote_att(f)?);
     }
     let kind = Some(s("kind")).filter(|x| !x.is_empty());
-    for p in v.get("paths").and_then(|x| x.as_array()).into_iter().flatten() {
+    for p in v
+        .get("paths")
+        .and_then(|x| x.as_array())
+        .into_iter()
+        .flatten()
+    {
         let p = p.as_str().unwrap_or("").trim();
         if !root {
-            return Err(format!("{p}: only root sends files that are already on this machine"));
+            return Err(format!(
+                "{p}: only root sends files that are already on this machine"
+            ));
         }
         atts.push(make_att(&h.files, p, kind.as_deref())?);
     }
     let text = clip_text(&s("text"));
     let poll = match v.get("poll") {
-        Some(p) if !p.is_null() => Some(parse_poll(Some(p)).ok_or("poll needs {question, options: [at least 2 strings], multi?}")?),
+        Some(p) if !p.is_null() => Some(
+            parse_poll(Some(p))
+                .ok_or("poll needs {question, options: [at least 2 strings], multi?}")?,
+        ),
         _ => None,
     };
     if text.trim().is_empty() && atts.is_empty() && poll.is_none() {
@@ -1365,7 +1432,11 @@ fn deliver_stored(h: &Hub, identity: &str, id: &str) {
             .files
             .iter()
             .filter(|a| a.kind == "voice" || a.kind == "audio")
-            .filter_map(|a| att_abs(&h.files, &a.path).filter(|_| !a.path.is_empty()).map(|abs| (a.path.clone(), abs)))
+            .filter_map(|a| {
+                att_abs(&h.files, &a.path)
+                    .filter(|_| !a.path.is_empty())
+                    .map(|abs| (a.path.clone(), abs))
+            })
             .collect();
         Some((agent_text(u, m), voice))
     }) else {
@@ -1407,7 +1478,8 @@ fn deliver_later(d: Delivery) {
 
 /// Web messages to the model, in order per identity (see [`bia_mcp::lanes`]).
 fn lanes() -> &'static bia_mcp::lanes::Lanes {
-    static L: std::sync::LazyLock<bia_mcp::lanes::Lanes> = std::sync::LazyLock::new(Default::default);
+    static L: std::sync::LazyLock<bia_mcp::lanes::Lanes> =
+        std::sync::LazyLock::new(Default::default);
     &L
 }
 
@@ -1453,7 +1525,8 @@ fn deliver(mut d: Delivery) {
 /// from the peer reaches the model (a message once its files are here). Pins stay local.
 pub fn apply_remote(peer: &str, me_there: &str, m: &Value) -> Result<(), String> {
     let h = hub()?;
-    let mut r: Msg = serde_json::from_value(m.clone()).map_err(|e| format!("bad message state: {e}"))?;
+    let mut r: Msg =
+        serde_json::from_value(m.clone()).map_err(|e| format!("bad message state: {e}"))?;
     if !valid_msg_id(&r.id) {
         return Err(format!("bad message id {}", r.id));
     }
@@ -1493,7 +1566,14 @@ pub fn apply_remote(peer: &str, me_there: &str, m: &Value) -> Result<(), String>
                 };
                 for a in &r.files {
                     if unhex32(&a.fid).is_none() || a.size > MAX_FILE {
-                        m.files.push(Att { name: safe_file_name(&a.name), size: a.size, mime: a.mime.clone(), kind: a.kind.clone(), err: "no usable file id".into(), ..Default::default() });
+                        m.files.push(Att {
+                            name: safe_file_name(&a.name),
+                            size: a.size,
+                            mime: a.mime.clone(),
+                            kind: a.kind.clone(),
+                            err: "no usable file id".into(),
+                            ..Default::default()
+                        });
                         continue;
                     }
                     m.files.push(Att {
@@ -1543,10 +1623,17 @@ pub fn apply_remote(peer: &str, me_there: &str, m: &Value) -> Result<(), String>
                 }
                 for (e, who) in &r.reactions {
                     if who.iter().any(|w| w == peer) {
-                        if !before.reactions.get(e).is_some_and(|b| b.iter().any(|w| w == peer)) {
+                        if !before
+                            .reactions
+                            .get(e)
+                            .is_some_and(|b| b.iter().any(|w| w == peer))
+                        {
                             added.push(e.clone());
                         }
-                        l.reactions.entry(e.clone()).or_default().push(peer.to_string());
+                        l.reactions
+                            .entry(e.clone())
+                            .or_default()
+                            .push(peer.to_string());
                     }
                 }
                 l.reactions.retain(|_, w| !w.is_empty());
@@ -1560,7 +1647,10 @@ pub fn apply_remote(peer: &str, me_there: &str, m: &Value) -> Result<(), String>
                 }
                 for e in added {
                     let snip = snippet(l);
-                    notes.push(("note".into(), format!("[reaction] {e} on {} (\"{snip}\")", l.id)));
+                    notes.push((
+                        "note".into(),
+                        format!("[reaction] {e} on {} (\"{snip}\")", l.id),
+                    ));
                 }
                 if *l != before {
                     u.touch(i);
@@ -1592,7 +1682,11 @@ pub fn apply_remote_gone(peer: &str, ids: &[String]) {
         gone
     });
     if !gone.is_empty() {
-        h.to_agent(peer, &mint_msg_id(), format!("[deleted] {}", gone.join(", ")));
+        h.to_agent(
+            peer,
+            &mint_msg_id(),
+            format!("[deleted] {}", gone.join(", ")),
+        );
     }
 }
 
@@ -1602,7 +1696,9 @@ pub fn import_peer_log(peer: &str, log: &Path) -> usize {
     let Ok(h) = hub() else { return 0 };
     let mut view: Vec<Msg> = vec![];
     for l in std::fs::read_to_string(log).unwrap_or_default().lines() {
-        let Ok(v) = serde_json::from_str::<Value>(l) else { continue };
+        let Ok(v) = serde_json::from_str::<Value>(l) else {
+            continue;
+        };
         let id = v["id"].as_str().unwrap_or("").to_string();
         let from = match v["from"].as_str().unwrap_or("") {
             "me" => BIA.to_string(),
@@ -1636,7 +1732,12 @@ pub fn import_peer_log(peer: &str, log: &Path) -> usize {
                 }
             }
             "del" => {
-                let gone: Vec<&str> = v["ids"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect();
+                let gone: Vec<&str> = v["ids"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| x.as_str())
+                    .collect();
                 view.retain(|m| !gone.contains(&m.id.as_str()));
             }
             _ => {}
@@ -1815,7 +1916,9 @@ pub fn say(
         .filter(|s| !s.is_empty());
     if let Some(r) = &reply_to {
         if !h.with_user(identity, |u| u.find(r).is_some()) {
-            return Err(format!("reply_to {r}: no such message in {identity}'s web chat"));
+            return Err(format!(
+                "reply_to {r}: no such message in {identity}'s web chat"
+            ));
         }
     }
     let m = post(
@@ -1911,7 +2014,9 @@ pub fn say_voice(
         .filter(|s| !s.is_empty());
     if let Some(r) = &reply_to {
         if !h.with_user(identity, |u| u.find(r).is_some()) {
-            return Err(format!("reply_to {r}: no such message in {identity}'s web chat"));
+            return Err(format!(
+                "reply_to {r}: no such message in {identity}'s web chat"
+            ));
         }
     }
     let dir = h.files.join("speech/out");
@@ -1958,7 +2063,11 @@ pub fn agent_edit(identity: &str, id: &str, text: &str) -> Result<(), String> {
         Ok(m)
     })?;
     h.emit_m(identity, &m);
-    outgoing(identity, json!({"t": "edit", "id": id, "text": text}), m.rev);
+    outgoing(
+        identity,
+        json!({"t": "edit", "id": id, "text": text}),
+        m.rev,
+    );
     Ok(())
 }
 
@@ -1997,7 +2106,10 @@ pub fn agent_react(identity: &str, id: &str, emoji: &str) -> Result<(), String> 
             w.retain(|x| x != BIA);
         }
         if !emoji.is_empty() {
-            m.reactions.entry(emoji.clone()).or_default().push(BIA.into());
+            m.reactions
+                .entry(emoji.clone())
+                .or_default()
+                .push(BIA.into());
         }
         m.reactions.retain(|_, w| !w.is_empty());
         let m = u.touch(i);
@@ -2006,10 +2118,18 @@ pub fn agent_react(identity: &str, id: &str, emoji: &str) -> Result<(), String> 
     })?;
     h.emit_m(identity, &m);
     for e in old {
-        outgoing(identity, json!({"t": "react", "id": id, "emoji": e, "on": false}), m.rev);
+        outgoing(
+            identity,
+            json!({"t": "react", "id": id, "emoji": e, "on": false}),
+            m.rev,
+        );
     }
     if !emoji.is_empty() {
-        outgoing(identity, json!({"t": "react", "id": id, "emoji": emoji, "on": true}), m.rev);
+        outgoing(
+            identity,
+            json!({"t": "react", "id": id, "emoji": emoji, "on": true}),
+            m.rev,
+        );
     }
     Ok(())
 }
@@ -2072,7 +2192,11 @@ pub fn agent_history(identity: &str, limit: usize) -> Result<String, String> {
                     if a.pending {
                         extra.push(format!("{} {} (arriving)", a.kind, a.name));
                     } else {
-                        extra.push(format!("{} {}", a.kind, if a.path.is_empty() { &a.name } else { &a.path }));
+                        extra.push(format!(
+                            "{} {}",
+                            a.kind,
+                            if a.path.is_empty() { &a.name } else { &a.path }
+                        ));
                     }
                 }
                 if let Some(p) = &m.poll {
@@ -2136,7 +2260,8 @@ pub(crate) mod tests {
 
     /// The next inbound for `identity` (others are skipped).
     pub(crate) fn next_for(bus: &Bus, identity: &str) -> Inbound {
-        bus.next_held_for(identity, Duration::from_secs(10)).expect("delivered")
+        bus.next_held_for(identity, Duration::from_secs(10))
+            .expect("delivered")
     }
 
     #[test]
@@ -2146,11 +2271,19 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let m = |id: &str, ts: u64, text: &str| json!({"id": id, "from": "olga", "ts": ts, "text": text});
         std::fs::write(d.join("chats.json"), json!([{"id": "main", "title": "bia", "created": 1, "muted": true}, {"id": "c1", "title": "trip", "created": 2}]).to_string()).unwrap();
-        std::fs::write(d.join("main.json"), json!([m("b1", 10, "one"), m("b3", 30, "three")]).to_string()).unwrap();
+        std::fs::write(
+            d.join("main.json"),
+            json!([m("b1", 10, "one"), m("b3", 30, "three")]).to_string(),
+        )
+        .unwrap();
         std::fs::write(d.join("c1.json"), json!([m("b2", 20, "two")]).to_string()).unwrap();
         let h = hub().unwrap();
         let (texts, revs, muted) = h.with_user("olga", |u| {
-            (u.msgs.iter().map(|m| m.text.clone()).collect::<Vec<_>>(), u.msgs.iter().map(|m| m.rev).collect::<Vec<_>>(), u.meta.muted)
+            (
+                u.msgs.iter().map(|m| m.text.clone()).collect::<Vec<_>>(),
+                u.msgs.iter().map(|m| m.rev).collect::<Vec<_>>(),
+                u.meta.muted,
+            )
         });
         assert_eq!(texts, ["one", "two", "three"]);
         assert_eq!(revs, [1, 2, 3]);
@@ -2170,8 +2303,14 @@ pub(crate) mod tests {
         agent_delete("pat", std::slice::from_ref(&b)).unwrap();
         let f = since("pat", rev).unwrap();
         assert_eq!(f.len(), 2, "{f:?}");
-        assert_eq!((f[0]["t"].as_str(), f[0]["m"]["text"].as_str()), (Some("m"), Some("first, edited")));
-        assert_eq!((f[1]["t"].as_str(), f[1]["ids"][0].as_str()), (Some("gone"), Some(b.as_str())));
+        assert_eq!(
+            (f[0]["t"].as_str(), f[0]["m"]["text"].as_str()),
+            (Some("m"), Some("first, edited"))
+        );
+        assert_eq!(
+            (f[1]["t"].as_str(), f[1]["ids"][0].as_str()),
+            (Some("gone"), Some(b.as_str()))
+        );
         assert!(since("pat", 0).unwrap().len() >= 2);
         // a client behind the floor reloads
         hub().unwrap().with_user("pat", |u| u.meta.floor = rev + 5);
@@ -2187,30 +2326,63 @@ pub(crate) mod tests {
         let send = json!({"t": "send", "cid": "c-1", "id": "wq-0001", "text": "see file", "files": [{"fid": fid, "name": "../x.txt", "size": 3}]});
         let r = action("quinn", false, &send).unwrap();
         assert_eq!(r["id"], "wq-0001");
-        assert_eq!(action("quinn", false, &send).unwrap()["dup"], true, "the same cid applies once");
+        assert_eq!(
+            action("quinn", false, &send).unwrap()["dup"],
+            true,
+            "the same cid applies once"
+        );
         // the same message id under another cid is recognised too
-        let again = action("quinn", false, &json!({"t": "send", "cid": "c-2", "id": "wq-0001", "text": "see file"})).unwrap();
+        let again = action(
+            "quinn",
+            false,
+            &json!({"t": "send", "cid": "c-2", "id": "wq-0001", "text": "see file"}),
+        )
+        .unwrap();
         assert_eq!(again["id"], "wq-0001");
-        assert_eq!(pending_pulls("quinn"), [(fid.clone(), "x.txt".to_string(), 3)]);
+        assert_eq!(
+            pending_pulls("quinn"),
+            [(fid.clone(), "x.txt".to_string(), 3)]
+        );
         // nothing reaches the model before the file is here
-        assert!(bus.next_held_for("quinn", Duration::from_millis(300)).is_none());
+        assert!(bus
+            .next_held_for("quinn", Duration::from_millis(300))
+            .is_none());
         let got = dir.join("inbox/web/quinn/x.txt");
         std::fs::create_dir_all(got.parent().unwrap()).unwrap();
         std::fs::write(&got, b"abc").unwrap();
         file_settled("quinn", &fid, Ok(&got));
         let ib = next_for(&bus, "quinn");
-        assert!(ib.text.contains("see file") && ib.text.contains("inbox/web/quinn/x.txt"), "{}", ib.text);
+        assert!(
+            ib.text.contains("see file") && ib.text.contains("inbox/web/quinn/x.txt"),
+            "{}",
+            ib.text
+        );
         assert_eq!(ib.id, "wq-0001");
         assert!(pending_pulls("quinn").is_empty());
-        assert_eq!(file_by_fid("quinn", &fid).map(|(p, n)| (p, n)), Some((got, 3)));
+        assert_eq!(
+            file_by_fid("quinn", &fid).map(|(p, n)| (p, n)),
+            Some((got, 3))
+        );
         // a root path is refused to a normal client
-        let e = action("quinn", false, &json!({"t": "send", "paths": ["/etc/passwd"]})).unwrap_err();
+        let e = action(
+            "quinn",
+            false,
+            &json!({"t": "send", "paths": ["/etc/passwd"]}),
+        )
+        .unwrap_err();
         assert!(e.contains("only root"), "{e}");
         // set-style reactions: on twice is one reaction
         for _ in 0..2 {
-            action("quinn", false, &json!({"t": "react", "id": "wq-0001", "emoji": "👍", "on": true})).unwrap();
+            action(
+                "quinn",
+                false,
+                &json!({"t": "react", "id": "wq-0001", "emoji": "👍", "on": true}),
+            )
+            .unwrap();
         }
-        let n = hub().unwrap().with_user("quinn", |u| u.find("wq-0001").unwrap().reactions["👍"].len());
+        let n = hub().unwrap().with_user("quinn", |u| {
+            u.find("wq-0001").unwrap().reactions["👍"].len()
+        });
         assert_eq!(n, 1);
     }
 
@@ -2219,7 +2391,8 @@ pub(crate) mod tests {
         let (bus, dir) = setup();
         std::fs::create_dir_all(dir.join("state/web/fred")).unwrap();
         // fred's store: its own message ("bia" there) and ours ("alex" there)
-        let theirs = json!({"id": "bf-0001", "from": "bia", "ts": 1000, "text": "hi alex", "rev": 7});
+        let theirs =
+            json!({"id": "bf-0001", "from": "bia", "ts": 1000, "text": "hi alex", "rev": 7});
         apply_remote("fred", "alex", &theirs).unwrap();
         let ib = next_for(&bus, "fred");
         assert_eq!((ib.channel.as_str(), ib.text.as_str()), ("web", "hi alex"));
@@ -2228,11 +2401,17 @@ pub(crate) mod tests {
         // fred edits and reacts on its own message
         apply_remote("fred", "alex", &json!({"id": "bf-0001", "from": "bia", "ts": 1000, "text": "hi alex!", "edited": 2000, "reactions": {"👍": ["bia"]}})).unwrap();
         let t: Vec<String> = (0..2).map(|_| next_for(&bus, "fred").text).collect();
-        assert!(t.iter().any(|x| x.starts_with("[edited bf-0001]")) && t.iter().any(|x| x.starts_with("[reaction] 👍")), "{t:?}");
+        assert!(
+            t.iter().any(|x| x.starts_with("[edited bf-0001]"))
+                && t.iter().any(|x| x.starts_with("[reaction] 👍")),
+            "{t:?}"
+        );
         // our message as fred holds it: only fred's read mark and reactions count
         let mine = say("fred", "hello fred", None, &[], None, None).unwrap();
         apply_remote("fred", "alex", &json!({"id": mine, "from": "alex", "ts": 1, "text": "tampered", "read": true, "reactions": {"❤️": ["bia", "alex"]}})).unwrap();
-        let m = hub().unwrap().with_user("fred", |u| u.find(&mine).cloned().unwrap());
+        let m = hub()
+            .unwrap()
+            .with_user("fred", |u| u.find(&mine).cloned().unwrap());
         assert_eq!(m.text, "hello fred", "our own text stays ours");
         assert!(m.read, "fred saw it");
         assert_eq!(m.reactions["❤️"], ["fred"], "fred's reaction only");
@@ -2296,7 +2475,12 @@ mod voice_tests {
         let rel = format!("{}/voice-test.ogg", inbox_rel("root"));
         std::fs::create_dir_all(dir.join(&rel).parent().unwrap()).unwrap();
         std::fs::copy(&abs, dir.join(&rel)).unwrap();
-        let r = action("root", true, &json!({"t": "send", "paths": [rel], "kind": "voice"})).unwrap();
+        let r = action(
+            "root",
+            true,
+            &json!({"t": "send", "paths": [rel], "kind": "voice"}),
+        )
+        .unwrap();
         let mid = r["id"].as_str().unwrap().to_string();
         let ib = loop {
             let ib = con

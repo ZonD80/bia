@@ -72,7 +72,10 @@ fn base_url(tag: &str) -> String {
 
 pub fn manifest(tag: &str) -> Result<Manifest> {
     let url = format!("{}/{MANIFEST}", base_url(tag));
-    let resp = agent().get(&url).call().with_context(|| format!("GET {url} (no bia release with OS images yet?)"))?;
+    let resp = agent()
+        .get(&url)
+        .call()
+        .with_context(|| format!("GET {url} (no bia release with OS images yet?)"))?;
     serde_json::from_reader(resp.into_body().into_reader()).with_context(|| format!("parse {url}"))
 }
 
@@ -119,7 +122,9 @@ pub fn missing_bytes(m: &Manifest, arch: &str) -> u64 {
 /// Where `arch`'s image of release `m` is downloaded from: its own tag, never `latest` (a takeover's rescue
 /// streams it minutes later, when `latest` may be another release).
 pub fn image_url(m: &Manifest, arch: &str) -> Result<String> {
-    let entry = m.os.get(arch).with_context(|| format!("release {} has no {arch} OS", m.tag))?;
+    let entry =
+        m.os.get(arch)
+            .with_context(|| format!("release {} has no {arch} OS", m.tag))?;
     let name = &entry.image.file;
     if name.contains(['/', '\\']) || name.starts_with('.') {
         bail!("{MANIFEST}: bad file name {name:?}");
@@ -129,17 +134,24 @@ pub fn image_url(m: &Manifest, arch: &str) -> Result<String> {
 
 /// Download (or reuse) the bia image for `arch` from release `m`.
 pub fn fetch(m: &Manifest, arch: &str, progress: &mut dyn FnMut(&str)) -> Result<OsImage> {
-    let entry = m
-        .os
-        .get(arch)
-        .with_context(|| format!("release {} has no {arch} OS (has: {})", m.tag, arches(m).join(", ")))?;
+    let entry = m.os.get(arch).with_context(|| {
+        format!(
+            "release {} has no {arch} OS (has: {})",
+            m.tag,
+            arches(m).join(", ")
+        )
+    })?;
     let name = &entry.image.file;
     if name.contains(['/', '\\']) || name.starts_with('.') {
         bail!("{MANIFEST}: bad file name {name:?}");
     }
     let dir = cache_dir(m, arch);
     fs::create_dir_all(&dir).with_context(|| format!("mkdir {}", dir.display()))?;
-    let out = OsImage { tag: m.tag.clone(), path: dir.join(name), raw_sha256: entry.image.raw_sha256.clone() };
+    let out = OsImage {
+        tag: m.tag.clone(),
+        path: dir.join(name),
+        raw_sha256: entry.image.raw_sha256.clone(),
+    };
     if dir.join(".complete").is_file() && out.path.is_file() {
         progress(&format!("bia OS {} ({arch}) is already downloaded", m.tag));
         return Ok(out);
@@ -149,15 +161,33 @@ pub fn fetch(m: &Manifest, arch: &str, progress: &mut dyn FnMut(&str)) -> Result
     let _ = fs::remove_dir_all(dir.join("boot"));
     let part = dir.join(format!("{name}.download"));
     let url = format!("{}/{name}", base_url(&m.tag));
-    download(&url, &part, entry.image.size, &entry.image.sha256, &format!("bia {arch} image"), progress)?;
+    download(
+        &url,
+        &part,
+        entry.image.size,
+        &entry.image.sha256,
+        &format!("bia {arch} image"),
+        progress,
+    )?;
     fs::rename(&part, &out.path)?;
     File::create(dir.join(".complete"))?;
-    progress(&format!("bia OS {} ({arch}) ready in {}", m.tag, dir.display()));
+    progress(&format!(
+        "bia OS {} ({arch}) ready in {}",
+        m.tag,
+        dir.display()
+    ));
     Ok(out)
 }
 
 /// Download `url` into `path`, resuming a partial file; check size and sha256.
-fn download(url: &str, path: &Path, size: u64, sha256: &str, what: &str, progress: &mut dyn FnMut(&str)) -> Result<()> {
+fn download(
+    url: &str,
+    path: &Path,
+    size: u64,
+    sha256: &str,
+    what: &str,
+    progress: &mut dyn FnMut(&str),
+) -> Result<()> {
     let mut hash = Sha256::new();
     let mut got = 0u64;
     if let Ok(mut f) = File::open(path) {
@@ -178,7 +208,11 @@ fn download(url: &str, path: &Path, size: u64, sha256: &str, what: &str, progres
             got = 0;
         }
     }
-    let mut out = OpenOptions::new().create(true).append(true).open(path).with_context(|| format!("open {}", path.display()))?;
+    let mut out = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .with_context(|| format!("open {}", path.display()))?;
     let mut buf = vec![0u8; 1 << 20];
     let mut failures = 0;
     let mut last_pct = u64::MAX;
@@ -188,7 +222,9 @@ fn download(url: &str, path: &Path, size: u64, sha256: &str, what: &str, progres
             req = req.header("Range", &format!("bytes={got}-"));
         }
         let err = match req.call() {
-            Err(ureq::Error::StatusCode(code)) if (400..500).contains(&code) => bail!("{what}: HTTP {code} for {url}"),
+            Err(ureq::Error::StatusCode(code)) if (400..500).contains(&code) => {
+                bail!("{what}: HTTP {code} for {url}")
+            }
             Err(e) => anyhow::Error::from(e),
             Ok(resp) => {
                 if got > 0 && resp.status().as_u16() != 206 {
@@ -201,14 +237,19 @@ fn download(url: &str, path: &Path, size: u64, sha256: &str, what: &str, progres
                         Ok(k) => k.min((size - got) as usize),
                         Err(e) => break e.into(),
                     };
-                    out.write_all(&buf[..k]).with_context(|| format!("write {}", path.display()))?;
+                    out.write_all(&buf[..k])
+                        .with_context(|| format!("write {}", path.display()))?;
                     hash.update(&buf[..k]);
                     got += k as u64;
                     failures = 0;
                     let pct = got * 100 / size.max(1);
                     if pct != last_pct && (pct % 5 == 0 || got == size) {
                         last_pct = pct;
-                        progress(&format!("downloading {what}: {pct}% ({} / {} MiB)", got >> 20, size >> 20));
+                        progress(&format!(
+                            "downloading {what}: {pct}% ({} / {} MiB)",
+                            got >> 20,
+                            size >> 20
+                        ));
                     }
                     if got == size {
                         break anyhow::anyhow!("done");
@@ -256,7 +297,12 @@ mod tests {
                 let mut r = BufReader::new(s.try_clone().unwrap());
                 let mut line = String::new();
                 r.read_line(&mut line).unwrap();
-                let path = line.split_whitespace().nth(1).unwrap_or("/").trim_start_matches('/').to_string();
+                let path = line
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or("/")
+                    .trim_start_matches('/')
+                    .to_string();
                 let mut from = 0usize;
                 loop {
                     let mut h = String::new();
@@ -268,12 +314,22 @@ mod tests {
                     }
                 }
                 let Ok(data) = fs::read(dir.join(&path)) else {
-                    let _ = s.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = s.write_all(
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    );
                     continue;
                 };
                 let body = &data[from..];
-                let status = if from > 0 { "206 Partial Content" } else { "200 OK" };
-                let _ = write!(s, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let status = if from > 0 {
+                    "206 Partial Content"
+                } else {
+                    "200 OK"
+                };
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
                 if first && path.ends_with(".xz") {
                     first = false;
                     let _ = s.write_all(&body[..body.len() / 2]);
@@ -293,7 +349,12 @@ mod tests {
         fs::create_dir_all(&rel).unwrap();
         let src = crate::write::image_tests::fake_build(&dir);
         let img = dir.join("bia-x86_64.img");
-        crate::image::build_image(&src, &img, &mut (Box::new(|_: &str| {}) as crate::ProgressFn)).unwrap();
+        crate::image::build_image(
+            &src,
+            &img,
+            &mut (Box::new(|_: &str| {}) as crate::ProgressFn),
+        )
+        .unwrap();
         crate::write::image_tests::xz(&img, &rel.join("bia-x86_64.img.xz"));
         let sum = |p: &Path| hex(&Sha256::digest(fs::read(p).unwrap()));
         let listing = serde_json::json!({
@@ -316,9 +377,15 @@ mod tests {
         assert_eq!(missing_bytes(&m, "x86_64"), m.os["x86_64"].image.size);
         let mut log = Vec::new();
         let got = fetch(&m, "x86_64", &mut |s| log.push(s.to_string())).unwrap();
-        assert!(log.iter().any(|l| l.contains("retrying")), "the dropped connection was resumed: {log:?}");
+        assert!(
+            log.iter().any(|l| l.contains("retrying")),
+            "the dropped connection was resumed: {log:?}"
+        );
         assert_eq!(missing_bytes(&m, "x86_64"), 0);
-        assert_eq!(fs::read(&got.path).unwrap(), fs::read(rel.join("bia-x86_64.img.xz")).unwrap());
+        assert_eq!(
+            fs::read(&got.path).unwrap(),
+            fs::read(rel.join("bia-x86_64.img.xz")).unwrap()
+        );
         assert!(fetch(&m, "x86_64", &mut |_| {}).is_ok(), "cached");
         assert!(fetch(&m, "arm64", &mut |_| {}).is_err());
 

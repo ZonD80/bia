@@ -56,7 +56,10 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn main() {
     // --version answers and exits: it must never start a second agent next to the running one
-    if std::env::args().skip(1).any(|a| a == "--version" || a == "-V") {
+    if std::env::args()
+        .skip(1)
+        .any(|a| a == "--version" || a == "-V")
+    {
         println!("bia {VERSION} ({})", std::env::consts::ARCH);
         return;
     }
@@ -132,7 +135,9 @@ fn main() {
                 con.writeln(&format!("   {l}"));
             }
             if crash::record(state, &c, &full) {
-                con.writeln("restarting the agent by itself (the full trace is in files/state/crash.log)");
+                con.writeln(
+                    "restarting the agent by itself (the full trace is in files/state/crash.log)",
+                );
                 std::thread::sleep(Duration::from_secs(3));
                 return; // the service exits; systemd starts it again
             }
@@ -372,7 +377,10 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
         .unwrap_or(0);
     let local_rt = config::LocalRuntime::load(&config::LocalRuntime::path(&paths.files));
     // what the model set with set_model_config wins over bia.toml
-    let sampling = local_rt.sampling.clone().unwrap_or_else(|| cfg.sampling.clone());
+    let sampling = local_rt
+        .sampling
+        .clone()
+        .unwrap_or_else(|| cfg.sampling.clone());
     let mut model_cfg = cfg.model.clone();
     if let Some(ctx) = local_rt.ctx {
         model_cfg.ctx = ctx;
@@ -644,12 +652,18 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
     // Jobs the previous boot left running are lost. Mark them before this boot starts any:
     // done later, it also took this boot's MCP starts still running (a messenger waiting for
     // DHCP) for lost, and their start threads then killed the connected servers.
-    let lost_jobs = tools.jobs.lock().unwrap_or_else(|e| e.into_inner()).fail_running_lost();
+    let lost_jobs = tools
+        .jobs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .fail_running_lost();
 
     // MCPs start in the background as jobs (boot does not wait for a messenger restoring its
     // session over the network); each result arrives as system|job:<id>.
     let start = |tools: &mut tools::Tools, name: &str, why: &str| match tools.start_job(name) {
-        Ok(m) => boot.note(&format!("MCP {name} ({why}): {m}; its functions are callable when that job finishes")),
+        Ok(m) => boot.note(&format!(
+            "MCP {name} ({why}): {m}; its functions are callable when that job finishes"
+        )),
         Err(e) => boot.warn(&format!("MCP {name}: start failed: {e:#}")),
     };
     // the ones loaded last session (their boot_tool runs, e.g. telegram restore)
@@ -657,7 +671,12 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
         start(&mut tools, name, "loaded last session");
     }
     // messenger sessions on disk: up even when not loaded last session
-    if paths.files.join("telegram").join("ferogram.session").exists() {
+    if paths
+        .files
+        .join("telegram")
+        .join("ferogram.session")
+        .exists()
+    {
         start(&mut tools, "telegram", "session on disk");
     }
     if paths.files.join("whatsapp").join("whatsapp.db").exists() {
@@ -987,7 +1006,9 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
             .replace(READY_PLAIN, &catch_up(waiting));
     }
     if let Some(r) = &report {
-        let t = repl.pending[0].text.replace(NO_TOOLS, "Do not call other tools for this notice.");
+        let t = repl.pending[0]
+            .text
+            .replace(NO_TOOLS, "Do not call other tools for this notice.");
         repl.pending[0].text = format!("{t}\n{r}");
     }
     if !repl.pending.is_empty() {
@@ -1021,7 +1042,10 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
             let _ = std::fs::create_dir_all("/run/bia");
             let _ = std::fs::write(
                 "/run/bia/shutdown-reason",
-                format!("{{\"reason\":\"{r}\",\"at\":{}}}\n", crate::clock::unix(crate::clock::now())),
+                format!(
+                    "{{\"reason\":\"{r}\",\"at\":{}}}\n",
+                    crate::clock::unix(crate::clock::now())
+                ),
             );
         }
     }
@@ -1070,7 +1094,10 @@ fn welcome(web: Option<String>, cloud: bool, me: &me::Me) -> String {
         bia_speech::langs::name(&code)
     };
     // where they reach you: the first web address (no certificate to take since 2.3: public addresses have Let's Encrypt)
-    let url = web.as_deref().and_then(|w| w.split_whitespace().find(|p| p.starts_with("https://"))).map(str::to_string);
+    let url = web
+        .as_deref()
+        .and_then(|w| w.split_whitespace().find(|p| p.starts_with("https://")))
+        .map(str::to_string);
     let web = match url {
         Some(u) => format!("they can reach you at {u} at all times (chats with you, files, the screen and voice), or give you separate social accounts — or you can try to register them on your own"),
         None => "they can reach you on the web at all times, at the address shown at the top of the screen once you are on a network (chats with you, files, the screen and voice), or give you separate social accounts — or you can try to register them on your own".into(),
@@ -1131,7 +1158,9 @@ fn last_talkers(
     let mut root_seen = false;
     for m in history.iter().rev().filter(|m| m.role == tools::Role::User) {
         let mut f = m.content.splitn(3, '|');
-        let (Some(id), Some(ch)) = (f.next(), f.next()) else { continue };
+        let (Some(id), Some(ch)) = (f.next(), f.next()) else {
+            continue;
+        };
         if id == tools::ID_SYSTEM
             || ch == tools::CH_CONSOLE
             || ch == tools::CH_SCHEDULE
@@ -1152,7 +1181,13 @@ fn last_talkers(
         if out.iter().any(|o| o.1 == ch) {
             continue;
         }
-        let said: String = memory::envelope_body(&m.content).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect();
+        let said: String = memory::envelope_body(&m.content)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(160)
+            .collect();
         out.push((id.to_string(), ch.to_string(), at, said));
         if out.len() >= 5 {
             break;
@@ -1168,7 +1203,10 @@ const TALK_WINDOW_SECS: u64 = 2 * 3600;
 fn report_back(talkers: &[(String, String, u64, String)], was_update: bool) -> String {
     let mut s = String::from("Before this restart these people wrote to you (newest first):");
     for (id, ch, at, said) in talkers {
-        s.push_str(&format!("\n- {id} on {ch}, {} ago: \"{said}\"", clock::ago(*at)));
+        s.push_str(&format!(
+            "\n- {id} on {ch}, {} ago: \"{said}\"",
+            clock::ago(*at)
+        ));
     }
     let what = if was_update {
         "that you are back after the update, the new version and what changed"
@@ -1211,7 +1249,11 @@ mod boot_notice_tests {
     use crate::tools::Msg;
 
     fn env(id: &str, ch: &str, at: u64, text: &str) -> Msg {
-        Msg::user(format!("{id}|{ch}|{}|{}|m|{text}", crate::clock::rfc3339_unix(at), crate::clock::rfc3339_unix(at)))
+        Msg::user(format!(
+            "{id}|{ch}|{}|{}|m|{text}",
+            crate::clock::rfc3339_unix(at),
+            crate::clock::rfc3339_unix(at)
+        ))
     }
 
     #[test]
@@ -1231,10 +1273,16 @@ mod boot_notice_tests {
         assert_eq!(chans, ["web:c1", "telegram:1"]);
         assert_eq!(t[1].3, "update to 1.1.9");
         // root's chat counts at any age after an update
-        let h = vec![env("ZonD", "telegram:1", t0 - 86400, "hello"), env("Ann", "whatsapp:49", t0 - 9000, "old")];
+        let h = vec![
+            env("ZonD", "telegram:1", t0 - 86400, "hello"),
+            env("Ann", "whatsapp:49", t0 - 9000, "old"),
+        ];
         assert!(super::last_talkers(&h, Some(t0), false, root).is_empty());
         let t = super::last_talkers(&h, Some(t0), true, root);
-        assert_eq!(t.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["telegram:1"]);
+        assert_eq!(
+            t.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(),
+            ["telegram:1"]
+        );
         let r = super::report_back(&t, true);
         assert!(r.contains("ZonD on telegram:1") && r.contains("new version"));
     }
@@ -1278,15 +1326,45 @@ mod welcome_tests {
         ] {
             assert!(w.contains(want), "missing {want:?} in {w}");
         }
-        let w = super::welcome(Some("web: (no network yet)".into()), true, &crate::me::Me::default());
+        let w = super::welcome(
+            Some("web: (no network yet)".into()),
+            true,
+            &crate::me::Me::default(),
+        );
         assert!(w.contains("once you are on a network") && !w.contains("ChatGPT plan"));
-        let w = super::welcome(Some("web: https://10.0.0.5/ https://[fd00::5]/".into()), true, &crate::me::Me::default());
-        assert!(w.contains("reach you at https://10.0.0.5/ at all times") && !w.contains("certificate") && !w.contains("pki/ca"));
+        let w = super::welcome(
+            Some("web: https://10.0.0.5/ https://[fd00::5]/".into()),
+            true,
+            &crate::me::Me::default(),
+        );
+        assert!(
+            w.contains("reach you at https://10.0.0.5/ at all times")
+                && !w.contains("certificate")
+                && !w.contains("pki/ca")
+        );
         // named in bia deploy: it introduces itself and does not ask
-        let fred = crate::me::Me { name: "Fred".into(), gender: "male".into() };
+        let fred = crate::me::Me {
+            name: "Fred".into(),
+            gender: "male".into(),
+        };
         let w = super::welcome(None, true, &fred);
-        assert!(w.contains("say who you are: Fred, a bia") && !w.contains("what your name should be") && !w.contains("self_set"), "{w}");
-        let w = super::welcome(None, true, &crate::me::Me { name: "Fred".into(), gender: String::new() });
-        assert!(w.contains("self_set(gender=…)") && !w.contains("what your name should be"), "{w}");
+        assert!(
+            w.contains("say who you are: Fred, a bia")
+                && !w.contains("what your name should be")
+                && !w.contains("self_set"),
+            "{w}"
+        );
+        let w = super::welcome(
+            None,
+            true,
+            &crate::me::Me {
+                name: "Fred".into(),
+                gender: String::new(),
+            },
+        );
+        assert!(
+            w.contains("self_set(gender=…)") && !w.contains("what your name should be"),
+            "{w}"
+        );
     }
 }

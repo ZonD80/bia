@@ -25,8 +25,14 @@ const REC_MIXER: &str = "MultiMedia1 Mixer VOC_REC_DL";
 const UL_MIXER: &str = "MultiMedia1 Mixer VOC_REC_UL";
 const MUSIC_MIXER: &str = "Incall_Music Audio Mixer MultiMedia9";
 const MUTED: &[&str] = &[
-    "DEC1 Volume", "DEC2 Volume", "DEC3 Volume", "DEC4 Volume", "DEC5 Volume",
-    "RX1 Digital Volume", "RX2 Digital Volume", "RX3 Digital Volume",
+    "DEC1 Volume",
+    "DEC2 Volume",
+    "DEC3 Volume",
+    "DEC4 Volume",
+    "DEC5 Volume",
+    "RX1 Digital Volume",
+    "RX2 Digital Volume",
+    "RX3 Digital Volume",
 ];
 
 /// The number of the call in progress (connected), if any.
@@ -51,11 +57,16 @@ fn note_spoken(chat: &str, text: &str) {
 /// True when `text` was spoken into the call with `chat` in the last 10 minutes (the agent's
 /// text copy of it must then not go out as an SMS).
 pub fn was_spoken(chat: &str, text: &str) -> bool {
-    spoken().lock().unwrap().iter().any(|(c, t, w)| c == chat && t.trim() == text.trim() && w.elapsed() < Duration::from_secs(600))
+    spoken().lock().unwrap().iter().any(|(c, t, w)| {
+        c == chat && t.trim() == text.trim() && w.elapsed() < Duration::from_secs(600)
+    })
 }
 fn echo_ref() -> Option<String> {
     let s = spoken().lock().unwrap();
-    s.iter().rev().find(|(_, _, w)| w.elapsed() < Duration::from_secs(ECHO_SECS + 30)).map(|(_, t, _)| t.clone())
+    s.iter()
+        .rev()
+        .find(|(_, _, w)| w.elapsed() < Duration::from_secs(ECHO_SECS + 30))
+        .map(|(_, t, _)| t.clone())
 }
 
 fn log(msg: impl AsRef<str>) {
@@ -63,13 +74,22 @@ fn log(msg: impl AsRef<str>) {
 }
 
 fn amixer_set(name: &str, value: &str) -> bool {
-    Command::new("amixer").args(["-q", "-c", CARD, "cset", &format!("name={name}"), value])
-        .stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
+    Command::new("amixer")
+        .args(["-q", "-c", CARD, "cset", &format!("name={name}"), value])
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
 }
 fn amixer_get(name: &str) -> Option<String> {
-    let o = Command::new("amixer").args(["-c", CARD, "cget", &format!("name={name}")]).stderr(Stdio::null()).output().ok()?;
+    let o = Command::new("amixer")
+        .args(["-c", CARD, "cget", &format!("name={name}")])
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
     let t = String::from_utf8_lossy(&o.stdout);
-    t.lines().find_map(|l| l.trim().strip_prefix(": values=").map(str::to_string))
+    t.lines()
+        .find_map(|l| l.trim().strip_prefix(": values=").map(str::to_string))
 }
 
 /// Levels saved at the start of the call, restored at its end.
@@ -108,7 +128,9 @@ pub fn started(ctx: &Ctx, number: &str) -> bool {
         log("debug: recording the uplink too");
     }
     ROUTED.store(true, std::sync::atomic::Ordering::SeqCst);
-    log(format!("call with {number}: phone mic and earpiece muted, in-call record and music on"));
+    log(format!(
+        "call with {number}: phone mic and earpiece muted, in-call record and music on"
+    ));
     // normally loaded while it rang; a call that connected without ringing here loads now
     if plan().lock().unwrap().as_ref().map(|p| p.number.as_str()) != Some(number) {
         preparing(number, None);
@@ -116,7 +138,9 @@ pub fn started(ctx: &Ctx, number: &str) -> bool {
     let greeting = play_greeting(ctx, number);
     let ctx = ctx.clone();
     let num = number.to_string();
-    let _ = std::thread::Builder::new().name("call-listen".into()).spawn(move || listen(ctx, num));
+    let _ = std::thread::Builder::new()
+        .name("call-listen".into())
+        .spawn(move || listen(ctx, num));
     greeting
 }
 
@@ -149,28 +173,37 @@ pub fn prepare_greeting(number: &str, text: &str, lang: &str) -> mpsc::Receiver<
     // counts as queued speech from now: the line's acknowledgments wait for it, and a
     // hang-up lets it finish
     UNSPOKEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    if let Some(old) = greeting().lock().unwrap().replace(Greeting { number: number.into(), text: t.clone(), lang: l.clone(), audio: rx }) {
+    if let Some(old) = greeting().lock().unwrap().replace(Greeting {
+        number: number.into(),
+        text: t.clone(),
+        lang: l.clone(),
+        audio: rx,
+    }) {
         drop(old);
         UNSPOKEN.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
     }
-    let spawned = std::thread::Builder::new().name("call-greet".into()).spawn(move || {
-        let mut band = Telephone::new();
-        let mut first = Some(first_tx);
-        let r = bia_speech::tts::speak(&t, &l, &mut |chunk, rate| {
-            let pcm = band.run(&resample(chunk, rate));
-            let ok = tx.send(Ok(pcm.iter().flat_map(|s| s.to_le_bytes()).collect())).is_ok();
+    let spawned = std::thread::Builder::new()
+        .name("call-greet".into())
+        .spawn(move || {
+            let mut band = Telephone::new();
+            let mut first = Some(first_tx);
+            let r = bia_speech::tts::speak(&t, &l, &mut |chunk, rate| {
+                let pcm = band.run(&resample(chunk, rate));
+                let ok = tx
+                    .send(Ok(pcm.iter().flat_map(|s| s.to_le_bytes()).collect()))
+                    .is_ok();
+                if let Some(f) = first.take() {
+                    let _ = f.send(());
+                }
+                ok // the call ended or bia said something else: stop making it
+            });
+            if let Err(e) = r {
+                let _ = tx.send(Err(e));
+            }
             if let Some(f) = first.take() {
                 let _ = f.send(());
             }
-            ok // the call ended or bia said something else: stop making it
         });
-        if let Err(e) = r {
-            let _ = tx.send(Err(e));
-        }
-        if let Some(f) = first.take() {
-            let _ = f.send(());
-        }
-    });
     if spawned.is_err() {
         if greeting().lock().unwrap().take().is_some() {
             UNSPOKEN.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
@@ -183,11 +216,23 @@ pub fn prepare_greeting(number: &str, text: &str, lang: &str) -> mpsc::Receiver<
 fn play_greeting(ctx: &Ctx, number: &str) -> bool {
     let g = {
         let mut slot = greeting().lock().unwrap();
-        if slot.as_ref().is_some_and(|g| g.number == number) { slot.take() } else { None }
+        if slot.as_ref().is_some_and(|g| g.number == number) {
+            slot.take()
+        } else {
+            None
+        }
     };
     let Some(g) = g else { return false };
     let gen = SAY_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-    let job = Say { chat: number.into(), text: g.text, lang: g.lang, ctx: ctx.clone(), gen, ack: None, made: Some(g.audio) };
+    let job = Say {
+        chat: number.into(),
+        text: g.text,
+        lang: g.lang,
+        ctx: ctx.clone(),
+        gen,
+        ack: None,
+        made: Some(g.audio),
+    };
     if speaker().send(job).is_err() {
         UNSPOKEN.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
         return false;
@@ -201,10 +246,19 @@ pub fn greeting_lang(number: &str, lang: Option<&str>) -> String {
     if let Some(l) = lang.filter(|l| !l.trim().is_empty()) {
         return l.to_string();
     }
-    if let Some(f) = plan().lock().unwrap().as_ref().filter(|p| p.number == number).and_then(|p| p.forced.clone()) {
+    if let Some(f) = plan()
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|p| p.number == number)
+        .and_then(|p| p.forced.clone())
+    {
         return f;
     }
-    bia_speech::call_langs(&format!("phone:{number}"), None).into_iter().next().unwrap_or_else(|| "en".into())
+    bia_speech::call_langs(&format!("phone:{number}"), None)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| "en".into())
 }
 
 /// A greeting for a call that never came up (missed, rejected, failed to dial) is dropped.
@@ -240,31 +294,48 @@ pub fn preparing(number: &str, lang: Option<&str>) -> Vec<String> {
         let mut p = plan().lock().unwrap();
         // answering in the language already loading for this call: it is only fixed now, not
         // loaded a second time (two loads of the same models at once slowed the answer)
-        if let Some(pl) = p.as_mut().filter(|pl| pl.number == number && pl.langs == langs) {
+        if let Some(pl) = p
+            .as_mut()
+            .filter(|pl| pl.number == number && pl.langs == langs)
+        {
             if forced.is_some() {
                 pl.forced = forced;
             }
             return langs;
         }
-        *p = Some(Plan { number: number.to_string(), forced: forced.clone(), langs: langs.clone() });
+        *p = Some(Plan {
+            number: number.to_string(),
+            forced: forced.clone(),
+            langs: langs.clone(),
+        });
     }
     let (lock, _) = &*WARM;
     *lock.lock().unwrap() += 1;
     let list = langs.clone();
-    let spawned = std::thread::Builder::new().name("call-warm".into()).spawn(move || {
-        let t = Instant::now();
-        bia_speech::warm_call(&list, forced.is_some());
-        log(format!(
-            "call models for {} loaded in {:.1}s{}",
-            if list.is_empty() { "any language".to_string() } else { list.join(", ") },
-            t.elapsed().as_secs_f64(),
-            if forced.is_some() { " (language fixed)" } else { "" }
-        ));
-        let (lock, cv) = &*WARM;
-        *lock.lock().unwrap() -= 1;
-        cv.notify_all();
-        make_acks(&list);
-    });
+    let spawned = std::thread::Builder::new()
+        .name("call-warm".into())
+        .spawn(move || {
+            let t = Instant::now();
+            bia_speech::warm_call(&list, forced.is_some());
+            log(format!(
+                "call models for {} loaded in {:.1}s{}",
+                if list.is_empty() {
+                    "any language".to_string()
+                } else {
+                    list.join(", ")
+                },
+                t.elapsed().as_secs_f64(),
+                if forced.is_some() {
+                    " (language fixed)"
+                } else {
+                    ""
+                }
+            ));
+            let (lock, cv) = &*WARM;
+            *lock.lock().unwrap() -= 1;
+            cv.notify_all();
+            make_acks(&list);
+        });
     if spawned.is_err() {
         *WARM.0.lock().unwrap() -= 1;
     }
@@ -275,7 +346,8 @@ pub fn preparing(number: &str, lang: Option<&str>) -> Vec<String> {
 
 /// Language -> (phrase, call audio) of each acknowledgment, made while the phone rings.
 fn ack_audio() -> &'static Mutex<std::collections::HashMap<String, Vec<(String, Vec<u8>)>>> {
-    static A: OnceLock<Mutex<std::collections::HashMap<String, Vec<(String, Vec<u8>)>>>> = OnceLock::new();
+    static A: OnceLock<Mutex<std::collections::HashMap<String, Vec<(String, Vec<u8>)>>>> =
+        OnceLock::new();
     A.get_or_init(Default::default)
 }
 
@@ -286,7 +358,9 @@ fn ack_list(lang: &str) -> Vec<(String, Vec<u8>)> {
         // bia's own words come first: they share the voice (one phrase at a time), and its
         // first words of a call used to wait seconds behind these
         let t = Instant::now();
-        while UNSPOKEN.load(std::sync::atomic::Ordering::SeqCst) > 0 && t.elapsed() < Duration::from_secs(60) {
+        while UNSPOKEN.load(std::sync::atomic::Ordering::SeqCst) > 0
+            && t.elapsed() < Duration::from_secs(60)
+        {
             std::thread::sleep(Duration::from_millis(50));
         }
         let mut band = Telephone::new();
@@ -313,7 +387,11 @@ fn make_acks(langs: &[String]) {
     for l in langs {
         // made already for these phrases (answering prepares the call again), or being made
         let want = bia_speech::acks::phrases(l);
-        let have = ack_audio().lock().unwrap().get(l).is_some_and(|a| a.iter().map(|(p, _)| p).eq(want.iter()));
+        let have = ack_audio()
+            .lock()
+            .unwrap()
+            .get(l)
+            .is_some_and(|a| a.iter().map(|(p, _)| p).eq(want.iter()));
         {
             let mut m = MAKING.lock().unwrap();
             if have || m.contains(l) {
@@ -327,7 +405,10 @@ fn make_acks(langs: &[String]) {
         MAKING.lock().unwrap().retain(|x| x != l);
     }
     if n > 0 {
-        log(format!("{n} acknowledgments made in {:.1}s", t.elapsed().as_secs_f64()));
+        log(format!(
+            "{n} acknowledgments made in {:.1}s",
+            t.elapsed().as_secs_f64()
+        ));
     }
 }
 
@@ -342,12 +423,14 @@ fn remake_acks(lang: &str) {
         b.push(lang.to_string());
     }
     let l = lang.to_string();
-    let _ = std::thread::Builder::new().name("call-acks".into()).spawn(move || {
-        let list = ack_list(&l);
-        log(format!("{} acknowledgments in {l} made", list.len()));
-        ack_audio().lock().unwrap().insert(l.clone(), list);
-        MAKING.lock().unwrap().retain(|x| *x != l);
-    });
+    let _ = std::thread::Builder::new()
+        .name("call-acks".into())
+        .spawn(move || {
+            let list = ack_list(&l);
+            log(format!("{} acknowledgments in {l} made", list.len()));
+            ack_audio().lock().unwrap().insert(l.clone(), list);
+            MAKING.lock().unwrap().retain(|x| *x != l);
+        });
 }
 
 /// Words in a phrase worth acknowledging: a "hello" or "thanks" is answered quickly
@@ -357,7 +440,9 @@ const ACK_MIN_WORDS: usize = 3;
 /// The caller said `text` in `lang`: say a short acknowledgment at once, unless bia is
 /// speaking already. A different one than last time.
 fn acknowledge(ctx: &Ctx, chat: &str, lang: &str, text: &str) {
-    if text.split_whitespace().count() < ACK_MIN_WORDS || UNSPOKEN.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+    if text.split_whitespace().count() < ACK_MIN_WORDS
+        || UNSPOKEN.load(std::sync::atomic::Ordering::SeqCst) > 0
+    {
         return;
     }
     static LAST: Mutex<usize> = Mutex::new(usize::MAX);
@@ -365,7 +450,10 @@ fn acknowledge(ctx: &Ctx, chat: &str, lang: &str, text: &str) {
         let all = ack_audio().lock().unwrap();
         // made for other phrases (bia wrote new ones), or not yet (learned mid-call)
         let want = bia_speech::acks::phrases(lang);
-        let have: Vec<&str> = all.get(lang).map(|l| l.iter().map(|(p, _)| p.as_str()).collect()).unwrap_or_default();
+        let have: Vec<&str> = all
+            .get(lang)
+            .map(|l| l.iter().map(|(p, _)| p.as_str()).collect())
+            .unwrap_or_default();
         if have != want.iter().map(String::as_str).collect::<Vec<_>>() {
             drop(all);
             // still being made since it rang: they come by themselves (making them again
@@ -375,10 +463,15 @@ fn acknowledge(ctx: &Ctx, chat: &str, lang: &str, text: &str) {
             }
             return;
         }
-        let Some(list) = all.get(lang).filter(|l| !l.is_empty()) else { return };
+        let Some(list) = all.get(lang).filter(|l| !l.is_empty()) else {
+            return;
+        };
         let mut last = LAST.lock().unwrap();
         let n = list.len();
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() as usize).unwrap_or(0);
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() as usize)
+            .unwrap_or(0);
         let mut i = seed % n;
         if i == *last && n > 1 {
             i = (i + 1) % n;
@@ -389,14 +482,23 @@ fn acknowledge(ctx: &Ctx, chat: &str, lang: &str, text: &str) {
     note_spoken(chat, &pick.0);
     UNSPOKEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let gen = SAY_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-    let job = Say { chat: chat.into(), text: pick.0, lang: lang.into(), ctx: ctx.clone(), gen, ack: Some(pick.1), made: None };
+    let job = Say {
+        chat: chat.into(),
+        text: pick.0,
+        lang: lang.into(),
+        ctx: ctx.clone(),
+        gen,
+        ack: Some(pick.1),
+        made: None,
+    };
     if speaker().send(job).is_err() {
         UNSPOKEN.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
 /// Loads of call models still running (the coming call is ready at 0).
-static WARM: std::sync::LazyLock<(Mutex<usize>, std::sync::Condvar)> = std::sync::LazyLock::new(|| (Mutex::new(0), std::sync::Condvar::new()));
+static WARM: std::sync::LazyLock<(Mutex<usize>, std::sync::Condvar)> =
+    std::sync::LazyLock::new(|| (Mutex::new(0), std::sync::Condvar::new()));
 
 /// Wait (at most `max`) until the models [`preparing`] loads are in: an incoming call is
 /// answered, and an outgoing one dialled, only then, so the first words are heard at once.
@@ -412,14 +514,16 @@ pub fn wait_ready(max: Duration) -> f64 {
 /// The models of a call are freed soon after it: they take hundreds of MB of a phone's RAM
 /// (Parakeet alone ~700 MB). Not while another call is on or ringing.
 fn unload_after_call() {
-    let _ = std::thread::Builder::new().name("call-unload".into()).spawn(|| {
-        // a reply still being spoken when they hung up stops by itself first
-        std::thread::sleep(Duration::from_secs(10));
-        if active_number().is_none() && !RINGING.load(std::sync::atomic::Ordering::Relaxed) {
-            let n = bia_speech::unload_now();
-            log(format!("call over: {n} speech model(s) unloaded"));
-        }
-    });
+    let _ = std::thread::Builder::new()
+        .name("call-unload".into())
+        .spawn(|| {
+            // a reply still being spoken when they hung up stops by itself first
+            std::thread::sleep(Duration::from_secs(10));
+            if active_number().is_none() && !RINGING.load(std::sync::atomic::Ordering::Relaxed) {
+                let n = bia_speech::unload_now();
+                log(format!("call over: {n} speech model(s) unloaded"));
+            }
+        });
 }
 
 /// The call's audio is routed (in-call music and record on). The call is active a moment
@@ -467,14 +571,25 @@ pub fn ended() {
 
 fn listen(ctx: Ctx, num: String) {
     let channel = format!("phone:{num}");
-    let forced = plan().lock().unwrap().as_ref().filter(|p| p.number == num).and_then(|p| p.forced.clone());
-    let mut listener = match bia_speech::Listener::with_lang(RATE, bia_speech::contacts::lang_for(&channel)) {
-        Ok(l) => l,
-        Err(e) => {
-            ctx.inbound("system", &channel, "", &format!("[call] bia can not hear this call: speech unavailable ({e})"));
-            return;
-        }
-    };
+    let forced = plan()
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|p| p.number == num)
+        .and_then(|p| p.forced.clone());
+    let mut listener =
+        match bia_speech::Listener::with_lang(RATE, bia_speech::contacts::lang_for(&channel)) {
+            Ok(l) => l,
+            Err(e) => {
+                ctx.inbound(
+                    "system",
+                    &channel,
+                    "",
+                    &format!("[call] bia can not hear this call: speech unavailable ({e})"),
+                );
+                return;
+            }
+        };
     if let Some(f) = &forced {
         match listener.force_lang(f) {
             Ok(()) => log(format!("the call is heard in {f} only")),
@@ -484,12 +599,31 @@ fn listen(ctx: Ctx, num: String) {
     // phone audio: narrowband with dropouts; 0.7 s split sentences mid-way
     listener.set_gap(1.2);
     let mut child = match Command::new("arecord")
-        .args(["-q", "-D", CAPTURE_PCM, "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw"])
-        .stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
+        .args([
+            "-q",
+            "-D",
+            CAPTURE_PCM,
+            "-f",
+            "S16_LE",
+            "-r",
+            "16000",
+            "-c",
+            "1",
+            "-t",
+            "raw",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
     {
         Ok(c) => c,
         Err(e) => {
-            ctx.inbound("system", &channel, "", &format!("[call] bia can not hear this call: arecord: {e}"));
+            ctx.inbound(
+                "system",
+                &channel,
+                "",
+                &format!("[call] bia can not hear this call: arecord: {e}"),
+            );
             return;
         }
     };
@@ -514,7 +648,10 @@ fn listen(ctx: Ctx, num: String) {
                 if let Some(f) = dump.as_mut() {
                     let _ = f.write_all(&buf);
                 }
-                let frame: Vec<i16> = buf.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+                let frame: Vec<i16> = buf
+                    .chunks_exact(2)
+                    .map(|b| i16::from_le_bytes([b[0], b[1]]))
+                    .collect();
                 frames += 1;
                 peak = peak.max(frame.iter().map(|x| (*x as i32).abs()).max().unwrap_or(0));
                 if frames % 100 == 0 {
@@ -524,25 +661,43 @@ fn listen(ctx: Ctx, num: String) {
                 if let Some(utt) = listener.push(&frame) {
                     log(format!("utterance {:.2}s", utt.secs()));
                     let (ctx, channel, num) = (ctx.clone(), channel.clone(), num.clone());
-                    std::thread::spawn(move || match utt.transcribe(echo_ref().as_deref(), Some(&channel)) {
-                        Ok(heard) => {
-                            let text = heard.text();
-                            log(format!("heard: {text}"));
-                            if let Some(run) = heard.runs.iter().rev().find(|r| r.installed && !r.text.trim().is_empty()) {
-                                let words: String = heard.runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>().join(" ");
-                                acknowledge(&ctx, &num, &run.lang, &words);
+                    std::thread::spawn(move || {
+                        match utt.transcribe(echo_ref().as_deref(), Some(&channel)) {
+                            Ok(heard) => {
+                                let text = heard.text();
+                                log(format!("heard: {text}"));
+                                if let Some(run) = heard
+                                    .runs
+                                    .iter()
+                                    .rev()
+                                    .find(|r| r.installed && !r.text.trim().is_empty())
+                                {
+                                    let words: String = heard
+                                        .runs
+                                        .iter()
+                                        .map(|r| r.text.as_str())
+                                        .collect::<Vec<_>>()
+                                        .join(" ");
+                                    acknowledge(&ctx, &num, &run.lang, &words);
+                                }
+                                if !text.is_empty() {
+                                    bia_speech::calllog::add(&channel, &num, &text);
+                                    let from = members::From {
+                                        sender: channel.clone(),
+                                        ..Default::default()
+                                    };
+                                    let now = std::time::SystemTime::now()
+                                        .duration_since(std::time::UNIX_EPOCH)
+                                        .map(|d| d.as_secs() as i64)
+                                        .unwrap_or(0);
+                                    ctx.inbound_by(&num, &channel, "", &text, now, &from);
+                                }
+                                if let Some(n) = heard.notice {
+                                    ctx.inbound("system", &channel, "", &n);
+                                }
                             }
-                            if !text.is_empty() {
-                                bia_speech::calllog::add(&channel, &num, &text);
-                                let from = members::From { sender: channel.clone(), ..Default::default() };
-                                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-                                ctx.inbound_by(&num, &channel, "", &text, now, &from);
-                            }
-                            if let Some(n) = heard.notice {
-                                ctx.inbound("system", &channel, "", &n);
-                            }
+                            Err(e) => log(format!("transcribe failed: {e}")),
                         }
-                        Err(e) => log(format!("transcribe failed: {e}")),
                     });
                 }
             }
@@ -561,7 +716,10 @@ fn debug_dump(num: &str) -> Option<std::fs::File> {
     }
     let dir = files.join("speech/logs");
     let _ = std::fs::create_dir_all(&dir);
-    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
     let p = dir.join(format!("call-{}-{at}.pcm", num.trim_start_matches('+')));
     log(format!("debug: keeping the call audio in {}", p.display()));
     std::fs::File::create(p).ok()
@@ -596,8 +754,15 @@ pub fn replay(path: &str, gap: f32) -> Result<(), String> {
             let r = u.transcribe(None, Some("replay"));
             let ms = t.elapsed().as_millis();
             match r {
-                Ok(h) => println!("{:7.2}s  utterance {secs:.2}s  text in {ms} ms  {}", at as f32 / RATE as f32, h.text()),
-                Err(e) => println!("{:7.2}s  utterance {secs:.2}s  failed: {e}", at as f32 / RATE as f32),
+                Ok(h) => println!(
+                    "{:7.2}s  utterance {secs:.2}s  text in {ms} ms  {}",
+                    at as f32 / RATE as f32,
+                    h.text()
+                ),
+                Err(e) => println!(
+                    "{:7.2}s  utterance {secs:.2}s  failed: {e}",
+                    at as f32 / RATE as f32
+                ),
             }
         }));
     };
@@ -608,7 +773,10 @@ pub fn replay(path: &str, gap: f32) -> Result<(), String> {
                 std::thread::sleep(w);
             }
         }
-        let frame: Vec<i16> = chunk.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        let frame: Vec<i16> = chunk
+            .chunks_exact(2)
+            .map(|b| i16::from_le_bytes([b[0], b[1]]))
+            .collect();
         fed += frame.len();
         if let Some(u) = listener.push(&frame) {
             take(u, fed);
@@ -795,7 +963,10 @@ impl Drop for Spoken {
 /// goodbye followed at once by a hang-up is heard. Seconds waited.
 pub fn wait_spoken(max: Duration) -> f64 {
     let t = Instant::now();
-    while UNSPOKEN.load(std::sync::atomic::Ordering::SeqCst) > 0 && active_number().is_some() && t.elapsed() < max {
+    while UNSPOKEN.load(std::sync::atomic::Ordering::SeqCst) > 0
+        && active_number().is_some()
+        && t.elapsed() < max
+    {
         std::thread::sleep(Duration::from_millis(50));
     }
     t.elapsed().as_secs_f64()
@@ -882,8 +1053,17 @@ impl Lead {
 /// documented: when it refuses those settings, aplay exits at once and the defaults
 /// that always worked are used instead.
 fn start_player() -> std::io::Result<std::process::Child> {
-    let base = ["-D", PLAY_PCM, "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw"];
-    let spawn = |extra: &[&str]| Command::new("aplay").args(base).args(extra).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn();
+    let base = [
+        "-D", PLAY_PCM, "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw",
+    ];
+    let spawn = |extra: &[&str]| {
+        Command::new("aplay")
+            .args(base)
+            .args(extra)
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+    };
     let mut p = spawn(&["--buffer-time=500000"])?;
     std::thread::sleep(Duration::from_millis(150));
     if let Ok(Some(st)) = p.try_wait() {
@@ -891,7 +1071,13 @@ fn start_player() -> std::io::Result<std::process::Child> {
         if let Some(mut e) = p.stderr.take() {
             let _ = e.read_to_string(&mut why);
         }
-        log(format!("aplay refused a 0.5 s buffer ({st}: {}); default buffer", why.lines().find(|l| l.contains("Unable")).unwrap_or("").trim()));
+        log(format!(
+            "aplay refused a 0.5 s buffer ({st}: {}); default buffer",
+            why.lines()
+                .find(|l| l.contains("Unable"))
+                .unwrap_or("")
+                .trim()
+        ));
         return spawn(&[]);
     }
     Ok(p)
@@ -912,10 +1098,26 @@ pub fn say(ctx: &Ctx, chat: &str, text: &str, lang: &str) -> Result<String, Stri
     let gen = SAY_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     // no language given: the one fixed for the call
     let lang = match lang.trim() {
-        "" => plan().lock().unwrap().as_ref().and_then(|p| p.forced.clone()).unwrap_or_default(),
+        "" => plan()
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|p| p.forced.clone())
+            .unwrap_or_default(),
         l => l.to_string(),
     };
-    if speaker().send(Say { chat: chat.into(), text: text.into(), lang, ctx: ctx.clone(), gen, ack: None, made: None }).is_err() {
+    if speaker()
+        .send(Say {
+            chat: chat.into(),
+            text: text.into(),
+            lang,
+            ctx: ctx.clone(),
+            gen,
+            ack: None,
+            made: None,
+        })
+        .is_err()
+    {
         UNSPOKEN.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
     }
     Ok(format!("speaking in the call with {chat}"))
@@ -943,14 +1145,22 @@ impl Telephone {
         let mut taps: Vec<f32> = (0..n)
             .map(|i| {
                 let x = i as f32 - m / 2.0;
-                let sinc = if x == 0.0 { 2.0 * fc } else { (2.0 * std::f32::consts::PI * fc * x).sin() / (std::f32::consts::PI * x) };
-                let w = 0.42 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / m).cos() + 0.08 * (4.0 * std::f32::consts::PI * i as f32 / m).cos();
+                let sinc = if x == 0.0 {
+                    2.0 * fc
+                } else {
+                    (2.0 * std::f32::consts::PI * fc * x).sin() / (std::f32::consts::PI * x)
+                };
+                let w = 0.42 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / m).cos()
+                    + 0.08 * (4.0 * std::f32::consts::PI * i as f32 / m).cos();
                 sinc * w
             })
             .collect();
         let sum: f32 = taps.iter().sum();
         taps.iter_mut().for_each(|t| *t /= sum);
-        Self { taps, hist: vec![0.0; n - 1] }
+        Self {
+            taps,
+            hist: vec![0.0; n - 1],
+        }
     }
 
     /// Filter one piece of 16 kHz audio (the filter carries over between pieces).
@@ -1008,12 +1218,15 @@ mod tests {
         let ms = |n: u64| t + Duration::from_millis(n);
         let mut l = Lead::default();
         assert!(l.needs_fill(t)); // nothing yet: keep the card fed
-        // a voice sending 80 ms pieces every 70 ms, with half a second written first
+                                  // a voice sending 80 ms pieces every 70 ms, with half a second written first
         l.wrote(RATE as usize / 2, t);
         let mut now = 0;
         for _ in 0..20 {
             now += 70;
-            assert!(!l.needs_fill(ms(now)), "no hole in the middle of speech at {now} ms");
+            assert!(
+                !l.needs_fill(ms(now)),
+                "no hole in the middle of speech at {now} ms"
+            );
             l.wrote(RATE as usize * 80 / 1000, ms(now));
         }
         // the voice stops: silence once less than LOW is left
@@ -1023,7 +1236,11 @@ mod tests {
     }
 
     fn tone(hz: f32, n: usize) -> Vec<i16> {
-        (0..n).map(|i| ((2.0 * std::f32::consts::PI * hz * i as f32 / RATE as f32).sin() * 10_000.0) as i16).collect()
+        (0..n)
+            .map(|i| {
+                ((2.0 * std::f32::consts::PI * hz * i as f32 / RATE as f32).sin() * 10_000.0) as i16
+            })
+            .collect()
     }
     fn rms(x: &[i16]) -> f32 {
         (x.iter().map(|&v| (v as f32).powi(2)).sum::<f32>() / x.len() as f32).sqrt()

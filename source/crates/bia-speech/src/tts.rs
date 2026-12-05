@@ -54,11 +54,16 @@ fn phonon_lang(code: &str) -> Result<ptts::preprocess::Lang, String> {
 /// speech about twice as fast with 4 threads as with 2, which with 2 barely kept up with
 /// playing it (holes in a call).
 fn threads() -> i32 {
-    std::env::var("BIA_TTS_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or_else(default_threads)
+    std::env::var("BIA_TTS_THREADS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_else(default_threads)
 }
 
 fn default_threads() -> i32 {
-    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2) as i32;
+    let cores = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(2) as i32;
     (cores / 2).clamp(2, 4)
 }
 
@@ -123,7 +128,10 @@ impl Engine {
             inner: Inner::Sherpa {
                 h,
                 sid: v.sid,
-                speed: std::env::var("BIA_TTS_SPEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0),
+                speed: std::env::var("BIA_TTS_SPEED")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1.0),
             },
             sample_rate,
         })
@@ -137,20 +145,40 @@ impl Engine {
         static THREADS: std::sync::Once = std::sync::Once::new();
         THREADS.call_once(|| xn::set_num_threads(threads().max(1) as usize));
         if !v.langs.iter().any(|l| l == lang) {
-            return Err(format!("this Phonon voice speaks {}, not {lang}", v.langs.join(", ")));
+            return Err(format!(
+                "this Phonon voice speaks {}, not {lang}",
+                v.langs.join(", ")
+            ));
         }
         let lang = phonon_lang(lang)?;
-        let ck = Checkpoint::resolve(&v.dir, ResolveOptions { quant: Quant::Q80, weights: Some("model.q8.gguf") })
+        let ck = Checkpoint::resolve(
+            &v.dir,
+            ResolveOptions {
+                quant: Quant::Q80,
+                weights: Some("model.q8.gguf"),
+            },
+        )
+        .map_err(|e| format!("Phonon voice at {}: {e}", v.dir))?;
+        let mut synth = ck
+            .builder(lang)
+            .device(DeviceKind::Cpu)
+            .build()
             .map_err(|e| format!("Phonon voice at {}: {e}", v.dir))?;
-        let mut synth = ck.builder(lang).device(DeviceKind::Cpu).build().map_err(|e| format!("Phonon voice at {}: {e}", v.dir))?;
         ck.register_voices(&mut synth);
         let sample_rate = synth.sample_rate();
-        Ok(Self { inner: Inner::Phonon(Box::new(synth)), sample_rate })
+        Ok(Self {
+            inner: Inner::Phonon(Box::new(synth)),
+            sample_rate,
+        })
     }
 
     /// Stream `text`; `on_chunk(samples, rate)` returns false to stop. Returns the
     /// number of samples produced.
-    pub fn generate(&self, text: &str, on_chunk: &mut dyn FnMut(&[f32], u32) -> bool) -> Result<usize, String> {
+    pub fn generate(
+        &self,
+        text: &str,
+        on_chunk: &mut dyn FnMut(&[f32], u32) -> bool,
+    ) -> Result<usize, String> {
         let (h, sid, speed) = match &self.inner {
             Inner::Sherpa { h, sid, speed } => (*h, *sid, *speed),
             Inner::Phonon(synth) => {
@@ -167,7 +195,11 @@ impl Engine {
         };
         let api = sherpa::api()?;
         let c_text = CString::new(text.replace('\0', " ")).map_err(|e| e.to_string())?;
-        let mut ctx = ChunkCtx { on_chunk, rate: self.sample_rate, produced: 0 };
+        let mut ctx = ChunkCtx {
+            on_chunk,
+            rate: self.sample_rate,
+            produced: 0,
+        };
         let audio = unsafe {
             (api.tts_generate)(
                 h,
@@ -216,7 +248,11 @@ fn engines() -> &'static Mutex<Vec<(String, Shared)>> {
 /// per language (its text rules); the others once.
 pub fn engine(id: &str, v: &Voice, lang: &str) -> Result<Shared, String> {
     crate::idle::touch();
-    let key = if v.kind == "phonon" { format!("{id}|{}|{lang}", v.model) } else { format!("{id}|{}", v.model) };
+    let key = if v.kind == "phonon" {
+        format!("{id}|{}|{lang}", v.model)
+    } else {
+        format!("{id}|{}", v.model)
+    };
     let hit = |e: &mut Vec<(String, Shared)>| {
         let i = e.iter().position(|(k, _)| *k == key)?;
         let hit = e.remove(i);
@@ -276,8 +312,17 @@ pub fn plan(reg: &Registry, text: &str, lang: &str) -> Result<Vec<(Span, String,
     spans
         .into_iter()
         .map(|sp| {
-            let want = if sp.lang == base.code { base.clone() } else { langs::Lang { code: sp.lang.clone(), region: None } };
-            let (id, v) = reg.voice_for(&want).ok_or_else(|| missing_voice(&sp.lang))?;
+            let want = if sp.lang == base.code {
+                base.clone()
+            } else {
+                langs::Lang {
+                    code: sp.lang.clone(),
+                    region: None,
+                }
+            };
+            let (id, v) = reg
+                .voice_for(&want)
+                .ok_or_else(|| missing_voice(&sp.lang))?;
             Ok((sp, id.to_string(), v.clone()))
         })
         .collect()
@@ -292,11 +337,20 @@ pub struct Spoken {
 /// The audio comes a sentence at a time (Piper makes a whole sentence before any of it),
 /// so a call hears the first words once the first sentence is made; a long first
 /// sentence is cut at its first comma so its opening plays while the rest is made.
-pub fn speak(text: &str, lang: &str, on_chunk: &mut dyn FnMut(&[f32], u32) -> bool) -> Result<Spoken, String> {
+pub fn speak(
+    text: &str,
+    lang: &str,
+    on_chunk: &mut dyn FnMut(&[f32], u32) -> bool,
+) -> Result<Spoken, String> {
     speak_with(text, lang, true, on_chunk)
 }
 
-fn speak_with(text: &str, lang: &str, quick: bool, on_chunk: &mut dyn FnMut(&[f32], u32) -> bool) -> Result<Spoken, String> {
+fn speak_with(
+    text: &str,
+    lang: &str,
+    quick: bool,
+    on_chunk: &mut dyn FnMut(&[f32], u32) -> bool,
+) -> Result<Spoken, String> {
     let reg = registry::current();
     let plan = plan(&reg, text, lang)?;
     let started = Instant::now();
@@ -312,18 +366,28 @@ fn speak_with(text: &str, lang: &str, quick: bool, on_chunk: &mut dyn FnMut(&[f3
         // Phonon streams by itself; a sentence-at-a-time voice gets its opening cut early
         let quick = quick && i == 0 && voice.kind != "phonon";
         let mut made = 0;
-        let r = say_span(&id, &voice, &span.lang, &span.text, quick, &mut made, &live, &mut cb);
+        let r = say_span(
+            &id, &voice, &span.lang, &span.text, quick, &mut made, &live, &mut cb,
+        );
         total += made;
         if let Err(e) = r {
             // A Phonon voice that fails (a damaged download, no memory) must not leave bia
             // silent: the rest of the span is said with the language's other voice.
-            let fb = (voice.kind == "phonon").then(|| fallback_voice(&reg, &span.lang)).flatten();
+            let fb = (voice.kind == "phonon")
+                .then(|| fallback_voice(&reg, &span.lang))
+                .flatten();
             let Some((fid, fv)) = fb else { return Err(e) };
             crate::diag::log("tts", format!("{id} failed ({e}); speaking with {fid}"));
             let mut more = 0;
-            let rest = if made == 0 { span.text.clone() } else { String::new() };
+            let rest = if made == 0 {
+                span.text.clone()
+            } else {
+                String::new()
+            };
             if !rest.is_empty() {
-                say_span(&fid, &fv, &span.lang, &rest, false, &mut more, &live, &mut cb)?;
+                say_span(
+                    &fid, &fv, &span.lang, &rest, false, &mut more, &live, &mut cb,
+                )?;
             }
             total += more;
         }
@@ -334,7 +398,10 @@ fn speak_with(text: &str, lang: &str, quick: bool, on_chunk: &mut dyn FnMut(&[f3
     if total == 0 {
         return Err("TTS produced empty audio".into());
     }
-    Ok(Spoken { first_ms: first_ms.unwrap_or(0), samples: total })
+    Ok(Spoken {
+        first_ms: first_ms.unwrap_or(0),
+        samples: total,
+    })
 }
 
 /// One span with one voice; `made` counts the samples given out, even when it fails.
@@ -350,7 +417,11 @@ fn say_span(
 ) -> Result<(), String> {
     let eng = engine(id, voice, lang)?;
     let eng = eng.lock().map_err(|_| "voice lock")?;
-    let parts = if quick { quick_start(text) } else { vec![text.to_string()] };
+    let parts = if quick {
+        quick_start(text)
+    } else {
+        vec![text.to_string()]
+    };
     for part in parts {
         let mut count = |c: &[f32], r: u32| {
             *made += c.len();
@@ -368,26 +439,52 @@ fn say_span(
 /// voices, for English the one in the image.
 fn fallback_voice(reg: &Registry, lang: &str) -> Option<(String, Voice)> {
     // only a voice whose files are there: an older image may lack the bundled one
-    let usable = |v: &Voice| v.kind != "phonon" && v.langs.iter().any(|l| l == lang) && Path::new(&v.model).exists();
+    let usable = |v: &Voice| {
+        v.kind != "phonon" && v.langs.iter().any(|l| l == lang) && Path::new(&v.model).exists()
+    };
     if lang == "en" {
-        if let Some(v) = reg.voices.get(registry::BUNDLED_VOICE).filter(|v| usable(v)) {
+        if let Some(v) = reg
+            .voices
+            .get(registry::BUNDLED_VOICE)
+            .filter(|v| usable(v))
+        {
             return Some((registry::BUNDLED_VOICE.to_string(), v.clone()));
         }
     }
-    reg.voices.iter().find(|(_, v)| usable(v)).map(|(k, v)| (k.clone(), v.clone()))
+    reg.voices
+        .iter()
+        .find(|(_, v)| usable(v))
+        .map(|(k, v)| (k.clone(), v.clone()))
 }
 
 /// A long first sentence (over 60 characters) cut after its first comma, semicolon or
 /// colon that comes after 15 characters: the opening is made (and heard) sooner.
 fn quick_start(text: &str) -> Vec<String> {
     let t = text.trim_start();
-    let end = t.char_indices().find(|&(i, c)| ".!?…".contains(c) && t[i + c.len_utf8()..].chars().next().is_none_or(char::is_whitespace)).map(|(i, c)| i + c.len_utf8()).unwrap_or(t.len());
+    let end = t
+        .char_indices()
+        .find(|&(i, c)| {
+            ".!?…".contains(c)
+                && t[i + c.len_utf8()..]
+                    .chars()
+                    .next()
+                    .is_none_or(char::is_whitespace)
+        })
+        .map(|(i, c)| i + c.len_utf8())
+        .unwrap_or(t.len());
     if t[..end].chars().count() <= 60 {
         return vec![text.to_string()];
     }
-    let cut = t[..end].char_indices().find(|&(i, c)| ",;:".contains(c) && t[..i].chars().count() >= 15 && t[i + 1..].starts_with(' ')).map(|(i, _)| i + 1);
+    let cut = t[..end]
+        .char_indices()
+        .find(|&(i, c)| {
+            ",;:".contains(c) && t[..i].chars().count() >= 15 && t[i + 1..].starts_with(' ')
+        })
+        .map(|(i, _)| i + 1);
     match cut {
-        Some(c) if t[c..].trim().chars().count() >= 10 => vec![t[..c].to_string(), t[c..].trim_start().to_string()],
+        Some(c) if t[c..].trim().chars().count() >= 10 => {
+            vec![t[..c].to_string(), t[c..].trim_start().to_string()]
+        }
         _ => vec![text.to_string()],
     }
 }
@@ -438,7 +535,11 @@ pub fn warm() {
 /// greeting, and kept the voices busy loading while the greeting waited: when a voice is
 /// loaded already (a call warmed its own languages) this does nothing.
 pub fn warm_now() {
-    if !engines().lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+    if !engines()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_empty()
+    {
         return;
     }
     let reg = registry::current();
@@ -449,7 +550,10 @@ pub fn warm_now() {
 pub fn warm_langs(list: &[String]) {
     let reg = registry::current();
     for l in list {
-        if let Some((id, v)) = reg.voice_for(&langs::Lang { code: l.clone(), region: None }) {
+        if let Some((id, v)) = reg.voice_for(&langs::Lang {
+            code: l.clone(),
+            region: None,
+        }) {
             let _ = engine(id, v, l);
         }
     }
@@ -462,8 +566,12 @@ mod tests {
     #[test]
     fn plan_requires_lang_and_voices() {
         let reg = Registry::default();
-        assert!(plan(&reg, "hello", "").unwrap_err().contains("lang is required"));
-        assert!(plan(&reg, "hello", "xx").unwrap_err().contains("unknown lang"));
+        assert!(plan(&reg, "hello", "")
+            .unwrap_err()
+            .contains("lang is required"));
+        assert!(plan(&reg, "hello", "xx")
+            .unwrap_err()
+            .contains("unknown lang"));
         let p = plan(&reg, "hello", "en").unwrap();
         assert_eq!(p[0].1, registry::BUNDLED_PHONON);
         // English speaks with the image's Phonon voice; when it fails, with a Piper voice whose
@@ -473,8 +581,19 @@ mod tests {
         let model = dir.join("en_US-ryan-low.onnx");
         std::fs::write(&model, b"x").unwrap();
         let mut r2 = reg.clone();
-        assert!(fallback_voice(&r2, "en").is_none(), "the bundled Piper files are not on this machine");
-        r2.voices.insert("piper-en_US-ryan-low".into(), Voice { kind: "vits".into(), langs: vec!["en".into()], model: model.to_string_lossy().into(), ..Default::default() });
+        assert!(
+            fallback_voice(&r2, "en").is_none(),
+            "the bundled Piper files are not on this machine"
+        );
+        r2.voices.insert(
+            "piper-en_US-ryan-low".into(),
+            Voice {
+                kind: "vits".into(),
+                langs: vec!["en".into()],
+                model: model.to_string_lossy().into(),
+                ..Default::default()
+            },
+        );
         assert_eq!(fallback_voice(&r2, "en").unwrap().0, "piper-en_US-ryan-low");
         assert!(fallback_voice(&r2, "xx").is_none());
         let _ = std::fs::remove_dir_all(&dir);
@@ -484,15 +603,29 @@ mod tests {
         let mut r3 = Registry::default();
         for l in ["fr", "de", "es", "pt"] {
             let id = format!("phonon-40m-{l}");
-            r3.voices.insert(id.clone(), Voice { kind: "phonon".into(), langs: vec![l.into()], ..Default::default() });
+            r3.voices.insert(
+                id.clone(),
+                Voice {
+                    kind: "phonon".into(),
+                    langs: vec![l.into()],
+                    ..Default::default()
+                },
+            );
             r3.voice.insert(l.into(), id.clone());
             r3.enabled.push(l.into());
             assert_eq!(plan(&r3, "hola", l).unwrap()[0].1, id, "{l}");
         }
-        r3.voice.insert("de".into(), registry::BUNDLED_PHONON.into());
-        assert!(plan(&r3, "hallo", "de").is_err(), "an English voice never speaks German");
+        r3.voice
+            .insert("de".into(), registry::BUNDLED_PHONON.into());
+        assert!(
+            plan(&r3, "hallo", "de").is_err(),
+            "an English voice never speaks German"
+        );
         let es = r3.voices["phonon-40m-es"].clone();
-        assert!(Engine::load_for(&es, "fr").err().unwrap_or_default().contains("speaks es, not fr"));
+        assert!(Engine::load_for(&es, "fr")
+            .err()
+            .unwrap_or_default()
+            .contains("speaks es, not fr"));
         let e = plan(&reg, "hello <lang=es>hola</lang>", "en").unwrap_err();
         assert!(e.contains("lang_install(lang=\"es\")"), "{e}");
         assert!(plan(&reg, "  ", "en").is_err());
@@ -501,8 +634,22 @@ mod tests {
     #[test]
     fn a_long_first_sentence_starts_with_its_opening() {
         let t = "Tomorrow in Madrid it will be sunny and mild, around eighteen degrees, with a breeze. Anything else?";
-        assert_eq!(super::quick_start(t), vec!["Tomorrow in Madrid it will be sunny and mild,", "around eighteen degrees, with a breeze. Anything else?"]);
-        assert_eq!(super::quick_start("Yes, I hear you well. Go ahead and ask me anything you like."), vec!["Yes, I hear you well. Go ahead and ask me anything you like."]);
-        assert_eq!(super::quick_start("It is 3,5 degrees colder than yesterday in the whole region of Madrid today"), vec!["It is 3,5 degrees colder than yesterday in the whole region of Madrid today"]);
+        assert_eq!(
+            super::quick_start(t),
+            vec![
+                "Tomorrow in Madrid it will be sunny and mild,",
+                "around eighteen degrees, with a breeze. Anything else?"
+            ]
+        );
+        assert_eq!(
+            super::quick_start("Yes, I hear you well. Go ahead and ask me anything you like."),
+            vec!["Yes, I hear you well. Go ahead and ask me anything you like."]
+        );
+        assert_eq!(
+            super::quick_start(
+                "It is 3,5 degrees colder than yesterday in the whole region of Madrid today"
+            ),
+            vec!["It is 3,5 degrees colder than yesterday in the whole region of Madrid today"]
+        );
     }
 }

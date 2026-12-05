@@ -102,16 +102,42 @@ impl Ctx {
     /// for messages that came while bia was off. 0: issued is when the agent gets it.
     /// Returns what the chat's ignore rules made of it ([`ignore::check`]): the agent keeps
     /// an ignored one from the model, and its read receipt is left unsent.
-    pub fn inbound_at(&self, identity: &str, channel: &str, id: &str, message: &str, issued: i64) -> ignore::Verdict {
-        self.inbound_by(identity, channel, id, message, issued, &members::From::default())
+    pub fn inbound_at(
+        &self,
+        identity: &str,
+        channel: &str,
+        id: &str,
+        message: &str,
+        issued: i64,
+    ) -> ignore::Verdict {
+        self.inbound_by(
+            identity,
+            channel,
+            id,
+            message,
+            issued,
+            &members::From::default(),
+        )
     }
     /// [`Ctx::inbound_at`] with who wrote it on the platform: `from.sender` is the person's id
     /// in channel form (`telegram:<user id>`, the same string as their direct chat with bia),
     /// `from.group` says the chat is a group. The agent ranks the queue by them (root-trust
     /// people, groups of only root people) and never takes a group for the person who wrote.
-    pub fn inbound_by(&self, identity: &str, channel: &str, id: &str, message: &str, issued: i64, from: &members::From) -> ignore::Verdict {
+    pub fn inbound_by(
+        &self,
+        identity: &str,
+        channel: &str,
+        id: &str,
+        message: &str,
+        issued: i64,
+        from: &members::From,
+    ) -> ignore::Verdict {
         // bia's own notices (catch-up headers, deletions) are not the chat's talk
-        let verdict = if identity == "system" { ignore::Verdict::Deliver } else { ignore::check(channel, message) };
+        let verdict = if identity == "system" {
+            ignore::Verdict::Deliver
+        } else {
+            ignore::check(channel, message)
+        };
         let mut v = json!({
             "t": "inbound",
             "identity": identity,
@@ -177,7 +203,11 @@ pub struct Server {
 
 impl Server {
     pub fn new(name: &str, version: &str) -> Self {
-        Server { name: name.into(), version: version.into(), tools: vec![] }
+        Server {
+            name: name.into(),
+            version: version.into(),
+            tools: vec![],
+        }
     }
 
     pub fn tool<F>(mut self, name: &str, description: &str, schema: Value, f: F) -> Self
@@ -198,7 +228,10 @@ impl Server {
         let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
         let result: Result<Value, (i64, String)> = match method {
             "initialize" => {
-                if let Some(n) = req.pointer("/params/clientInfo/name").and_then(|n| n.as_str()) {
+                if let Some(n) = req
+                    .pointer("/params/clientInfo/name")
+                    .and_then(|n| n.as_str())
+                {
                     let _ = CLIENT_NAME.set(n.to_string());
                 }
                 Ok(json!({
@@ -219,18 +252,24 @@ impl Server {
         let id = id?;
         Some(match result {
             Ok(r) => json!({"jsonrpc": "2.0", "id": id, "result": r}),
-            Err((code, msg)) => json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": msg}}),
+            Err((code, msg)) => {
+                json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": msg}})
+            }
         })
     }
 
     fn call_tool(self: &Arc<Self>, ctx: &Ctx, name: &str, args: Value) -> Value {
         match self.tools.iter().find(|t| t.name == name) {
-            None => json!({"content": [{"type": "text", "text": format!("unknown tool: {name}")}], "isError": true}),
+            None => {
+                json!({"content": [{"type": "text", "text": format!("unknown tool: {name}")}], "isError": true})
+            }
             Some(t) => {
                 if ctx.cancelled() {
                     return json!({"content": [{"type": "text", "text": "cancelled"}], "isError": true});
                 }
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (t.handler)(ctx, args)));
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    (t.handler)(ctx, args)
+                }));
                 let (text, is_err) = match r {
                     Ok(Ok(s)) => (s, false),
                     Ok(Err(e)) => (e, true),
@@ -248,11 +287,18 @@ impl Server {
 
     /// Like `run`, but `on_start` gets a Ctx clone (e.g. to drive a background poll thread).
     pub fn run_with(self, on_start: impl FnOnce(Ctx)) {
-        let out: Arc<Mutex<Box<dyn Write + Send>>> = Arc::new(Mutex::new(Box::new(std::io::stdout())));
-        let ctx0 = Ctx { out: out.clone(), request_id: None, cancelled: Arc::new(AtomicBool::new(false)), plain: false };
+        let out: Arc<Mutex<Box<dyn Write + Send>>> =
+            Arc::new(Mutex::new(Box::new(std::io::stdout())));
+        let ctx0 = Ctx {
+            out: out.clone(),
+            request_id: None,
+            cancelled: Arc::new(AtomicBool::new(false)),
+            plain: false,
+        };
         on_start(ctx0.clone());
         let server = Arc::new(self);
-        let inflight: Arc<Mutex<HashMap<u64, Arc<AtomicBool>>>> = Arc::new(Mutex::new(HashMap::new()));
+        let inflight: Arc<Mutex<HashMap<u64, Arc<AtomicBool>>>> =
+            Arc::new(Mutex::new(HashMap::new()));
         let stdin = std::io::stdin();
         for line in stdin.lock().lines() {
             let Ok(line) = line else { break };
@@ -282,20 +328,33 @@ impl Server {
                 continue;
             }
             if method == "tools/call" {
-                let Some(id) = json_id(req.get("id")) else { continue };
+                let Some(id) = json_id(req.get("id")) else {
+                    continue;
+                };
                 let params = req.get("params").cloned().unwrap_or(Value::Null);
-                let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string();
+                let name = params
+                    .get("name")
+                    .and_then(|n| n.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 let args = params.get("arguments").cloned().unwrap_or(json!({}));
                 let flag = Arc::new(AtomicBool::new(false));
                 inflight.lock().unwrap().insert(id, flag.clone());
-                let ctx = Ctx { out: out.clone(), request_id: Some(id), cancelled: flag, plain: false };
+                let ctx = Ctx {
+                    out: out.clone(),
+                    request_id: Some(id),
+                    cancelled: flag,
+                    plain: false,
+                };
                 let srv = server.clone();
                 let inflight_c = inflight.clone();
-                let _ = std::thread::Builder::new().name(format!("mcp-call-{id}")).spawn(move || {
-                    let result = srv.call_tool(&ctx, &name, args);
-                    ctx.send(&json!({"jsonrpc": "2.0", "id": id, "result": result}));
-                    inflight_c.lock().unwrap().remove(&id);
-                });
+                let _ = std::thread::Builder::new()
+                    .name(format!("mcp-call-{id}"))
+                    .spawn(move || {
+                        let result = srv.call_tool(&ctx, &name, args);
+                        ctx.send(&json!({"jsonrpc": "2.0", "id": id, "result": result}));
+                        inflight_c.lock().unwrap().remove(&id);
+                    });
                 continue;
             }
             if let Some(resp) = server.handle_sync(&ctx0, &req) {
@@ -307,12 +366,16 @@ impl Server {
 
 fn json_id(v: Option<&Value>) -> Option<u64> {
     let v = v?;
-    v.as_u64().or_else(|| v.as_i64().and_then(|n| u64::try_from(n).ok())).or_else(|| v.as_str()?.parse().ok())
+    v.as_u64()
+        .or_else(|| v.as_i64().and_then(|n| u64::try_from(n).ok()))
+        .or_else(|| v.as_str()?.parse().ok())
 }
 
 /// Helper: read a required string argument.
 pub fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
-    args.get(key).and_then(|v| v.as_str()).ok_or_else(|| format!("missing argument: {key}"))
+    args.get(key)
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| format!("missing argument: {key}"))
 }
 pub fn arg_str_opt<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(|v| v.as_str())
@@ -330,10 +393,20 @@ pub fn arg_bool(args: &Value, key: &str, default: bool) -> bool {
     args.get(key).and_then(|v| v.as_bool()).unwrap_or(default)
 }
 pub fn arg_u32_opt(args: &Value, key: &str) -> Option<u32> {
-    args.get(key).and_then(|v| v.as_u64().or_else(|| v.as_i64().and_then(|n| u64::try_from(n).ok()))).map(|n| n as u32)
+    args.get(key)
+        .and_then(|v| {
+            v.as_u64()
+                .or_else(|| v.as_i64().and_then(|n| u64::try_from(n).ok()))
+        })
+        .map(|n| n as u32)
 }
 pub fn arg_str_list(args: &Value, key: &str) -> Vec<String> {
-    args.get(key).and_then(|v| v.as_array()).map(|a| {
-        a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()
-    }).unwrap_or_default()
+    args.get(key)
+        .and_then(|v| v.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
 }

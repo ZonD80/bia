@@ -299,7 +299,9 @@ impl Pki {
                 // the requester's certificate for us: it is a peer from now on
                 if let Err(e) = self.accept_grant(&r, &g) {
                     let _ = self.revoke(&r.serial);
-                    return Err(e.context("the requester's certificate for this bia no longer checks out"));
+                    return Err(
+                        e.context("the requester's certificate for this bia no longer checks out")
+                    );
                 }
             }
         }
@@ -625,7 +627,10 @@ mod tests {
 
     fn handshake(
         _server: &Pki,
-        cert: Option<(Vec<rustls::pki_types::CertificateDer<'static>>, &rcgen::KeyPair)>,
+        cert: Option<(
+            Vec<rustls::pki_types::CertificateDer<'static>>,
+            &rcgen::KeyPair,
+        )>,
     ) -> Seen {
         Seen(cert.map(|(c, _)| c))
     }
@@ -635,21 +640,33 @@ mod tests {
         let (pki, dir) = temp_pki("bind");
         let (pem, key) = csr("x");
         let from = [crate::Cidr::parse("10.0.0.1").unwrap()];
-        let (chain, meta) = pki.issue_csr_from("bob", "agent", "normal", &pem, &from).unwrap();
+        let (chain, meta) = pki
+            .issue_csr_from("bob", "agent", "normal", &pem, &from)
+            .unwrap();
         assert_eq!(meta.from, vec!["10.0.0.1".to_string()]);
         let chain = crate::pem_to_cert_ders(&chain).unwrap();
         let s = handshake(&pki, Some((chain.clone(), &key)));
         let here: std::net::IpAddr = "10.0.0.1".parse().unwrap();
         let there: std::net::IpAddr = "10.0.0.2".parse().unwrap();
         assert_eq!(
-            pki.check_client_from(s.peer_certificates(), Some(here)).unwrap().unwrap().identity,
+            pki.check_client_from(s.peer_certificates(), Some(here))
+                .unwrap()
+                .unwrap()
+                .identity,
             "bob"
         );
         assert_eq!(
-            pki.check_client_from(s.peer_certificates(), Some(there)).unwrap_err().kind,
+            pki.check_client_from(s.peer_certificates(), Some(there))
+                .unwrap_err()
+                .kind,
             "wrong_source"
         );
-        assert_eq!(pki.check_client_from(s.peer_certificates(), None).unwrap_err().kind, "wrong_source");
+        assert_eq!(
+            pki.check_client_from(s.peer_certificates(), None)
+                .unwrap_err()
+                .kind,
+            "wrong_source"
+        );
         // renewal keeps the binding
         let me = crate::ClientId {
             identity: "bob".into(),
@@ -678,7 +695,13 @@ mod tests {
         let (foreign, foreign_key, _) = client_of(&b, "bob");
         let s = handshake(&a, Some((foreign, &foreign_key)));
         let p = a.check_client(s.peer_certificates()).unwrap_err();
-        assert_eq!((p.kind, p.identity.as_str()), ("other_ca", format!("Identity: bob · {}", b.bia_id()).as_str()));
+        assert_eq!(
+            (p.kind, p.identity.as_str()),
+            (
+                "other_ca",
+                format!("Identity: bob · {}", b.bia_id()).as_str()
+            )
+        );
 
         let s = handshake(&a, None);
         assert!(a.check_client(s.peer_certificates()).unwrap().is_none());

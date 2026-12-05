@@ -80,7 +80,12 @@ fn poll_of(base: &wa::Message) -> Option<&wa::message::PollCreationMessage> {
         .or_else(|| base.poll_creation_message_v3.as_option())
         .or_else(|| base.poll_creation_message_v5.as_option())
         .or_else(|| base.poll_creation_message_v6.as_option())
-        .or_else(|| base.poll_creation_message_v4.as_option().and_then(|w| w.message.as_option()).and_then(poll_of))
+        .or_else(|| {
+            base.poll_creation_message_v4
+                .as_option()
+                .and_then(|w| w.message.as_option())
+                .and_then(poll_of)
+        })
 }
 
 fn poll(p: &wa::message::PollCreationMessage) -> (String, Choice) {
@@ -89,18 +94,35 @@ fn poll(p: &wa::message::PollCreationMessage) -> (String, Choice) {
         .iter()
         .filter_map(|o| o.option_name.clone())
         .filter(|n| !n.trim().is_empty())
-        .map(|text| Opt { text, ..Default::default() })
+        .map(|text| Opt {
+            text,
+            ..Default::default()
+        })
         .collect();
     let quiz = p.correct_answer.is_set();
-    let max = if quiz { 1 } else { p.selectable_options_count.unwrap_or(0) };
+    let max = if quiz {
+        1
+    } else {
+        p.selectable_options_count.unwrap_or(0)
+    };
     let pick = match max {
         0 => "pick any".to_string(),
         1 => "pick one".to_string(),
         n => format!("pick up to {n}"),
     };
-    let mut out = vec![format!("[{}] {} ({pick})", if quiz { "quiz" } else { "poll" }, s(&p.name))];
+    let mut out = vec![format!(
+        "[{}] {} ({pick})",
+        if quiz { "quiz" } else { "poll" },
+        s(&p.name)
+    )];
     numbered(&mut out, &options, 0);
-    let choice = Choice { kind: "poll".into(), title: s(&p.name).to_string(), options, max, ..Default::default() };
+    let choice = Choice {
+        kind: "poll".into(),
+        title: s(&p.name).to_string(),
+        options,
+        max,
+        ..Default::default()
+    };
     (out.join("\n"), choice)
 }
 
@@ -117,15 +139,32 @@ fn buttons(b: &wa::message::ButtonsMessage) -> (String, Choice) {
         .iter()
         .enumerate()
         .filter_map(|(i, x)| {
-            let text = x.button_text.as_option().map(|t| s(&t.display_text).to_string()).unwrap_or_default();
-            (!text.is_empty()).then(|| Opt { text, id: s(&x.button_id).to_string(), index: i as u32, ..Default::default() })
+            let text = x
+                .button_text
+                .as_option()
+                .map(|t| s(&t.display_text).to_string())
+                .unwrap_or_default();
+            (!text.is_empty()).then(|| Opt {
+                text,
+                id: s(&x.button_id).to_string(),
+                index: i as u32,
+                ..Default::default()
+            })
         })
         .collect();
     if !options.is_empty() {
         out.push("[buttons]".into());
         numbered(&mut out, &options, 0);
     }
-    (out.join("\n"), Choice { kind: "buttons".into(), title: s(&b.content_text).to_string(), options, ..Default::default() })
+    (
+        out.join("\n"),
+        Choice {
+            kind: "buttons".into(),
+            title: s(&b.content_text).to_string(),
+            options,
+            ..Default::default()
+        },
+    )
 }
 
 fn list(l: &wa::message::ListMessage) -> (String, Choice) {
@@ -161,7 +200,15 @@ fn list(l: &wa::message::ListMessage) -> (String, Choice) {
         out.push(format!("[list] {}", s(&l.button_text)).trim().to_string());
         out.extend(rows);
     }
-    (out.join("\n"), Choice { kind: "list".into(), title: s(&l.title).to_string(), options, ..Default::default() })
+    (
+        out.join("\n"),
+        Choice {
+            kind: "list".into(),
+            title: s(&l.title).to_string(),
+            options,
+            ..Default::default()
+        },
+    )
 }
 
 fn hydrated(t: &wa::message::template_message::HydratedFourRowTemplate) -> (String, Choice) {
@@ -177,14 +224,19 @@ fn hydrated(t: &wa::message::template_message::HydratedFourRowTemplate) -> (Stri
     let mut links = Vec::new();
     for (i, b) in t.hydrated_buttons.iter().enumerate() {
         match &b.hydrated_button {
-            Some(HydratedButton::QuickReplyButton(q)) if !s(&q.display_text).is_empty() => options.push(Opt {
-                text: s(&q.display_text).to_string(),
-                id: s(&q.id).to_string(),
-                index: b.index.unwrap_or(i as u32),
-                ..Default::default()
-            }),
-            Some(HydratedButton::UrlButton(u)) => links.push(format!("- {}: {}", s(&u.display_text), s(&u.url))),
-            Some(HydratedButton::CallButton(c)) => links.push(format!("- {}: {}", s(&c.display_text), s(&c.phone_number))),
+            Some(HydratedButton::QuickReplyButton(q)) if !s(&q.display_text).is_empty() => options
+                .push(Opt {
+                    text: s(&q.display_text).to_string(),
+                    id: s(&q.id).to_string(),
+                    index: b.index.unwrap_or(i as u32),
+                    ..Default::default()
+                }),
+            Some(HydratedButton::UrlButton(u)) => {
+                links.push(format!("- {}: {}", s(&u.display_text), s(&u.url)))
+            }
+            Some(HydratedButton::CallButton(c)) => {
+                links.push(format!("- {}: {}", s(&c.display_text), s(&c.phone_number)))
+            }
             _ => {}
         }
     }
@@ -193,12 +245,25 @@ fn hydrated(t: &wa::message::template_message::HydratedFourRowTemplate) -> (Stri
         numbered(&mut out, &options, 0);
     }
     out.extend(links);
-    (out.join("\n"), Choice { kind: "template".into(), title: s(&t.hydrated_content_text).to_string(), options, ..Default::default() })
+    (
+        out.join("\n"),
+        Choice {
+            kind: "template".into(),
+            title: s(&t.hydrated_content_text).to_string(),
+            options,
+            ..Default::default()
+        },
+    )
 }
 
 /// One interactive message (or one card of a carousel): its text lines, and its
 /// native-flow buttons and list rows added to `options`.
-fn interactive_into(m: &wa::message::InteractiveMessage, card: Option<u32>, out: &mut Vec<String>, options: &mut Vec<Opt>) {
+fn interactive_into(
+    m: &wa::message::InteractiveMessage,
+    card: Option<u32>,
+    out: &mut Vec<String>,
+    options: &mut Vec<Opt>,
+) {
     use wa::message::interactive_message::InteractiveMessage as Payload;
     if let Some(h) = m.header.as_option() {
         push_line(out, s(&h.title));
@@ -215,26 +280,67 @@ fn interactive_into(m: &wa::message::InteractiveMessage, card: Option<u32>, out:
             let mut picks = Vec::new();
             let mut links = Vec::new();
             for (i, b) in nf.buttons.iter().enumerate() {
-                let p: serde_json::Value = serde_json::from_str(b.button_params_json.as_deref().unwrap_or("")).unwrap_or_default();
-                let get = |k: &str| p.get(k).and_then(|v| v.as_str()).map(str::trim).unwrap_or("").to_string();
+                let p: serde_json::Value =
+                    serde_json::from_str(b.button_params_json.as_deref().unwrap_or(""))
+                        .unwrap_or_default();
+                let get = |k: &str| {
+                    p.get(k)
+                        .and_then(|v| v.as_str())
+                        .map(str::trim)
+                        .unwrap_or("")
+                        .to_string()
+                };
                 let name = s(&b.name);
                 match name {
                     "quick_reply" => {
                         let from = options.len();
-                        options.push(Opt { text: get("display_text"), id: get("id"), index: i as u32, card, ..Default::default() });
+                        options.push(Opt {
+                            text: get("display_text"),
+                            id: get("id"),
+                            index: i as u32,
+                            card,
+                            ..Default::default()
+                        });
                         numbered(&mut picks, options, from);
                     }
                     "single_select" => {
                         push_line(&mut picks, &format!("[list] {}", get("title")));
-                        for sec in p.get("sections").and_then(|v| v.as_array()).into_iter().flatten() {
+                        for sec in p
+                            .get("sections")
+                            .and_then(|v| v.as_array())
+                            .into_iter()
+                            .flatten()
+                        {
                             let from = options.len();
-                            let str_of = |r: &serde_json::Value, k: &str| r.get(k).and_then(|v| v.as_str()).map(str::trim).unwrap_or("").to_string();
-                            for r in sec.get("rows").and_then(|v| v.as_array()).into_iter().flatten() {
-                                let text = [str_of(r, "header"), str_of(r, "title")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
+                            let str_of = |r: &serde_json::Value, k: &str| {
+                                r.get(k)
+                                    .and_then(|v| v.as_str())
+                                    .map(str::trim)
+                                    .unwrap_or("")
+                                    .to_string()
+                            };
+                            for r in sec
+                                .get("rows")
+                                .and_then(|v| v.as_array())
+                                .into_iter()
+                                .flatten()
+                            {
+                                let text = [str_of(r, "header"), str_of(r, "title")]
+                                    .into_iter()
+                                    .filter(|x| !x.is_empty())
+                                    .collect::<Vec<_>>()
+                                    .join(" ");
                                 if text.is_empty() {
                                     continue;
                                 }
-                                options.push(Opt { text, id: str_of(r, "id"), desc: str_of(r, "description"), row: true, index: i as u32, card });
+                                options.push(Opt {
+                                    text,
+                                    id: str_of(r, "id"),
+                                    desc: str_of(r, "description"),
+                                    row: true,
+                                    index: i as u32,
+                                    card,
+                                });
                             }
                             if options.len() > from {
                                 let title = str_of(sec, "title");
@@ -246,11 +352,23 @@ fn interactive_into(m: &wa::message::InteractiveMessage, card: Option<u32>, out:
                         }
                     }
                     _ => {
-                        let what = ["url", "phone_number", "copy_code"].iter().map(|k| get(k)).find(|v| !v.is_empty()).unwrap_or_default();
+                        let what = ["url", "phone_number", "copy_code"]
+                            .iter()
+                            .map(|k| get(k))
+                            .find(|v| !v.is_empty())
+                            .unwrap_or_default();
                         let label = get("display_text");
-                        let label = if label.is_empty() { name.to_string() } else { label };
+                        let label = if label.is_empty() {
+                            name.to_string()
+                        } else {
+                            label
+                        };
                         if !label.is_empty() {
-                            links.push(if what.is_empty() { format!("- {label} (opens in the WhatsApp app only)") } else { format!("- {label}: {what}") });
+                            links.push(if what.is_empty() {
+                                format!("- {label} (opens in the WhatsApp app only)")
+                            } else {
+                                format!("- {label}: {what}")
+                            });
                         }
                     }
                 }
@@ -275,8 +393,20 @@ fn interactive(m: &wa::message::InteractiveMessage) -> (String, Choice) {
     let mut out = Vec::new();
     let mut options = Vec::new();
     interactive_into(m, None, &mut out, &mut options);
-    let title = m.body.as_option().map(|b| s(&b.text).to_string()).unwrap_or_default();
-    (out.join("\n"), Choice { kind: "flow".into(), title, options, ..Default::default() })
+    let title = m
+        .body
+        .as_option()
+        .map(|b| s(&b.text).to_string())
+        .unwrap_or_default();
+    (
+        out.join("\n"),
+        Choice {
+            kind: "flow".into(),
+            title,
+            options,
+            ..Default::default()
+        },
+    )
 }
 
 fn template(t: &wa::message::TemplateMessage) -> Option<(String, Choice)> {
@@ -306,11 +436,13 @@ pub fn offer(base: &wa::Message) -> Option<(String, Choice)> {
     } else if let Some(t) = base.template_message.as_option() {
         template(t)
     } else {
-        base.highly_structured_message.as_option().and_then(|h| h.hydrated_hsm.as_option()).and_then(template)
+        base.highly_structured_message
+            .as_option()
+            .and_then(|h| h.hydrated_hsm.as_option())
+            .and_then(template)
     };
     found.filter(|(text, _)| !text.trim().is_empty())
 }
-
 
 /// A picture, video or document shown above the text of a buttons, template or
 /// interactive message.
@@ -330,7 +462,11 @@ impl HeaderMedia<'_> {
     }
 }
 
-fn interactive_media<'a>(m: &'a wa::message::InteractiveMessage, card: Option<u32>, out: &mut Vec<(Option<u32>, HeaderMedia<'a>)>) {
+fn interactive_media<'a>(
+    m: &'a wa::message::InteractiveMessage,
+    card: Option<u32>,
+    out: &mut Vec<(Option<u32>, HeaderMedia<'a>)>,
+) {
     use wa::message::interactive_message::header::Media;
     use wa::message::interactive_message::InteractiveMessage as Payload;
     match m.header.as_option().and_then(|h| h.media.as_ref()) {
@@ -346,7 +482,10 @@ fn interactive_media<'a>(m: &'a wa::message::InteractiveMessage, card: Option<u3
     }
 }
 
-fn template_media<'a>(t: &'a wa::message::TemplateMessage, out: &mut Vec<(Option<u32>, HeaderMedia<'a>)>) {
+fn template_media<'a>(
+    t: &'a wa::message::TemplateMessage,
+    out: &mut Vec<(Option<u32>, HeaderMedia<'a>)>,
+) {
     use wa::message::template_message::hydrated_four_row_template::Title;
     use wa::message::template_message::Format;
     let hydrated = t.hydrated_template.as_option().or(match &t.format {
@@ -381,7 +520,11 @@ pub fn header_media(base: &wa::Message) -> Vec<(Option<u32>, HeaderMedia<'_>)> {
         interactive_media(m, None, &mut out);
     } else if let Some(t) = base.template_message.as_option() {
         template_media(t, &mut out);
-    } else if let Some(t) = base.highly_structured_message.as_option().and_then(|h| h.hydrated_hsm.as_option()) {
+    } else if let Some(t) = base
+        .highly_structured_message
+        .as_option()
+        .and_then(|h| h.hydrated_hsm.as_option())
+    {
         template_media(t, &mut out);
     }
     out
@@ -399,9 +542,17 @@ pub fn answer_text(base: &wa::Message) -> Option<String> {
         s(&l.title).to_string()
     } else if let Some(t) = base.template_button_reply_message.as_option() {
         let text = s(&t.selected_display_text);
-        if text.is_empty() { s(&t.selected_id) } else { text }.to_string()
+        if text.is_empty() {
+            s(&t.selected_id)
+        } else {
+            text
+        }
+        .to_string()
     } else if let Some(r) = base.interactive_response_message.as_option() {
-        r.body.as_option().map(|b| s(&b.text).to_string()).unwrap_or_default()
+        r.body
+            .as_option()
+            .map(|b| s(&b.text).to_string())
+            .unwrap_or_default()
     } else {
         return None;
     };
@@ -435,12 +586,27 @@ pub fn pick(options: &[Opt], picks: &[String]) -> Result<Vec<usize>, String> {
         let p = p.trim().trim_end_matches('.');
         let found = match p.parse::<usize>() {
             Ok(n) if n >= 1 && n <= options.len() => Some(n - 1),
-            Ok(n) => return Err(format!("no option {n}: this message has options 1 to {}", options.len())),
-            Err(_) => options.iter().position(|o| o.text.trim().eq_ignore_ascii_case(p) || o.text.trim().to_lowercase() == p.to_lowercase()),
+            Ok(n) => {
+                return Err(format!(
+                    "no option {n}: this message has options 1 to {}",
+                    options.len()
+                ))
+            }
+            Err(_) => options.iter().position(|o| {
+                o.text.trim().eq_ignore_ascii_case(p)
+                    || o.text.trim().to_lowercase() == p.to_lowercase()
+            }),
         };
         let Some(i) = found else {
-            let all: Vec<String> = options.iter().enumerate().map(|(i, o)| format!("{}. {}", i + 1, o.text)).collect();
-            return Err(format!("no option \"{p}\". The options are: {}", all.join("; ")));
+            let all: Vec<String> = options
+                .iter()
+                .enumerate()
+                .map(|(i, o)| format!("{}. {}", i + 1, o.text))
+                .collect();
+            return Err(format!(
+                "no option \"{p}\". The options are: {}",
+                all.join("; ")
+            ));
         };
         if !out.contains(&i) {
             out.push(i);
@@ -525,7 +691,9 @@ pub fn hex(bytes: &[u8]) -> String {
 }
 
 pub fn unhex(text: &str) -> Vec<u8> {
-    (0..text.len() / 2).filter_map(|i| u8::from_str_radix(text.get(i * 2..i * 2 + 2)?, 16).ok()).collect()
+    (0..text.len() / 2)
+        .filter_map(|i| u8::from_str_radix(text.get(i * 2..i * 2 + 2)?, 16).ok())
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -573,7 +741,10 @@ mod tests {
                 name: Some("Where to eat?".into()),
                 options: ["Pizza", "Sushi"]
                     .iter()
-                    .map(|n| wa::message::poll_creation_message::Option { option_name: Some(n.to_string()), ..Default::default() })
+                    .map(|n| wa::message::poll_creation_message::Option {
+                        option_name: Some(n.to_string()),
+                        ..Default::default()
+                    })
                     .collect(),
                 selectable_options_count: Some(count),
                 ..Default::default()
@@ -587,17 +758,22 @@ mod tests {
         let (text, c) = offer(&poll_msg(1)).unwrap();
         assert_eq!(text, "[poll] Where to eat? (pick one)\n1. Pizza\n2. Sushi");
         assert_eq!((c.kind.as_str(), c.max, c.options.len()), ("poll", 1, 2));
-        assert!(offer(&poll_msg(0)).unwrap().0.starts_with("[poll] Where to eat? (pick any)"));
+        assert!(offer(&poll_msg(0))
+            .unwrap()
+            .0
+            .starts_with("[poll] Where to eat? (pick any)"));
     }
 
     #[test]
     fn buttons_and_their_answer() {
         let b = |id: &str, text: &str| wa::message::buttons_message::Button {
             button_id: Some(id.into()),
-            button_text: buffa::MessageField::some(wa::message::buttons_message::button::ButtonText {
-                display_text: Some(text.into()),
-                ..Default::default()
-            }),
+            button_text: buffa::MessageField::some(
+                wa::message::buttons_message::button::ButtonText {
+                    display_text: Some(text.into()),
+                    ..Default::default()
+                },
+            ),
             ..Default::default()
         };
         let m = wa::Message {
@@ -619,7 +795,10 @@ mod tests {
         let a = answer(&c, 1, "ABC", false);
         let r = a.buttons_response_message.as_option().unwrap();
         assert_eq!(r.selected_button_id.as_deref(), Some("n"));
-        assert_eq!(r.context_info.as_option().unwrap().stanza_id.as_deref(), Some("ABC"));
+        assert_eq!(
+            r.context_info.as_option().unwrap().stanza_id.as_deref(),
+            Some("ABC")
+        );
         assert_eq!(r.context_info.as_option().unwrap().participant, None);
         assert_eq!(answer_text(&a).as_deref(), Some("[chose] No"));
     }
@@ -637,40 +816,73 @@ mod tests {
                 title: Some("Menu".into()),
                 button_text: Some("Open".into()),
                 sections: vec![
-                    wa::message::list_message::Section { title: Some("Food".into()), rows: vec![row("p", "Pizza", "hot")], ..Default::default() },
-                    wa::message::list_message::Section { title: Some("Drinks".into()), rows: vec![row("t", "Tea", "")], ..Default::default() },
+                    wa::message::list_message::Section {
+                        title: Some("Food".into()),
+                        rows: vec![row("p", "Pizza", "hot")],
+                        ..Default::default()
+                    },
+                    wa::message::list_message::Section {
+                        title: Some("Drinks".into()),
+                        rows: vec![row("t", "Tea", "")],
+                        ..Default::default()
+                    },
                 ],
                 ..Default::default()
             }),
             ..Default::default()
         };
         let (text, c) = offer(&m).unwrap();
-        assert_eq!(text, "Menu\n[list] Open\nFood:\n1. Pizza — hot\nDrinks:\n2. Tea");
+        assert_eq!(
+            text,
+            "Menu\n[list] Open\nFood:\n1. Pizza — hot\nDrinks:\n2. Tea"
+        );
         let a = answer(&c, 1, "ID", true);
         let r = a.list_response_message.as_option().unwrap();
-        assert_eq!(r.single_select_reply.as_option().unwrap().selected_row_id.as_deref(), Some("t"));
+        assert_eq!(
+            r.single_select_reply
+                .as_option()
+                .unwrap()
+                .selected_row_id
+                .as_deref(),
+            Some("t")
+        );
         assert_eq!(answer_text(&a).as_deref(), Some("[chose] Tea"));
     }
 
     #[test]
     fn native_flow_buttons_links_and_rows() {
         use wa::message::interactive_message as im;
-        let btn = |name: &str, params: serde_json::Value| im::native_flow_message::NativeFlowButton {
-            name: Some(name.into()),
-            button_params_json: Some(params.to_string()),
-            ..Default::default()
-        };
+        let btn =
+            |name: &str, params: serde_json::Value| im::native_flow_message::NativeFlowButton {
+                name: Some(name.into()),
+                button_params_json: Some(params.to_string()),
+                ..Default::default()
+            };
         let m = wa::Message {
             interactive_message: buffa::MessageField::some(wa::message::InteractiveMessage {
-                body: buffa::MessageField::some(im::Body { text: Some("How can we help?".into()), ..Default::default() }),
-                interactive_message: Some(im::InteractiveMessage::NativeFlowMessage(Box::new(im::NativeFlowMessage {
-                    buttons: vec![
-                        btn("quick_reply", serde_json::json!({"display_text": "Track order", "id": "track"})),
-                        btn("cta_url", serde_json::json!({"display_text": "Site", "url": "https://example.com"})),
-                        btn("single_select", serde_json::json!({"title": "More", "sections": [{"title": "Help", "rows": [{"title": "Refund", "id": "refund", "description": "money back"}]}]})),
-                    ],
+                body: buffa::MessageField::some(im::Body {
+                    text: Some("How can we help?".into()),
                     ..Default::default()
-                }))),
+                }),
+                interactive_message: Some(im::InteractiveMessage::NativeFlowMessage(Box::new(
+                    im::NativeFlowMessage {
+                        buttons: vec![
+                            btn(
+                                "quick_reply",
+                                serde_json::json!({"display_text": "Track order", "id": "track"}),
+                            ),
+                            btn(
+                                "cta_url",
+                                serde_json::json!({"display_text": "Site", "url": "https://example.com"}),
+                            ),
+                            btn(
+                                "single_select",
+                                serde_json::json!({"title": "More", "sections": [{"title": "Help", "rows": [{"title": "Refund", "id": "refund", "description": "money back"}]}]}),
+                            ),
+                        ],
+                        ..Default::default()
+                    },
+                ))),
                 ..Default::default()
             }),
             ..Default::default()
@@ -681,7 +893,15 @@ mod tests {
             "How can we help?\n[buttons]\n1. Track order\n[list] More\nHelp:\n2. Refund — money back\n- Site: https://example.com"
         );
         let quick = answer(&c, 0, "ID", false);
-        assert_eq!(quick.template_button_reply_message.as_option().unwrap().selected_id.as_deref(), Some("track"));
+        assert_eq!(
+            quick
+                .template_button_reply_message
+                .as_option()
+                .unwrap()
+                .selected_id
+                .as_deref(),
+            Some("track")
+        );
         let row = answer(&c, 1, "ID", false);
         assert_eq!(answer_text(&row).as_deref(), Some("[chose] Refund"));
         assert!(row.interactive_response_message.is_set());
@@ -690,23 +910,39 @@ mod tests {
     #[test]
     fn header_pictures_are_found() {
         use wa::message::interactive_message as im;
-        let img = || Box::new(wa::message::ImageMessage { mimetype: Some("image/jpeg".into()), ..Default::default() });
+        let img = || {
+            Box::new(wa::message::ImageMessage {
+                mimetype: Some("image/jpeg".into()),
+                ..Default::default()
+            })
+        };
         let card = || wa::message::InteractiveMessage {
-            header: buffa::MessageField::some(im::Header { media: Some(im::header::Media::ImageMessage(img())), ..Default::default() }),
+            header: buffa::MessageField::some(im::Header {
+                media: Some(im::header::Media::ImageMessage(img())),
+                ..Default::default()
+            }),
             ..Default::default()
         };
         let carousel = wa::Message {
             interactive_message: buffa::MessageField::some(wa::message::InteractiveMessage {
-                interactive_message: Some(im::InteractiveMessage::CarouselMessage(Box::new(im::CarouselMessage {
-                    cards: vec![card(), card()],
-                    ..Default::default()
-                }))),
+                interactive_message: Some(im::InteractiveMessage::CarouselMessage(Box::new(
+                    im::CarouselMessage {
+                        cards: vec![card(), card()],
+                        ..Default::default()
+                    },
+                ))),
                 ..Default::default()
             }),
             ..Default::default()
         };
         let found = header_media(&carousel);
-        assert_eq!(found.iter().map(|(c, m)| (*c, m.kind())).collect::<Vec<_>>(), vec![(Some(0), "image"), (Some(1), "image")]);
+        assert_eq!(
+            found
+                .iter()
+                .map(|(c, m)| (*c, m.kind()))
+                .collect::<Vec<_>>(),
+            vec![(Some(0), "image"), (Some(1), "image")]
+        );
         let buttons = wa::Message {
             buttons_message: buffa::MessageField::some(wa::message::ButtonsMessage {
                 header: Some(wa::message::buttons_message::Header::ImageMessage(img())),

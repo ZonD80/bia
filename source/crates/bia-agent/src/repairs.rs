@@ -10,28 +10,33 @@ pub const CH_STATE: &str = "state";
 const SEEN: &str = "repairs.seen";
 
 pub fn start(state: PathBuf, con: Arc<Console>) {
-    let _ = std::thread::Builder::new().name("repairs".into()).spawn(move || loop {
-        if let Some(text) = check(&state) {
-            con.push_inbound(
-                Inbound {
-                    identity: crate::tools::ID_SYSTEM.into(),
-                    channel: CH_STATE.into(),
-                    issued: crate::clock::now(),
-                    id: String::new(),
-                    text,
-                    sender: String::new(),
-                    group: false,
-                }
-                .ensure_id(),
-            );
-        }
-        std::thread::sleep(Duration::from_secs(30));
-    });
+    let _ = std::thread::Builder::new()
+        .name("repairs".into())
+        .spawn(move || loop {
+            if let Some(text) = check(&state) {
+                con.push_inbound(
+                    Inbound {
+                        identity: crate::tools::ID_SYSTEM.into(),
+                        channel: CH_STATE.into(),
+                        issued: crate::clock::now(),
+                        id: String::new(),
+                        text,
+                        sender: String::new(),
+                        group: false,
+                    }
+                    .ensure_id(),
+                );
+            }
+            std::thread::sleep(Duration::from_secs(30));
+        });
 }
 
 /// New repairs since the last look → the notice.
 fn check(state: &Path) -> Option<String> {
-    let seen = std::fs::read_to_string(state.join(SEEN)).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+    let seen = std::fs::read_to_string(state.join(SEEN))
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(0);
     let (lines, at) = bia_mcp::statefile::repairs_since(state, seen);
     if at != seen {
         let _ = std::fs::write(state.join(SEEN), at.to_string());

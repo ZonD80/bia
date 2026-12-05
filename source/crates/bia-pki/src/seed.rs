@@ -106,16 +106,38 @@ mod tests {
         let (_, x) = x509_parser::parse_x509_certificate(der.as_ref()).unwrap();
         let san = format!("{:?}", x.subject_alternative_name().unwrap().unwrap().value);
         assert!(san.contains("bia.example.com"), "{san}");
-        assert!(san.contains("203.0.113.7") || san.contains("[203, 0, 113, 7]"), "{san}");
+        assert!(
+            san.contains("203.0.113.7") || san.contains("[203, 0, 113, 7]"),
+            "{san}"
+        );
         // the extras survive a reissue for LAN addresses
-        assert!(pki.ensure_server_sans(&["10.0.0.5".parse().unwrap()]).unwrap());
+        assert!(pki
+            .ensure_server_sans(&["10.0.0.5".parse().unwrap()])
+            .unwrap());
         let pem = std::fs::read_to_string(pki.server_cert_path()).unwrap();
         let der = crate::pem_to_cert_ders(&pem).unwrap().remove(0);
         let (_, x) = x509_parser::parse_x509_certificate(der.as_ref()).unwrap();
         let san = format!("{:?}", x.subject_alternative_name().unwrap().unwrap().value);
         assert!(san.contains("bia.example.com"), "{san}");
-        assert!(!pki.ensure_server_sans(&["10.0.0.5".parse().unwrap()]).unwrap(), "stable");
-        assert!(seed(&files, &SeedOptions { names: vec![], ips: vec![], root: RootSeed::Generate, root_from: vec![], agent_name: None }).is_err(), "never over an existing CA");
+        assert!(
+            !pki.ensure_server_sans(&["10.0.0.5".parse().unwrap()])
+                .unwrap(),
+            "stable"
+        );
+        assert!(
+            seed(
+                &files,
+                &SeedOptions {
+                    names: vec![],
+                    ips: vec![],
+                    root: RootSeed::Generate,
+                    root_from: vec![],
+                    agent_name: None
+                }
+            )
+            .is_err(),
+            "never over an existing CA"
+        );
         let _ = std::fs::remove_dir_all(&files);
     }
 }

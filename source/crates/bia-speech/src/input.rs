@@ -94,17 +94,40 @@ pub fn check(item: &str) -> Result<(), String> {
                 _ => false,
             }
         });
-        return if found { Ok(()) } else { Err(format!("no keyboard layout {item} (xkb {layout}{})", if variant.is_empty() { String::new() } else { format!("({variant})") })) };
+        return if found {
+            Ok(())
+        } else {
+            Err(format!(
+                "no keyboard layout {item} (xkb {layout}{})",
+                if variant.is_empty() {
+                    String::new()
+                } else {
+                    format!("({variant})")
+                }
+            ))
+        };
     }
     let dir = Path::new("/usr/share/fcitx5/inputmethod");
     if !dir.is_dir() || dir.join(format!("{item}.conf")).is_file() {
         return Ok(());
     }
     let mut have: Vec<String> = std::fs::read_dir(dir)
-        .map(|d| d.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".conf").map(str::to_string)).collect())
+        .map(|d| {
+            d.flatten()
+                .filter_map(|e| {
+                    e.file_name()
+                        .to_str()?
+                        .strip_suffix(".conf")
+                        .map(str::to_string)
+                })
+                .collect()
+        })
         .unwrap_or_default();
     have.sort();
-    Err(format!("no input method {item}; installed: {}, or keyboard-<layout>[-<variant>]", have.join(", ")))
+    Err(format!(
+        "no input method {item}; installed: {}, or keyboard-<layout>[-<variant>]",
+        have.join(", ")
+    ))
 }
 
 /// Top-bar label: the script's own sign for CJK, else the language code.
@@ -119,7 +142,9 @@ fn label(code: &str) -> String {
 
 /// Inputs `r` needs, default language first: (fcitx5 item, label).
 pub fn wanted(r: &Registry) -> Vec<(String, String)> {
-    let langs = std::iter::once(&r.default_lang).chain(&r.enabled).chain(r.voice.keys());
+    let langs = std::iter::once(&r.default_lang)
+        .chain(&r.enabled)
+        .chain(r.voice.keys());
     let mut out: Vec<(String, String)> = Vec::new();
     for code in langs {
         if let Some(item) = for_lang(r, code) {
@@ -135,7 +160,12 @@ pub fn wanted(r: &Registry) -> Vec<(String, String)> {
 fn managed(old: Option<&Registry>, new: &Registry) -> BTreeSet<String> {
     let mut m: BTreeSet<String> = DEFAULTS.iter().map(|(_, i)| i.to_string()).collect();
     for r in old.into_iter().chain([new]) {
-        m.extend(r.input.values().filter(|i| !i.is_empty() && *i != BASE).cloned());
+        m.extend(
+            r.input
+                .values()
+                .filter(|i| !i.is_empty() && *i != BASE)
+                .cloned(),
+        );
     }
     m
 }
@@ -148,8 +178,14 @@ pub fn affects(old: &Registry, new: &Registry) -> bool {
 /// fcitx5's config directory (or $BIA_FCITX5_DIR). bia-session creates it. Unit tests
 /// never reach a real one.
 pub fn dir() -> PathBuf {
-    let real = if cfg!(test) { "/nonexistent/fcitx5" } else { "/root/.config/fcitx5" };
-    std::env::var("BIA_FCITX5_DIR").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(real))
+    let real = if cfg!(test) {
+        "/nonexistent/fcitx5"
+    } else {
+        "/root/.config/fcitx5"
+    };
+    std::env::var("BIA_FCITX5_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(real))
 }
 
 /// Bring fcitx5's profile in line with the registry and reload fcitx5. `old` names the
@@ -177,7 +213,9 @@ fn item_names(profile: &str) -> Vec<String> {
     let mut item = false;
     for l in profile.lines().map(str::trim) {
         if l.starts_with('[') {
-            item = l.strip_prefix("[Groups/0/Items/").is_some_and(|r| r.trim_end_matches(']').parse::<u32>().is_ok());
+            item = l
+                .strip_prefix("[Groups/0/Items/")
+                .is_some_and(|r| r.trim_end_matches(']').parse::<u32>().is_ok());
         } else if let Some(n) = l.strip_prefix("Name=").filter(|_| item) {
             out.push(n.to_string());
         }
@@ -187,7 +225,11 @@ fn item_names(profile: &str) -> Vec<String> {
 
 /// Rewrite `profile` and `bia-labels` (read by /usr/local/sbin/bia-im). True when the
 /// profile changed.
-pub fn apply(dir: &Path, want: &[(String, String)], managed: &BTreeSet<String>) -> Result<bool, String> {
+pub fn apply(
+    dir: &Path,
+    want: &[(String, String)],
+    managed: &BTreeSet<String>,
+) -> Result<bool, String> {
     let path = dir.join("profile");
     let old = std::fs::read_to_string(&path).unwrap_or_default();
     let new = profile(&old, want, managed);
@@ -222,7 +264,10 @@ fn profile(old: &str, want: &[(String, String)], managed: &BTreeSet<String>) -> 
             s.1.push(line.to_string());
         }
     }
-    let is_item = |h: &str| h.strip_prefix("Groups/0/Items/").is_some_and(|n| n.parse::<u32>().is_ok());
+    let is_item = |h: &str| {
+        h.strip_prefix("Groups/0/Items/")
+            .is_some_and(|n| n.parse::<u32>().is_ok())
+    };
     let item_name = |body: &[String]| {
         body.iter()
             .find_map(|l| l.trim().strip_prefix("Name="))
@@ -236,7 +281,12 @@ fn profile(old: &str, want: &[(String, String)], managed: &BTreeSet<String>) -> 
         .filter(|(n, _)| !n.is_empty())
         .filter(|(n, _)| *n == BASE || !managed.contains(n) || want.iter().any(|(w, _)| w == n))
         .collect();
-    let fresh = |n: &str| (n.to_string(), vec![format!("Name={n}"), "Layout=".to_string(), String::new()]);
+    let fresh = |n: &str| {
+        (
+            n.to_string(),
+            vec![format!("Name={n}"), "Layout=".to_string(), String::new()],
+        )
+    };
     if !items.iter().any(|(n, _)| n == BASE) {
         items.insert(0, fresh(BASE));
     }
@@ -263,7 +313,9 @@ fn profile(old: &str, want: &[(String, String)], managed: &BTreeSet<String>) -> 
             out.push_str("# Group Name\nName=Default\n# Layout\nDefault Layout=us\n");
         }
         if !has_default {
-            out.push_str(&format!("# Default Input Method\nDefaultIM={default_im}\n\n"));
+            out.push_str(&format!(
+                "# Default Input Method\nDefaultIM={default_im}\n\n"
+            ));
         }
         for (i, (_, b)) in items.iter().enumerate() {
             out.push_str(&format!("[Groups/0/Items/{i}]\n"));
@@ -313,8 +365,17 @@ fn reload(items: &[String]) {
     }
     let mut args: Vec<String> = vec![format!("--address=unix:path={bus}"), "--timeout=5".into()];
     args.extend(
-        ["call", "org.fcitx.Fcitx5", "/controller", "org.fcitx.Fcitx.Controller1", "SetInputMethodGroupInfo", "ssa(ss)", "Default", "us"]
-            .map(String::from),
+        [
+            "call",
+            "org.fcitx.Fcitx5",
+            "/controller",
+            "org.fcitx.Fcitx.Controller1",
+            "SetInputMethodGroupInfo",
+            "ssa(ss)",
+            "Default",
+            "us",
+        ]
+        .map(String::from),
     );
     args.push(items.len().to_string());
     for i in items {
@@ -329,7 +390,13 @@ fn reload(items: &[String]) {
         .output();
     match r {
         Ok(o) if o.status.success() => {}
-        Ok(o) => crate::diag::log("input", format!("fcitx5 update: {}", String::from_utf8_lossy(&o.stderr).trim())),
+        Ok(o) => crate::diag::log(
+            "input",
+            format!(
+                "fcitx5 update: {}",
+                String::from_utf8_lossy(&o.stderr).trim()
+            ),
+        ),
         Err(e) => crate::diag::log("input", format!("busctl: {e}")),
     }
 }
@@ -339,17 +406,27 @@ mod tests {
     use super::*;
 
     fn names(p: &str) -> Vec<String> {
-        p.lines().filter_map(|l| l.strip_prefix("Name=")).filter(|n| *n != "Default").map(str::to_string).collect()
+        p.lines()
+            .filter_map(|l| l.strip_prefix("Name="))
+            .filter(|n| *n != "Default")
+            .map(str::to_string)
+            .collect()
     }
 
     #[test]
     fn follows_the_registry() {
         let mut r = Registry::default();
-        assert!(wanted(&r).is_empty(), "English needs nothing beyond the base keyboard");
+        assert!(
+            wanted(&r).is_empty(),
+            "English needs nothing beyond the base keyboard"
+        );
         r.default_lang = "ru".into();
         r.enabled = vec!["ru".into(), "en".into(), "zh".into(), "de".into()];
         r.voice.insert("ja".into(), "x".into());
-        let w: Vec<String> = wanted(&r).into_iter().map(|(i, l)| format!("{i}={l}")).collect();
+        let w: Vec<String> = wanted(&r)
+            .into_iter()
+            .map(|(i, l)| format!("{i}={l}"))
+            .collect();
         assert_eq!(w, ["keyboard-ru=RU", "pinyin=中", "anthy=あ"]);
         r.input.insert("de".into(), "keyboard-de".into());
         r.input.insert("zh".into(), String::new());
@@ -364,7 +441,11 @@ mod tests {
         r.enabled = vec!["en".into(), "ru".into()];
         let want = wanted(&r);
         let p = profile(shipped, &want, &managed(None, &r));
-        assert_eq!(names(&p), ["keyboard-us", "keyboard-us-dvorak", "keyboard-ru"], "hangul dropped, hand-added kept");
+        assert_eq!(
+            names(&p),
+            ["keyboard-us", "keyboard-us-dvorak", "keyboard-ru"],
+            "hangul dropped, hand-added kept"
+        );
         assert_eq!(item_names(&p), names(&p));
         assert!(p.contains("DefaultIM=keyboard-ru\n"));
         assert!(p.contains("[Groups/0/Items/2]\nName=keyboard-ru\n"));
@@ -378,7 +459,10 @@ mod tests {
         let p2 = profile(&p, &wanted(&old), &managed(None, &old));
         assert!(names(&p2).contains(&"keyboard-de".to_string()));
         let p3 = profile(&p2, &want, &managed(Some(&old), &r));
-        assert_eq!(names(&p3), ["keyboard-us", "keyboard-us-dvorak", "keyboard-ru"]);
+        assert_eq!(
+            names(&p3),
+            ["keyboard-us", "keyboard-us-dvorak", "keyboard-ru"]
+        );
 
         let empty = profile("", &want, &managed(None, &r));
         assert_eq!(names(&empty), ["keyboard-us", "keyboard-ru"]);
@@ -390,8 +474,15 @@ mod tests {
     #[ignore]
     fn defaults_exist() {
         assert!(check("keyboard-de").is_ok() && check("keyboard-ru-phonetic").is_ok());
-        assert!(check("keyboard-xx").is_err() && check("keyboard-ru-nope").is_err() && check("nope").is_err());
-        let bad: Vec<String> = DEFAULTS.iter().filter_map(|(c, i)| check(i).err().map(|e| format!("{c}: {e}"))).collect();
+        assert!(
+            check("keyboard-xx").is_err()
+                && check("keyboard-ru-nope").is_err()
+                && check("nope").is_err()
+        );
+        let bad: Vec<String> = DEFAULTS
+            .iter()
+            .filter_map(|(c, i)| check(i).err().map(|e| format!("{c}: {e}")))
+            .collect();
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
@@ -405,7 +496,10 @@ mod tests {
         let want = wanted(&r);
         assert!(apply(&d, &want, &managed(None, &r)).unwrap());
         assert!(!apply(&d, &want, &managed(None, &r)).unwrap());
-        assert_eq!(std::fs::read_to_string(d.join("bia-labels")).unwrap(), "keyboard-us EN\nhangul 한\n");
+        assert_eq!(
+            std::fs::read_to_string(d.join("bia-labels")).unwrap(),
+            "keyboard-us EN\nhangul 한\n"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 }

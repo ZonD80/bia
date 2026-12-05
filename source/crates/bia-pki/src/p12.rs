@@ -231,7 +231,12 @@ fn der(b: &[u8]) -> Result<(u8, &[u8], &[u8])> {
             if b.len() < 2 + k {
                 return Err(anyhow!("p12: truncated"));
             }
-            (b[2..2 + k].iter().fold(0usize, |a, x| (a << 8) | *x as usize), 2 + k)
+            (
+                b[2..2 + k]
+                    .iter()
+                    .fold(0usize, |a, x| (a << 8) | *x as usize),
+                2 + k,
+            )
         }
         _ => return Err(anyhow!("p12: unsupported length")),
     };
@@ -256,7 +261,10 @@ fn items(b: &[u8]) -> Result<Vec<(u8, &[u8])>> {
 fn want<'a>(v: &[(u8, &'a [u8])], i: usize, tag: u8) -> Result<&'a [u8]> {
     match v.get(i) {
         Some((t, c)) if *t == tag => Ok(c),
-        other => Err(anyhow!("p12: unexpected structure (item {i}: want tag {tag:#x}, found {:?})", other.map(|(t, _)| *t))),
+        other => Err(anyhow!(
+            "p12: unexpected structure (item {i}: want tag {tag:#x}, found {:?})",
+            other.map(|(t, _)| *t)
+        )),
     }
 }
 
@@ -269,7 +277,9 @@ fn uint(c: &[u8]) -> u32 {
 }
 
 fn unshroud(epki: &[u8], password: &str) -> Result<Vec<u8>> {
-    let unsupported = || anyhow!("this .p12 uses an older encryption (not PBES2/AES-256); export the certificate and key as PEM instead");
+    let unsupported = || {
+        anyhow!("this .p12 uses an older encryption (not PBES2/AES-256); export the certificate and key as PEM instead")
+    };
     let top = items(epki)?;
     let alg = items(want(&top, 0, 0x30)?)?;
     if !oid_is(want(&alg, 0, 0x06)?, PBES2) {
@@ -283,7 +293,13 @@ fn unshroud(epki: &[u8], password: &str) -> Result<Vec<u8>> {
     let kp = items(want(&kdf, 1, 0x30)?)?;
     let salt = want(&kp, 0, 0x04)?;
     let iter = uint(want(&kp, 1, 0x02)?).max(1);
-    let prf_sha256 = kp.iter().skip(2).any(|(t, c)| *t == 0x30 && items(c).ok().and_then(|x| x.first().map(|(_, o)| oid_is(o, HMAC_SHA256))).unwrap_or(false));
+    let prf_sha256 = kp.iter().skip(2).any(|(t, c)| {
+        *t == 0x30
+            && items(c)
+                .ok()
+                .and_then(|x| x.first().map(|(_, o)| oid_is(o, HMAC_SHA256)))
+                .unwrap_or(false)
+    });
     if !prf_sha256 {
         return Err(unsupported());
     }
@@ -294,7 +310,13 @@ fn unshroud(epki: &[u8], password: &str) -> Result<Vec<u8>> {
     let iv = want(&cipher, 1, 0x04)?;
     let ct = want(&top, 1, 0x04)?;
     let mut key = [0u8; 32];
-    ring::pbkdf2::derive(ring::pbkdf2::PBKDF2_HMAC_SHA256, NonZeroU32::new(iter).unwrap(), salt, password.as_bytes(), &mut key);
+    ring::pbkdf2::derive(
+        ring::pbkdf2::PBKDF2_HMAC_SHA256,
+        NonZeroU32::new(iter).unwrap(),
+        salt,
+        password.as_bytes(),
+        &mut key,
+    );
     let iv: [u8; 16] = iv.try_into().map_err(|_| anyhow!("p12: bad iv"))?;
     cbc::Decryptor::<aes::Aes256>::new(&key.into(), &iv.into())
         .decrypt_padded_vec_mut::<Pkcs7>(ct)
@@ -308,7 +330,9 @@ pub fn parse(p12: &[u8], password: &str) -> Result<(Vec<u8>, Vec<Vec<u8>>)> {
     let pfx = items(pfx)?;
     let ci = items(want(&pfx, 1, 0x30)?)?;
     if !oid_is(want(&ci, 0, 0x06)?, DATA) {
-        return Err(anyhow!("this .p12 is not password-integrity PKCS#12 data; export PEM instead"));
+        return Err(anyhow!(
+            "this .p12 is not password-integrity PKCS#12 data; export PEM instead"
+        ));
     }
     let auth_safe = want(&items(want(&ci, 1, 0xa0)?)?, 0, 0x04)?;
     if let Some((0x30, mac_data)) = pfx.get(2).copied() {
@@ -320,8 +344,12 @@ pub fn parse(p12: &[u8], password: &str) -> Result<(Vec<u8>, Vec<Vec<u8>>)> {
             let salt = want(&md, 1, 0x04)?;
             let iter = md.get(2).map(|(_, c)| uint(c)).unwrap_or(1).max(1);
             let key = p12_kdf(password, salt, 3, iter, 32);
-            ring::hmac::verify(&ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &key), auth_safe, mac)
-                .map_err(|_| anyhow!("wrong .p12 password"))?;
+            ring::hmac::verify(
+                &ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &key),
+                auth_safe,
+                mac,
+            )
+            .map_err(|_| anyhow!("wrong .p12 password"))?;
         }
     }
     let mut key = None;
@@ -334,7 +362,9 @@ pub fn parse(p12: &[u8], password: &str) -> Result<(Vec<u8>, Vec<Vec<u8>>)> {
         }
         let ci = items(content_info)?;
         if !oid_is(want(&ci, 0, 0x06)?, DATA) {
-            return Err(anyhow!("this .p12 encrypts its certificates (an older format); export PEM instead"));
+            return Err(anyhow!(
+                "this .p12 encrypts its certificates (an older format); export PEM instead"
+            ));
         }
         let octets = want(&items(want(&ci, 1, 0xa0)?)?, 0, 0x04)?;
         // SafeContents: a SEQUENCE of bags
@@ -354,7 +384,10 @@ pub fn parse(p12: &[u8], password: &str) -> Result<(Vec<u8>, Vec<Vec<u8>>)> {
             }
         }
     }
-    Ok((key.ok_or_else(|| anyhow!("the .p12 holds no private key"))?, certs))
+    Ok((
+        key.ok_or_else(|| anyhow!("the .p12 holds no private key"))?,
+        certs,
+    ))
 }
 
 #[cfg(test)]
@@ -364,12 +397,18 @@ mod read_tests {
     #[test]
     fn reads_what_it_writes() {
         let key = rcgen::KeyPair::generate().unwrap();
-        let cert = rcgen::CertificateParams::new(vec!["x".into()]).unwrap().self_signed(&key).unwrap();
+        let cert = rcgen::CertificateParams::new(vec!["x".into()])
+            .unwrap()
+            .self_signed(&key)
+            .unwrap();
         let ca = b"\x30\x03\x02\x01\x05".to_vec();
         let p = build(cert.der(), &key.serialize_der(), &[&ca], "me", "12345678").unwrap();
         let (k, certs) = parse(&p, "12345678").unwrap();
         assert_eq!(k, key.serialize_der());
         assert_eq!(certs, vec![cert.der().to_vec(), ca]);
-        assert!(parse(&p, "wrong").unwrap_err().to_string().contains("wrong .p12 password"));
+        assert!(parse(&p, "wrong")
+            .unwrap_err()
+            .to_string()
+            .contains("wrong .p12 password"));
     }
 }

@@ -7,10 +7,10 @@
 use bia_deploy::chatgpt::{self, ChatGptAuth};
 use bia_deploy::hf::{self, HfModel, HfRepo};
 use bia_deploy::{
-    default_model, filter_models, is_deepseek_or_qwen_key, list_models, list_removable, probe_key,
-    starting_model,
-    parse_progress, provider_for_key, test_model, write_stick, KEY_GUIDES, KEY_STEPS, PROVIDERS, CloudModel, DiskInfo, FlashOptions, FmmInput,
-    LocalFiles, LOCAL_FILES_NAME, LOCAL_FMM_CANDIDATES,
+    default_model, filter_models, is_deepseek_or_qwen_key, list_models, list_removable,
+    parse_progress, probe_key, provider_for_key, starting_model, test_model, write_stick,
+    CloudModel, DiskInfo, FlashOptions, FmmInput, LocalFiles, KEY_GUIDES, KEY_STEPS,
+    LOCAL_FILES_NAME, LOCAL_FMM_CANDIDATES, PROVIDERS,
 };
 use eframe::egui;
 use std::path::PathBuf;
@@ -22,7 +22,6 @@ mod gui_server;
 const ACCENT: egui::Color32 = egui::Color32::from_rgb(38, 92, 160);
 const GOOD: egui::Color32 = egui::Color32::from_rgb(40, 160, 70);
 const DANGER: egui::Color32 = egui::Color32::from_rgb(190, 50, 45);
-
 
 fn main() -> eframe::Result<()> {
     let opts = eframe::NativeOptions {
@@ -59,7 +58,10 @@ enum NetMsg {
     /// The latest bia release's OS manifest.
     Os(Result<bia_deploy::release::Manifest, String>),
     /// bia woke up on the model (its hello), for these settings; a renewed ChatGPT sign-in.
-    Verified(String, Result<(bia_deploy::Greeting, Option<ChatGptAuth>), String>),
+    Verified(
+        String,
+        Result<(bia_deploy::Greeting, Option<ChatGptAuth>), String>,
+    ),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -74,7 +76,11 @@ enum Page {
 enum Status {
     Idle,
     /// Current step; fraction and detail when the step reports a percentage.
-    Working { step: String, fraction: Option<f32>, detail: String },
+    Working {
+        step: String,
+        fraction: Option<f32>,
+        detail: String,
+    },
     Done,
     Failed(String),
 }
@@ -212,7 +218,10 @@ impl FlashApp {
         app.load_local_files();
         app.load_release();
         // BIA_DEPLOY_PAGE: open on another page (with BIA_DEPLOY_SHOT, for screenshots)
-        match std::env::var("BIA_DEPLOY_PAGE").unwrap_or_default().as_str() {
+        match std::env::var("BIA_DEPLOY_PAGE")
+            .unwrap_or_default()
+            .as_str()
+        {
             "where" => app.page = Page::Where,
             "stick" => app.page = Page::Stick,
             "server" => app.page = Page::Server,
@@ -411,7 +420,10 @@ impl FlashApp {
                     .unwrap_or_default();
                 Err(format!("ChatGPT sign-in crashed: {msg}"))
             });
-            eprintln!("chatgpt: sign-in finished: {:?}", r.as_ref().map(|a| &a.email));
+            eprintln!(
+                "chatgpt: sign-in finished: {:?}",
+                r.as_ref().map(|a| &a.email)
+            );
             let _ = tx.send(NetMsg::Signed(r));
         });
     }
@@ -516,13 +528,18 @@ impl FlashApp {
                         ui.label(egui::RichText::new(format!("bia:  {}", self.said)).italics());
                     }
                     ui.add_space(10.0);
-                    if ui.add_sized([160.0, 32.0], egui::Button::new("OK")).clicked() {
+                    if ui
+                        .add_sized([160.0, 32.0], egui::Button::new("OK"))
+                        .clicked()
+                    {
                         close = true;
                     }
                     ui.add_space(4.0);
                 });
             });
-        if close || ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape)) {
+        if close
+            || ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape))
+        {
             self.status = Status::Idle;
         }
     }
@@ -554,7 +571,10 @@ impl FlashApp {
                     return;
                 }
                 None => {
-                    self.fail(&format!("the bia system is not available yet: {}", self.os_note));
+                    self.fail(&format!(
+                        "the bia system is not available yet: {}",
+                        self.os_note
+                    ));
                     return;
                 }
             }
@@ -661,7 +681,9 @@ impl FlashApp {
                         opts.image_sha256 = Some(f.raw_sha256);
                     }
                     Err(e) => {
-                        let _ = tx.send(format!("error: could not download the bia system, nothing was written: {e:#}"));
+                        let _ = tx.send(format!(
+                            "error: could not download the bia system, nothing was written: {e:#}"
+                        ));
                         let _ = tx.send("__DONE__".into());
                         return;
                     }
@@ -695,7 +717,14 @@ impl FlashApp {
     }
     /// What `verified` compares: the settings that decide whether bia wakes up.
     fn fmm_sig(&self) -> String {
-        format!("{}|{}|{}|{}|{}", self.provider.trim(), self.api_key.trim(), self.model.trim(), self.base_url.trim(), self.chatgpt.as_ref().map_or("", |a| a.email.as_str()))
+        format!(
+            "{}|{}|{}|{}|{}",
+            self.provider.trim(),
+            self.api_key.trim(),
+            self.model.trim(),
+            self.base_url.trim(),
+            self.chatgpt.as_ref().map_or("", |a| a.email.as_str())
+        )
     }
 
     fn brain_ok(&self) -> bool {
@@ -746,13 +775,20 @@ impl FlashApp {
                 let (fill, text) = if i == at {
                     (ACCENT, egui::Color32::WHITE)
                 } else if i < at {
-                    (ui.visuals().widgets.inactive.bg_fill, ui.visuals().text_color())
+                    (
+                        ui.visuals().widgets.inactive.bg_fill,
+                        ui.visuals().text_color(),
+                    )
                 } else {
                     (egui::Color32::TRANSPARENT, ui.visuals().weak_text_color())
                 };
-                egui::Frame::none().fill(fill).rounding(12.0).inner_margin(egui::Margin::symmetric(12.0, 4.0)).show(ui, |ui| {
-                    ui.label(egui::RichText::new(format!("{}  {name}", i + 1)).color(text));
-                });
+                egui::Frame::none()
+                    .fill(fill)
+                    .rounding(12.0)
+                    .inner_margin(egui::Margin::symmetric(12.0, 4.0))
+                    .show(ui, |ui| {
+                        ui.label(egui::RichText::new(format!("{}  {name}", i + 1)).color(text));
+                    });
                 if i < 2 {
                     ui.label(egui::RichText::new("›").weak());
                 }
@@ -770,18 +806,28 @@ impl FlashApp {
             }
             Page::Server => {
                 if self.srv.at_start() && ui.button("‹  Back").clicked() {
-                    self.page = if self.srv.land && !self.brain_ok() { Page::Brain } else { Page::Where };
+                    self.page = if self.srv.land && !self.brain_ok() {
+                        Page::Brain
+                    } else {
+                        Page::Where
+                    };
                 }
                 self.server_page(ui);
             }
         }
         ui.add_space(14.0);
-        egui::CollapsingHeader::new(egui::RichText::new("Details").weak()).id_salt("details").show(ui, |ui| self.log_section(ui));
+        egui::CollapsingHeader::new(egui::RichText::new("Details").weak())
+            .id_salt("details")
+            .show(ui, |ui| self.log_section(ui));
     }
 
     fn brain_page(&mut self, ui: &mut egui::Ui) {
         card(ui, |ui| {
-            ui.label(egui::RichText::new("First, bia's brain").size(21.0).strong());
+            ui.label(
+                egui::RichText::new("First, bia's brain")
+                    .size(21.0)
+                    .strong(),
+            );
             ui.label(egui::RichText::new("bia thinks with a cloud AI model. Use your ChatGPT plan, or an API key from a model provider.").weak());
             ui.add_space(6.0);
             self.fmm_section(ui);
@@ -810,7 +856,10 @@ impl FlashApp {
             });
             self.bubble(ui);
             if let Some(e) = &self.verify_error {
-                ui.colored_label(ui.visuals().error_fg_color, format!("bia did not wake up: {e}"));
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    format!("bia did not wake up: {e}"),
+                );
             }
         } else if primary_button(ui, "Continue without a cloud AI  ›", true).clicked() {
             self.page = Page::Stick;
@@ -829,7 +878,11 @@ impl FlashApp {
         if ui.button("‹  Back").clicked() {
             self.page = Page::Brain;
         }
-        ui.label(egui::RichText::new("Where should bia live?").size(21.0).strong());
+        ui.label(
+            egui::RichText::new("Where should bia live?")
+                .size(21.0)
+                .strong(),
+        );
         ui.add_space(6.0);
         let full = ui.available_width();
         let wide = full > 560.0;
@@ -839,7 +892,10 @@ impl FlashApp {
         let mut choice = |ui: &mut egui::Ui, icon: &str, title: &str, text: &str, page: Page| {
             let r = egui::Frame::none()
                 .fill(ui.visuals().faint_bg_color)
-                .stroke(egui::Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color))
+                .stroke(egui::Stroke::new(
+                    1.0_f32,
+                    ui.visuals().widgets.noninteractive.bg_stroke.color,
+                ))
                 .rounding(16.0)
                 .inner_margin(egui::Margin::same(18.0))
                 .show(ui, |ui| {
@@ -883,10 +939,7 @@ impl FlashApp {
     /// The USB stick: disk, computer type, system, optional local model, write.
     fn stick_page(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            if ui
-                .checkbox(&mut self.all_disks, "show all disks")
-                .changed()
-            {
+            if ui.checkbox(&mut self.all_disks, "show all disks").changed() {
                 self.refresh_disks();
             }
             if ui.button("Refresh").clicked() {
@@ -1019,7 +1072,11 @@ impl FlashApp {
                 ui.label("search");
                 let r = ui.text_edit_singleline(&mut self.hf_query);
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if ui.add_enabled(!self.hf_busy, egui::Button::new("Search")).clicked() || enter {
+                if ui
+                    .add_enabled(!self.hf_busy, egui::Button::new("Search"))
+                    .clicked()
+                    || enter
+                {
                     self.hf_search();
                 }
                 if self.hf_busy {
@@ -1081,7 +1138,9 @@ impl FlashApp {
                     .unwrap_or(0),
             };
             let model = if self.use_model {
-                self.hf_model.and_then(|i| self.hf_models.get(i)).map_or(0, |m| m.size())
+                self.hf_model
+                    .and_then(|i| self.hf_models.get(i))
+                    .map_or(0, |m| m.size())
             } else {
                 0
             };
@@ -1099,7 +1158,11 @@ impl FlashApp {
                         gib(d.size_bytes)
                     );
                 } else {
-                    text += &format!(" Model {:.1} GiB, {:.1} GiB left free.", gib(model), gib(d.size_bytes - need));
+                    text += &format!(
+                        " Model {:.1} GiB, {:.1} GiB left free.",
+                        gib(model),
+                        gib(d.size_bytes - need)
+                    );
                 }
             }
             ui.label(text);
@@ -1108,7 +1171,10 @@ impl FlashApp {
         ui.separator();
         ui.add_enabled_ui(!self.busy, |ui| {
             if ui
-                .add_sized([ui.available_width(), 36.0], egui::Button::new("Erase disk & write bia"))
+                .add_sized(
+                    [ui.available_width(), 36.0],
+                    egui::Button::new("Erase disk & write bia"),
+                )
                 .clicked()
             {
                 self.start_write();
@@ -1118,7 +1184,11 @@ impl FlashApp {
             Status::Idle => {}
             // The "waking bia" line above already says what is happening.
             Status::Working { .. } if self.waking => {}
-            Status::Working { step, fraction, detail } => {
+            Status::Working {
+                step,
+                fraction,
+                detail,
+            } => {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.spinner();
@@ -1140,12 +1210,14 @@ impl FlashApp {
                     .inner_margin(egui::Margin::same(10.0))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.colored_label(red, egui::RichText::new("Could not write the stick").strong());
+                        ui.colored_label(
+                            red,
+                            egui::RichText::new("Could not write the stick").strong(),
+                        );
                         ui.label(e);
                     });
             }
         }
-
     }
 
     /// The cloud model: ChatGPT sign-in or an API key, and the model.
@@ -1167,7 +1239,8 @@ impl FlashApp {
                 None => {
                     ui.horizontal(|ui| {
                         let button = egui::Button::new(
-                            egui::RichText::new("Continue with ChatGPT").color(egui::Color32::WHITE),
+                            egui::RichText::new("Continue with ChatGPT")
+                                .color(egui::Color32::WHITE),
                         )
                         .fill(egui::Color32::from_rgb(16, 16, 16))
                         .rounding(18.0)
@@ -1197,35 +1270,53 @@ impl FlashApp {
             ui.add_space(4.0);
             ui.label(egui::RichText::new("Or use an API key").strong());
             key_help(ui, self.api_key.trim().is_empty());
-            egui::Grid::new("key").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
-                ui.label("API key");
-                if ui
-                    .add(egui::TextEdit::singleline(&mut self.api_key).password(true).hint_text("paste the key here").desired_width(360.0))
-                    .changed()
-                {
-                    self.detect_provider();
-                }
-                ui.end_row();
-                if !self.api_key.trim().is_empty() && !self.provider.trim().is_empty() {
-                    ui.label("Provider");
-                    ui.label(egui::RichText::new(&self.provider).strong());
+            egui::Grid::new("key")
+                .num_columns(2)
+                .spacing([12.0, 10.0])
+                .show(ui, |ui| {
+                    ui.label("API key");
+                    if ui
+                        .add(
+                            egui::TextEdit::singleline(&mut self.api_key)
+                                .password(true)
+                                .hint_text("paste the key here")
+                                .desired_width(360.0),
+                        )
+                        .changed()
+                    {
+                        self.detect_provider();
+                    }
                     ui.end_row();
-                }
-            });
+                    if !self.api_key.trim().is_empty() && !self.provider.trim().is_empty() {
+                        ui.label("Provider");
+                        ui.label(egui::RichText::new(&self.provider).strong());
+                        ui.end_row();
+                    }
+                });
         }
         if self.use_fmm {
-            egui::Grid::new("model").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
-                ui.label("Model");
-                if ui.add(egui::TextEdit::singleline(&mut self.model).desired_width(360.0)).changed() {
-                    self.model_chosen = true;
-                }
-                ui.end_row();
-                if !self.cloud_models.is_empty() {
-                    ui.label("Search");
-                    ui.add(egui::TextEdit::singleline(&mut self.model_query).hint_text("e.g. claude, gpt, grok").desired_width(360.0));
+            egui::Grid::new("model")
+                .num_columns(2)
+                .spacing([12.0, 10.0])
+                .show(ui, |ui| {
+                    ui.label("Model");
+                    if ui
+                        .add(egui::TextEdit::singleline(&mut self.model).desired_width(360.0))
+                        .changed()
+                    {
+                        self.model_chosen = true;
+                    }
                     ui.end_row();
-                }
-            });
+                    if !self.cloud_models.is_empty() {
+                        ui.label("Search");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.model_query)
+                                .hint_text("e.g. claude, gpt, grok")
+                                .desired_width(360.0),
+                        );
+                        ui.end_row();
+                    }
+                });
             if !self.cloud_models.is_empty() {
                 let hits = filter_models(&self.cloud_models, &self.model_query);
                 let mut pick = None;
@@ -1290,7 +1381,12 @@ impl FlashApp {
 
     /// bia's name and gender, cleaned the way bia_deploy::lang::Persona wants them.
     pub(crate) fn persona(&self) -> bia_deploy::lang::Persona {
-        let name: String = self.bia_name.chars().filter(|c| !c.is_control() && !matches!(c, '|' | '·')).take(40).collect();
+        let name: String = self
+            .bia_name
+            .chars()
+            .filter(|c| !c.is_control() && !matches!(c, '|' | '·'))
+            .take(40)
+            .collect();
         bia_deploy::lang::Persona::new(&name, &self.bia_gender).unwrap_or_default()
     }
 
@@ -1298,13 +1394,26 @@ impl FlashApp {
     fn persona_section(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label("Name");
-            ui.add(egui::TextEdit::singleline(&mut self.bia_name).hint_text("e.g. Fred").char_limit(40).desired_width(220.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.bia_name)
+                    .hint_text("e.g. Fred")
+                    .char_limit(40)
+                    .desired_width(220.0),
+            );
         });
         ui.horizontal(|ui| {
             ui.label("Gender");
-            for (g, label) in [("male", "Male"), ("female", "Female"), ("neutral", "Neutral")] {
+            for (g, label) in [
+                ("male", "Male"),
+                ("female", "Female"),
+                ("neutral", "Neutral"),
+            ] {
                 if ui.selectable_label(self.bia_gender == g, label).clicked() {
-                    self.bia_gender = if self.bia_gender == g { String::new() } else { g.into() };
+                    self.bia_gender = if self.bia_gender == g {
+                        String::new()
+                    } else {
+                        g.into()
+                    };
                 }
             }
         });
@@ -1320,9 +1429,18 @@ impl FlashApp {
         ui.horizontal(|ui| {
             ui.label("Language");
             let name = |l: &bia_deploy::lang::Language| {
-                if l.voice { l.name.clone() } else { format!("{} (text only)", l.name) }
+                if l.voice {
+                    l.name.clone()
+                } else {
+                    format!("{} (text only)", l.name)
+                }
             };
-            let current = self.languages.iter().find(|l| l.code == self.lang).map(name).unwrap_or_else(|| self.lang.clone());
+            let current = self
+                .languages
+                .iter()
+                .find(|l| l.code == self.lang)
+                .map(name)
+                .unwrap_or_else(|| self.lang.clone());
             egui::ComboBox::from_id_salt("lang")
                 .selected_text(current)
                 .height(400.0)
@@ -1362,7 +1480,6 @@ impl FlashApp {
                     );
                 });
         }
-
     }
 
     /// What happened, for when something goes wrong.
@@ -1375,7 +1492,6 @@ impl FlashApp {
                 ui.monospace(&self.log);
             });
     }
-
 }
 
 impl eframe::App for FlashApp {
@@ -1555,7 +1671,13 @@ impl eframe::App for FlashApp {
             if let Some(img) = shot {
                 let [w, h] = img.size;
                 let px: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
-                if let Err(e) = image::save_buffer(&path, &px, w as u32, h as u32, image::ExtendedColorType::Rgba8) {
+                if let Err(e) = image::save_buffer(
+                    &path,
+                    &px,
+                    w as u32,
+                    h as u32,
+                    image::ExtendedColorType::Rgba8,
+                ) {
                     eprintln!("screenshot: {e}");
                 }
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1623,27 +1745,57 @@ fn style(ctx: &egui::Context) {
     use egui::{FontId, TextStyle};
     // both themes: the window follows the system's light or dark mode
     ctx.all_styles_mut(|s| {
-    s.spacing.item_spacing = egui::vec2(10.0, 8.0);
-    s.spacing.button_padding = egui::vec2(12.0, 6.0);
-    s.spacing.interact_size.y = 28.0;
-    s.text_styles.insert(TextStyle::Heading, FontId::proportional(26.0));
-    s.text_styles.insert(TextStyle::Body, FontId::proportional(15.0));
-    s.text_styles.insert(TextStyle::Button, FontId::proportional(15.0));
-    s.text_styles.insert(TextStyle::Small, FontId::proportional(12.5));
-    s.text_styles.insert(TextStyle::Monospace, FontId::monospace(13.0));
-    for w in [&mut s.visuals.widgets.noninteractive, &mut s.visuals.widgets.inactive, &mut s.visuals.widgets.hovered, &mut s.visuals.widgets.active, &mut s.visuals.widgets.open] {
-        w.rounding = egui::Rounding::same(9.0);
-    }
-    let dark = s.visuals.dark_mode;
-    // fields stand out on the cards; cards stand out on the page
-    s.visuals.extreme_bg_color = if dark { egui::Color32::from_gray(18) } else { egui::Color32::from_gray(236) };
-    s.visuals.faint_bg_color = if dark { egui::Color32::from_gray(38) } else { egui::Color32::WHITE };
-    s.visuals.panel_fill = if dark { egui::Color32::from_gray(27) } else { egui::Color32::from_gray(242) };
-    s.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, if dark { egui::Color32::from_gray(70) } else { egui::Color32::from_gray(200) });
-    s.visuals.selection.bg_fill = ACCENT;
-    s.visuals.selection.stroke = egui::Stroke::new(1.0_f32, egui::Color32::WHITE);
-    s.visuals.hyperlink_color = egui::Color32::from_rgb(70, 130, 210);
-    s.visuals.window_rounding = egui::Rounding::same(14.0);
+        s.spacing.item_spacing = egui::vec2(10.0, 8.0);
+        s.spacing.button_padding = egui::vec2(12.0, 6.0);
+        s.spacing.interact_size.y = 28.0;
+        s.text_styles
+            .insert(TextStyle::Heading, FontId::proportional(26.0));
+        s.text_styles
+            .insert(TextStyle::Body, FontId::proportional(15.0));
+        s.text_styles
+            .insert(TextStyle::Button, FontId::proportional(15.0));
+        s.text_styles
+            .insert(TextStyle::Small, FontId::proportional(12.5));
+        s.text_styles
+            .insert(TextStyle::Monospace, FontId::monospace(13.0));
+        for w in [
+            &mut s.visuals.widgets.noninteractive,
+            &mut s.visuals.widgets.inactive,
+            &mut s.visuals.widgets.hovered,
+            &mut s.visuals.widgets.active,
+            &mut s.visuals.widgets.open,
+        ] {
+            w.rounding = egui::Rounding::same(9.0);
+        }
+        let dark = s.visuals.dark_mode;
+        // fields stand out on the cards; cards stand out on the page
+        s.visuals.extreme_bg_color = if dark {
+            egui::Color32::from_gray(18)
+        } else {
+            egui::Color32::from_gray(236)
+        };
+        s.visuals.faint_bg_color = if dark {
+            egui::Color32::from_gray(38)
+        } else {
+            egui::Color32::WHITE
+        };
+        s.visuals.panel_fill = if dark {
+            egui::Color32::from_gray(27)
+        } else {
+            egui::Color32::from_gray(242)
+        };
+        s.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(
+            1.0_f32,
+            if dark {
+                egui::Color32::from_gray(70)
+            } else {
+                egui::Color32::from_gray(200)
+            },
+        );
+        s.visuals.selection.bg_fill = ACCENT;
+        s.visuals.selection.stroke = egui::Stroke::new(1.0_f32, egui::Color32::WHITE);
+        s.visuals.hyperlink_color = egui::Color32::from_rgb(70, 130, 210);
+        s.visuals.window_rounding = egui::Rounding::same(14.0);
     });
 }
 
@@ -1651,7 +1803,10 @@ fn style(ctx: &egui::Context) {
 fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::none()
         .fill(ui.visuals().faint_bg_color)
-        .stroke(egui::Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color))
+        .stroke(egui::Stroke::new(
+            1.0_f32,
+            ui.visuals().widgets.noninteractive.bg_stroke.color,
+        ))
         .rounding(14.0)
         .inner_margin(egui::Margin::same(16.0))
         .show(ui, |ui| {
@@ -1661,11 +1816,21 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         .inner
 }
 
-fn filled_button(ui: &mut egui::Ui, text: &str, fill: egui::Color32, enabled: bool) -> egui::Response {
-    let b = egui::Button::new(egui::RichText::new(text).size(16.0).strong().color(egui::Color32::WHITE))
-        .fill(fill)
-        .rounding(18.0)
-        .min_size(egui::vec2(180.0, 38.0));
+fn filled_button(
+    ui: &mut egui::Ui,
+    text: &str,
+    fill: egui::Color32,
+    enabled: bool,
+) -> egui::Response {
+    let b = egui::Button::new(
+        egui::RichText::new(text)
+            .size(16.0)
+            .strong()
+            .color(egui::Color32::WHITE),
+    )
+    .fill(fill)
+    .rounding(18.0)
+    .min_size(egui::vec2(180.0, 38.0));
     // in a row the text sits in the middle of the button (top-down layouts put it left)
     ui.horizontal(|ui| ui.add_enabled(enabled, b)).inner
 }

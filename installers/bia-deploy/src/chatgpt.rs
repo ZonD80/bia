@@ -20,7 +20,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub const AUTHORIZE_URL: &str = "https://auth.openai.com/api/accounts/authorize";
 pub const TOKEN_URL: &str = "https://auth.openai.com/api/accounts/oauth/token";
 pub const RESOURCE: &str = "https://api.openai.com/v1";
-pub const SCOPES: &str = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
+pub const SCOPES: &str =
+    "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 /// The scope that lets requests bill the user's ChatGPT plan.
 pub const PLAN_SCOPE: &str = "chatgpt.tokens.use.direct";
 const ISSUER: &str = "https://auth.openai.com";
@@ -67,7 +68,14 @@ fn uuid_urn() -> String {
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
     let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    format!("urn:uuid:{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+    format!(
+        "urn:uuid:{}-{}-{}-{}-{}",
+        &h[0..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..32]
+    )
 }
 
 fn enc(s: &str) -> String {
@@ -89,15 +97,13 @@ fn dec(s: &str) -> String {
     while i < b.len() {
         match b[i] {
             b'+' => out.push(b' '),
-            b'%' if i + 2 < b.len() => {
-                match u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                    Ok(v) => {
-                        out.push(v);
-                        i += 2;
-                    }
-                    Err(_) => out.push(b'%'),
+            b'%' if i + 2 < b.len() => match u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                Ok(v) => {
+                    out.push(v);
+                    i += 2;
                 }
-            }
+                Err(_) => out.push(b'%'),
+            },
             c => out.push(c),
         }
         i += 1;
@@ -192,7 +198,8 @@ fn read_target(sock: &std::net::TcpStream) -> Option<String> {
 
 /// How an app opens the sign-in page itself (the phone apps: a Custom Tab, an in-app
 /// Safari view); without one the system browser is started.
-static OPENER: std::sync::OnceLock<Box<dyn Fn(&str) -> bool + Send + Sync>> = std::sync::OnceLock::new();
+static OPENER: std::sync::OnceLock<Box<dyn Fn(&str) -> bool + Send + Sync>> =
+    std::sync::OnceLock::new();
 
 pub fn set_browser_opener(f: Box<dyn Fn(&str) -> bool + Send + Sync>) {
     let _ = OPENER.set(f);
@@ -200,7 +207,11 @@ pub fn set_browser_opener(f: Box<dyn Fn(&str) -> bool + Send + Sync>) {
 
 pub fn open_browser(url: &str) -> Result<()> {
     if let Some(open) = OPENER.get() {
-        return if open(url) { Ok(()) } else { bail!("could not open the sign-in page") };
+        return if open(url) {
+            Ok(())
+        } else {
+            bail!("could not open the sign-in page")
+        };
     }
     let status = if cfg!(target_os = "macos") {
         std::process::Command::new("open").arg(url).status()
@@ -238,7 +249,9 @@ fn send_retry(
     loop {
         match send() {
             Ok(r) => return Ok(r),
-            Err(ureq::Error::Io(_) | ureq::Error::HostNotFound | ureq::Error::ConnectionFailed) if std::time::Instant::now() < end => {
+            Err(ureq::Error::Io(_) | ureq::Error::HostNotFound | ureq::Error::ConnectionFailed)
+                if std::time::Instant::now() < end =>
+            {
                 std::thread::sleep(Duration::from_secs(3))
             }
             Err(e) => return Err(anyhow::Error::new(e).context(format!("reach {what}"))),
@@ -254,7 +267,10 @@ fn token_request(form: &[(&str, &str)]) -> Result<Value> {
         .collect::<Vec<_>>()
         .join("&");
     let resp = send_retry("auth.openai.com", || {
-        http().post(TOKEN_URL).header("Content-Type", "application/x-www-form-urlencoded").send(&body)
+        http()
+            .post(TOKEN_URL)
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .send(&body)
     })?;
     let status = resp.status().as_u16();
     let text = resp.into_body().read_to_string().unwrap_or_default();
@@ -286,7 +302,8 @@ impl std::fmt::Display for OAuthError {
 impl std::error::Error for OAuthError {}
 
 fn is_invalid_grant(e: &anyhow::Error) -> bool {
-    e.downcast_ref::<OAuthError>().is_some_and(|o| o.code == "invalid_grant")
+    e.downcast_ref::<OAuthError>()
+        .is_some_and(|o| o.code == "invalid_grant")
 }
 
 /// Payload of a JWT, unverified. The ID token comes straight from the token endpoint over TLS,
@@ -297,7 +314,9 @@ fn jwt_claims(jwt: &str) -> Option<Value> {
 }
 
 fn apply_tokens(auth: &mut ChatGptAuth, v: &Value) -> Result<()> {
-    let access = v["access_token"].as_str().context("no access_token in reply")?;
+    let access = v["access_token"]
+        .as_str()
+        .context("no access_token in reply")?;
     auth.access_token = access.to_string();
     if let Some(r) = v["refresh_token"].as_str() {
         auth.refresh_token = r.to_string();
@@ -329,7 +348,9 @@ pub fn sign_in(login_hint: Option<&str>, on_status: &mut dyn FnMut(&str)) -> Res
     // OpenAI: on invalid_grant, discard the code and authorize again with the issued client ID.
     for attempt in 0..2 {
         match sign_in_once(&mut local, known.as_ref(), login_hint, on_status) {
-            Err(e) if attempt == 0 && is_invalid_grant(&e) && !local.pending_client_id.is_empty() => {
+            Err(e)
+                if attempt == 0 && is_invalid_grant(&e) && !local.pending_client_id.is_empty() =>
+            {
                 on_status("ChatGPT wants one more confirmation: continue in your browser …");
                 known = Some(LocalAccount {
                     email: login_hint.unwrap_or("").to_string(),
@@ -349,7 +370,6 @@ fn sign_in_once(
     login_hint: Option<&str>,
     on_status: &mut dyn FnMut(&str),
 ) -> Result<ChatGptAuth> {
-
     // The listener must be up before the browser opens. 1455 is the documented port; any
     // other loopback port works as long as the redirect URI matches exactly.
     let listener = TcpListener::bind("127.0.0.1:1455")
@@ -446,8 +466,13 @@ fn sign_in_once(
         let Ok((target, mut sock)) = rx.recv_timeout(left) else {
             bail!("ChatGPT sign-in timed out");
         };
-        let Some(q) = target.strip_prefix(CALLBACK_PATH).and_then(|r| r.strip_prefix('?')) else {
-            let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        let Some(q) = target
+            .strip_prefix(CALLBACK_PATH)
+            .and_then(|r| r.strip_prefix('?'))
+        else {
+            let _ = sock.write_all(
+                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            );
             continue;
         };
         let q: Vec<(String, String)> = q
@@ -581,12 +606,18 @@ pub fn default_model(models: &[crate::fmm::CloudModel]) -> Option<&crate::fmm::C
 /// Models this ChatGPT account may use (`visibility == "list"`).
 pub fn list_models(access_token: &str) -> Result<Vec<crate::fmm::CloudModel>> {
     let resp = send_retry("api.openai.com", || {
-        http().get(&format!("{RESOURCE}/models")).header("Authorization", &format!("Bearer {access_token}")).call()
+        http()
+            .get(&format!("{RESOURCE}/models"))
+            .header("Authorization", &format!("Bearer {access_token}"))
+            .call()
     })?;
     let status = resp.status().as_u16();
     let text = resp.into_body().read_to_string().unwrap_or_default();
     if status >= 400 {
-        bail!("ChatGPT model list: HTTP {status}: {}", text.chars().take(300).collect::<String>());
+        bail!(
+            "ChatGPT model list: HTTP {status}: {}",
+            text.chars().take(300).collect::<String>()
+        );
     }
     let v: Value = serde_json::from_str(&text).context("parse ChatGPT model list")?;
     let items = v["data"]
@@ -602,7 +633,9 @@ pub fn list_models(access_token: &str) -> Result<Vec<crate::fmm::CloudModel>> {
             let id = m["slug"].as_str().or_else(|| m["id"].as_str())?.to_string();
             Some(crate::fmm::CloudModel {
                 name: m["display_name"].as_str().unwrap_or(&id).to_string(),
-                ctx: m["context_window"].as_u64().map_or(0, |n| n.min(u32::MAX as u64) as u32),
+                ctx: m["context_window"]
+                    .as_u64()
+                    .map_or(0, |n| n.min(u32::MAX as u64) as u32),
                 id,
             })
         })
@@ -621,9 +654,16 @@ mod tests {
         assert_eq!(enc("a b&c"), "a%20b%26c");
         let u = uuid_urn();
         assert!(u.starts_with("urn:uuid:") && u.len() == 45, "{u}");
-        let jwt = format!("x.{}.y", URL_SAFE_NO_PAD.encode(br#"{"aud":"c1","nonce":"n"}"#));
+        let jwt = format!(
+            "x.{}.y",
+            URL_SAFE_NO_PAD.encode(br#"{"aud":"c1","nonce":"n"}"#)
+        );
         assert_eq!(jwt_claims(&jwt).unwrap()["aud"], "c1");
-        let m = |id: &str| crate::fmm::CloudModel { id: id.into(), name: id.into(), ctx: 0 };
+        let m = |id: &str| crate::fmm::CloudModel {
+            id: id.into(),
+            name: id.into(),
+            ctx: 0,
+        };
         let list = vec![m("gpt-5"), m("gpt-6.1-sol-mini"), m("gpt-6.1-sol")];
         assert_eq!(default_model(&list).unwrap().id, "gpt-6.1-sol");
         assert!(default_model(&list[..1]).is_none());

@@ -62,7 +62,8 @@ pub fn start(id: &ClientId) -> String {
     let mut s = store().lock().unwrap();
     sweep(&mut s);
     let t = token();
-    s.sessions.insert(t.clone(), (id.clone(), Instant::now() + SESSION));
+    s.sessions
+        .insert(t.clone(), (id.clone(), Instant::now() + SESSION));
     t
 }
 
@@ -80,7 +81,8 @@ pub fn end(token: &str) {
 /// End every session of a revoked certificate.
 pub fn end_serial(serial: &str) {
     let mut s = store().lock().unwrap();
-    s.sessions.retain(|_, (id, _)| !same_serial(&id.serial_hint, serial));
+    s.sessions
+        .retain(|_, (id, _)| !same_serial(&id.serial_hint, serial));
 }
 
 fn same_serial(a: &str, b: &str) -> bool {
@@ -109,7 +111,10 @@ impl Drop for Watched {
 pub fn watch(serial: &str, close: impl Fn() + Send + 'static) -> Watched {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    sockets().lock().unwrap().push((serial.to_string(), id, Box::new(close)));
+    sockets()
+        .lock()
+        .unwrap()
+        .push((serial.to_string(), id, Box::new(close)));
     Watched(id)
 }
 
@@ -152,12 +157,18 @@ pub fn clear_cookie() -> String {
 /// Whether a cookie-authenticated request comes from this bia's own page: `Origin` names
 /// the host the request was sent to. Required for websockets and for anything but
 /// GET/HEAD (a page elsewhere cannot use the cookie to act).
-pub fn same_origin(origin: Option<&str>, host: Option<&str>, method: &str, websocket: bool) -> bool {
+pub fn same_origin(
+    origin: Option<&str>,
+    host: Option<&str>,
+    method: &str,
+    websocket: bool,
+) -> bool {
     match origin {
         Some(o) => {
             let Some(h) = host else { return false };
             o.eq_ignore_ascii_case(&format!("https://{h}"))
-                || (h.ends_with(":443") && o.eq_ignore_ascii_case(&format!("https://{}", h.trim_end_matches(":443"))))
+                || (h.ends_with(":443")
+                    && o.eq_ignore_ascii_case(&format!("https://{}", h.trim_end_matches(":443"))))
         }
         None => !websocket && (method == "GET" || method == "HEAD"),
     }
@@ -194,10 +205,30 @@ mod tests {
     fn cookies_and_origins() {
         assert_eq!(from_cookie_header("a=1; bia_s=xyz; b=2"), Some("xyz"));
         assert_eq!(from_cookie_header("a=1"), None);
-        assert!(same_origin(Some("https://10.0.0.5"), Some("10.0.0.5"), "POST", true));
-        assert!(same_origin(Some("https://10.0.0.5:8443"), Some("10.0.0.5:8443"), "POST", false));
-        assert!(same_origin(Some("https://10.0.0.5"), Some("10.0.0.5:443"), "GET", true));
-        assert!(!same_origin(Some("https://evil.example"), Some("10.0.0.5"), "GET", true));
+        assert!(same_origin(
+            Some("https://10.0.0.5"),
+            Some("10.0.0.5"),
+            "POST",
+            true
+        ));
+        assert!(same_origin(
+            Some("https://10.0.0.5:8443"),
+            Some("10.0.0.5:8443"),
+            "POST",
+            false
+        ));
+        assert!(same_origin(
+            Some("https://10.0.0.5"),
+            Some("10.0.0.5:443"),
+            "GET",
+            true
+        ));
+        assert!(!same_origin(
+            Some("https://evil.example"),
+            Some("10.0.0.5"),
+            "GET",
+            true
+        ));
         assert!(!same_origin(None, Some("10.0.0.5"), "GET", true));
         assert!(!same_origin(None, Some("10.0.0.5"), "POST", false));
         assert!(same_origin(None, Some("10.0.0.5"), "GET", false));

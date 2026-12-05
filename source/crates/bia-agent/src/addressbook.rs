@@ -58,7 +58,9 @@ pub struct AddressBook {
 
 impl AddressBook {
     pub fn load(path: &Path) -> AddressBook {
-        let contacts = bia_mcp::statefile::read::<File>(path).map(|f| f.contacts).unwrap_or_default();
+        let contacts = bia_mcp::statefile::read::<File>(path)
+            .map(|f| f.contacts)
+            .unwrap_or_default();
         AddressBook {
             path: path.to_path_buf(),
             contacts,
@@ -66,7 +68,12 @@ impl AddressBook {
     }
 
     fn save(&self) -> Result<()> {
-        bia_mcp::statefile::write_json(&self.path, &File { contacts: self.contacts.clone() })?;
+        bia_mcp::statefile::write_json(
+            &self.path,
+            &File {
+                contacts: self.contacts.clone(),
+            },
+        )?;
         self.export_langs();
         unsafe { libc::sync() };
         Ok(())
@@ -111,7 +118,9 @@ impl AddressBook {
         if id.is_empty() {
             return None;
         }
-        self.contacts.iter().find(|c| c.channels.iter().any(|ch| ch == id) || c.ids.iter().any(|x| x == id))
+        self.contacts
+            .iter()
+            .find(|c| c.channels.iter().any(|ch| ch == id) || c.ids.iter().any(|x| x == id))
     }
 
     /// A person with root trust: root, or a contact with trust root.
@@ -125,7 +134,11 @@ impl AddressBook {
         if sender.is_empty() || sender == channel {
             return false;
         }
-        let Some(c) = self.contacts.iter_mut().find(|c| c.channels.iter().any(|ch| ch == channel)) else {
+        let Some(c) = self
+            .contacts
+            .iter_mut()
+            .find(|c| c.channels.iter().any(|ch| ch == channel))
+        else {
             return false;
         };
         if c.ids.iter().any(|x| x == sender) {
@@ -167,7 +180,7 @@ impl AddressBook {
                         lang: String::new(),
                         lang_set: false,
                         lang_pending: String::new(),
-            ids: vec![],
+                        ids: vec![],
                     });
                     self.contacts.len() - 1
                 }

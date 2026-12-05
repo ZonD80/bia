@@ -52,14 +52,21 @@ pub fn verify_with_cert(der: &[u8], msg: &[u8], sig: &[u8]) -> Result<()> {
         .and_then(|p| p.as_oid().ok())
         .map(|o| o.to_id_string())
         .unwrap_or_default();
-    let algs: &[&'static dyn signature::VerificationAlgorithm] = match (alg.as_str(), curve.as_str()) {
-        // id-ecPublicKey with prime256v1 / secp384r1
-        ("1.2.840.10045.2.1", "1.2.840.10045.3.1.7") => &[&signature::ECDSA_P256_SHA256_FIXED, &signature::ECDSA_P256_SHA256_ASN1],
-        ("1.2.840.10045.2.1", "1.3.132.0.34") => &[&signature::ECDSA_P384_SHA384_FIXED, &signature::ECDSA_P384_SHA384_ASN1],
-        ("1.3.101.112", _) => &[&signature::ED25519],
-        ("1.2.840.113549.1.1.1", _) => &[&signature::RSA_PKCS1_2048_8192_SHA256],
-        _ => bail!("unsupported key type {alg}"),
-    };
+    let algs: &[&'static dyn signature::VerificationAlgorithm] =
+        match (alg.as_str(), curve.as_str()) {
+            // id-ecPublicKey with prime256v1 / secp384r1
+            ("1.2.840.10045.2.1", "1.2.840.10045.3.1.7") => &[
+                &signature::ECDSA_P256_SHA256_FIXED,
+                &signature::ECDSA_P256_SHA256_ASN1,
+            ],
+            ("1.2.840.10045.2.1", "1.3.132.0.34") => &[
+                &signature::ECDSA_P384_SHA384_FIXED,
+                &signature::ECDSA_P384_SHA384_ASN1,
+            ],
+            ("1.3.101.112", _) => &[&signature::ED25519],
+            ("1.2.840.113549.1.1.1", _) => &[&signature::RSA_PKCS1_2048_8192_SHA256],
+            _ => bail!("unsupported key type {alg}"),
+        };
     for a in algs {
         if UnparsedPublicKey::new(*a, key).verify(msg, sig).is_ok() {
             return Ok(());
@@ -80,17 +87,36 @@ impl Pki {
         peer: Option<std::net::IpAddr>,
     ) -> std::result::Result<ClientId, CertProblem> {
         let Some((chain, ts, sig)) = parse_request_header(header) else {
-            return Err(CertProblem { kind: "invalid", identity: String::new() });
+            return Err(CertProblem {
+                kind: "invalid",
+                identity: String::new(),
+            });
         };
-        let ders: Vec<CertificateDer<'static>> = chain.iter().map(|d| CertificateDer::from(d.clone())).collect();
+        let ders: Vec<CertificateDer<'static>> = chain
+            .iter()
+            .map(|d| CertificateDer::from(d.clone()))
+            .collect();
         let id = self
             .check_client_from(Some(&ders), peer)?
-            .ok_or(CertProblem { kind: "invalid", identity: String::new() })?;
+            .ok_or(CertProblem {
+                kind: "invalid",
+                identity: String::new(),
+            })?;
         if (now - ts).abs() > MAX_SKEW {
-            return Err(CertProblem { kind: "clock", identity: id.identity });
+            return Err(CertProblem {
+                kind: "clock",
+                identity: id.identity,
+            });
         }
-        verify_with_cert(&chain[0], request_message(method, target, ts, exporter).as_bytes(), &sig)
-            .map_err(|_| CertProblem { kind: "signature", identity: id.identity.clone() })?;
+        verify_with_cert(
+            &chain[0],
+            request_message(method, target, ts, exporter).as_bytes(),
+            &sig,
+        )
+        .map_err(|_| CertProblem {
+            kind: "signature",
+            identity: id.identity.clone(),
+        })?;
         Ok(id)
     }
 
@@ -119,8 +145,12 @@ impl Pki {
         let pem = std::fs::read_to_string(self.ca_key_path()).context("read ca.key")?;
         let kp = crate::keys::key_pair(&pem)?;
         let rng = ring::rand::SystemRandom::new();
-        let key = EcdsaKeyPair::from_pkcs8(&signature::ECDSA_P256_SHA256_ASN1_SIGNING, &kp.serialize_der(), &rng)
-            .map_err(|_| anyhow!("the CA key is not P-256"))?;
+        let key = EcdsaKeyPair::from_pkcs8(
+            &signature::ECDSA_P256_SHA256_ASN1_SIGNING,
+            &kp.serialize_der(),
+            &rng,
+        )
+        .map_err(|_| anyhow!("the CA key is not P-256"))?;
         let sig = key.sign(&rng, data).map_err(|_| anyhow!("sign"))?;
         Ok(base64::engine::general_purpose::STANDARD.encode(sig.as_ref()))
     }
@@ -137,8 +167,10 @@ impl Pki {
         now: i64,
         peer: Option<std::net::IpAddr>,
     ) -> std::result::Result<ClientId, CertProblem> {
-        let ders: Vec<CertificateDer<'static>> =
-            chain.iter().map(|d| CertificateDer::from(d.clone())).collect();
+        let ders: Vec<CertificateDer<'static>> = chain
+            .iter()
+            .map(|d| CertificateDer::from(d.clone()))
+            .collect();
         let id = match self.check_client_from(Some(&ders), peer)? {
             Some(id) => id,
             None => {
@@ -174,7 +206,13 @@ pub fn verify_bind(ca_pem: &str, nonce: &str, exporter: &[u8], bind: &str) -> Re
 }
 
 /// A client's signature over `auth_message` with its PEM key, base64url.
-pub fn sign_auth(key_pem: &str, nonce: &str, ca_sha256: &str, ts: i64, exporter: &[u8]) -> Result<String> {
+pub fn sign_auth(
+    key_pem: &str,
+    nonce: &str,
+    ca_sha256: &str,
+    ts: i64,
+    exporter: &[u8],
+) -> Result<String> {
     sign(key_pem, &auth_message(nonce, ca_sha256, ts, exporter))
 }
 
@@ -182,11 +220,21 @@ pub fn sign_auth(key_pem: &str, nonce: &str, ca_sha256: &str, ts: i64, exporter:
 /// `bia-req-v1\n<METHOD>\n<path?query>\n<unix ts>\n<exporter base64url>`. TLS keeps the
 /// body intact; the exporter keeps the request from being relayed over another connection.
 pub fn request_message(method: &str, target: &str, ts: i64, exporter: &[u8]) -> String {
-    format!("bia-req-v1\n{method}\n{target}\n{ts}\n{}", B64U.encode(exporter))
+    format!(
+        "bia-req-v1\n{method}\n{target}\n{ts}\n{}",
+        B64U.encode(exporter)
+    )
 }
 
 /// `Authorization: Bia chain=<der.der…>, ts=<unix>, sig=<sig>` for one request.
-pub fn request_header(chain_pem: &str, key_pem: &str, method: &str, target: &str, ts: i64, exporter: &[u8]) -> Result<String> {
+pub fn request_header(
+    chain_pem: &str,
+    key_pem: &str,
+    method: &str,
+    target: &str,
+    ts: i64,
+    exporter: &[u8],
+) -> Result<String> {
     let chain: Vec<String> = crate::pem_to_cert_ders(chain_pem)?
         .iter()
         .map(|d| B64U.encode(d.as_ref()))
@@ -204,7 +252,13 @@ pub fn parse_request_header(h: &str) -> Option<(Vec<Vec<u8>>, i64, Vec<u8>)> {
     for part in rest.split(',') {
         let (k, v) = part.trim().split_once('=')?;
         match k.trim() {
-            "chain" => chain = Some(v.split('.').map(|d| B64U.decode(d.trim()).ok()).collect::<Option<Vec<_>>>()?),
+            "chain" => {
+                chain = Some(
+                    v.split('.')
+                        .map(|d| B64U.decode(d.trim()).ok())
+                        .collect::<Option<Vec<_>>>()?,
+                )
+            }
             "ts" => ts = v.trim().parse().ok(),
             "sig" => sig = B64U.decode(v.trim()).ok(),
             _ => {}
@@ -219,11 +273,13 @@ pub fn sign(key_pem: &str, msg: &str) -> Result<String> {
     let kp = crate::keys::key_pair(key_pem)?;
     let rng = ring::rand::SystemRandom::new();
     let der = kp.serialize_der();
-    if let Ok(k) = EcdsaKeyPair::from_pkcs8(&signature::ECDSA_P256_SHA256_FIXED_SIGNING, &der, &rng) {
+    if let Ok(k) = EcdsaKeyPair::from_pkcs8(&signature::ECDSA_P256_SHA256_FIXED_SIGNING, &der, &rng)
+    {
         let s = k.sign(&rng, msg.as_bytes()).map_err(|_| anyhow!("sign"))?;
         return Ok(B64U.encode(s.as_ref()));
     }
-    if let Ok(k) = EcdsaKeyPair::from_pkcs8(&signature::ECDSA_P384_SHA384_FIXED_SIGNING, &der, &rng) {
+    if let Ok(k) = EcdsaKeyPair::from_pkcs8(&signature::ECDSA_P384_SHA384_FIXED_SIGNING, &der, &rng)
+    {
         let s = k.sign(&rng, msg.as_bytes()).map_err(|_| anyhow!("sign"))?;
         return Ok(B64U.encode(s.as_ref()));
     }
@@ -249,8 +305,12 @@ pub fn answer_challenge(
     exporter: &[u8],
     challenge: &serde_json::Value,
 ) -> Result<serde_json::Value> {
-    let nonce = challenge["nonce"].as_str().ok_or_else(|| anyhow!("challenge without nonce"))?;
-    let bind = challenge["bind"].as_str().ok_or_else(|| anyhow!("challenge without bind"))?;
+    let nonce = challenge["nonce"]
+        .as_str()
+        .ok_or_else(|| anyhow!("challenge without nonce"))?;
+    let bind = challenge["bind"]
+        .as_str()
+        .ok_or_else(|| anyhow!("challenge without bind"))?;
     verify_bind(ca_pem, nonce, exporter, bind)?;
     let ca_der = crate::pem_to_cert_ders(ca_pem)?
         .into_iter()
@@ -303,30 +363,82 @@ mod tests {
         // the client's auth
         let ca = pki.ca_sha256().unwrap();
         let ts = 1_800_000_000;
-        let sig = B64U.decode(sign_auth(&key_pem, &n, &ca, ts, &exporter).unwrap()).unwrap();
-        let id = pki.verify_auth(&chain, &n, ts, &exporter, &sig, ts + 5, None).unwrap();
+        let sig = B64U
+            .decode(sign_auth(&key_pem, &n, &ca, ts, &exporter).unwrap())
+            .unwrap();
+        let id = pki
+            .verify_auth(&chain, &n, ts, &exporter, &sig, ts + 5, None)
+            .unwrap();
         assert_eq!(id.identity, "alex");
         // another nonce, another connection, a stale clock: refused
-        assert_eq!(pki.verify_auth(&chain, &nonce(), ts, &exporter, &sig, ts, None).unwrap_err().kind, "signature");
-        assert_eq!(pki.verify_auth(&chain, &n, ts, &[1u8; 32], &sig, ts, None).unwrap_err().kind, "signature");
-        assert_eq!(pki.verify_auth(&chain, &n, ts, &exporter, &sig, ts + 900, None).unwrap_err().kind, "clock");
+        assert_eq!(
+            pki.verify_auth(&chain, &nonce(), ts, &exporter, &sig, ts, None)
+                .unwrap_err()
+                .kind,
+            "signature"
+        );
+        assert_eq!(
+            pki.verify_auth(&chain, &n, ts, &[1u8; 32], &sig, ts, None)
+                .unwrap_err()
+                .kind,
+            "signature"
+        );
+        assert_eq!(
+            pki.verify_auth(&chain, &n, ts, &exporter, &sig, ts + 900, None)
+                .unwrap_err()
+                .kind,
+            "clock"
+        );
         // a browser signs with an empty exporter
-        let sig = B64U.decode(sign_auth(&key_pem, &n, &ca, ts, &[]).unwrap()).unwrap();
+        let sig = B64U
+            .decode(sign_auth(&key_pem, &n, &ca, ts, &[]).unwrap())
+            .unwrap();
         assert!(pki.verify_auth(&chain, &n, ts, &[], &sig, ts, None).is_ok());
         // a certificate of another bia's CA
         let other = Pki::load_or_create(&tmp("other")).unwrap();
         let (k2, csr2) = crate::new_key_csr("eve").unwrap();
         let (c2, _) = other.issue_csr("eve", "user", "normal", &csr2).unwrap();
-        let chain2: Vec<Vec<u8>> = crate::pem_to_cert_ders(&c2).unwrap().into_iter().map(|d| d.as_ref().to_vec()).collect();
-        let sig2 = B64U.decode(sign_auth(&k2, &n, &ca, ts, &exporter).unwrap()).unwrap();
-        assert_eq!(pki.verify_auth(&chain2, &n, ts, &exporter, &sig2, ts, None).unwrap_err().kind, "other_ca");
+        let chain2: Vec<Vec<u8>> = crate::pem_to_cert_ders(&c2)
+            .unwrap()
+            .into_iter()
+            .map(|d| d.as_ref().to_vec())
+            .collect();
+        let sig2 = B64U
+            .decode(sign_auth(&k2, &n, &ca, ts, &exporter).unwrap())
+            .unwrap();
+        assert_eq!(
+            pki.verify_auth(&chain2, &n, ts, &exporter, &sig2, ts, None)
+                .unwrap_err()
+                .kind,
+            "other_ca"
+        );
         // a plain HTTP request
         let ex = [3u8; 32];
         let h = request_header(&cert_pem, &key_pem, "POST", "/v1/pki/renew", ts, &ex).unwrap();
-        assert_eq!(pki.verify_request(&h, "POST", "/v1/pki/renew", &ex, ts, None).unwrap().identity, "alex");
-        assert_eq!(pki.verify_request(&h, "POST", "/v1/pki/renew", &[4u8; 32], ts, None).unwrap_err().kind, "signature");
-        assert_eq!(pki.verify_request(&h, "GET", "/v1/pki/renew", &ex, ts, None).unwrap_err().kind, "signature");
-        assert_eq!(pki.verify_request("Bearer x", "GET", "/", &ex, ts, None).unwrap_err().kind, "invalid");
+        assert_eq!(
+            pki.verify_request(&h, "POST", "/v1/pki/renew", &ex, ts, None)
+                .unwrap()
+                .identity,
+            "alex"
+        );
+        assert_eq!(
+            pki.verify_request(&h, "POST", "/v1/pki/renew", &[4u8; 32], ts, None)
+                .unwrap_err()
+                .kind,
+            "signature"
+        );
+        assert_eq!(
+            pki.verify_request(&h, "GET", "/v1/pki/renew", &ex, ts, None)
+                .unwrap_err()
+                .kind,
+            "signature"
+        );
+        assert_eq!(
+            pki.verify_request("Bearer x", "GET", "/", &ex, ts, None)
+                .unwrap_err()
+                .kind,
+            "invalid"
+        );
         let _ = std::fs::remove_dir_all(&files);
     }
 
@@ -335,11 +447,18 @@ mod tests {
         let files = tmp("setup");
         let pki = Pki::load_or_create(&files).unwrap();
         let code = pki.setup_code().unwrap();
-        assert_eq!(pki.setup_code().unwrap(), code, "the same code until root exists");
+        assert_eq!(
+            pki.setup_code().unwrap(),
+            code,
+            "the same code until root exists"
+        );
         assert!(pki.check_setup_code(&code.to_uppercase().replace('-', " ")));
         assert!(!pki.check_setup_code("aaaa-bbbb") && !pki.check_setup_code(""));
         pki.issue("root", "user", "root").unwrap();
-        assert!(pki.setup_code().is_none() && !pki.check_setup_code(&code), "gone once root is set up");
+        assert!(
+            pki.setup_code().is_none() && !pki.check_setup_code(&code),
+            "gone once root is set up"
+        );
         assert!(!files.join("state/pki/setup-code").exists());
         let _ = std::fs::remove_dir_all(&files);
     }
@@ -350,13 +469,28 @@ mod tests {
         let pki = Pki::load_or_create(&files).unwrap();
         let (_, csr) = crate::new_key_csr("ann").unwrap();
         let (_, m1) = pki.issue_csr("ann", "user", "normal", &csr).unwrap();
-        let cur = crate::ClientId { identity: "ann".into(), role: "user".into(), trust: "normal".into(), serial_hint: m1.serial.clone(), not_after: m1.not_after as i64 };
+        let cur = crate::ClientId {
+            identity: "ann".into(),
+            role: "user".into(),
+            trust: "normal".into(),
+            serial_hint: m1.serial.clone(),
+            not_after: m1.not_after as i64,
+        };
         let (_, csr2) = crate::new_key_csr("ann").unwrap();
         let (_, m2) = pki.renew_csr(&cur, &csr2).unwrap();
-        assert!(pki.is_revoked(&m1.serial) && pki.renewed(&m1.serial), "renewed, so its live link may stay");
+        assert!(
+            pki.is_revoked(&m1.serial) && pki.renewed(&m1.serial),
+            "renewed, so its live link may stay"
+        );
         let m2 = pki.issued_meta(&m2.serial).unwrap();
-        assert_eq!((m2.via.as_str(), m2.parent.as_str()), ("renewal", m1.serial.as_str()));
-        assert!(pki.revoke(&m2.serial).unwrap() && !pki.renewed(&m2.serial), "revoked on purpose: everything goes");
+        assert_eq!(
+            (m2.via.as_str(), m2.parent.as_str()),
+            ("renewal", m1.serial.as_str())
+        );
+        assert!(
+            pki.revoke(&m2.serial).unwrap() && !pki.renewed(&m2.serial),
+            "revoked on purpose: everything goes"
+        );
         let _ = std::fs::remove_dir_all(&files);
     }
 }

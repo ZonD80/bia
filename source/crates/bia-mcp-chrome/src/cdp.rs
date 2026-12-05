@@ -10,13 +10,19 @@ use crate::{proc, watch};
 
 /// WebSocket URLs of the tabs titled `title`; every tab when only one is open.
 pub fn tabs_titled(title: &str) -> Vec<String> {
-    let Ok(list) = watch::json_list() else { return vec![] };
+    let Ok(list) = watch::json_list() else {
+        return vec![];
+    };
     let pages: Vec<&Value> = list
         .as_array()
         .map(|a| a.iter().filter(|t| t["type"] == "page").collect())
         .unwrap_or_default();
     let ws = |t: &&Value| t["webSocketDebuggerUrl"].as_str().map(str::to_string);
-    let named: Vec<String> = pages.iter().filter(|t| t["title"] == title).filter_map(ws).collect();
+    let named: Vec<String> = pages
+        .iter()
+        .filter(|t| t["title"] == title)
+        .filter_map(ws)
+        .collect();
     if !named.is_empty() || pages.len() != 1 {
         return named;
     }
@@ -31,8 +37,10 @@ pub fn eval(ws_url: &str, expr: &str) -> Result<Value, String> {
         .map(|(_, p)| format!("/{p}"))
         .ok_or_else(|| format!("bad websocket url {ws_url}"))?;
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], proc::DEBUG_PORT));
-    let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(500)).map_err(|e| e.to_string())?;
-    s.set_read_timeout(Some(Duration::from_secs(3))).map_err(|e| e.to_string())?;
+    let mut s =
+        TcpStream::connect_timeout(&addr, Duration::from_millis(500)).map_err(|e| e.to_string())?;
+    s.set_read_timeout(Some(Duration::from_secs(3)))
+        .map_err(|e| e.to_string())?;
     write!(
         s,
         "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
@@ -42,20 +50,27 @@ pub fn eval(ws_url: &str, expr: &str) -> Result<Value, String> {
     let mut head = Vec::new();
     let mut b = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
-        s.read_exact(&mut b).map_err(|e| format!("handshake: {e}"))?;
+        s.read_exact(&mut b)
+            .map_err(|e| format!("handshake: {e}"))?;
         head.push(b[0]);
     }
     if !head.starts_with(b"HTTP/1.1 101") {
-        return Err(format!("handshake: {}", String::from_utf8_lossy(&head).lines().next().unwrap_or("")));
+        return Err(format!(
+            "handshake: {}",
+            String::from_utf8_lossy(&head).lines().next().unwrap_or("")
+        ));
     }
     let msg = json!({"id": 1, "method": "Runtime.evaluate",
         "params": {"expression": expr, "returnByValue": true}})
     .to_string();
-    s.write_all(&frame(msg.as_bytes())).map_err(|e| e.to_string())?;
+    s.write_all(&frame(msg.as_bytes()))
+        .map_err(|e| e.to_string())?;
     // events may come first; the reply carries id 1
     for _ in 0..64 {
         let text = read_frame(&mut s)?;
-        let Ok(v) = serde_json::from_slice::<Value>(&text) else { continue };
+        let Ok(v) = serde_json::from_slice::<Value>(&text) else {
+            continue;
+        };
         if v["id"] == 1 {
             if let Some(e) = v.get("error") {
                 return Err(e.to_string());

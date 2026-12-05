@@ -552,12 +552,16 @@ fn dispatch(sh: &Shared, v: Value) {
         if let Some(ib) = inbound_from_notification(&v) {
             // ignored chats: the MCP checked the finished message against the rules
             let data = v.pointer("/params/data");
-            if data.and_then(|d| d.get("ignored")).and_then(Value::as_bool) == Some(true) && crate::ignored::can_ignore(&ib.channel) {
+            if data.and_then(|d| d.get("ignored")).and_then(Value::as_bool) == Some(true)
+                && crate::ignored::can_ignore(&ib.channel)
+            {
                 crate::ignored::keep(&ib);
                 return;
             }
             let ib = match data.and_then(|d| d.get("woke")).and_then(Value::as_str) {
-                Some(why) if crate::ignored::can_ignore(&ib.channel) => crate::ignored::woke(ib, why),
+                Some(why) if crate::ignored::can_ignore(&ib.channel) => {
+                    crate::ignored::woke(ib, why)
+                }
                 _ => ib,
             };
             let tag = if sh.con.color {
@@ -667,7 +671,9 @@ fn json_id(v: Option<&Value>) -> Option<u64> {
 fn issued_of(v: Option<&Value>) -> std::time::SystemTime {
     let now = std::time::SystemTime::now();
     match v.and_then(|x| x.as_i64()) {
-        Some(s) if s > 0 => (std::time::UNIX_EPOCH + std::time::Duration::from_secs(s as u64)).min(now),
+        Some(s) if s > 0 => {
+            (std::time::UNIX_EPOCH + std::time::Duration::from_secs(s as u64)).min(now)
+        }
         _ => now,
     }
 }
@@ -700,7 +706,11 @@ fn inbound_from_notification(v: &Value) -> Option<Inbound> {
                 .and_then(|x| x.as_str())
                 .unwrap_or("")
                 .to_string(),
-            sender: obj.get("sender").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            sender: obj
+                .get("sender")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string(),
             group: obj.get("group").and_then(|x| x.as_bool()).unwrap_or(false),
         }
         .ensure_id(),
@@ -712,7 +722,11 @@ fn members_event(v: &Value) -> Option<&Value> {
         return None;
     }
     let d = v.pointer("/params/data")?;
-    matches!(d.get("t").and_then(|t| t.as_str()), Some("members" | "member")).then_some(d)
+    matches!(
+        d.get("t").and_then(|t| t.as_str()),
+        Some("members" | "member")
+    )
+    .then_some(d)
 }
 
 fn log_from_notification(v: &Value) -> Option<String> {
@@ -797,15 +811,29 @@ mod log_tests {
     #[test]
     fn inbound_issued_is_the_platform_time() {
         use serde_json::{json, Value};
-        let n = |d: Value| super::inbound_from_notification(&json!({"method": "notifications/message", "params": {"data": d}})).unwrap();
+        let n = |d: Value| {
+            super::inbound_from_notification(
+                &json!({"method": "notifications/message", "params": {"data": d}}),
+            )
+            .unwrap()
+        };
         let base = json!({"t": "inbound", "identity": "a", "channel": "telegram:1", "id": "5", "message": "hi"});
         let mut sent = base.clone();
         sent["issued"] = json!(1_791_900_000);
-        assert_eq!(n(sent).issued, std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_791_900_000));
+        assert_eq!(
+            n(sent).issued,
+            std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_791_900_000)
+        );
         let now = std::time::SystemTime::now();
-        assert!(n(base.clone()).issued >= now, "no issued: when the agent gets it");
+        assert!(
+            n(base.clone()).issued >= now,
+            "no issued: when the agent gets it"
+        );
         let mut future = base;
         future["issued"] = json!(4_000_000_000i64);
-        assert!(n(future).issued <= std::time::SystemTime::now(), "never in the future");
+        assert!(
+            n(future).issued <= std::time::SystemTime::now(),
+            "never in the future"
+        );
     }
 }

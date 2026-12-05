@@ -20,7 +20,9 @@ pub fn generate(comment: &str) -> Result<NewKey> {
     let key = PrivateKey::new(KeypairData::from(Ed25519Keypair::from_seed(&seed)), comment)?;
     let private = key.to_openssh(LineEnding::LF)?.to_string();
     let public = key.public_key().to_openssh()?;
-    let dir = crate::app_dir().context("no folder for this app's settings")?.join("keys");
+    let dir = crate::app_dir()
+        .context("no folder for this app's settings")?
+        .join("keys");
     std::fs::create_dir_all(&dir)?;
     let mut path = dir.join("bia-deploy");
     let mut n = 1;
@@ -30,12 +32,18 @@ pub fn generate(comment: &str) -> Result<NewKey> {
     }
     write_private(&path, private.as_bytes())?;
     std::fs::write(path.with_extension("pub"), format!("{public}\n"))?;
-    Ok(NewKey { private, public, path })
+    Ok(NewKey {
+        private,
+        public,
+        path,
+    })
 }
 
 /// The keys made earlier, newest first: (private key path, public line).
 pub fn saved() -> Vec<(PathBuf, String)> {
-    let Some(dir) = crate::app_dir().map(|d| d.join("keys")) else { return vec![] };
+    let Some(dir) = crate::app_dir().map(|d| d.join("keys")) else {
+        return vec![];
+    };
     let mut v: Vec<(std::time::SystemTime, PathBuf, String)> = std::fs::read_dir(&dir)
         .into_iter()
         .flatten()
@@ -43,7 +51,10 @@ pub fn saved() -> Vec<(PathBuf, String)> {
         .filter(|e| e.path().extension().is_none())
         .filter_map(|e| {
             let p = e.path();
-            let public = std::fs::read_to_string(p.with_extension("pub")).ok()?.trim().to_string();
+            let public = std::fs::read_to_string(p.with_extension("pub"))
+                .ok()?
+                .trim()
+                .to_string();
             Some((e.metadata().and_then(|m| m.modified()).ok()?, p, public))
         })
         .collect();
@@ -62,7 +73,11 @@ fn write_private(path: &std::path::Path, data: &[u8]) -> Result<()> {
     {
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)?;
         f.write_all(data)?;
         Ok(())
     }

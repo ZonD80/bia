@@ -20,7 +20,10 @@ const BINS: &[&str] = &[
 ];
 
 pub fn find_bin() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("BIA_CHROME_BIN").map(PathBuf::from).filter(|p| p.is_file()) {
+    if let Some(p) = std::env::var_os("BIA_CHROME_BIN")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+    {
         return Some(p); // tests: Chromium, which Debian has for every architecture
     }
     BINS.iter()
@@ -172,7 +175,10 @@ fn spawn(bin: &Path) -> Result<u32, String> {
         .env("LANG", "C.UTF-8")
         // bia's own session bus, where accessibility lives; root's and its fcitx5 settings from
         // bia-session are not this user's
-        .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}/bus", runtime.display()))
+        .env(
+            "DBUS_SESSION_BUS_ADDRESS",
+            format!("unix:path={}/bus", runtime.display()),
+        )
         .env("ACCESSIBILITY_ENABLED", "1")
         .env_remove("GLFW_IM_MODULE")
         .env_remove("GTK_IM_MODULE")
@@ -231,9 +237,18 @@ fn memory_limit() -> Option<Vec<String>> {
         return None;
     }
     let info = fs::read_to_string("/proc/meminfo").ok()?;
-    let total: u64 = info.lines().find_map(|l| l.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse().ok())?;
+    let total: u64 = info.lines().find_map(|l| {
+        l.strip_prefix("MemTotal:")?
+            .split_whitespace()
+            .next()?
+            .parse()
+            .ok()
+    })?;
     let (ram, swap) = limits_mb(total);
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_millis();
     Some(
         [
             "--scope".to_string(),

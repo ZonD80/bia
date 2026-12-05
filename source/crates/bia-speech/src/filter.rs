@@ -51,15 +51,49 @@ fn strip_brackets(t: &str) -> String {
 /// ("call me (after eight)") stays.
 pub fn strip_captions(text: &str) -> (String, bool) {
     const EVENTS: &[&str] = &[
-        "music", "inaudible", "speech", "speaking", "foreign", "language", "applause", "laugh", "laughs",
-        "laughing", "laughter", "noise", "silence", "blank_audio", "blank", "audio", "unintelligible",
-        "crosstalk", "indistinct", "cough", "coughing", "sigh", "sighs", "breathing", "background",
-        "playing", "upbeat", "sound", "sounds", "static", "beep", "клацание", "музыка", "неразборчиво",
-        "смех", "musik", "música", "musique",
+        "music",
+        "inaudible",
+        "speech",
+        "speaking",
+        "foreign",
+        "language",
+        "applause",
+        "laugh",
+        "laughs",
+        "laughing",
+        "laughter",
+        "noise",
+        "silence",
+        "blank_audio",
+        "blank",
+        "audio",
+        "unintelligible",
+        "crosstalk",
+        "indistinct",
+        "cough",
+        "coughing",
+        "sigh",
+        "sighs",
+        "breathing",
+        "background",
+        "playing",
+        "upbeat",
+        "sound",
+        "sounds",
+        "static",
+        "beep",
+        "клацание",
+        "музыка",
+        "неразборчиво",
+        "смех",
+        "musik",
+        "música",
+        "musique",
     ];
     let is_caption = |inner: &str| {
         let w = words(inner);
-        let shouting = inner.chars().any(|c| c.is_alphabetic()) && !inner.chars().any(|c| c.is_lowercase());
+        let shouting =
+            inner.chars().any(|c| c.is_alphabetic()) && !inner.chars().any(|c| c.is_lowercase());
         w.is_empty() || shouting || w.iter().any(|x| EVENTS.contains(&x.as_str()))
     };
     let mut out = String::new();
@@ -85,7 +119,12 @@ pub fn strip_captions(text: &str) -> (String, bool) {
     let notes: String = out.chars().filter(|c| !matches!(c, '♪' | '♫')).collect();
     found |= notes.len() != out.len();
     let clean = notes.split_whitespace().collect::<Vec<_>>().join(" ");
-    (clean.trim_matches(|c: char| c == '-' || c.is_whitespace()).to_string(), found)
+    (
+        clean
+            .trim_matches(|c: char| c == '-' || c.is_whitespace())
+            .to_string(),
+        found,
+    )
 }
 
 /// Whisper decoder loops ("azért azért azért …", "and then and then and then …"): a
@@ -95,14 +134,22 @@ pub fn collapse_loops(text: &str) -> (String, bool) {
     let toks: Vec<&str> = text.split_whitespace().collect();
     let norm: Vec<String> = toks
         .iter()
-        .map(|t| t.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect())
+        .map(|t| {
+            t.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect()
+        })
         .collect();
     let mut keep = Vec::new();
     let mut cut = false;
     let mut i = 0;
     'scan: while i < toks.len() {
         for n in 1..=3 {
-            let same = |k: usize| i + (k + 1) * n <= toks.len() && (0..n).all(|j| !norm[i + j].is_empty() && norm[i + j] == norm[i + k * n + j]);
+            let same = |k: usize| {
+                i + (k + 1) * n <= toks.len()
+                    && (0..n).all(|j| !norm[i + j].is_empty() && norm[i + j] == norm[i + k * n + j])
+            };
             let mut reps = 1;
             while same(reps) {
                 reps += 1;
@@ -187,7 +234,10 @@ mod tests {
         assert!(!is_hallucination("Call me (after eight)", 2.0));
         assert!(is_hallucination("♪ ♪", 3.0));
         assert!(is_hallucination("Продолжение следует...", 2.0));
-        assert!(is_hallucination(&"the the the the the the the the the the the the".to_string(), 5.0));
+        assert!(is_hallucination(
+            &"the the the the the the the the the the the the".to_string(),
+            5.0
+        ));
         assert!(is_hallucination(&"a".repeat(200), 1.0));
         assert!(!is_hallucination("Thank you.", 1.0));
         assert!(!is_hallucination("Can you call me back at eight?", 2.5));
@@ -198,9 +248,15 @@ mod tests {
     fn loops() {
         let (t, cut) = collapse_loops("és azért azért azért azért azért azért az");
         assert_eq!((t.as_str(), cut), ("és azért az", true));
-        assert_eq!(collapse_loops("and then and then and then and then we left").0, "and then we left");
+        assert_eq!(
+            collapse_loops("and then and then and then and then we left").0,
+            "and then we left"
+        );
         assert_eq!(collapse_loops("no, no, no, I said").0, "no, no, no, I said");
-        assert_eq!(collapse_loops("Привет, как дела?"), ("Привет, как дела?".into(), false));
+        assert_eq!(
+            collapse_loops("Привет, как дела?"),
+            ("Привет, как дела?".into(), false)
+        );
     }
 
     #[test]
@@ -209,18 +265,36 @@ mod tests {
             strip_captions("[NON-ENGLISH SPEECH] or This time it's much slower, right?"),
             ("or This time it's much slower, right?".into(), true)
         );
-        assert_eq!(strip_captions("[INAUDIBLE] [MUSIC PLAYING]"), (String::new(), true));
-        assert_eq!(strip_captions("(speaking in foreign language) ok"), ("ok".into(), true));
+        assert_eq!(
+            strip_captions("[INAUDIBLE] [MUSIC PLAYING]"),
+            (String::new(), true)
+        );
+        assert_eq!(
+            strip_captions("(speaking in foreign language) ok"),
+            ("ok".into(), true)
+        );
         assert_eq!(strip_captions("♪ la la ♪"), ("la la".into(), true));
-        assert_eq!(strip_captions("Call me (after eight)"), ("Call me (after eight)".into(), false));
-        assert_eq!(strip_captions("Привет, как дела?"), ("Привет, как дела?".into(), false));
+        assert_eq!(
+            strip_captions("Call me (after eight)"),
+            ("Call me (after eight)".into(), false)
+        );
+        assert_eq!(
+            strip_captions("Привет, как дела?"),
+            ("Привет, как дела?".into(), false)
+        );
         assert_eq!(strip_captions("hi [Music"), ("hi".into(), true));
     }
 
     #[test]
     fn echo() {
-        assert!(is_echo("I will call you at eight", "Sure, I will call you at eight tomorrow."));
-        assert!(!is_echo("no, nine please", "Sure, I will call you at eight tomorrow."));
+        assert!(is_echo(
+            "I will call you at eight",
+            "Sure, I will call you at eight tomorrow."
+        ));
+        assert!(!is_echo(
+            "no, nine please",
+            "Sure, I will call you at eight tomorrow."
+        ));
         assert!(!is_echo("eight", "eight"));
     }
 }

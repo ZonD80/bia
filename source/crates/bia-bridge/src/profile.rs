@@ -12,14 +12,21 @@ pub fn home() -> PathBuf {
     if let Some(h) = std::env::var_os("BIA_BRIDGE_HOME").filter(|h| !h.is_empty()) {
         return PathBuf::from(h);
     }
-    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let env = |k: &str| {
+        std::env::var_os(k)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
     if cfg!(windows) {
         if let Some(a) = env("APPDATA") {
             return a.join("bia-bridge");
         }
     } else if cfg!(target_os = "macos") {
         if let Some(h) = env("HOME") {
-            return h.join("Library").join("Application Support").join("bia-bridge");
+            return h
+                .join("Library")
+                .join("Application Support")
+                .join("bia-bridge");
         }
     } else if let Some(x) = env("XDG_CONFIG_HOME") {
         return x.join("bia-bridge");
@@ -62,7 +69,11 @@ pub struct Profile {
 }
 
 pub fn valid_name(n: &str) -> bool {
-    !n.is_empty() && n.len() <= 64 && n.chars().all(|c| c.is_ascii_alphanumeric() || "-_.@".contains(c)) && !n.starts_with('.')
+    !n.is_empty()
+        && n.len() <= 64
+        && n.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.@".contains(c))
+        && !n.starts_with('.')
 }
 
 /// Before 2.0.6 a profile was `<home>/<name>/`, for whichever agent ran the command. Each moves
@@ -70,21 +81,28 @@ pub fn valid_name(n: &str) -> bool {
 pub fn migrate() {
     for e in fs::read_dir(home()).into_iter().flatten().flatten() {
         let (old, name) = (e.path(), e.file_name().to_string_lossy().to_string());
-        let Ok(b) = fs::read(old.join("profile.json")) else { continue };
-        let Ok(mut p) = serde_json::from_slice::<Profile>(&b) else { continue };
+        let Ok(b) = fs::read(old.join("profile.json")) else {
+            continue;
+        };
+        let Ok(mut p) = serde_json::from_slice::<Profile>(&b) else {
+            continue;
+        };
         if !valid_name(&p.identity) || !valid_name(&name) {
             continue;
         }
         p.name = name.clone();
         p.legacy = true;
         let _ = crate::ipc::stop(&p); // its daemon works in the old folder
-        // through a side name: the agent can be called the same as the old profile
+                                      // through a side name: the agent can be called the same as the old profile
         let side = home().join(format!(".moving-{name}"));
         let target = Profile::dir_of(&p.identity, &name);
         if target.exists() || fs::rename(&old, &side).is_err() {
             continue;
         }
-        let moved = target.parent().is_some_and(|t| fs::create_dir_all(t).is_ok()) && fs::rename(&side, &target).is_ok();
+        let moved = target
+            .parent()
+            .is_some_and(|t| fs::create_dir_all(t).is_ok())
+            && fs::rename(&side, &target).is_ok();
         if !moved {
             let _ = fs::rename(&side, &old);
         }
@@ -153,7 +171,11 @@ impl Profile {
     /// `agent`'s profile `--bia <name>`, else `BIA_BRIDGE_PROFILE`, else the only one it has.
     /// Never another agent's: to a bia that would be somebody else talking.
     pub fn pick(agent: &str, name: Option<&str>) -> Result<Profile> {
-        if let Some(n) = name.map(str::to_string).or_else(|| std::env::var("BIA_BRIDGE_PROFILE").ok()).filter(|n| !n.is_empty()) {
+        if let Some(n) = name
+            .map(str::to_string)
+            .or_else(|| std::env::var("BIA_BRIDGE_PROFILE").ok())
+            .filter(|n| !n.is_empty())
+        {
             return Profile::load(agent, &n);
         }
         let all = Profile::of_agent(agent);
@@ -174,9 +196,21 @@ impl Profile {
     /// (CA, certificate, key) PEM for talking to the bia.
     pub fn creds(&self) -> Result<(String, String, String)> {
         if self.state != "active" {
-            bail!("{} is {} (bia-bridge status)", self.name, if self.state.is_empty() { "not set up" } else { &self.state });
+            bail!(
+                "{} is {} (bia-bridge status)",
+                self.name,
+                if self.state.is_empty() {
+                    "not set up"
+                } else {
+                    &self.state
+                }
+            );
         }
-        Ok((self.read("ca.pem")?, self.read("cert.pem")?, self.read("key.pem")?))
+        Ok((
+            self.read("ca.pem")?,
+            self.read("cert.pem")?,
+            self.read("key.pem")?,
+        ))
     }
 
     pub fn days_left(&self) -> Option<i64> {
@@ -187,11 +221,18 @@ impl Profile {
 }
 
 pub fn now_secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 pub fn sha256_hex(b: &[u8]) -> String {
-    ring::digest::digest(&ring::digest::SHA256, b).as_ref().iter().map(|x| format!("{x:02x}")).collect()
+    ring::digest::digest(&ring::digest::SHA256, b)
+        .as_ref()
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect()
 }
 
 pub fn random_hex(n: usize) -> String {
@@ -208,7 +249,13 @@ mod tests {
 
     #[test]
     fn names() {
-        assert!(valid_name("fred") && valid_name("claude-code@mac") && !valid_name("../x") && !valid_name(".x") && !valid_name(""));
+        assert!(
+            valid_name("fred")
+                && valid_name("claude-code@mac")
+                && !valid_name("../x")
+                && !valid_name(".x")
+                && !valid_name("")
+        );
     }
 
     #[test]
@@ -225,28 +272,52 @@ mod tests {
         }
         migrate();
         assert!(!h.join("fred").exists());
-        assert_eq!(fs::read_to_string(h.join("claude-code/fred/key.pem")).unwrap(), "claude-code");
-        assert_eq!(fs::read_to_string(h.join("sam/sam/key.pem")).unwrap(), "sam");
+        assert_eq!(
+            fs::read_to_string(h.join("claude-code/fred/key.pem")).unwrap(),
+            "claude-code"
+        );
+        assert_eq!(
+            fs::read_to_string(h.join("sam/sam/key.pem")).unwrap(),
+            "sam"
+        );
         migrate();
         assert_eq!(Profile::list().len(), 2, "running it again changes nothing");
 
         assert_eq!(Profile::pick("claude-code", None).unwrap().name, "fred");
         // the only profile on the machine is still somebody else's
-        assert!(Profile::pick("grok", None).unwrap_err().to_string().contains("grok has no bia"));
+        assert!(Profile::pick("grok", None)
+            .unwrap_err()
+            .to_string()
+            .contains("grok has no bia"));
         assert!(Profile::pick("grok", Some("fred")).is_err());
         assert!(Profile::load("../claude-code", "fred").is_err());
 
         // two agents, one bia
-        let grok = Profile { name: "fred".into(), identity: "grok".into(), url: "https://x".into(), ..Default::default() };
+        let grok = Profile {
+            name: "fred".into(),
+            identity: "grok".into(),
+            url: "https://x".into(),
+            ..Default::default()
+        };
         grok.save().unwrap();
         assert_eq!(grok.dir(), h.join("grok/fred"));
         assert_eq!(Profile::pick("grok", None).unwrap().identity, "grok");
-        assert_eq!(Profile::pick("claude-code", Some("fred")).unwrap().identity, "claude-code");
+        assert_eq!(
+            Profile::pick("claude-code", Some("fred")).unwrap().identity,
+            "claude-code"
+        );
 
         // a folder holding somebody else's profile is refused
         fs::create_dir_all(h.join("mallory/fred")).unwrap();
-        fs::copy(h.join("grok/fred/profile.json"), h.join("mallory/fred/profile.json")).unwrap();
-        assert!(Profile::load("mallory", "fred").unwrap_err().to_string().contains("belongs to grok"));
+        fs::copy(
+            h.join("grok/fred/profile.json"),
+            h.join("mallory/fred/profile.json"),
+        )
+        .unwrap();
+        assert!(Profile::load("mallory", "fred")
+            .unwrap_err()
+            .to_string()
+            .contains("belongs to grok"));
         let _ = fs::remove_dir_all(&h);
     }
 }

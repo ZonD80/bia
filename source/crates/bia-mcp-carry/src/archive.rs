@@ -74,11 +74,19 @@ fn rel_ok(path: &Path) -> bool {
         && path.components().all(|c| matches!(c, Component::Normal(_)))
 }
 
-pub fn fold(ctx: &Ctx, path: Option<&str>, force: bool, include_backups: bool) -> Result<String, String> {
+pub fn fold(
+    ctx: &Ctx,
+    path: Option<&str>,
+    force: bool,
+    include_backups: bool,
+) -> Result<String, String> {
     let dest = match path.map(str::trim).filter(|s| !s.is_empty()) {
         Some(p) => under_files(Path::new(p))?,
         None => {
-            let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let secs = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
             under_files(Path::new(&format!("carry/fold-{secs}.tar.gz")))?
         }
     };
@@ -106,7 +114,9 @@ pub fn old_backups(base: &Path, dest: Option<&Path>) -> Vec<(PathBuf, u64)> {
         let Ok(rd) = fs::read_dir(&dir) else { continue };
         for e in rd.flatten() {
             let p = e.path();
-            let Ok(m) = fs::symlink_metadata(&p) else { continue };
+            let Ok(m) = fs::symlink_metadata(&p) else {
+                continue;
+            };
             if m.is_dir() {
                 stack.push(p);
                 continue;
@@ -114,7 +124,10 @@ pub fn old_backups(base: &Path, dest: Option<&Path>) -> Vec<(PathBuf, u64)> {
             if !m.is_file() || dest.is_some_and(|d| same_file(&p, d)) {
                 continue;
             }
-            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             if (p.starts_with(&carry) && name.ends_with(".tar.gz")) || unfolded_size(&p).is_some() {
                 out.push((p, m.len()));
             }
@@ -127,12 +140,22 @@ pub fn old_backups(base: &Path, dest: Option<&Path>) -> Vec<(PathBuf, u64)> {
 /// A fold refuses while older backups sit inside what it packs: the model asks the owner
 /// (or follows its rules) to delete them, or folds them in with include_backups=true.
 pub fn refuse_old_backups(base: &Path, dest: Option<&Path>, tool: &str) -> Result<(), String> {
-    refuse_old_backups_as(base, dest, &format!("call {tool} again"), &format!("call {tool} with include_backups=true"))
+    refuse_old_backups_as(
+        base,
+        dest,
+        &format!("call {tool} again"),
+        &format!("call {tool} with include_backups=true"),
+    )
 }
 
 /// `refuse_old_backups` worded for another caller: `again` is how to start it again,
 /// `include` how to pack the backups in as well (e.g. "type /update backups").
-pub fn refuse_old_backups_as(base: &Path, dest: Option<&Path>, again: &str, include: &str) -> Result<(), String> {
+pub fn refuse_old_backups_as(
+    base: &Path,
+    dest: Option<&Path>,
+    again: &str,
+    include: &str,
+) -> Result<(), String> {
     let tool = again;
     let old = old_backups(base, dest);
     if old.is_empty() {
@@ -143,10 +166,20 @@ pub fn refuse_old_backups_as(base: &Path, dest: Option<&Path>, again: &str, incl
     let list = old
         .iter()
         .take(10)
-        .map(|(p, n)| format!("  {} ({})", p.strip_prefix(&home).unwrap_or(p).display(), crate::fly::human_bytes(*n)))
+        .map(|(p, n)| {
+            format!(
+                "  {} ({})",
+                p.strip_prefix(&home).unwrap_or(p).display(),
+                crate::fly::human_bytes(*n)
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n");
-    let more = if old.len() > 10 { format!("\n  … and {} more", old.len() - 10) } else { String::new() };
+    let more = if old.len() > 10 {
+        format!("\n  … and {} more", old.len() - 10)
+    } else {
+        String::new()
+    };
     Err(format!(
         "not started: /home/bia/files holds {} earlier backup(s), {} in all, and they would be packed into this archive too:\n{list}{more}\n\
          Ask the owner whether to delete them (copies kept elsewhere, such as a cloud drive, make them safe to remove), or do what your rules say about old backups. \
@@ -172,7 +205,14 @@ pub fn unfold(ctx: &Ctx, path: &str, mode: Mode, force: bool) -> Result<String, 
             fs::create_dir_all(home).map_err(|e| e.to_string())?;
         }
         let near = src.parent().unwrap_or_else(|| Path::new("/var/tmp"));
-        guard_space("unfold", need, &scratch_dir(near, home, "out"), home, false, Some("carry_unfold"))?;
+        guard_space(
+            "unfold",
+            need,
+            &scratch_dir(near, home, "out"),
+            home,
+            false,
+            Some("carry_unfold"),
+        )?;
     }
     unfold_file(ctx, &src, mode)
 }
@@ -187,7 +227,9 @@ pub fn unfold_file(ctx: &Ctx, src: &Path, mode: Mode) -> Result<String, String> 
 
 fn unfold_inner(ctx: &Ctx, src: &Path, mode: Mode, stash: Option<&Path>) -> Result<String, String> {
     require_root("unfold")?;
-    let len = fs::metadata(src).map(|m| m.len()).map_err(|e| format!("{}: {e}", src.display()))?;
+    let len = fs::metadata(src)
+        .map(|m| m.len())
+        .map_err(|e| format!("{}: {e}", src.display()))?;
     ctx.log(format!("unfold: reading {} ({} bytes)", src.display(), len));
     let near = src.parent().unwrap_or_else(|| Path::new("/var/tmp"));
     let stage = Scratch(scratch_dir(near, Path::new(HOME), "out"));
@@ -203,7 +245,10 @@ fn unfold_inner(ctx: &Ctx, src: &Path, mode: Mode, stash: Option<&Path>) -> Resu
         return Err("not a carry archive".into());
     }
     let packages = manifest_packages(&manifest);
-    ctx.log(format!("unfold: {} manually installed packages", packages.len()));
+    ctx.log(format!(
+        "unfold: {} manually installed packages",
+        packages.len()
+    ));
     let custom = manifest_custom(&manifest);
     let custom_set: std::collections::HashSet<String> = custom.iter().cloned().collect();
     let image = image_files_at(Path::new("/")).unwrap_or_default();
@@ -222,7 +267,15 @@ fn unfold_inner(ctx: &Ctx, src: &Path, mode: Mode, stash: Option<&Path>) -> Resu
     restore_accounts(ctx, &manifest);
     let lost_links = restore_links(ctx, &links, &stage.0, Path::new("/"));
     // The owner's apt sources and keys too: without them apt cannot find their packages.
-    let mut not_kept = apply_custom(ctx, &stage.0, Path::new("/"), &custom, &image, mode, &|rel| custom_before_apt(rel));
+    let mut not_kept = apply_custom(
+        ctx,
+        &stage.0,
+        Path::new("/"),
+        &custom,
+        &image,
+        mode,
+        &|rel| custom_before_apt(rel),
+    );
     let debs_dir = {
         let staged = stage.0.join(crate::debs::STORE_REL);
         if staged.is_dir() {
@@ -246,7 +299,15 @@ fn unfold_inner(ctx: &Ctx, src: &Path, mode: Mode, stash: Option<&Path>) -> Resu
     ctx.log("unfold: copying files");
     apply_tree(ctx, &stage.0, mode, &custom_set)?;
     // after the packages: the owner's version of a package's config wins over the fresh one
-    not_kept.extend(apply_custom(ctx, &stage.0, Path::new("/"), &custom, &image, mode, &|rel| !custom_before_apt(rel)));
+    not_kept.extend(apply_custom(
+        ctx,
+        &stage.0,
+        Path::new("/"),
+        &custom,
+        &image,
+        mode,
+        &|rel| !custom_before_apt(rel),
+    ));
     for rel in manifest_left_out(&manifest) {
         if !not_kept.contains(&rel) {
             not_kept.push(rel);
@@ -271,7 +332,10 @@ fn unfold_inner(ctx: &Ctx, src: &Path, mode: Mode, stash: Option<&Path>) -> Resu
             // moved out of the extracted archive whole (restore_link): already right
             let moved: Vec<PathBuf> = kept
                 .iter()
-                .filter(|t| t.strip_prefix("/").is_ok_and(|rel| fs::symlink_metadata(stage.0.join(rel)).is_err()))
+                .filter(|t| {
+                    t.strip_prefix("/")
+                        .is_ok_and(|rel| fs::symlink_metadata(stage.0.join(rel)).is_err())
+                })
                 .cloned()
                 .collect();
             settle_owners(&staged_home, Path::new(HOME), bia, &moved);
@@ -284,7 +348,11 @@ fn unfold_inner(ctx: &Ctx, src: &Path, mode: Mode, stash: Option<&Path>) -> Resu
         }
     }
     // Docker after the packages (docker itself) and the home (bind mounts, compose files)
-    let docker_line = crate::docker::import(ctx, &stage.0.join(crate::docker::DIR), &crate::docker::keep_dir(&files_root()));
+    let docker_line = crate::docker::import(
+        ctx,
+        &stage.0.join(crate::docker::DIR),
+        &crate::docker::keep_dir(&files_root()),
+    );
     let mut missing_bins = Vec::new();
     if mode != Mode::Update {
         let staged = stage.0.join("mcps");
@@ -336,7 +404,9 @@ fn unfold_inner(ctx: &Ctx, src: &Path, mode: Mode, stash: Option<&Path>) -> Resu
     }
     if !not_kept.is_empty() {
         for rel in &not_kept {
-            ctx.log(format!("unfold: not kept /{rel} (this system's own version is in place)"));
+            ctx.log(format!(
+                "unfold: not kept /{rel} (this system's own version is in place)"
+            ));
         }
         notice.push_str(&not_kept_note(&not_kept));
     }
@@ -359,7 +429,9 @@ fn unfold_inner(ctx: &Ctx, src: &Path, mode: Mode, stash: Option<&Path>) -> Resu
             let _ = fs::remove_dir_all(stash);
         }
         let _ = fs::rename(dir.join("pending"), dir.join("done"));
-        ctx.log("unfold: update finished; /bia-update (except update.log) is removed on the next boot");
+        ctx.log(
+            "unfold: update finished; /bia-update (except update.log) is removed on the next boot",
+        );
     }
     ctx.log("unfold: rebooting");
     reboot(&notice)?;
@@ -377,7 +449,14 @@ struct Packed {
     unpacked: u64,
 }
 
-fn fold_shared(ctx: &Ctx, base: &Path, dest: &Path, force: bool, stamp: bool, tool: Option<&str>) -> Result<Packed, String> {
+fn fold_shared(
+    ctx: &Ctx,
+    base: &Path,
+    dest: &Path,
+    force: bool,
+    stamp: bool,
+    tool: Option<&str>,
+) -> Result<Packed, String> {
     require_root("fold")?;
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
@@ -397,7 +476,11 @@ fn fold_shared(ctx: &Ctx, base: &Path, dest: &Path, force: bool, stamp: bool, to
                 .map(|d| d.name)
                 .collect();
             if !names.is_empty() {
-                if let Ok(out) = Command::new("apt-cache").arg("policy").args(&names).output() {
+                if let Ok(out) = Command::new("apt-cache")
+                    .arg("policy")
+                    .args(&names)
+                    .output()
+                {
                     from_repo = origins_from_policy(&String::from_utf8_lossy(&out.stdout));
                 }
             }
@@ -428,7 +511,10 @@ fn fold_shared(ctx: &Ctx, base: &Path, dest: &Path, force: bool, stamp: bool, to
     for rel in &custom.left_out {
         ctx.log(format!("fold:   left out /{rel}"));
     }
-    ctx.log(format!("fold: {} files, {} bytes", members.files, members.bytes));
+    ctx.log(format!(
+        "fold: {} files, {} bytes",
+        members.files, members.bytes
+    ));
     // Docker lives under /var, which is never carried: its containers, images and volumes
     // go in as an export (crate::docker). Only the live system has a Docker to ask.
     let live = base == Path::new("/");
@@ -438,7 +524,14 @@ fn fold_shared(ctx: &Ctx, base: &Path, dest: &Path, force: bool, stamp: bool, to
     }
     if !force && members.bytes + docker_need > 0 {
         // the Docker export is written out first, then compressed into the archive
-        space_short("fold", &dir_ready(dest_dir)?, members.bytes + 2 * docker_need, 1, tool, "")?;
+        space_short(
+            "fold",
+            &dir_ready(dest_dir)?,
+            members.bytes + 2 * docker_need,
+            1,
+            tool,
+            "",
+        )?;
     }
     // Only the manifest is written outside the archive; everything else streams from `base`.
     let meta = Scratch(scratch_dir(dest_dir, &home, "meta"));
@@ -472,7 +565,11 @@ fn fold_shared(ctx: &Ctx, base: &Path, dest: &Path, force: bool, stamp: bool, to
     let list = meta.0.join("members");
     members.write_list(&list)?;
     let unpacked = members.bytes + manifest_len + docker_bytes;
-    ctx.log(format!("fold: compressing {unpacked} bytes with {} into {}", gzip_program(), dest.display()));
+    ctx.log(format!(
+        "fold: compressing {unpacked} bytes with {} into {}",
+        gzip_program(),
+        dest.display()
+    ));
     tar_create(&meta.0, base, &list, dest)?;
     let path = if stamp {
         let named = named_with_unfolded(dest, unpacked);
@@ -485,8 +582,15 @@ fn fold_shared(ctx: &Ctx, base: &Path, dest: &Path, force: bool, stamp: bool, to
         dest.to_path_buf()
     };
     let gzip_len = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-    ctx.log(format!("fold: done — {gzip_len} bytes gzip, {unpacked} bytes when unfolded → {}", path.display()));
-    Ok(Packed { path, gzip_len, unpacked })
+    ctx.log(format!(
+        "fold: done — {gzip_len} bytes gzip, {unpacked} bytes when unfolded → {}",
+        path.display()
+    ));
+    Ok(Packed {
+        path,
+        gzip_len,
+        unpacked,
+    })
 }
 
 /// Archive members as paths relative to the folded root (`home/bia/…`, `etc/…`).
@@ -501,7 +605,13 @@ struct Members {
 impl Members {
     /// Add `rel` (a directory under `base`) and everything below it. `keep` sees the
     /// root-relative path of each regular file; `exclude` (the archive itself) is skipped.
-    fn walk(&mut self, base: &Path, rel: &Path, exclude: Option<&Path>, keep: &dyn Fn(&str) -> bool) -> Result<(), String> {
+    fn walk(
+        &mut self,
+        base: &Path,
+        rel: &Path,
+        exclude: Option<&Path>,
+        keep: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
         self.list.push(rel.to_path_buf());
         let mut stack = vec![rel.to_path_buf()];
         while let Some(cur) = stack.pop() {
@@ -587,13 +697,14 @@ const LINK_ROOTS: &[(&str, usize)] = &[
 
 /// `/home/bia/…` with nothing but plain names below it.
 fn home_target(target: &Path) -> bool {
-    target
-        .strip_prefix(HOME)
-        .is_ok_and(|rest| rel_ok(rest))
+    target.strip_prefix(HOME).is_ok_and(|rest| rel_ok(rest))
 }
 
 fn link_path_ok(rel: &Path) -> bool {
-    rel_ok(rel) && LINK_ROOTS.iter().any(|(root, _)| rel.starts_with(root) && rel != Path::new(root))
+    rel_ok(rel)
+        && LINK_ROOTS
+            .iter()
+            .any(|(root, _)| rel.starts_with(root) && rel != Path::new(root))
 }
 
 /// Symlinks under `LINK_ROOTS` that point into /home/bia: (path relative to the root, target).
@@ -602,14 +713,21 @@ fn links_at(base: &Path) -> Vec<(String, String)> {
     for (root, depth) in LINK_ROOTS {
         let mut stack = vec![(PathBuf::from(root), 0usize)];
         while let Some((cur, level)) = stack.pop() {
-            let Ok(rd) = fs::read_dir(base.join(&cur)) else { continue };
+            let Ok(rd) = fs::read_dir(base.join(&cur)) else {
+                continue;
+            };
             for ent in rd.flatten() {
                 let Ok(ft) = ent.file_type() else { continue };
                 let rel = cur.join(ent.file_name());
                 if ft.is_symlink() {
-                    let Ok(target) = fs::read_link(ent.path()) else { continue };
+                    let Ok(target) = fs::read_link(ent.path()) else {
+                        continue;
+                    };
                     if home_target(&target) && link_path_ok(&rel) {
-                        out.push((rel.to_string_lossy().into_owned(), target.to_string_lossy().into_owned()));
+                        out.push((
+                            rel.to_string_lossy().into_owned(),
+                            target.to_string_lossy().into_owned(),
+                        ));
                     }
                 } else if ft.is_dir() && level + 1 < *depth {
                     stack.push((rel, level + 1));
@@ -639,13 +757,26 @@ fn manifest_links(manifest: &Value) -> Vec<(PathBuf, PathBuf)> {
 /// points to (taken from the extracted archive in `stage` when the home is not restored
 /// yet). A folder the image has at the link's place gives its files to the target first
 /// (the target's own win). One link that fails is logged; the unfold goes on.
-fn restore_links(ctx: &Ctx, links: &[(PathBuf, PathBuf)], stage: &Path, root: &Path) -> Vec<String> {
+fn restore_links(
+    ctx: &Ctx,
+    links: &[(PathBuf, PathBuf)],
+    stage: &Path,
+    root: &Path,
+) -> Vec<String> {
     let mut failed = Vec::new();
     for (rel, target) in links {
         match restore_link(ctx, rel, target, stage, root) {
-            Ok(()) => ctx.log(format!("unfold: link /{} -> {}", rel.display(), target.display())),
+            Ok(()) => ctx.log(format!(
+                "unfold: link /{} -> {}",
+                rel.display(),
+                target.display()
+            )),
             Err(e) => {
-                ctx.log(format!("unfold: link /{} -> {} not restored: {e}", rel.display(), target.display()));
+                ctx.log(format!(
+                    "unfold: link /{} -> {} not restored: {e}",
+                    rel.display(),
+                    target.display()
+                ));
                 failed.push(format!("/{}", rel.display()));
             }
         }
@@ -653,12 +784,19 @@ fn restore_links(ctx: &Ctx, links: &[(PathBuf, PathBuf)], stage: &Path, root: &P
     failed
 }
 
-fn restore_link(ctx: &Ctx, rel: &Path, target: &Path, stage: &Path, root: &Path) -> Result<(), String> {
+fn restore_link(
+    ctx: &Ctx,
+    rel: &Path,
+    target: &Path,
+    stage: &Path,
+    root: &Path,
+) -> Result<(), String> {
     let inside = target.strip_prefix("/").map_err(|e| e.to_string())?;
     let live = root.join(inside);
     if fs::symlink_metadata(&live).is_err() {
         let staged = stage.join(inside);
-        let meta = fs::symlink_metadata(&staged).map_err(|_| "what it points to is not in the archive".to_string())?;
+        let meta = fs::symlink_metadata(&staged)
+            .map_err(|_| "what it points to is not in the archive".to_string())?;
         if let Some(parent) = live.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
@@ -699,7 +837,10 @@ fn chown_home(home: &Path, keep: &[PathBuf]) {
         .filter(|t| t.starts_with(home) && t.as_path() != home && fs::symlink_metadata(t).is_ok())
         .collect();
     if keep.is_empty() {
-        let _ = Command::new("chown").args(["-R", "bia:bia"]).arg(home).status();
+        let _ = Command::new("chown")
+            .args(["-R", "bia:bia"])
+            .arg(home)
+            .status();
         return;
     }
     let mut cmd = Command::new("find");
@@ -710,7 +851,9 @@ fn chown_home(home: &Path, keep: &[PathBuf]) {
         }
         cmd.arg("-path").arg(t);
     }
-    cmd.args([")", "-prune", "-o", "-exec", "chown", "-h", "bia:bia", "{}", "+"]);
+    cmd.args([
+        ")", "-prune", "-o", "-exec", "chown", "-h", "bia:bia", "{}", "+",
+    ]);
     let _ = cmd.status();
 }
 
@@ -736,13 +879,16 @@ fn settle_owners(staged: &Path, home: &Path, bia: (u32, u32), skip: &[PathBuf]) 
         if skip.iter().any(|s| s == &live) {
             continue;
         }
-        let Ok(now) = fs::symlink_metadata(&live) else { continue };
+        let Ok(now) = fs::symlink_metadata(&live) else {
+            continue;
+        };
         match fs::symlink_metadata(staged.join(&rel)) {
             Ok(old) => {
                 let _ = lchown(&live, Some(old.uid()), Some(old.gid()));
                 let same_kind = (old.is_dir() && now.is_dir()) || (old.is_file() && now.is_file());
                 if same_kind {
-                    let _ = fs::set_permissions(&live, fs::Permissions::from_mode(old.mode() & 0o7777));
+                    let _ =
+                        fs::set_permissions(&live, fs::Permissions::from_mode(old.mode() & 0o7777));
                 }
             }
             Err(_) => {
@@ -762,10 +908,14 @@ fn settle_owners(staged: &Path, home: &Path, bia: (u32, u32), skip: &[PathBuf]) 
 /// Owners and modes of `target` (`/home/bia/…`) and everything below, as the archive has them.
 fn restore_owners(stage: &Path, target: &Path, root: &Path) {
     use std::os::unix::fs::{lchown, MetadataExt, PermissionsExt};
-    let Ok(inside) = target.strip_prefix("/") else { return };
+    let Ok(inside) = target.strip_prefix("/") else {
+        return;
+    };
     let mut stack = vec![PathBuf::from(inside)];
     while let Some(rel) = stack.pop() {
-        let Ok(meta) = fs::symlink_metadata(stage.join(&rel)) else { continue };
+        let Ok(meta) = fs::symlink_metadata(stage.join(&rel)) else {
+            continue;
+        };
         let live = root.join(&rel);
         if fs::symlink_metadata(&live).is_err() {
             continue;
@@ -795,7 +945,9 @@ fn accounts_at(base: &Path) -> Value {
 fn account_name_ok(name: &str) -> bool {
     let mut chars = name.chars();
     name.len() <= 32
-        && chars.next().is_some_and(|c| c.is_ascii_lowercase() || c == '_')
+        && chars
+            .next()
+            .is_some_and(|c| c.is_ascii_lowercase() || c == '_')
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_.-$".contains(c))
 }
 
@@ -809,17 +961,32 @@ fn field_ok(v: &str) -> bool {
 fn accounts_plan(old: (&str, &str, &str), new: (&str, &str, &str)) -> Vec<Vec<String>> {
     use std::collections::{HashMap, HashSet};
     let rows = |text: &str| -> Vec<Vec<String>> {
-        text.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).map(|l| l.split(':').map(str::to_string).collect()).collect()
+        text.lines()
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(|l| l.split(':').map(str::to_string).collect())
+            .collect()
     };
     let hashes = |text: &str| -> HashMap<String, String> {
-        rows(text).into_iter().filter(|r| r.len() >= 2).map(|r| (r[0].clone(), r[1].clone())).collect()
+        rows(text)
+            .into_iter()
+            .filter(|r| r.len() >= 2)
+            .map(|r| (r[0].clone(), r[1].clone()))
+            .collect()
     };
     let (old_users, old_groups, old_hash) = (rows(old.0), rows(old.1), hashes(old.2));
     let (new_users, new_groups, new_hash) = (rows(new.0), rows(new.1), hashes(new.2));
     let mut users: HashSet<String> = new_users.iter().map(|r| r[0].clone()).collect();
-    let mut uids: HashSet<String> = new_users.iter().filter(|r| r.len() >= 3).map(|r| r[2].clone()).collect();
+    let mut uids: HashSet<String> = new_users
+        .iter()
+        .filter(|r| r.len() >= 3)
+        .map(|r| r[2].clone())
+        .collect();
     let mut groups: HashSet<String> = new_groups.iter().map(|r| r[0].clone()).collect();
-    let mut gids: HashSet<String> = new_groups.iter().filter(|r| r.len() >= 3).map(|r| r[2].clone()).collect();
+    let mut gids: HashSet<String> = new_groups
+        .iter()
+        .filter(|r| r.len() >= 3)
+        .map(|r| r[2].clone())
+        .collect();
     let system = |id: &str| id.parse::<u32>().is_ok_and(|n| n < 1000);
     let real = |h: Option<&String>| h.filter(|h| h.starts_with('$') && field_ok(h)).cloned();
     let s = |v: &str| v.to_string();
@@ -846,7 +1013,8 @@ fn accounts_plan(old: (&str, &str, &str), new: (&str, &str, &str)) -> Vec<Vec<St
         if users.contains(name) || !account_name_ok(name) || uid.parse::<u32>().is_err() {
             continue;
         }
-        if !home.starts_with('/') || !field_ok(home) || !shell.starts_with('/') || !field_ok(shell) {
+        if !home.starts_with('/') || !field_ok(home) || !shell.starts_with('/') || !field_ok(shell)
+        {
             continue;
         }
         let mut cmd = vec![s("useradd"), s("-M")];
@@ -858,7 +1026,10 @@ fn accounts_plan(old: (&str, &str, &str), new: (&str, &str, &str)) -> Vec<Vec<St
             uids.insert(uid.clone());
         }
         // its group by the old name (made above when it was missing)
-        if let Some(g) = old_groups.iter().find(|g| g.len() >= 3 && &g[2] == gid && groups.contains(&g[0])) {
+        if let Some(g) = old_groups
+            .iter()
+            .find(|g| g.len() >= 3 && &g[2] == gid && groups.contains(&g[0]))
+        {
             cmd.extend([s("-g"), g[0].clone()]);
         }
         cmd.extend([s("-d"), home.clone(), s("-s"), shell.clone()]);
@@ -872,16 +1043,31 @@ fn accounts_plan(old: (&str, &str, &str), new: (&str, &str, &str)) -> Vec<Vec<St
             plan.push(vec![s("usermod"), s("-p"), h, name.clone()]);
         }
     }
-    for g in old_groups.iter().filter(|g| g.len() >= 4 && groups.contains(&g[0])) {
-        let now: Vec<&str> = new_groups.iter().find(|n| n[0] == g[0]).and_then(|n| n.get(3)).map(|m| m.split(',').collect()).unwrap_or_default();
+    for g in old_groups
+        .iter()
+        .filter(|g| g.len() >= 4 && groups.contains(&g[0]))
+    {
+        let now: Vec<&str> = new_groups
+            .iter()
+            .find(|n| n[0] == g[0])
+            .and_then(|n| n.get(3))
+            .map(|m| m.split(',').collect())
+            .unwrap_or_default();
         for member in g[3].split(',').filter(|m| !m.is_empty()) {
-            if users.contains(member) && !now.contains(&member) && account_name_ok(member) && account_name_ok(&g[0]) {
+            if users.contains(member)
+                && !now.contains(&member)
+                && account_name_ok(member)
+                && account_name_ok(&g[0])
+            {
                 plan.push(vec![s("gpasswd"), s("-a"), s(member), g[0].clone()]);
             }
         }
     }
     for u in new_users.iter().filter(|u| u.len() >= 3) {
-        let person = u[2] == "0" || u[2].parse::<u32>().is_ok_and(|n| (1000..65000).contains(&n));
+        let person = u[2] == "0"
+            || u[2]
+                .parse::<u32>()
+                .is_ok_and(|n| (1000..65000).contains(&n));
         if let (true, Some(h)) = (person && account_name_ok(&u[0]), real(old_hash.get(&u[0]))) {
             if new_hash.get(&u[0]) != Some(&h) {
                 plan.push(vec![s("usermod"), s("-p"), h, u[0].clone()]);
@@ -892,16 +1078,41 @@ fn accounts_plan(old: (&str, &str, &str), new: (&str, &str, &str)) -> Vec<Vec<St
 }
 
 fn restore_accounts(ctx: &Ctx, manifest: &Value) {
-    let Some(acc) = manifest.get("accounts") else { return };
-    let old = |k: &str| acc.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let Some(acc) = manifest.get("accounts") else {
+        return;
+    };
+    let old = |k: &str| {
+        acc.get(k)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
     let new = accounts_at(Path::new("/"));
-    let now = |k: &str| new.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let plan = accounts_plan((&old("passwd"), &old("group"), &old("shadow")), (&now("passwd"), &now("group"), &now("shadow")));
+    let now = |k: &str| {
+        new.get(k)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let plan = accounts_plan(
+        (&old("passwd"), &old("group"), &old("shadow")),
+        (&now("passwd"), &now("group"), &now("shadow")),
+    );
     for cmd in plan {
         // never a password hash in the log
-        let shown = if cmd[0] == "usermod" { format!("usermod -p … {}", cmd[cmd.len() - 1]) } else { cmd.join(" ") };
-        let ok = Command::new(&cmd[0]).args(&cmd[1..]).status().is_ok_and(|s| s.success());
-        ctx.log(format!("unfold: accounts: {shown}{}", if ok { "" } else { " (failed)" }));
+        let shown = if cmd[0] == "usermod" {
+            format!("usermod -p … {}", cmd[cmd.len() - 1])
+        } else {
+            cmd.join(" ")
+        };
+        let ok = Command::new(&cmd[0])
+            .args(&cmd[1..])
+            .status()
+            .is_ok_and(|s| s.success());
+        ctx.log(format!(
+            "unfold: accounts: {shown}{}",
+            if ok { "" } else { " (failed)" }
+        ));
     }
 }
 
@@ -935,21 +1146,68 @@ struct Custom {
 /// one of the owner's files.
 fn custom_denied(rel: &str) -> bool {
     const EXACT: &[&str] = &[
-        "etc/passwd", "etc/passwd-", "etc/group", "etc/group-", "etc/shadow", "etc/shadow-",
-        "etc/gshadow", "etc/gshadow-", "etc/subuid", "etc/subuid-", "etc/subgid", "etc/subgid-",
-        "etc/fstab", "etc/mtab", "etc/resolv.conf", "etc/adjtime", "etc/ld.so.cache", "etc/.pwd.lock", "etc/.updated",
-        "etc/hostname", "etc/hosts", "etc/machine-id", "etc/timezone", "etc/localtime",
-        "etc/ca-certificates.conf", "etc/udev/hwdb.bin", "etc/docker/key.json", "etc/wpa_supplicant.conf",
+        "etc/passwd",
+        "etc/passwd-",
+        "etc/group",
+        "etc/group-",
+        "etc/shadow",
+        "etc/shadow-",
+        "etc/gshadow",
+        "etc/gshadow-",
+        "etc/subuid",
+        "etc/subuid-",
+        "etc/subgid",
+        "etc/subgid-",
+        "etc/fstab",
+        "etc/mtab",
+        "etc/resolv.conf",
+        "etc/adjtime",
+        "etc/ld.so.cache",
+        "etc/.pwd.lock",
+        "etc/.updated",
+        "etc/hostname",
+        "etc/hosts",
+        "etc/machine-id",
+        "etc/timezone",
+        "etc/localtime",
+        "etc/ca-certificates.conf",
+        "etc/udev/hwdb.bin",
+        "etc/docker/key.json",
+        "etc/wpa_supplicant.conf",
     ];
     const UNDER: &[&str] = &[
-        "etc/bia", "etc/alternatives/", "etc/ssl/certs/", "etc/systemd/system/", "etc/network/",
-        "etc/wpa_supplicant/", "etc/opt/chrome/", "etc/opt/google/chrome/", "etc/chromium/",
-        "etc/ssh/ssh_host_", "etc/apparmor.d/cache", "etc/lvm/", "etc/cups/", "etc/.java/",
-        "usr/local/lib/bia/", "usr/local/share/bia/",
+        "etc/bia",
+        "etc/alternatives/",
+        "etc/ssl/certs/",
+        "etc/systemd/system/",
+        "etc/network/",
+        "etc/wpa_supplicant/",
+        "etc/opt/chrome/",
+        "etc/opt/google/chrome/",
+        "etc/chromium/",
+        "etc/ssh/ssh_host_",
+        "etc/apparmor.d/cache",
+        "etc/lvm/",
+        "etc/cups/",
+        "etc/.java/",
+        "usr/local/lib/bia/",
+        "usr/local/share/bia/",
     ];
-    const ENDS: &[&str] = &[".dpkg-old", ".dpkg-dist", ".dpkg-new", ".dpkg-tmp", ".ucf-old", ".ucf-dist", "~"];
-    let rc = rel.strip_prefix("etc/rc").is_some_and(|r| r.len() > 3 && &r[1..4] == ".d/");
-    rc || EXACT.contains(&rel) || UNDER.iter().any(|p| rel.starts_with(p)) || ENDS.iter().any(|e| rel.ends_with(e))
+    const ENDS: &[&str] = &[
+        ".dpkg-old",
+        ".dpkg-dist",
+        ".dpkg-new",
+        ".dpkg-tmp",
+        ".ucf-old",
+        ".ucf-dist",
+        "~",
+    ];
+    let rc = rel
+        .strip_prefix("etc/rc")
+        .is_some_and(|r| r.len() > 3 && &r[1..4] == ".d/");
+    rc || EXACT.contains(&rel)
+        || UNDER.iter().any(|p| rel.starts_with(p))
+        || ENDS.iter().any(|e| rel.ends_with(e))
 }
 
 /// Own system files that go back before `apt-get update`: third-party sources and the keys
@@ -959,7 +1217,11 @@ fn custom_before_apt(rel: &str) -> bool {
 }
 
 fn custom_path_ok(rel: &str) -> bool {
-    rel_ok(Path::new(rel)) && CUSTOM_ROOTS.iter().any(|r| rel.starts_with(&format!("{r}/"))) && !custom_denied(rel)
+    rel_ok(Path::new(rel))
+        && CUSTOM_ROOTS
+            .iter()
+            .any(|r| rel.starts_with(&format!("{r}/")))
+        && !custom_denied(rel)
 }
 
 /// `/etc/bia-image-files`: path -> sha256 (empty when the list has none for it).
@@ -968,7 +1230,16 @@ fn image_files_at(base: &Path) -> Option<std::collections::HashMap<String, Strin
     Some(
         text.lines()
             .filter_map(|l| l.split_once("  "))
-            .map(|(sum, path)| (path.to_string(), if sum == "-" { String::new() } else { sum.to_string() }))
+            .map(|(sum, path)| {
+                (
+                    path.to_string(),
+                    if sum == "-" {
+                        String::new()
+                    } else {
+                        sum.to_string()
+                    },
+                )
+            })
             .collect(),
     )
 }
@@ -976,15 +1247,22 @@ fn image_files_at(base: &Path) -> Option<std::collections::HashMap<String, Strin
 /// Paths under `CUSTOM_ROOTS` that installed packages own (root-relative).
 fn package_files_at(base: &Path) -> std::collections::HashSet<String> {
     let mut out = std::collections::HashSet::new();
-    let Ok(rd) = fs::read_dir(base.join("var/lib/dpkg/info")) else { return out };
+    let Ok(rd) = fs::read_dir(base.join("var/lib/dpkg/info")) else {
+        return out;
+    };
     for ent in rd.flatten() {
         if ent.path().extension().is_none_or(|x| x != "list") {
             continue;
         }
-        let Ok(text) = fs::read_to_string(ent.path()) else { continue };
+        let Ok(text) = fs::read_to_string(ent.path()) else {
+            continue;
+        };
         for line in text.lines() {
             let rel = line.trim_start_matches('/');
-            if CUSTOM_ROOTS.iter().any(|r| rel.starts_with(&format!("{r}/"))) {
+            if CUSTOM_ROOTS
+                .iter()
+                .any(|r| rel.starts_with(&format!("{r}/")))
+            {
                 out.insert(rel.to_string());
             }
         }
@@ -1013,7 +1291,13 @@ fn conffile_sums(status: &str) -> std::collections::HashMap<String, String> {
 
 fn md5_of(path: &Path) -> Option<String> {
     let out = Command::new("md5sum").arg(path).output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).split_whitespace().next().unwrap_or("").to_string())
+    out.status.success().then(|| {
+        String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_string()
+    })
 }
 
 fn sha256_of(path: &Path) -> Option<String> {
@@ -1037,23 +1321,30 @@ fn custom_members(base: &Path, m: &mut Members) -> Custom {
     let mut out = Custom::default();
     let image = image_files_at(base);
     let owned = package_files_at(base);
-    let conf = conffile_sums(&fs::read_to_string(base.join("var/lib/dpkg/status")).unwrap_or_default());
+    let conf =
+        conffile_sums(&fs::read_to_string(base.join("var/lib/dpkg/status")).unwrap_or_default());
     let have: std::collections::HashSet<PathBuf> = m.list.iter().cloned().collect();
     let mut total = 0u64;
     for root in CUSTOM_ROOTS {
-        let Ok(top) = fs::symlink_metadata(base.join(root)) else { continue };
+        let Ok(top) = fs::symlink_metadata(base.join(root)) else {
+            continue;
+        };
         if !top.is_dir() {
             continue;
         }
         let mut stack = vec![PathBuf::from(root)];
         while let Some(cur) = stack.pop() {
-            let Ok(rd) = fs::read_dir(base.join(&cur)) else { continue };
+            let Ok(rd) = fs::read_dir(base.join(&cur)) else {
+                continue;
+            };
             let mut kids: Vec<_> = rd.flatten().collect();
             kids.sort_by_key(|e| e.file_name());
             for ent in kids {
                 let rel_p = cur.join(ent.file_name());
                 let rel = rel_p.to_string_lossy().into_owned();
-                let Ok(meta) = fs::symlink_metadata(ent.path()) else { continue };
+                let Ok(meta) = fs::symlink_metadata(ent.path()) else {
+                    continue;
+                };
                 if meta.is_dir() {
                     // another disk mounted there is not this system's
                     if meta.dev() == top.dev() && !custom_denied(&format!("{rel}/")) {
@@ -1076,14 +1367,20 @@ fn custom_members(base: &Path, m: &mut Members) -> Custom {
                     }
                     Some(image) => {
                         if let Some(sum) = image.get(&rel) {
-                            if !link && !sum.is_empty() && sha256_of(&ent.path()).is_some_and(|now| &now != sum) {
+                            if !link
+                                && !sum.is_empty()
+                                && sha256_of(&ent.path()).is_some_and(|now| &now != sum)
+                            {
                                 out.left_out.push(rel);
                             }
                             continue;
                         }
                         if owned.contains(&rel) {
                             // a package's file: only its config, and only when the owner changed it
-                            let changed = !link && conf.get(&rel).is_some_and(|sum| md5_of(&ent.path()).is_some_and(|now| &now != sum));
+                            let changed = !link
+                                && conf.get(&rel).is_some_and(|sum| {
+                                    md5_of(&ent.path()).is_some_and(|now| &now != sum)
+                                });
                             if !changed {
                                 continue;
                             }
@@ -1113,7 +1410,13 @@ fn manifest_custom(manifest: &Value) -> Vec<String> {
     manifest
         .get("custom")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_str()).filter(|r| custom_path_ok(r)).map(str::to_string).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str())
+                .filter(|r| custom_path_ok(r))
+                .map(str::to_string)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -1121,7 +1424,13 @@ fn manifest_left_out(manifest: &Value) -> Vec<String> {
     manifest
         .get("left_out")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_str()).filter(|r| rel_ok(Path::new(r))).map(str::to_string).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str())
+                .filter(|r| rel_ok(Path::new(r)))
+                .map(str::to_string)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -1144,7 +1453,9 @@ fn apply_custom(
             continue;
         }
         let from = stage.join(rel);
-        let Ok(meta) = fs::symlink_metadata(&from) else { continue };
+        let Ok(meta) = fs::symlink_metadata(&from) else {
+            continue;
+        };
         if image.contains_key(rel) {
             not_kept.push(rel.clone());
             continue;
@@ -1157,7 +1468,8 @@ fn apply_custom(
             if meta.file_type().is_symlink() {
                 if fs::symlink_metadata(&to).is_err() {
                     let target = fs::read_link(&from).map_err(|e| e.to_string())?;
-                    std::os::unix::fs::symlink(&target, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+                    std::os::unix::fs::symlink(&target, &to)
+                        .map_err(|e| format!("{}: {e}", to.display()))?;
                 }
             } else if meta.is_file() {
                 if fs::symlink_metadata(&to).is_ok_and(|m| m.is_dir()) {
@@ -1177,16 +1489,25 @@ fn apply_custom(
         }
     }
     if done > 0 {
-        ctx.log(format!("unfold: {done} own system files restored outside the home"));
+        ctx.log(format!(
+            "unfold: {done} own system files restored outside the home"
+        ));
     }
     not_kept
 }
 
 fn not_kept_note(not_kept: &[String]) -> String {
     const SHOWN: usize = 15;
-    let mut names: Vec<String> = not_kept.iter().take(SHOWN).map(|r| format!("/{r}")).collect();
+    let mut names: Vec<String> = not_kept
+        .iter()
+        .take(SHOWN)
+        .map(|r| format!("/{r}"))
+        .collect();
     if not_kept.len() > SHOWN {
-        names.push(format!("and {} more (all in the log)", not_kept.len() - SHOWN));
+        names.push(format!(
+            "and {} more (all in the log)",
+            not_kept.len() - SHOWN
+        ));
     }
     format!(
         " System files that were changed here and not kept (this system's own version is in place): {}. If one is your own change that must stay, put your version in /home/bia/files/system/ and symlink it from that path; otherwise nothing to do.",
@@ -1202,7 +1523,11 @@ fn unit_link_ok(target: &Path) -> bool {
         || rel_ok(target) && target.components().count() == 1
         || ["etc/systemd/system", "usr/local", "home/bia"]
             .iter()
-            .any(|p| target.strip_prefix("/").is_ok_and(|t| t.starts_with(p) && rel_ok(t)))
+            .any(|p| {
+                target
+                    .strip_prefix("/")
+                    .is_ok_and(|t| t.starts_with(p) && rel_ok(t))
+            })
 }
 
 fn same_file(a: &Path, b: &Path) -> bool {
@@ -1236,7 +1561,10 @@ fn copy_file(ctx: Option<&Ctx>, from: &Path, to: &Path) -> Result<(), String> {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => {
-            log_busy(ctx, &format!("skip busy {} (could not unlink: {e})", to.display()));
+            log_busy(
+                ctx,
+                &format!("skip busy {} (could not unlink: {e})", to.display()),
+            );
             return Ok(());
         }
     }
@@ -1246,7 +1574,10 @@ fn copy_file(ctx: Option<&Ctx>, from: &Path, to: &Path) -> Result<(), String> {
             Ok(())
         }
         Err(e) if text_file_busy(&e) => {
-            log_busy(ctx, &format!("skip busy {} after unlink ({e})", to.display()));
+            log_busy(
+                ctx,
+                &format!("skip busy {} after unlink ({e})", to.display()),
+            );
             Ok(())
         }
         Err(e) => Err(format!("{}: {e}", to.display())),
@@ -1264,7 +1595,14 @@ fn log_busy(ctx: Option<&Ctx>, msg: &str) {
 /// Copy a tree, keeping symlinks as symlinks. `exclude` is one absolute file to leave out
 /// (the archive being written, when it already sits under the home directory).
 /// `expect_bytes` is the measured source size for progress (0 skips percent).
-fn copy_any(ctx: &Ctx, label: &str, src: &Path, dst: &Path, exclude: Option<&Path>, expect_bytes: u64) -> Result<(), String> {
+fn copy_any(
+    ctx: &Ctx,
+    label: &str,
+    src: &Path,
+    dst: &Path,
+    exclude: Option<&Path>,
+    expect_bytes: u64,
+) -> Result<(), String> {
     fs::create_dir_all(dst).map_err(|e| format!("{}: {e}", dst.display()))?;
     let mut stack = vec![(src.to_path_buf(), dst.to_path_buf(), true)];
     let mut files = 0u64;
@@ -1297,7 +1635,8 @@ fn copy_any(ctx: &Ctx, label: &str, src: &Path, dst: &Path, exclude: Option<&Pat
             if meta.file_type().is_symlink() {
                 let target = fs::read_link(&from).map_err(|e| e.to_string())?;
                 let _ = fs::remove_file(&to);
-                std::os::unix::fs::symlink(&target, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+                std::os::unix::fs::symlink(&target, &to)
+                    .map_err(|e| format!("{}: {e}", to.display()))?;
                 continue;
             }
             if meta.is_dir() {
@@ -1322,7 +1661,10 @@ fn copy_any(ctx: &Ctx, label: &str, src: &Path, dst: &Path, exclude: Option<&Pat
                     last_report = bytes;
                     if expect_bytes > 0 {
                         let pct = ((bytes.min(expect_bytes) * 100) / expect_bytes) as u32;
-                        ctx.progress(pct, format!("{label}: {files} files, {bytes} / {expect_bytes} bytes"));
+                        ctx.progress(
+                            pct,
+                            format!("{label}: {files} files, {bytes} / {expect_bytes} bytes"),
+                        );
                     } else {
                         ctx.log(format!("{label}: {files} files, {bytes} bytes"));
                     }
@@ -1348,7 +1690,11 @@ fn keep_image_mcps() -> Result<Scratch, String> {
 
 fn keep_image_mcps_from(mcps: &Path) -> Result<Scratch, String> {
     // on disk, not /tmp (RAM): node runtimes and libntgcalls are hundreds of MB
-    let tmp = if cfg!(test) { std::env::temp_dir() } else { PathBuf::from("/var/tmp") };
+    let tmp = if cfg!(test) {
+        std::env::temp_dir()
+    } else {
+        PathBuf::from("/var/tmp")
+    };
     let dir = tmp.join(format!(".bia-mcp-keep-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -1410,7 +1756,9 @@ fn etc_members(base: &Path, m: &mut Members) -> Result<(), String> {
         let src = base.join(&rel);
         if src.is_dir() {
             let prune = rel == "etc/systemd/system";
-            m.walk(base, Path::new(&rel), None, &|r| !(prune && shipped.contains(r)))?;
+            m.walk(base, Path::new(&rel), None, &|r| {
+                !(prune && shipped.contains(r))
+            })?;
         } else if src.exists() && (always.contains(&rel.as_str()) || !shipped.contains(&rel)) {
             m.file(base, &rel);
         }
@@ -1425,7 +1773,12 @@ fn etc_members(base: &Path, m: &mut Members) -> Result<(), String> {
     }
     Ok(())
 }
-fn apply_tree(ctx: &Ctx, stage: &Path, mode: Mode, custom: &std::collections::HashSet<String>) -> Result<(), String> {
+fn apply_tree(
+    ctx: &Ctx,
+    stage: &Path,
+    mode: Mode,
+    custom: &std::collections::HashSet<String>,
+) -> Result<(), String> {
     // Keep the image's MCP files: the archive's may be from another release,
     // and Update has already put the image's in place.
     let keep = keep_image_mcps()?;
@@ -1440,14 +1793,19 @@ fn apply_tree(ctx: &Ctx, stage: &Path, mode: Mode, custom: &std::collections::Ha
         }
         let state = stage.join("files/state");
         if state.is_dir() {
-            copy_tree(Some(ctx), &state, &files_root().join("state"), &|n| STATE_SKIP.contains(&n))?;
+            copy_tree(Some(ctx), &state, &files_root().join("state"), &|n| {
+                STATE_SKIP.contains(&n)
+            })?;
         }
         let mcps = stage.join("mcps");
         if mcps.is_dir() {
             let skip_json = mode == Mode::Update;
-            copy_tree(Some(ctx), &mcps, &PathBuf::from(format!("{HOME}/MCPs")), &|n| {
-                n == "bin" || n == "native-host" || (skip_json && n == "mcp.json")
-            })?;
+            copy_tree(
+                Some(ctx),
+                &mcps,
+                &PathBuf::from(format!("{HOME}/MCPs")),
+                &|n| n == "bin" || n == "native-host" || (skip_json && n == "mcp.json"),
+            )?;
             if !skip_json {
                 // a land keeps the archive's mcp.json (its MCP settings)
                 for ent in fs::read_dir(&keep.0).into_iter().flatten().flatten() {
@@ -1476,11 +1834,20 @@ fn apply_tree(ctx: &Ctx, stage: &Path, mode: Mode, custom: &std::collections::Ha
 }
 
 /// `custom` (root-relative, `etc/…`) is left to `apply_custom`.
-fn apply_etc(src: &Path, mode: Mode, custom: &std::collections::HashSet<String>) -> Result<(), String> {
+fn apply_etc(
+    src: &Path,
+    mode: Mode,
+    custom: &std::collections::HashSet<String>,
+) -> Result<(), String> {
     apply_etc_into(src, Path::new("/etc"), mode, custom)
 }
 
-fn apply_etc_into(src: &Path, dest: &Path, mode: Mode, custom: &std::collections::HashSet<String>) -> Result<(), String> {
+fn apply_etc_into(
+    src: &Path,
+    dest: &Path,
+    mode: Mode,
+    custom: &std::collections::HashSet<String>,
+) -> Result<(), String> {
     let mut stack = vec![src.to_path_buf()];
     while let Some(cur) = stack.pop() {
         let rd = match fs::read_dir(&cur) {
@@ -1511,7 +1878,8 @@ fn apply_etc_into(src: &Path, dest: &Path, mode: Mode, custom: &std::collections
                             if let Some(parent) = dst.parent() {
                                 fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                             }
-                            std::os::unix::fs::symlink(&target, &dst).map_err(|e| format!("{}: {e}", dst.display()))?;
+                            std::os::unix::fs::symlink(&target, &dst)
+                                .map_err(|e| format!("{}: {e}", dst.display()))?;
                         }
                     }
                 }
@@ -1766,25 +2134,47 @@ pub fn on_android() -> bool {
 /// Restart the phone through the bia app on it (files/phone/link.json, POST /power).
 fn phone_reboot() -> Result<(), String> {
     use std::io::{Read, Write};
-    let link = fs::read_to_string(files_root().join("phone/link.json")).map_err(|_| "the bia app on this phone is not linked (files/phone/link.json)".to_string())?;
-    let v: serde_json::Value = serde_json::from_str(&link).map_err(|e| format!("link.json: {e}"))?;
-    let host = v["url"].as_str().unwrap_or("").trim_start_matches("http://").trim_end_matches('/').to_string();
+    let link = fs::read_to_string(files_root().join("phone/link.json")).map_err(|_| {
+        "the bia app on this phone is not linked (files/phone/link.json)".to_string()
+    })?;
+    let v: serde_json::Value =
+        serde_json::from_str(&link).map_err(|e| format!("link.json: {e}"))?;
+    let host = v["url"]
+        .as_str()
+        .unwrap_or("")
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .to_string();
     let token = v["token"].as_str().unwrap_or("");
     let body = r#"{"action":"reboot"}"#;
-    let mut c = std::net::TcpStream::connect(&host).map_err(|e| format!("the bia app does not answer: {e}"))?;
-    c.set_read_timeout(Some(std::time::Duration::from_secs(10))).ok();
+    let mut c = std::net::TcpStream::connect(&host)
+        .map_err(|e| format!("the bia app does not answer: {e}"))?;
+    c.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .ok();
     write!(c, "POST /power HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
         .map_err(|e| e.to_string())?;
     let mut out = String::new();
     let _ = c.read_to_string(&mut out);
-    if out.starts_with("HTTP/1.1 200") { Ok(()) } else { Err(format!("the bia app refused: {}", out.lines().next().unwrap_or(""))) }
+    if out.starts_with("HTTP/1.1 200") {
+        Ok(())
+    } else {
+        Err(format!(
+            "the bia app refused: {}",
+            out.lines().next().unwrap_or("")
+        ))
+    }
 }
 
 /// Reinstall the folded machine's manual packages. A kept .deb (see `debs`) is used for
 /// each package that is not installed yet, plus kept dependencies that are missing, so
 /// exact versions come back even without a network; the rest install by name.
 /// Returns the names that did not install.
-fn apt_install(ctx: &Ctx, pkgs: &[ManualPkg], debs_dir: &Path, apt_problems: &mut Vec<String>) -> Vec<String> {
+fn apt_install(
+    ctx: &Ctx,
+    pkgs: &[ManualPkg],
+    debs_dir: &Path,
+    apt_problems: &mut Vec<String>,
+) -> Vec<String> {
     if pkgs.is_empty() {
         return vec![];
     }
@@ -1820,7 +2210,9 @@ fn apt_install(ctx: &Ctx, pkgs: &[ManualPkg], debs_dir: &Path, apt_problems: &mu
             no_deb.push(p.name.clone());
             continue;
         }
-        let arg = deb.map(|d| d.path.to_string_lossy().into_owned()).unwrap_or_else(|| p.name.clone());
+        let arg = deb
+            .map(|d| d.path.to_string_lossy().into_owned())
+            .unwrap_or_else(|| p.name.clone());
         items.push((p.name.clone(), arg));
     }
     let mut deps: Vec<&crate::debs::Deb> = Vec::new();
@@ -1832,10 +2224,16 @@ fn apt_install(ctx: &Ctx, pkgs: &[ManualPkg], debs_dir: &Path, apt_problems: &mu
             deps.push(d);
         }
     }
-    let dep_args: Vec<String> = deps.iter().map(|d| d.path.to_string_lossy().into_owned()).collect();
+    let dep_args: Vec<String> = deps
+        .iter()
+        .map(|d| d.path.to_string_lossy().into_owned())
+        .collect();
     if items.is_empty() && dep_args.is_empty() {
         if no_deb.is_empty() {
-            ctx.log(format!("unfold: all {} manual packages are already installed", pkgs.len()));
+            ctx.log(format!(
+                "unfold: all {} manual packages are already installed",
+                pkgs.len()
+            ));
         }
         return no_deb;
     }
@@ -1851,7 +2249,10 @@ fn apt_install(ctx: &Ctx, pkgs: &[ManualPkg], debs_dir: &Path, apt_problems: &mu
     if !update {
         if local == 0 {
             ctx.log("unfold: apt-get update failed; package names were not installed");
-            return no_deb.into_iter().chain(items.into_iter().map(|(n, _)| n)).collect();
+            return no_deb
+                .into_iter()
+                .chain(items.into_iter().map(|(n, _)| n))
+                .collect();
         }
         ctx.log("unfold: apt-get update failed; installing from kept .debs, names may fail");
     }
@@ -1875,7 +2276,10 @@ fn apt_install(ctx: &Ctx, pkgs: &[ManualPkg], debs_dir: &Path, apt_problems: &mu
             continue;
         }
         // the batch already installed most of them
-        if crate::debs::installed_at(Path::new("/")).iter().any(|(p, _, _)| p == name) {
+        if crate::debs::installed_at(Path::new("/"))
+            .iter()
+            .any(|(p, _, _)| p == name)
+        {
             continue;
         }
         ctx.log(format!("unfold: apt-get install {name} ({}/{n})", i + 1));
@@ -1887,7 +2291,9 @@ fn apt_install(ctx: &Ctx, pkgs: &[ManualPkg], debs_dir: &Path, apt_problems: &mu
                     failed.push(b);
                 }
             }
-            let ok = crate::debs::installed_at(Path::new("/")).iter().any(|(p, _, _)| p == name);
+            let ok = crate::debs::installed_at(Path::new("/"))
+                .iter()
+                .any(|(p, _, _)| p == name);
             if !ok && !failed.contains(name) {
                 failed.push(name.clone());
                 ctx.log(format!("unfold: {name} did not install"));
@@ -1907,9 +2313,18 @@ fn apt_install(ctx: &Ctx, pkgs: &[ManualPkg], debs_dir: &Path, apt_problems: &mu
 fn apt_update(ctx: &Ctx) -> (bool, Vec<String>) {
     let log = std::env::temp_dir().join(format!("bia-apt-update-{}.log", std::process::id()));
     let mut cmd = Command::new("apt-get");
-    cmd.args(["update", "-q", "-o", "Acquire::Retries=1", "-o", "Acquire::http::Timeout=20", "-o", "Acquire::https::Timeout=20"])
-        .env("DEBIAN_FRONTEND", "noninteractive")
-        .stdin(std::process::Stdio::null());
+    cmd.args([
+        "update",
+        "-q",
+        "-o",
+        "Acquire::Retries=1",
+        "-o",
+        "Acquire::http::Timeout=20",
+        "-o",
+        "Acquire::https::Timeout=20",
+    ])
+    .env("DEBIAN_FRONTEND", "noninteractive")
+    .stdin(std::process::Stdio::null());
     match File::create(&log).and_then(|f| Ok((f.try_clone()?, f))) {
         Ok((out, err)) => {
             cmd.stdout(out).stderr(err);
@@ -1921,7 +2336,10 @@ fn apt_update(ctx: &Ctx) -> (bool, Vec<String>) {
     let ok = run_bounded(&mut cmd, Duration::from_secs(900));
     let text = fs::read_to_string(&log).unwrap_or_default();
     let _ = fs::remove_file(&log);
-    let problems = apt_problems(&text, &enabled_sources(Path::new("/etc/apt/sources.list.d")));
+    let problems = apt_problems(
+        &text,
+        &enabled_sources(Path::new("/etc/apt/sources.list.d")),
+    );
     for p in &problems {
         ctx.log(format!("unfold: apt: {p}"));
     }
@@ -1965,7 +2383,9 @@ fn enabled_sources(dir: &Path) -> Vec<String> {
         }
     };
     for f in files {
-        let Ok(text) = fs::read_to_string(&f) else { continue };
+        let Ok(text) = fs::read_to_string(&f) else {
+            continue;
+        };
         match f.extension().and_then(|x| x.to_str()) {
             Some("list") => {
                 for line in text.lines() {
@@ -1992,7 +2412,9 @@ fn enabled_sources(dir: &Path) -> Vec<String> {
                     let field = |name: &str| {
                         stanza.lines().find_map(|l| {
                             let (k, v) = l.split_once(':')?;
-                            k.trim().eq_ignore_ascii_case(name).then(|| v.trim().to_string())
+                            k.trim()
+                                .eq_ignore_ascii_case(name)
+                                .then(|| v.trim().to_string())
                         })
                     };
                     if field("Enabled").is_some_and(|v| v.eq_ignore_ascii_case("no")) {
@@ -2013,7 +2435,9 @@ fn enabled_sources(dir: &Path) -> Vec<String> {
 }
 
 fn run_bounded(cmd: &mut Command, limit: Duration) -> bool {
-    let Ok(mut child) = cmd.spawn() else { return false };
+    let Ok(mut child) = cmd.spawn() else {
+        return false;
+    };
     let start = std::time::Instant::now();
     loop {
         match child.try_wait() {
@@ -2042,12 +2466,20 @@ fn apt_get_install(ctx: &Ctx, args: &[String], label: &str) -> bool {
     }
     let (rd, wr) = (fds[0], fds[1]);
     let mut cmd = Command::new("apt-get");
-    cmd.args(["-q", "-y", "--no-install-recommends", "-o", "APT::Status-Fd=3", "-o", "Dpkg::Use-Pty=0"])
-        .arg("install")
-        .args(args)
-        .env("DEBIAN_FRONTEND", "noninteractive")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped());
+    cmd.args([
+        "-q",
+        "-y",
+        "--no-install-recommends",
+        "-o",
+        "APT::Status-Fd=3",
+        "-o",
+        "Dpkg::Use-Pty=0",
+    ])
+    .arg("install")
+    .args(args)
+    .env("DEBIAN_FRONTEND", "noninteractive")
+    .stdin(std::process::Stdio::null())
+    .stdout(std::process::Stdio::piped());
     unsafe {
         // dup2 clears close-on-exec on fd 3 only; the original pipe ends stay closed.
         cmd.pre_exec(move || {
@@ -2077,7 +2509,10 @@ fn apt_get_install(ctx: &Ctx, args: &[String], label: &str) -> bool {
         })
     });
     let mut last: Option<u32> = None;
-    for line in std::io::BufReader::new(status).lines().map_while(Result::ok) {
+    for line in std::io::BufReader::new(status)
+        .lines()
+        .map_while(Result::ok)
+    {
         if let Some((pct, msg)) = apt_status(&line) {
             if last.map_or(true, |l| pct > l) {
                 last = Some(pct);
@@ -2126,7 +2561,9 @@ fn clear_broken(ctx: &Ctx) -> Vec<String> {
         .output();
     let still = broken_packages();
     for p in &still {
-        ctx.log(format!("unfold: {p}: its install script fails; removing it so the other packages can install"));
+        ctx.log(format!(
+            "unfold: {p}: its install script fails; removing it so the other packages can install"
+        ));
         let _ = Command::new("dpkg")
             .args(["--remove", "--force-remove-reinstreq", "--force-depends", p])
             .stdin(std::process::Stdio::null())
@@ -2182,7 +2619,8 @@ fn manual_at(base: &Path) -> Vec<ManualPkg> {
         live_manual_packages()
     } else {
         let status = fs::read_to_string(base.join("var/lib/dpkg/status")).unwrap_or_default();
-        let extended = fs::read_to_string(base.join("var/lib/apt/extended_states")).unwrap_or_default();
+        let extended =
+            fs::read_to_string(base.join("var/lib/apt/extended_states")).unwrap_or_default();
         manual_packages(&status, &extended)
     }
 }
@@ -2194,7 +2632,8 @@ fn package_records_at(base: &Path) -> Value {
         pkgs
     } else {
         let status = fs::read_to_string(base.join("var/lib/dpkg/status")).unwrap_or_default();
-        let extended = fs::read_to_string(base.join("var/lib/apt/extended_states")).unwrap_or_default();
+        let extended =
+            fs::read_to_string(base.join("var/lib/apt/extended_states")).unwrap_or_default();
         manual_packages(&status, &extended)
     };
     Value::Array(
@@ -2235,9 +2674,21 @@ fn manifest_packages(manifest: &Value) -> Vec<ManualPkg> {
             }
             Some(ManualPkg {
                 name: name.to_string(),
-                version: item.get("version").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                arch: item.get("arch").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                origin: item.get("origin").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                version: item
+                    .get("version")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                arch: item
+                    .get("arch")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                origin: item
+                    .get("origin")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
             })
         })
         .collect()
@@ -2254,12 +2705,18 @@ fn live_manual_packages() -> Vec<ManualPkg> {
             .filter(|p| manual.iter().any(|n| n == &p.name))
             .collect()
     };
-    src.into_iter().filter(|p| pkg_ok(&p.name) && !skip_pkg(&p.name)).collect()
+    src.into_iter()
+        .filter(|p| pkg_ok(&p.name) && !skip_pkg(&p.name))
+        .collect()
 }
 
 fn dpkg_query_records() -> Vec<ManualPkg> {
     let out = Command::new("dpkg-query")
-        .args(["-W", "-f", "${Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n"])
+        .args([
+            "-W",
+            "-f",
+            "${Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n",
+        ])
         .output();
     let Ok(out) = out else {
         return vec![];
@@ -2376,7 +2833,11 @@ fn origins_from_policy(text: &str) -> std::collections::HashMap<String, String> 
     let mut current = String::new();
     let mut want_url = false;
     for line in text.lines() {
-        if !line.starts_with(' ') && !line.starts_with('\t') && line.ends_with(':') && !line.contains(' ') {
+        if !line.starts_with(' ')
+            && !line.starts_with('\t')
+            && line.ends_with(':')
+            && !line.contains(' ')
+        {
             current = line.trim_end_matches(':').to_string();
             want_url = false;
             continue;
@@ -2398,11 +2859,19 @@ fn origins_from_policy(text: &str) -> std::collections::HashMap<String, String> 
             continue;
         }
         let url = parts.next().unwrap_or("");
-        if !(url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mirror+") || url.starts_with("file:")) {
+        if !(url.starts_with("http://")
+            || url.starts_with("https://")
+            || url.starts_with("mirror+")
+            || url.starts_with("file:"))
+        {
             continue;
         }
         let suite = parts.next().unwrap_or("");
-        let origin = if suite.is_empty() { url.to_string() } else { format!("{url} {suite}") };
+        let origin = if suite.is_empty() {
+            url.to_string()
+        } else {
+            format!("{url} {suite}")
+        };
         map.entry(current.clone()).or_insert(origin);
         want_url = false;
     }
@@ -2433,7 +2902,11 @@ fn dpkg_arch(status: &str) -> String {
 fn apt_manual() -> Vec<String> {
     let out = Command::new("apt-mark").arg("showmanual").output();
     let Ok(out) = out else { return vec![] };
-    String::from_utf8_lossy(&out.stdout).lines().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
 }
 
 fn skip_pkg(name: &str) -> bool {
@@ -2453,12 +2926,16 @@ fn pkg_ok(name: &str) -> bool {
         _ => return false,
     }
     name.len() < 80
-        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '+' | '-' | '.'))
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '+' | '-' | '.'))
 }
 
 fn mcp_bins_at(root: &Path) -> Value {
     let mut map = serde_json::Map::new();
-    let Ok(rd) = fs::read_dir(&root) else { return Value::Object(map) };
+    let Ok(rd) = fs::read_dir(&root) else {
+        return Value::Object(map);
+    };
     for ent in rd.flatten() {
         let bin = ent.path().join("bin");
         if !bin.is_dir() {
@@ -2473,7 +2950,10 @@ fn mcp_bins_at(root: &Path) -> Value {
             }
         }
         if !arches.is_empty() {
-            map.insert(ent.file_name().to_string_lossy().into_owned(), Value::Array(arches));
+            map.insert(
+                ent.file_name().to_string_lossy().into_owned(),
+                Value::Array(arches),
+            );
         }
     }
     Value::Object(map)
@@ -2498,7 +2978,12 @@ fn shipped_set_at(base: &Path) -> std::collections::HashSet<String> {
         .collect()
 }
 
-fn copy_tree(ctx: Option<&Ctx>, src: &Path, dst: &Path, skip: &dyn Fn(&str) -> bool) -> Result<(), String> {
+fn copy_tree(
+    ctx: Option<&Ctx>,
+    src: &Path,
+    dst: &Path,
+    skip: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
     fs::create_dir_all(dst).map_err(|e| format!("{}: {e}", dst.display()))?;
     let mut stack = vec![(src.to_path_buf(), dst.to_path_buf())];
     while let Some((cur, dest)) = stack.pop() {
@@ -2527,12 +3012,21 @@ fn copy_tree(ctx: Option<&Ctx>, src: &Path, dst: &Path, skip: &dyn Fn(&str) -> b
     Ok(())
 }
 
-
 fn named_with_unfolded(path: &Path, bytes: u64) -> PathBuf {
-    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("fold.tar.gz");
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("fold.tar.gz");
     let stem = name.strip_suffix(".tar.gz").unwrap_or(name);
     let stem = match stem.rfind(".unfold-") {
-        Some(i) if !stem[i + ".unfold-".len()..].is_empty() && stem[i + ".unfold-".len()..].bytes().all(|b| b.is_ascii_digit()) => &stem[..i],
+        Some(i)
+            if !stem[i + ".unfold-".len()..].is_empty()
+                && stem[i + ".unfold-".len()..]
+                    .bytes()
+                    .all(|b| b.is_ascii_digit()) =>
+        {
+            &stem[..i]
+        }
         _ => stem,
     };
     path.with_file_name(format!("{stem}.unfold-{bytes}.tar.gz"))
@@ -2552,7 +3046,14 @@ fn unfolded_size(path: &Path) -> Option<u64> {
 
 /// Refuse when the disks that will hold a full copy do not have `need` bytes free.
 /// The temporary tree and the destination are both full copies, so one disk that holds both needs twice `need`.
-fn guard_space(action: &str, need: u64, temp: &Path, dest: &Path, force: bool, tool: Option<&str>) -> Result<(), String> {
+fn guard_space(
+    action: &str,
+    need: u64,
+    temp: &Path,
+    dest: &Path,
+    force: bool,
+    tool: Option<&str>,
+) -> Result<(), String> {
     if force || need == 0 {
         return Ok(());
     }
@@ -2586,7 +3087,14 @@ fn dir_ready(path: &Path) -> Result<PathBuf, String> {
     Err(format!("{} is not a directory", path.display()))
 }
 
-fn space_short(action: &str, dir: &Path, need: u64, copies: u64, tool: Option<&str>, share: &str) -> Result<(), String> {
+fn space_short(
+    action: &str,
+    dir: &Path,
+    need: u64,
+    copies: u64,
+    tool: Option<&str>,
+    share: &str,
+) -> Result<(), String> {
     let free = free_bytes(dir)?;
     let req = need.saturating_mul(copies);
     if free >= req {
@@ -2597,30 +3105,46 @@ fn space_short(action: &str, dir: &Path, need: u64, copies: u64, tool: Option<&s
     } else {
         format!("the folder is {need} bytes")
     };
-    let mut msg = format!("not enough free space to {action}. {subject} and {} has {free} bytes free.", dir.display());
+    let mut msg = format!(
+        "not enough free space to {action}. {subject} and {} has {free} bytes free.",
+        dir.display()
+    );
     if copies > 1 {
         msg.push_str(&format!(" {share}, so it needs {req} bytes."));
     }
     if let Some(tool) = tool {
-        msg.push_str(&format!(" Ask the user, then call {tool} again with force=true only after they confirm."));
+        msg.push_str(&format!(
+            " Ask the user, then call {tool} again with force=true only after they confirm."
+        ));
     }
     Err(msg)
 }
 
 fn device_id(path: &Path) -> Result<u64, String> {
     use std::os::unix::fs::MetadataExt;
-    fs::metadata(path).map(|m| m.dev()).map_err(|e| format!("{}: {e}", path.display()))
+    fs::metadata(path)
+        .map(|m| m.dev())
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn free_bytes(path: &Path) -> Result<u64, String> {
     use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| format!("{} has a nul byte", path.display()))?;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes())
+        .map_err(|_| format!("{} has a nul byte", path.display()))?;
     let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
     let rc = unsafe { libc::statvfs(c.as_ptr(), &mut st) };
     if rc != 0 {
-        return Err(format!("{}: {}", path.display(), std::io::Error::last_os_error()));
+        return Err(format!(
+            "{}: {}",
+            path.display(),
+            std::io::Error::last_os_error()
+        ));
     }
-    let fr = if st.f_frsize == 0 { st.f_bsize } else { st.f_frsize };
+    let fr = if st.f_frsize == 0 {
+        st.f_bsize
+    } else {
+        st.f_frsize
+    };
     Ok((st.f_bavail as u64).saturating_mul(fr as u64))
 }
 
@@ -2628,7 +3152,11 @@ fn under_files(path: &Path) -> Result<PathBuf, String> {
     let root = files_root();
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     let root = root.canonicalize().unwrap_or(root);
-    let abs = if path.is_absolute() { path.to_path_buf() } else { root.join(path) };
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        root.join(path)
+    };
     if abs.components().any(|c| matches!(c, Component::ParentDir)) {
         return Err("path must stay under /home/bia/files".into());
     }
@@ -2646,7 +3174,11 @@ fn gzip_program() -> &'static str {
     let found = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).any(|d| d.join("pigz").is_file()))
         .unwrap_or(false);
-    if found { "pigz" } else { "gzip" }
+    if found {
+        "pigz"
+    } else {
+        "gzip"
+    }
 }
 
 /// gzip tar of `meta/manifest.json` plus the NUL-separated `list` of paths under `base`.
@@ -2655,7 +3187,12 @@ fn tar_create(meta: &Path, base: &Path, list: &Path, dest: &Path) -> Result<(), 
         .arg(format!("--use-compress-program={}", gzip_program()))
         .arg("-cf")
         .arg(dest)
-        .args(["--no-recursion", "--null", "--ignore-failed-read", "--warning=no-file-changed"])
+        .args([
+            "--no-recursion",
+            "--null",
+            "--ignore-failed-read",
+            "--warning=no-file-changed",
+        ])
         .arg("-C")
         .arg(meta)
         .arg("manifest.json")
@@ -2688,7 +3225,11 @@ fn tar_extract(archive: &Path, dest: &Path) -> Result<(), String> {
         .arg(archive)
         .status()
         .map_err(|e| format!("tar: {e}"))?;
-    if st.success() { Ok(()) } else { Err(format!("tar extract exited {st}")) }
+    if st.success() {
+        Ok(())
+    } else {
+        Err(format!("tar extract exited {st}"))
+    }
 }
 
 fn require_gzip(archive: &Path) -> Result<(), String> {
@@ -2706,9 +3247,9 @@ fn require_gzip(archive: &Path) -> Result<(), String> {
 mod tests {
     use super::{apt_install, broken_packages, dpkg_arch, manual_packages, ManualPkg};
     use bia_mcp::Ctx;
-    use std::process::Command;
     use std::fs;
     use std::path::Path;
+    use std::process::Command;
 
     #[test]
     fn manual_skips_auto_and_kernels() {
@@ -2772,7 +3313,10 @@ curl:
         500 http://deb.debian.org/debian trixie/main arm64 Packages
 ";
         let got = super::origins_from_policy(text);
-        assert_eq!(got.get("curl").map(String::as_str), Some("http://deb.debian.org/debian trixie/main"));
+        assert_eq!(
+            got.get("curl").map(String::as_str),
+            Some("http://deb.debian.org/debian trixie/main")
+        );
     }
 
     #[test]
@@ -2786,7 +3330,8 @@ curl:
         fs::create_dir_all(&meta).unwrap();
         fs::write(meta.join("manifest.json"), b"{}").unwrap();
         let mut m = super::Members::default();
-        m.walk(&base, Path::new("home/bia"), None, &|_| true).unwrap();
+        m.walk(&base, Path::new("home/bia"), None, &|_| true)
+            .unwrap();
         m.write_list(&meta.join("members")).unwrap();
         let dest = dir.join("fold.tar.gz");
         super::tar_create(&meta, &base, &meta.join("members"), &dest).unwrap();
@@ -2795,7 +3340,10 @@ curl:
         let out = dir.join("out");
         fs::create_dir_all(&out).unwrap();
         super::tar_extract(&dest, &out).unwrap();
-        assert_eq!(fs::read(out.join("home/bia/files/hello.txt")).unwrap(), b"hello");
+        assert_eq!(
+            fs::read(out.join("home/bia/files/hello.txt")).unwrap(),
+            b"hello"
+        );
         assert_eq!(fs::read(out.join("manifest.json")).unwrap(), b"{}");
         let plain = dir.join("plain.tar");
         let st = std::process::Command::new("tar")
@@ -2807,7 +3355,10 @@ curl:
             .status()
             .unwrap();
         assert!(st.success());
-        assert_eq!(super::tar_extract(&plain, &out).unwrap_err(), "archive is not gzip");
+        assert_eq!(
+            super::tar_extract(&plain, &out).unwrap_err(),
+            "archive is not gzip"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -2830,15 +3381,27 @@ curl:
         let missed = super::copy_arch_bins(&dir.join("src"), &dst);
         assert!(missed.is_empty(), "{missed:?}");
         fs::copy(src.join("mcp.json"), dst.join("carry/mcp.json")).unwrap();
-        assert_eq!(fs::read(dst.join("carry/bin/aarch64/bia-mcp-carry")).unwrap(), b"aarch64");
-        assert_eq!(fs::read(dst.join("carry/bin/x86_64/bia-mcp-carry")).unwrap(), b"x86_64");
+        assert_eq!(
+            fs::read(dst.join("carry/bin/aarch64/bia-mcp-carry")).unwrap(),
+            b"aarch64"
+        );
+        assert_eq!(
+            fs::read(dst.join("carry/bin/x86_64/bia-mcp-carry")).unwrap(),
+            b"x86_64"
+        );
         assert!(super::missing_mcp_bins(&dst).is_empty());
         // Existing destination binaries must not be replaced by archive copies.
         fs::write(dst.join("carry/bin/aarch64/bia-mcp-carry"), b"system").unwrap();
         let missed = super::copy_arch_bins(&dir.join("src"), &dst);
         assert!(missed.is_empty(), "{missed:?}");
-        assert_eq!(fs::read(dst.join("carry/bin/aarch64/bia-mcp-carry")).unwrap(), b"system");
-        assert_eq!(fs::read(dst.join("carry/bin/x86_64/bia-mcp-carry")).unwrap(), b"x86_64");
+        assert_eq!(
+            fs::read(dst.join("carry/bin/aarch64/bia-mcp-carry")).unwrap(),
+            b"system"
+        );
+        assert_eq!(
+            fs::read(dst.join("carry/bin/x86_64/bia-mcp-carry")).unwrap(),
+            b"x86_64"
+        );
         let _ = fs::remove_file(dst.join("carry/bin/x86_64/bia-mcp-carry"));
         assert_eq!(
             super::missing_mcp_bins(&dst),
@@ -2846,8 +3409,14 @@ curl:
         );
         let missed = super::copy_arch_bins(&dir.join("src"), &dst);
         assert!(missed.is_empty(), "{missed:?}");
-        assert_eq!(fs::read(dst.join("carry/bin/x86_64/bia-mcp-carry")).unwrap(), b"x86_64");
-        assert_eq!(fs::read(dst.join("carry/bin/aarch64/bia-mcp-carry")).unwrap(), b"system");
+        assert_eq!(
+            fs::read(dst.join("carry/bin/x86_64/bia-mcp-carry")).unwrap(),
+            b"x86_64"
+        );
+        assert_eq!(
+            fs::read(dst.join("carry/bin/aarch64/bia-mcp-carry")).unwrap(),
+            b"system"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -2890,13 +3459,29 @@ curl:
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&pi, std::fs::Permissions::from_mode(0o755)).unwrap();
             let out = debs.join(format!("{name}_1_all.deb"));
-            assert!(Command::new("dpkg-deb").args(["--build", "--root-owner-group"]).arg(&root).arg(&out).status().unwrap().success());
+            assert!(Command::new("dpkg-deb")
+                .args(["--build", "--root-owner-group"])
+                .arg(&root)
+                .arg(&out)
+                .status()
+                .unwrap()
+                .success());
         };
         build("biachatty", "echo hello | sed s/h/H/");
         build("biabroken", "echo broken >&2; exit 1");
         build("biagood", "true");
-        let pkg = |n: &str| ManualPkg { name: n.into(), version: "1".into(), arch: "all".into(), origin: String::new() };
-        let failed = apt_install(&Ctx::console(), &[pkg("biabroken"), pkg("biachatty"), pkg("biagood")], &debs, &mut Vec::new());
+        let pkg = |n: &str| ManualPkg {
+            name: n.into(),
+            version: "1".into(),
+            arch: "all".into(),
+            origin: String::new(),
+        };
+        let failed = apt_install(
+            &Ctx::console(),
+            &[pkg("biabroken"), pkg("biachatty"), pkg("biagood")],
+            &debs,
+            &mut Vec::new(),
+        );
         let inst = crate::debs::installed_at(Path::new("/"));
         let has = |n: &str| inst.iter().any(|(p, _, _)| p == n);
         assert_eq!(failed, ["biabroken"]);
@@ -2913,9 +3498,19 @@ curl:
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("google-chrome.sources"), "### THIS FILE IS AUTOMATICALLY CONFIGURED ###\nX-Repolib-Name: Google Chrome\nTypes: deb\nURIs: https://dl.google.com/linux/chrome-stable/deb/\nSuites: stable\nComponents: main\nSigned-By: /usr/share/keyrings/google-chrome.gpg\n\nTypes: deb\nURIs: https://off.example/\nSuites: x\nEnabled: no\n").unwrap();
         fs::write(dir.join("docker.list"), "# docker\ndeb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian trixie stable\ndeb-src https://src.example/ x main\n").unwrap();
-        fs::write(dir.join("notes.txt"), "deb https://ignored.example/ x main\n").unwrap();
+        fs::write(
+            dir.join("notes.txt"),
+            "deb https://ignored.example/ x main\n",
+        )
+        .unwrap();
         let uris = super::enabled_sources(&dir);
-        assert_eq!(uris, ["https://download.docker.com/linux/debian", "https://dl.google.com/linux/chrome-stable/deb/"]);
+        assert_eq!(
+            uris,
+            [
+                "https://download.docker.com/linux/debian",
+                "https://dl.google.com/linux/chrome-stable/deb/"
+            ]
+        );
         // all fetched, nothing wrong
         let fine = "Hit:1 http://deb.debian.org/debian trixie InRelease\nHit:2 https://download.docker.com/linux/debian trixie InRelease\nHit:3 https://dl.google.com/linux/chrome-stable/deb stable InRelease\nReading package lists...\n";
         assert!(super::apt_problems(fine, &uris).is_empty());
@@ -2925,15 +3520,26 @@ curl:
         assert_eq!(p.len(), 3, "{p:?}");
         assert!(p[0].starts_with("Err:2 https://download.docker.com"));
         assert!(p[1].starts_with("W: An error occurred"));
-        assert!(p[2].starts_with("https://dl.google.com/linux/chrome-stable/deb/: apt did not fetch it at all"));
+        assert!(p[2].starts_with(
+            "https://dl.google.com/linux/chrome-stable/deb/: apt did not fetch it at all"
+        ));
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn apt_status_lines() {
-        assert_eq!(super::apt_status("dlstatus:1:50.0:Retrieving file 1 of 2"), Some((15, "Retrieving file 1 of 2".into())));
-        assert_eq!(super::apt_status("pmstatus:jq:100:Installed jq"), Some((100, "Installed jq".into())));
-        assert_eq!(super::apt_status("pmstatus:libc6:arm64:50:Unpacking libc6:arm64"), Some((65, "Unpacking libc6:arm64".into())));
+        assert_eq!(
+            super::apt_status("dlstatus:1:50.0:Retrieving file 1 of 2"),
+            Some((15, "Retrieving file 1 of 2".into()))
+        );
+        assert_eq!(
+            super::apt_status("pmstatus:jq:100:Installed jq"),
+            Some((100, "Installed jq".into()))
+        );
+        assert_eq!(
+            super::apt_status("pmstatus:libc6:arm64:50:Unpacking libc6:arm64"),
+            Some((65, "Unpacking libc6:arm64".into()))
+        );
         assert_eq!(super::apt_status("pmerror:x.deb:20:failed"), None);
         assert_eq!(super::apt_status("Setting up jq (1.6) ..."), None);
     }
@@ -2957,9 +3563,15 @@ curl:
         fs::write(live.join("lang/notes.txt"), b"mine").unwrap();
         let ctx = bia_mcp::Ctx::console();
         super::put_back_image_mcps_into(&ctx, &keep.0, &live).unwrap();
-        assert_eq!(fs::read(live.join("lang/catalog.json")).unwrap(), b"new-catalog");
+        assert_eq!(
+            fs::read(live.join("lang/catalog.json")).unwrap(),
+            b"new-catalog"
+        );
         assert_eq!(fs::read(live.join("lang/mcp.json")).unwrap(), b"new-json");
-        assert_eq!(fs::read(live.join("lang/bin/x86_64/bia-mcp-lang")).unwrap(), b"new-bin");
+        assert_eq!(
+            fs::read(live.join("lang/bin/x86_64/bia-mcp-lang")).unwrap(),
+            b"new-bin"
+        );
         assert!(!live.join("lang/bin/aarch64").exists());
         assert_eq!(fs::read(live.join("lang/notes.txt")).unwrap(), b"mine");
         drop(keep);
@@ -2985,10 +3597,19 @@ curl:
         let ctx = bia_mcp::Ctx::console();
         super::restore_stashed_mcps_into(&ctx, &dir.join("stash"), &live).unwrap();
         let out = live.join("google-workspace/.venv");
-        assert_eq!(fs::read_link(out.join("bin/python3")).unwrap(), Path::new("/usr/bin/python3"));
-        assert_eq!(fs::read_link(out.join("bin/python")).unwrap(), Path::new("python3"));
+        assert_eq!(
+            fs::read_link(out.join("bin/python3")).unwrap(),
+            Path::new("/usr/bin/python3")
+        );
+        assert_eq!(
+            fs::read_link(out.join("bin/python")).unwrap(),
+            Path::new("python3")
+        );
         assert_eq!(fs::read_link(out.join("lib64")).unwrap(), Path::new("lib"));
-        assert_eq!(fs::read(out.join("lib/python3.11/site-packages/x.py")).unwrap(), b"x");
+        assert_eq!(
+            fs::read(out.join("lib/python3.11/site-packages/x.py")).unwrap(),
+            b"x"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -3007,7 +3628,8 @@ curl:
         let archive = home.join("files/carry/fold.tar.gz");
         fs::write(&archive, b"old-archive").unwrap();
         let mut m = super::Members::default();
-        m.walk(&dir, Path::new("home/bia"), Some(&archive), &|_| true).unwrap();
+        m.walk(&dir, Path::new("home/bia"), Some(&archive), &|_| true)
+            .unwrap();
         let has = |p: &str| m.list.iter().any(|x| x == Path::new(p));
         assert!(has("home/bia/files/telegram/ferogram.session"));
         assert!(has("home/bia/files/whatsapp/whatsapp.db"));
@@ -3035,8 +3657,16 @@ curl:
         fs::create_dir_all(old.join("etc/nginx/sites-enabled")).unwrap();
         fs::create_dir_all(old.join("usr/local/sbin")).unwrap();
         fs::create_dir_all(old.join("var/lib/a/b/c")).unwrap();
-        symlink("/home/bia/files/system/apt/sources.list.d", old.join("etc/apt/sources.list.d")).unwrap();
-        symlink("/home/bia/files/system/nginx/site.conf", old.join("etc/nginx/sites-enabled/site.conf")).unwrap();
+        symlink(
+            "/home/bia/files/system/apt/sources.list.d",
+            old.join("etc/apt/sources.list.d"),
+        )
+        .unwrap();
+        symlink(
+            "/home/bia/files/system/nginx/site.conf",
+            old.join("etc/nginx/sites-enabled/site.conf"),
+        )
+        .unwrap();
         symlink("/home/bia/files/gone", old.join("usr/local/sbin/gone")).unwrap();
         symlink("/home/bia/files/debs", old.join("srv")).unwrap(); // a root itself: left alone
         symlink("/home/bia/files/../../etc/shadow", old.join("etc/escape")).unwrap();
@@ -3046,9 +3676,18 @@ curl:
         assert_eq!(
             found,
             vec![
-                ("etc/apt/sources.list.d".to_string(), "/home/bia/files/system/apt/sources.list.d".to_string()),
-                ("etc/nginx/sites-enabled/site.conf".to_string(), "/home/bia/files/system/nginx/site.conf".to_string()),
-                ("usr/local/sbin/gone".to_string(), "/home/bia/files/gone".to_string()),
+                (
+                    "etc/apt/sources.list.d".to_string(),
+                    "/home/bia/files/system/apt/sources.list.d".to_string()
+                ),
+                (
+                    "etc/nginx/sites-enabled/site.conf".to_string(),
+                    "/home/bia/files/system/nginx/site.conf".to_string()
+                ),
+                (
+                    "usr/local/sbin/gone".to_string(),
+                    "/home/bia/files/gone".to_string()
+                ),
             ]
         );
         let manifest = serde_json::json!({"links": [
@@ -3070,15 +3709,29 @@ curl:
         let failed = super::restore_links(&ctx, &links, &old, &new);
         assert_eq!(failed, vec!["/usr/local/sbin/gone".to_string()]);
         let apt = new.join("etc/apt/sources.list.d");
-        assert_eq!(fs::read_link(&apt).unwrap(), Path::new("/home/bia/files/system/apt/sources.list.d"));
+        assert_eq!(
+            fs::read_link(&apt).unwrap(),
+            Path::new("/home/bia/files/system/apt/sources.list.d")
+        );
         let live = new.join("home/bia/files/system/apt/sources.list.d");
         assert_eq!(fs::read(live.join("docker.list")).unwrap(), b"deb docker");
         assert_eq!(fs::read(live.join("image.list")).unwrap(), b"deb image");
-        assert_eq!(fs::read(new.join("home/bia/files/system/nginx/site.conf")).unwrap(), b"server {}");
-        assert!(fs::symlink_metadata(new.join("etc/nginx/sites-enabled/site.conf")).unwrap().file_type().is_symlink());
+        assert_eq!(
+            fs::read(new.join("home/bia/files/system/nginx/site.conf")).unwrap(),
+            b"server {}"
+        );
+        assert!(
+            fs::symlink_metadata(new.join("etc/nginx/sites-enabled/site.conf"))
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
         assert!(fs::symlink_metadata(new.join("usr/local/sbin/gone")).is_err());
         // again, with the home in place: nothing changes
-        assert_eq!(super::restore_links(&ctx, &links[..2], &old, &new), Vec::<String>::new());
+        assert_eq!(
+            super::restore_links(&ctx, &links[..2], &old, &new),
+            Vec::<String>::new()
+        );
         assert_eq!(fs::read(live.join("docker.list")).unwrap(), b"deb docker");
         let _ = fs::remove_dir_all(&dir);
     }
@@ -3097,9 +3750,15 @@ curl:
         put("etc/apt/sources.list", "deb debian changed");
         put("etc/apt/sources.list.d/docker.list", "deb docker");
         put("etc/apt/keyrings/docker.asc", "key");
-        put("etc/apt/sources.list.d/google-chrome.sources", "Signed-By: /usr/share/keyrings/google-chrome.gpg");
+        put(
+            "etc/apt/sources.list.d/google-chrome.sources",
+            "Signed-By: /usr/share/keyrings/google-chrome.gpg",
+        );
         put("usr/share/keyrings/google-chrome.gpg", "chrome key");
-        put("usr/share/keyrings/debian-archive-keyring.gpg", "debian's own");
+        put(
+            "usr/share/keyrings/debian-archive-keyring.gpg",
+            "debian's own",
+        );
         put("etc/nginx/nginx.conf", "stock");
         put("etc/nginx/fastcgi.conf", "edited");
         put("etc/nginx/sites-available/market", "server {}");
@@ -3121,7 +3780,11 @@ curl:
             old.join("etc/nginx/sites-enabled/market")
         })
         .unwrap();
-        symlink("/home/bia/files/system/site", old.join("etc/nginx/sites-enabled/linked")).unwrap();
+        symlink(
+            "/home/bia/files/system/site",
+            old.join("etc/nginx/sites-enabled/linked"),
+        )
+        .unwrap();
         let sha = |rel: &str| super::sha256_of(&old.join(rel)).unwrap();
         // the image had: sources.list (other text), motd (same), bia-agent
         fs::write(
@@ -3130,9 +3793,21 @@ curl:
         )
         .unwrap();
         fs::create_dir_all(old.join("var/lib/dpkg/info")).unwrap();
-        fs::write(old.join("var/lib/dpkg/info/nginx.list"), "/etc/nginx\n/etc/nginx/nginx.conf\n/etc/nginx/fastcgi.conf\n").unwrap();
-        fs::write(old.join("var/lib/dpkg/info/chrome.list"), "/opt/google/chrome/chrome\n").unwrap();
-        fs::write(old.join("var/lib/dpkg/info/debian-archive-keyring.list"), "/usr/share/keyrings/debian-archive-keyring.gpg\n").unwrap();
+        fs::write(
+            old.join("var/lib/dpkg/info/nginx.list"),
+            "/etc/nginx\n/etc/nginx/nginx.conf\n/etc/nginx/fastcgi.conf\n",
+        )
+        .unwrap();
+        fs::write(
+            old.join("var/lib/dpkg/info/chrome.list"),
+            "/opt/google/chrome/chrome\n",
+        )
+        .unwrap();
+        fs::write(
+            old.join("var/lib/dpkg/info/debian-archive-keyring.list"),
+            "/usr/share/keyrings/debian-archive-keyring.gpg\n",
+        )
+        .unwrap();
         let md5 = |rel: &str| super::md5_of(&old.join(rel)).unwrap();
         fs::write(
             old.join("var/lib/dpkg/status"),
@@ -3183,19 +3858,51 @@ curl:
         let new = dir.join("new");
         fs::create_dir_all(new.join("etc/nginx")).unwrap();
         fs::write(new.join("etc/nginx/fastcgi.conf"), "fresh from the package").unwrap();
-        let image: std::collections::HashMap<String, String> = [("opt/tool/run".to_string(), String::new())].into();
+        let image: std::collections::HashMap<String, String> =
+            [("opt/tool/run".to_string(), String::new())].into();
         let ctx = bia_mcp::Ctx::console();
-        let first = super::apply_custom(&ctx, &old, &new, &custom, &image, super::Mode::Update, &|r| super::custom_before_apt(r));
+        let first = super::apply_custom(
+            &ctx,
+            &old,
+            &new,
+            &custom,
+            &image,
+            super::Mode::Update,
+            &|r| super::custom_before_apt(r),
+        );
         assert!(first.is_empty());
-        assert_eq!(fs::read(new.join("etc/apt/sources.list.d/docker.list")).unwrap(), b"deb docker");
+        assert_eq!(
+            fs::read(new.join("etc/apt/sources.list.d/docker.list")).unwrap(),
+            b"deb docker"
+        );
         // the key of a source goes back with it, before apt
-        assert_eq!(fs::read(new.join("usr/share/keyrings/google-chrome.gpg")).unwrap(), b"chrome key");
+        assert_eq!(
+            fs::read(new.join("usr/share/keyrings/google-chrome.gpg")).unwrap(),
+            b"chrome key"
+        );
         assert!(!new.join("usr/local/sbin/biamarket-backup").exists());
-        let rest = super::apply_custom(&ctx, &old, &new, &custom, &image, super::Mode::Update, &|r| !super::custom_before_apt(r));
+        let rest = super::apply_custom(
+            &ctx,
+            &old,
+            &new,
+            &custom,
+            &image,
+            super::Mode::Update,
+            &|r| !super::custom_before_apt(r),
+        );
         assert_eq!(rest, vec!["opt/tool/run".to_string()]);
-        assert_eq!(fs::read(new.join("etc/nginx/fastcgi.conf")).unwrap(), b"edited");
-        assert_eq!(fs::read(new.join("usr/local/sbin/biamarket-backup")).unwrap(), b"#!/bin/sh");
-        assert_eq!(fs::read_link(new.join("etc/nginx/sites-enabled/market")).unwrap(), Path::new("../sites-available/market"));
+        assert_eq!(
+            fs::read(new.join("etc/nginx/fastcgi.conf")).unwrap(),
+            b"edited"
+        );
+        assert_eq!(
+            fs::read(new.join("usr/local/sbin/biamarket-backup")).unwrap(),
+            b"#!/bin/sh"
+        );
+        assert_eq!(
+            fs::read_link(new.join("etc/nginx/sites-enabled/market")).unwrap(),
+            Path::new("../sites-available/market")
+        );
         assert!(!new.join("opt/tool/run").exists());
         let note = super::not_kept_note(&rest);
         assert!(note.contains("/opt/tool/run") && note.contains("files/system"));
@@ -3216,7 +3923,10 @@ curl:
         let new_passwd = "root:x:0:0:root:/root:/bin/bash\nbia:x:1000:1000::/home/bia:/bin/bash\nnewsvc:x:105:105::/nonexistent:/usr/sbin/nologin\n";
         let new_group = "root:x:0:\nbia:x:1000:\nsudo:x:27:bia\nnewsvc:x:105:\n";
         let new_shadow = "root:*:19000::::::\nbia:!:19000::::::\n";
-        let plan = super::accounts_plan((old_passwd, old_group, old_shadow), (new_passwd, new_group, new_shadow));
+        let plan = super::accounts_plan(
+            (old_passwd, old_group, old_shadow),
+            (new_passwd, new_group, new_shadow),
+        );
         let lines: Vec<String> = plan.iter().map(|c| c.join(" ")).collect();
         assert_eq!(
             lines,
@@ -3234,7 +3944,11 @@ curl:
             ]
         );
         // nothing to do on the same system
-        assert!(super::accounts_plan((new_passwd, new_group, new_shadow), (new_passwd, new_group, new_shadow)).is_empty());
+        assert!(super::accounts_plan(
+            (new_passwd, new_group, new_shadow),
+            (new_passwd, new_group, new_shadow)
+        )
+        .is_empty());
     }
 
     #[test]
@@ -3255,20 +3969,35 @@ curl:
             std::os::unix::fs::chown(&staged, Some(70), Some(70)).unwrap();
             std::os::unix::fs::chown(staged.join("data"), Some(70), Some(70)).unwrap();
         }
-        super::restore_owners(&dir.join("stage"), Path::new("/home/bia/files/system/db"), &dir.join("live"));
+        super::restore_owners(
+            &dir.join("stage"),
+            Path::new("/home/bia/files/system/db"),
+            &dir.join("live"),
+        );
         let live = dir.join("live/home/bia/files/system/db");
         assert_eq!(fs::metadata(&live).unwrap().mode() & 0o777, 0o700);
-        assert_eq!(fs::metadata(live.join("data")).unwrap().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(live.join("data")).unwrap().mode() & 0o777,
+            0o600
+        );
         if root_user {
             assert_eq!(fs::metadata(live.join("data")).unwrap().uid(), 70);
             // the rest of the home goes to its owner, the linked data does not
             fs::write(dir.join("live/home/bia/files/other"), b"y").unwrap();
-            std::os::unix::fs::chown(dir.join("live/home/bia/files/other"), Some(71), Some(71)).unwrap();
+            std::os::unix::fs::chown(dir.join("live/home/bia/files/other"), Some(71), Some(71))
+                .unwrap();
             let home = dir.join("live/home/bia");
             let mut cmd = Command::new("find");
-            cmd.arg(&home).arg("(").arg("-path").arg(&live).args([")", "-prune", "-o", "-exec", "chown", "-h", "72:72", "{}", "+"]);
+            cmd.arg(&home).arg("(").arg("-path").arg(&live).args([
+                ")", "-prune", "-o", "-exec", "chown", "-h", "72:72", "{}", "+",
+            ]);
             assert!(cmd.status().unwrap().success());
-            assert_eq!(fs::metadata(dir.join("live/home/bia/files/other")).unwrap().uid(), 72);
+            assert_eq!(
+                fs::metadata(dir.join("live/home/bia/files/other"))
+                    .unwrap()
+                    .uid(),
+                72
+            );
             assert_eq!(fs::metadata(live.join("data")).unwrap().uid(), 70);
         }
         let _ = fs::remove_dir_all(&dir);
@@ -3292,15 +4021,31 @@ curl:
         fs::create_dir_all(home.join("files/moved")).unwrap();
         fs::write(home.join("files/moved/x"), b"m").unwrap();
         fs::set_permissions(staged.join("files/pg"), fs::Permissions::from_mode(0o700)).unwrap();
-        fs::set_permissions(staged.join("files/state/ca.key"), fs::Permissions::from_mode(0o600)).unwrap();
+        fs::set_permissions(
+            staged.join("files/state/ca.key"),
+            fs::Permissions::from_mode(0o600),
+        )
+        .unwrap();
         let etc = dir.join("root/etc");
         fs::create_dir_all(&etc).unwrap();
-        fs::write(etc.join("passwd"), "root:x:0:0::/root:/bin/sh\nbia:x:1000:1000::/home/bia:/bin/bash\n").unwrap();
-        let same = serde_json::json!({"accounts": {"passwd": "bia:x:1000:1000::/home/bia:/bin/bash\n"}});
-        let other = serde_json::json!({"accounts": {"passwd": "bia:x:1001:1001::/home/bia:/bin/bash\n"}});
-        assert_eq!(super::same_bia(&same, &dir.join("root")), Some((1000, 1000)));
+        fs::write(
+            etc.join("passwd"),
+            "root:x:0:0::/root:/bin/sh\nbia:x:1000:1000::/home/bia:/bin/bash\n",
+        )
+        .unwrap();
+        let same =
+            serde_json::json!({"accounts": {"passwd": "bia:x:1000:1000::/home/bia:/bin/bash\n"}});
+        let other =
+            serde_json::json!({"accounts": {"passwd": "bia:x:1001:1001::/home/bia:/bin/bash\n"}});
+        assert_eq!(
+            super::same_bia(&same, &dir.join("root")),
+            Some((1000, 1000))
+        );
         assert_eq!(super::same_bia(&other, &dir.join("root")), None);
-        assert_eq!(super::same_bia(&serde_json::json!({}), &dir.join("root")), None);
+        assert_eq!(
+            super::same_bia(&serde_json::json!({}), &dir.join("root")),
+            None
+        );
         let root_user = unsafe { libc::geteuid() } == 0;
         if root_user {
             chown(staged.join("files/pg"), Some(70), Some(70)).unwrap();
@@ -3332,20 +4077,44 @@ curl:
         let wants = src.join("systemd/system/timers.target.wants");
         fs::create_dir_all(&wants).unwrap();
         fs::write(src.join("systemd/system/backup.timer"), b"[Timer]").unwrap();
-        symlink("/etc/systemd/system/backup.timer", wants.join("backup.timer")).unwrap();
-        symlink("/usr/lib/systemd/system/docker.service", wants.join("docker.service")).unwrap();
+        symlink(
+            "/etc/systemd/system/backup.timer",
+            wants.join("backup.timer"),
+        )
+        .unwrap();
+        symlink(
+            "/usr/lib/systemd/system/docker.service",
+            wants.join("docker.service"),
+        )
+        .unwrap();
         symlink("/etc/systemd/system/kept.timer", wants.join("kept.timer")).unwrap();
         symlink("/dev/null", src.join("systemd/system/masked.service")).unwrap();
         symlink("/etc/passwd", src.join("hostname-link")).unwrap();
         let dest = dir.join("etc");
         fs::create_dir_all(dest.join("systemd/system/timers.target.wants")).unwrap();
-        symlink("/usr/lib/systemd/system/image.timer", dest.join("systemd/system/timers.target.wants/kept.timer")).unwrap();
+        symlink(
+            "/usr/lib/systemd/system/image.timer",
+            dest.join("systemd/system/timers.target.wants/kept.timer"),
+        )
+        .unwrap();
         super::apply_etc_into(&src, &dest, super::Mode::Update, &Default::default()).unwrap();
         let link = |p: &str| fs::read_link(dest.join(p)).ok();
-        assert_eq!(fs::read(dest.join("systemd/system/backup.timer")).unwrap(), b"[Timer]");
-        assert_eq!(link("systemd/system/timers.target.wants/backup.timer").unwrap(), Path::new("/etc/systemd/system/backup.timer"));
-        assert_eq!(link("systemd/system/masked.service").unwrap(), Path::new("/dev/null"));
-        assert_eq!(link("systemd/system/timers.target.wants/kept.timer").unwrap(), Path::new("/usr/lib/systemd/system/image.timer"));
+        assert_eq!(
+            fs::read(dest.join("systemd/system/backup.timer")).unwrap(),
+            b"[Timer]"
+        );
+        assert_eq!(
+            link("systemd/system/timers.target.wants/backup.timer").unwrap(),
+            Path::new("/etc/systemd/system/backup.timer")
+        );
+        assert_eq!(
+            link("systemd/system/masked.service").unwrap(),
+            Path::new("/dev/null")
+        );
+        assert_eq!(
+            link("systemd/system/timers.target.wants/kept.timer").unwrap(),
+            Path::new("/usr/lib/systemd/system/image.timer")
+        );
         assert!(link("systemd/system/timers.target.wants/docker.service").is_none());
         assert!(link("hostname-link").is_none());
         let _ = fs::remove_dir_all(&dir);
@@ -3359,19 +4128,45 @@ curl:
         fs::create_dir_all(files.join("carry")).unwrap();
         fs::create_dir_all(files.join("drive")).unwrap();
         fs::write(files.join("notes.txt"), b"not a backup").unwrap();
-        assert!(super::refuse_old_backups(&dir, None, "carry_fold").is_ok(), "nothing to ask about");
-        fs::write(files.join("carry/fold-1.unfold-4821.tar.gz"), vec![0u8; 3000]).unwrap();
+        assert!(
+            super::refuse_old_backups(&dir, None, "carry_fold").is_ok(),
+            "nothing to ask about"
+        );
+        fs::write(
+            files.join("carry/fold-1.unfold-4821.tar.gz"),
+            vec![0u8; 3000],
+        )
+        .unwrap();
         fs::write(files.join("carry/old.tar.gz"), vec![0u8; 1000]).unwrap();
         fs::write(files.join("drive/home.unfold-99.tar.gz"), vec![0u8; 2000]).unwrap();
-        fs::write(files.join("drive/photos.tar.gz"), b"someone's own tar, not a fold").unwrap();
+        fs::write(
+            files.join("drive/photos.tar.gz"),
+            b"someone's own tar, not a fold",
+        )
+        .unwrap();
         let old = super::old_backups(&dir, None);
         assert_eq!(old.len(), 3, "{old:?}");
-        assert!(old[0].0.ends_with("carry/fold-1.unfold-4821.tar.gz"), "biggest first");
+        assert!(
+            old[0].0.ends_with("carry/fold-1.unfold-4821.tar.gz"),
+            "biggest first"
+        );
         let e = super::refuse_old_backups(&dir, None, "carry_fly").unwrap_err();
-        assert!(e.contains("3 earlier backup(s), 6.0 KB") && e.contains("files/carry/old.tar.gz") && e.contains("then call carry_fly again; or call carry_fly with include_backups=true"), "{e}");
+        assert!(
+            e.contains("3 earlier backup(s), 6.0 KB")
+                && e.contains("files/carry/old.tar.gz")
+                && e.contains(
+                    "then call carry_fly again; or call carry_fly with include_backups=true"
+                ),
+            "{e}"
+        );
         // the update started at the console says what root types there
-        let e = super::refuse_old_backups_as(&dir, None, "type /update again", "type /update backups").unwrap_err();
-        assert!(e.contains("then type /update again; or type /update backups to pack them in as well"), "{e}");
+        let e =
+            super::refuse_old_backups_as(&dir, None, "type /update again", "type /update backups")
+                .unwrap_err();
+        assert!(
+            e.contains("then type /update again; or type /update backups to pack them in as well"),
+            "{e}"
+        );
         // the archive being written is not an earlier backup
         let dest = files.join("carry/old.tar.gz");
         assert_eq!(super::old_backups(&dir, Some(&dest)).len(), 2);
@@ -3390,22 +4185,29 @@ curl:
 
     #[test]
     fn archive_name_carries_unfolded_size() {
-        let named = super::named_with_unfolded(Path::new("/home/bia/files/carry/fold-10.tar.gz"), 4821);
+        let named =
+            super::named_with_unfolded(Path::new("/home/bia/files/carry/fold-10.tar.gz"), 4821);
         assert_eq!(named.file_name().unwrap(), "fold-10.unfold-4821.tar.gz");
         assert_eq!(super::unfolded_size(&named), Some(4821));
         let again = super::named_with_unfolded(&named, 9);
         assert_eq!(again.file_name().unwrap(), "fold-10.unfold-9.tar.gz");
         assert_eq!(super::unfolded_size(Path::new("fold-10.tar.gz")), None);
-        assert_eq!(super::unfolded_size(Path::new("backup.unfold-12.tar")), None);
-        assert_eq!(super::unfolded_size(Path::new("x.unfold-12-y.tar.gz")), None);
+        assert_eq!(
+            super::unfolded_size(Path::new("backup.unfold-12.tar")),
+            None
+        );
+        assert_eq!(
+            super::unfolded_size(Path::new("x.unfold-12-y.tar.gz")),
+            None
+        );
     }
-
 
     #[test]
     fn fold_space_refuses_without_force() {
         let dir = std::env::temp_dir().join(format!("bia-carry-space-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
-        let err = super::guard_space("fold", u64::MAX, &dir, &dir, false, Some("carry_fold")).unwrap_err();
+        let err = super::guard_space("fold", u64::MAX, &dir, &dir, false, Some("carry_fold"))
+            .unwrap_err();
         assert!(err.contains("not enough free space to fold"), "{err}");
         assert!(err.contains("the folder is"));
         assert!(err.contains("Ask the user"));
@@ -3413,12 +4215,20 @@ curl:
         assert!(err.contains("force=true"));
         super::guard_space("fold", u64::MAX, &dir, &dir, true, Some("carry_fold")).unwrap();
         if unsafe { libc::geteuid() } != 0 {
-            let err = super::fold_into(&bia_mcp::Ctx::console(), &dir.join("x.tar.gz")).unwrap_err();
+            let err =
+                super::fold_into(&bia_mcp::Ctx::console(), &dir.join("x.tar.gz")).unwrap_err();
             assert!(err.contains("must run as root"), "{err}");
-            let err = super::unfold_file(&bia_mcp::Ctx::console(), &dir.join("x.tar.gz"), super::Mode::Restore).unwrap_err();
+            let err = super::unfold_file(
+                &bia_mcp::Ctx::console(),
+                &dir.join("x.tar.gz"),
+                super::Mode::Restore,
+            )
+            .unwrap_err();
             assert!(err.contains("must run as root"), "{err}");
         }
-        let unfold = super::guard_space("unfold", u64::MAX, &dir, &dir, false, Some("carry_unfold")).unwrap_err();
+        let unfold =
+            super::guard_space("unfold", u64::MAX, &dir, &dir, false, Some("carry_unfold"))
+                .unwrap_err();
         assert!(unfold.contains("when unpacked"), "{unfold}");
         assert!(unfold.contains("carry_unfold"));
         assert!(unfold.contains("force=true"));

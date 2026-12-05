@@ -262,7 +262,10 @@ pub fn reason_from_file(v: &serde_json::Value, now: u64) -> Option<String> {
 
 /// Ids a client may choose for its own messages: short, safe in file names and URLs.
 pub fn valid_msg_id(id: &str) -> bool {
-    (4..=48).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    (4..=48).contains(&id.len())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 #[cfg(test)]

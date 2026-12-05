@@ -22,7 +22,10 @@ fn logs() -> &'static Mutex<HashMap<String, Log>> {
 pub fn start(key: &str) {
     crate::callrec::name(key);
     if let Ok(mut l) = logs().lock() {
-        l.entry(key.to_string()).or_insert_with(|| Log { started: Instant::now(), lines: Vec::new() });
+        l.entry(key.to_string()).or_insert_with(|| Log {
+            started: Instant::now(),
+            lines: Vec::new(),
+        });
     }
 }
 
@@ -100,7 +103,9 @@ mod tests {
         start("t:3");
         add("t:3", PEER, "Hi");
         add("t:3", "bia", "Hello");
-        assert!(finish_as("t:3", "ZonD", "Fred").unwrap().ends_with("\nZonD: Hi\nFred: Hello"));
+        assert!(finish_as("t:3", "ZonD", "Fred")
+            .unwrap()
+            .ends_with("\nZonD: Hi\nFred: Hello"));
     }
 
     #[test]

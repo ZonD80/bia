@@ -67,12 +67,14 @@ pub fn generate(secret: &[u8], counter: u64, digits: u32, alg: Alg) -> Result<St
             mac.finalize().into_bytes().to_vec()
         }
         Alg::Sha256 => {
-            let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(secret).map_err(|e| e.to_string())?;
+            let mut mac =
+                <Hmac<Sha256> as Mac>::new_from_slice(secret).map_err(|e| e.to_string())?;
             mac.update(&msg);
             mac.finalize().into_bytes().to_vec()
         }
         Alg::Sha512 => {
-            let mut mac = <Hmac<Sha512> as Mac>::new_from_slice(secret).map_err(|e| e.to_string())?;
+            let mut mac =
+                <Hmac<Sha512> as Mac>::new_from_slice(secret).map_err(|e| e.to_string())?;
             mac.update(&msg);
             mac.finalize().into_bytes().to_vec()
         }
@@ -83,7 +85,12 @@ pub fn generate(secret: &[u8], counter: u64, digits: u32, alg: Alg) -> Result<St
     Ok(format!("{:0width$}", bin % wrap, width = digits as usize))
 }
 
-pub fn totp_now(secret: &[u8], period: u32, digits: u32, alg: Alg) -> Result<(String, u32), String> {
+pub fn totp_now(
+    secret: &[u8],
+    period: u32,
+    digits: u32,
+    alg: Alg,
+) -> Result<(String, u32), String> {
     let period = period.max(1);
     let now = unix_now();
     let counter = now / u64::from(period);
@@ -92,7 +99,10 @@ pub fn totp_now(secret: &[u8], period: u32, digits: u32, alg: Alg) -> Result<(St
 }
 
 pub fn unix_now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Decode RFC 4648 base32 (padding optional, whitespace ignored).
@@ -129,7 +139,11 @@ pub fn decode_b32(s: &str) -> Result<Vec<u8>, String> {
 pub fn format_otpauth(p: &OtpParams) -> String {
     let kind = if p.hotp { "hotp" } else { "totp" };
     let label = if !p.issuer.is_empty() && !p.account.is_empty() {
-        format!("{}:{}", urlencoding_encode(&p.issuer), urlencoding_encode(&p.account))
+        format!(
+            "{}:{}",
+            urlencoding_encode(&p.issuer),
+            urlencoding_encode(&p.account)
+        )
     } else if !p.account.is_empty() {
         urlencoding_encode(&p.account)
     } else if !p.issuer.is_empty() {
@@ -160,7 +174,9 @@ fn urlencoding_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(b as char)
+            }
             b' ' => out.push_str("%20"),
             _ => out.push_str(&format!("%{b:02X}")),
         }
@@ -182,7 +198,12 @@ pub fn parse_otpauth(url: &str) -> Result<OtpParams, String> {
         Some((a, b)) => (a.trim().to_string(), b.trim().to_string()),
         None => (String::new(), label.trim().to_string()),
     };
-    let mut p = OtpParams { hotp, account, issuer: issuer_from_label, ..Default::default() };
+    let mut p = OtpParams {
+        hotp,
+        account,
+        issuer: issuer_from_label,
+        ..Default::default()
+    };
     for pair in query.split('&') {
         if pair.is_empty() {
             continue;
@@ -212,7 +233,9 @@ fn urlencoding_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or(""), 16) {
+            if let Ok(v) =
+                u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or(""), 16)
+            {
                 out.push(v as char);
                 i += 3;
                 continue;

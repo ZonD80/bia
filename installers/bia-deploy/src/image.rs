@@ -80,7 +80,10 @@ pub fn build_image(src: &ImageSources, out: &Path, progress: &mut ProgressFn) ->
     let layout = bia_disk::write_gpt(&mut file, size)?;
     let mut file = io::BufWriter::with_capacity(8 << 20, file);
     if root_bytes > layout.root_len {
-        bail!("root.img ({root_bytes} bytes) larger than BIAROOT ({} bytes)", layout.root_len);
+        bail!(
+            "root.img ({root_bytes} bytes) larger than BIAROOT ({} bytes)",
+            layout.root_len
+        );
     }
 
     progress("building the ESP (FAT32 BIABOOT)");
@@ -134,9 +137,12 @@ pub fn build_image(src: &ImageSources, out: &Path, progress: &mut ProgressFn) ->
             bia_disk::guid_text(layout.part_guids[2]),
         );
         let bia_dir = ensure_fat_dir(&root, Path::new("EFI/bia"))?;
-        let mut f = bia_dir.create_file("image-ids").context("create EFI/bia/image-ids")?;
+        let mut f = bia_dir
+            .create_file("image-ids")
+            .context("create EFI/bia/image-ids")?;
         f.truncate()?;
-        f.write_all(ids.as_bytes()).context("write EFI/bia/image-ids")?;
+        f.write_all(ids.as_bytes())
+            .context("write EFI/bia/image-ids")?;
     }
     file.seek(SeekFrom::Start(layout.boot_start))?;
     file.write_all(esp.get_ref())?;
@@ -159,10 +165,14 @@ pub fn build_image(src: &ImageSources, out: &Path, progress: &mut ProgressFn) ->
 
     if x86 {
         let i386 = src.esp_src.join("boot/grub/i386-pc");
-        match (fs::read(i386.join("boot.img")), fs::read(i386.join("core.img"))) {
+        match (
+            fs::read(i386.join("boot.img")),
+            fs::read(i386.join("core.img")),
+        ) {
             (Ok(boot), Ok(core)) => {
                 progress("embedding BIOS GRUB (legacy boot)");
-                bia_disk::embed_bios_grub(&mut file, &layout, &boot, &core).context("embed BIOS GRUB")?;
+                bia_disk::embed_bios_grub(&mut file, &layout, &boot, &core)
+                    .context("embed BIOS GRUB")?;
             }
             _ => progress("no GRUB i386-pc images; this image boots on UEFI only"),
         }
@@ -201,7 +211,10 @@ pub fn parse_layout(head: &[u8]) -> Result<bia_disk::Layout> {
         parts.push((ty, first * 512, (last - first + 1) * 512));
     }
     let [boot, bios, root] = parts[..] else {
-        bail!("not a bia disk image ({} partitions, want ESP + BIOS boot + BIAROOT)", parts.len());
+        bail!(
+            "not a bia disk image ({} partitions, want ESP + BIOS boot + BIAROOT)",
+            parts.len()
+        );
     };
     if boot.0 != EFI_TYPE || bios.0 != BIOS_TYPE {
         bail!("not a bia disk image (partition types)");
@@ -236,14 +249,19 @@ impl ImageReader {
         let n = f.read(&mut magic)?;
         f.seek(SeekFrom::Start(0))?;
         let inner: Box<dyn Read + Send> = if n == 6 && magic == XZ_MAGIC {
-            let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8) as u32;
+            let threads = std::thread::available_parallelism()
+                .map_or(1, |n| n.get())
+                .min(8) as u32;
             let stream = liblzma::stream::MtStreamBuilder::new()
                 .threads(threads)
                 .memlimit_threading(1 << 30)
                 .memlimit_stop(u64::MAX)
                 .decoder()
                 .context("xz decoder")?;
-            Box::new(liblzma::read::XzDecoder::new_stream(BufReader::with_capacity(1 << 20, f), stream))
+            Box::new(liblzma::read::XzDecoder::new_stream(
+                BufReader::with_capacity(1 << 20, f),
+                stream,
+            ))
         } else {
             Box::new(BufReader::with_capacity(8 << 20, f))
         };
@@ -283,7 +301,10 @@ impl ImageReader {
         let mut buf = vec![0u8; 1 << 20];
         let mut n_all = 0;
         loop {
-            let n = self.inner.read(&mut buf).with_context(|| format!("image is damaged (at byte {})", self.pos))?;
+            let n = self
+                .inner
+                .read(&mut buf)
+                .with_context(|| format!("image is damaged (at byte {})", self.pos))?;
             if n == 0 {
                 return Ok(n_all);
             }
@@ -308,7 +329,10 @@ pub fn raw_size(path: &Path) -> Result<u64> {
     f.seek(SeekFrom::End(-12))?;
     f.read_exact(&mut foot)?;
     if &foot[10..12] != b"YZ" {
-        bail!("{}: no xz stream footer (padding or several streams?)", path.display());
+        bail!(
+            "{}: no xz stream footer (padding or several streams?)",
+            path.display()
+        );
     }
     let index_len = (u64::from(u32::from_le_bytes(foot[4..8].try_into().unwrap())) + 1) * 4;
     let mut index = vec![0u8; index_len as usize];
@@ -360,8 +384,17 @@ const fn guid_le(s: &str) -> [u8; 16] {
 }
 
 /// Files (`Some(src)`) and directories (`None`) of `src_dir`, mapped under `dest_rel` on the ESP.
-fn esp_jobs(src_dir: &Path, dest_rel: &Path, x86: bool, jobs: &mut Vec<(Option<PathBuf>, PathBuf)>) {
-    for entry in walkdir::WalkDir::new(src_dir).sort_by_file_name().into_iter().filter_map(|e| e.ok()) {
+fn esp_jobs(
+    src_dir: &Path,
+    dest_rel: &Path,
+    x86: bool,
+    jobs: &mut Vec<(Option<PathBuf>, PathBuf)>,
+) {
+    for entry in walkdir::WalkDir::new(src_dir)
+        .sort_by_file_name()
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
         let path = entry.path();
         let rel = path.strip_prefix(src_dir).unwrap_or(path);
         let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
@@ -382,16 +415,27 @@ fn esp_jobs(src_dir: &Path, dest_rel: &Path, x86: bool, jobs: &mut Vec<(Option<P
     }
 }
 
-fn write_fat_file<IO: fatfs::ReadWriteSeek>(root: &Dir<'_, IO>, rel: &Path, src: &Path, meter: &mut Meter) -> Result<()> {
-    let name = rel.file_name().and_then(|s| s.to_str()).context("file name")?;
+fn write_fat_file<IO: fatfs::ReadWriteSeek>(
+    root: &Dir<'_, IO>,
+    rel: &Path,
+    src: &Path,
+    meter: &mut Meter,
+) -> Result<()> {
+    let name = rel
+        .file_name()
+        .and_then(|s| s.to_str())
+        .context("file name")?;
     let dir = match rel.parent().filter(|p| !p.as_os_str().is_empty()) {
         Some(parent) => ensure_fat_dir(root, parent)?,
         None => root.clone(),
     };
     let data = fs::read(src).with_context(|| format!("read {}", src.display()))?;
-    let mut f = dir.create_file(name).with_context(|| format!("create FAT file {name}"))?;
+    let mut f = dir
+        .create_file(name)
+        .with_context(|| format!("create FAT file {name}"))?;
     for chunk in data.chunks(4 << 20) {
-        f.write_all(chunk).with_context(|| format!("write FAT file {name}"))?;
+        f.write_all(chunk)
+            .with_context(|| format!("write FAT file {name}"))?;
         meter.add(chunk.len() as u64);
     }
     Ok(())
@@ -401,13 +445,26 @@ fn write_fat_file<IO: fatfs::ReadWriteSeek>(root: &Dir<'_, IO>, rel: &Path, src:
 /// `source/flash/EFI` has both; firmware would otherwise try the wrong one).
 fn prune_wrong_arch<IO: fatfs::ReadWriteSeek>(root: &Dir<'_, IO>, x86: bool) -> Result<()> {
     let remove: &[&str] = if x86 {
-        &["EFI/BOOT/BOOTAA64.EFI", "EFI/BOOT/grubaa64.efi", "EFI/BOOT/mmaa64.efi", "EFI/debian/BOOTAA64.EFI", "EFI/debian/grubaa64.efi"]
+        &[
+            "EFI/BOOT/BOOTAA64.EFI",
+            "EFI/BOOT/grubaa64.efi",
+            "EFI/BOOT/mmaa64.efi",
+            "EFI/debian/BOOTAA64.EFI",
+            "EFI/debian/grubaa64.efi",
+        ]
     } else {
-        &["EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/grubx64.efi", "EFI/BOOT/mmx64.efi", "EFI/debian/BOOTX64.EFI", "EFI/debian/grubx64.efi"]
+        &[
+            "EFI/BOOT/BOOTX64.EFI",
+            "EFI/BOOT/grubx64.efi",
+            "EFI/BOOT/mmx64.efi",
+            "EFI/debian/BOOTX64.EFI",
+            "EFI/debian/grubx64.efi",
+        ]
     };
     for rel in remove {
         let path = Path::new(rel);
-        let (Some(parent), Some(name)) = (path.parent(), path.file_name().and_then(|s| s.to_str())) else {
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name().and_then(|s| s.to_str()))
+        else {
             continue;
         };
         let mut dir = root.clone();

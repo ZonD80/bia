@@ -130,7 +130,10 @@ pub fn models(repo: &str, token: Option<&str>) -> Result<Vec<HfModel>> {
         size: u64,
         lfs: Option<Lfs>,
     }
-    let url = format!("{HUB}/api/models/{}/tree/main?recursive=true", enc_path(repo));
+    let url = format!(
+        "{HUB}/api/models/{}/tree/main?recursive=true",
+        enc_path(repo)
+    );
     let entries: Vec<Entry> = get_json(&url, token)?;
     let mut files: Vec<HfFile> = entries
         .into_iter()
@@ -172,10 +175,15 @@ pub fn models(repo: &str, token: Option<&str>) -> Result<Vec<HfModel>> {
 
 /// `dir/name-00002-of-00003.gguf` -> `dir/name-of-00003`; None for unsplit files.
 fn split_key(path: &str) -> Option<String> {
-    let stem = path.strip_suffix(".gguf").or_else(|| path.strip_suffix(".GGUF"))?;
+    let stem = path
+        .strip_suffix(".gguf")
+        .or_else(|| path.strip_suffix(".GGUF"))?;
     let (head, total) = stem.rsplit_once("-of-")?;
     let (base, part) = head.rsplit_once('-')?;
-    if part.len() == 5 && part.bytes().all(|b| b.is_ascii_digit()) && total.bytes().all(|b| b.is_ascii_digit()) {
+    if part.len() == 5
+        && part.bytes().all(|b| b.is_ascii_digit())
+        && total.bytes().all(|b| b.is_ascii_digit())
+    {
         Some(format!("{base}-of-{total}"))
     } else {
         None
@@ -205,10 +213,16 @@ pub fn pick(repo: &str, file: Option<&str>, token: Option<&str>) -> Result<HfMod
     if all.len() == 1 {
         return Ok(all[0].clone());
     }
-    if let Some(m) = all.iter().find(|m| m.files[0].path.to_uppercase().contains("Q4_K_M")) {
+    if let Some(m) = all
+        .iter()
+        .find(|m| m.files[0].path.to_uppercase().contains("Q4_K_M"))
+    {
         return Ok(m.clone());
     }
-    bail!("{repo} has several GGUF files; pick one with repo:file\n{}", list())
+    bail!(
+        "{repo} has several GGUF files; pick one with repo:file\n{}",
+        list()
+    )
 }
 
 /// Stream `file` from the Hub into `sink` (called with each chunk in order), resuming with
@@ -219,7 +233,11 @@ pub fn download(
     token: Option<&str>,
     sink: &mut dyn FnMut(&[u8]) -> Result<()>,
 ) -> Result<()> {
-    let url = format!("{HUB}/{}/resolve/main/{}", enc_path(repo), enc_path(&file.path));
+    let url = format!(
+        "{HUB}/{}/resolve/main/{}",
+        enc_path(repo),
+        enc_path(&file.path)
+    );
     let mut hash = Sha256::new();
     let mut got = 0u64;
     let mut buf = vec![0u8; 1 << 20];

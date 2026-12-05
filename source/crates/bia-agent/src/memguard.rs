@@ -24,8 +24,27 @@ const MIN_PAGE_KB: u64 = 40 << 10;
 
 /// Parts of bia and of the system: never ended here, and the kernel takes them last.
 const PROTECTED: &[&str] = &[
-    "bia-", "systemd", "Xorg", "kitty", "kitten", "openbox", "dbus-", "sshd", "llama-server", "runuser", "x11vnc",
-    "udevd", "(sd-", "fcitx5", "login", "agetty", "NetworkManager", "wpa_supplicant", "dhc", "node", "chrome-devtools",
+    "bia-",
+    "systemd",
+    "Xorg",
+    "kitty",
+    "kitten",
+    "openbox",
+    "dbus-",
+    "sshd",
+    "llama-server",
+    "runuser",
+    "x11vnc",
+    "udevd",
+    "(sd-",
+    "fcitx5",
+    "login",
+    "agetty",
+    "NetworkManager",
+    "wpa_supplicant",
+    "dhc",
+    "node",
+    "chrome-devtools",
 ];
 /// What of those gets a lower OOM score than everything else.
 const FIRST_CLASS: &[&str] = &["bia-agent", "bia-session", "bia-mcp-", "Xorg"];
@@ -72,13 +91,22 @@ impl Mem {
 
     /// Worth a line a minute.
     fn tight(&self) -> bool {
-        self.avail_pct() < 25.0 || self.some > 1.0 || (self.swap_total > 0 && self.swap_free_pct() < 50.0)
+        self.avail_pct() < 25.0
+            || self.some > 1.0
+            || (self.swap_total > 0 && self.swap_free_pct() < 50.0)
     }
 }
 
 fn parse_meminfo(s: &str) -> Option<Mem> {
     let get = |k: &str| -> Option<u64> {
-        s.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix(':')?.split_whitespace().next()?.parse().ok())
+        s.lines().find_map(|l| {
+            l.strip_prefix(k)?
+                .strip_prefix(':')?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        })
     };
     Some(Mem {
         total: get("MemTotal")?,
@@ -114,26 +142,37 @@ fn status(pid: i32) -> Option<(String, u64)> {
     let name = s.lines().next()?.strip_prefix("Name:")?.trim().to_string();
     let kb = |k: &str| {
         s.lines()
-            .find_map(|l| l.strip_prefix(k)?.split_whitespace().next()?.parse::<u64>().ok())
+            .find_map(|l| {
+                l.strip_prefix(k)?
+                    .split_whitespace()
+                    .next()?
+                    .parse::<u64>()
+                    .ok()
+            })
             .unwrap_or(0)
     };
     Some((name, kb("RssAnon:") + kb("VmSwap:")))
 }
 
 fn cmdline(pid: i32) -> String {
-    String::from_utf8_lossy(&fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default()).replace('\0', " ")
+    String::from_utf8_lossy(&fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default())
+        .replace('\0', " ")
 }
 
 /// A Chrome page. The add-on's own renderer (passkeys, calls) is not one.
 fn is_page(name: &str, cmd: &str) -> bool {
-    name.starts_with("chrom") && cmd.contains("--type=renderer") && !cmd.contains("--extension-process")
+    name.starts_with("chrom")
+        && cmd.contains("--type=renderer")
+        && !cmd.contains("--extension-process")
 }
 
 /// Every process with memory of its own. cmdline is read only for Chrome: reading it can wait for
 /// that process's memory to be paged in.
 fn processes() -> Vec<Proc> {
     let me = std::process::id() as i32;
-    let Ok(rd) = fs::read_dir("/proc") else { return vec![] };
+    let Ok(rd) = fs::read_dir("/proc") else {
+        return vec![];
+    };
     rd.flatten()
         .filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok())
         .filter(|p| *p > 1 && *p != me)
@@ -143,7 +182,12 @@ fn processes() -> Vec<Proc> {
                 return None; // kernel threads, zombies
             }
             let page = name.starts_with("chrom") && is_page(&name, &cmdline(pid));
-            Some(Proc { pid, name, kb, page })
+            Some(Proc {
+                pid,
+                name,
+                kb,
+                page,
+            })
         })
         .collect()
 }
@@ -154,7 +198,10 @@ fn protected(name: &str) -> bool {
 
 /// The largest Chrome page, else the largest program outside bia if it holds a good part of the RAM.
 fn victim(procs: &[Proc], total_kb: u64) -> Option<&Proc> {
-    let page = procs.iter().filter(|p| p.page && p.kb >= MIN_PAGE_KB).max_by_key(|p| p.kb);
+    let page = procs
+        .iter()
+        .filter(|p| p.page && p.kb >= MIN_PAGE_KB)
+        .max_by_key(|p| p.kb);
     page.or_else(|| {
         procs
             .iter()
@@ -165,12 +212,21 @@ fn victim(procs: &[Proc], total_kb: u64) -> Option<&Proc> {
 
 /// bia's own processes score low; what they start inherits that and gets the normal score back.
 fn scores() {
-    let Ok(rd) = fs::read_dir("/proc") else { return };
-    for pid in rd.flatten().filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok()) {
-        let Ok(name) = fs::read_to_string(format!("/proc/{pid}/comm")) else { continue };
+    let Ok(rd) = fs::read_dir("/proc") else {
+        return;
+    };
+    for pid in rd
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok())
+    {
+        let Ok(name) = fs::read_to_string(format!("/proc/{pid}/comm")) else {
+            continue;
+        };
         let first = FIRST_CLASS.iter().any(|p| name.trim().starts_with(p));
         let path = format!("/proc/{pid}/oom_score_adj");
-        let Ok(now) = fs::read_to_string(&path) else { continue };
+        let Ok(now) = fs::read_to_string(&path) else {
+            continue;
+        };
         match (first, now.trim()) {
             (true, "0") => drop(fs::write(&path, FIRST_CLASS_ADJ)),
             (false, n) if n == FIRST_CLASS_ADJ => drop(fs::write(&path, "0")),
@@ -182,13 +238,19 @@ fn scores() {
 /// Chrome at its own limit and paging in and out there: the kernel can keep that up for minutes
 /// before it ends a page, and the disk is busy for everyone meanwhile.
 fn scope_thrashes() -> bool {
-    let Ok(rd) = fs::read_dir("/sys/fs/cgroup/system.slice") else { return false };
-    rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("bia-chrome-")).any(|e| {
-        let read = |f: &str| fs::read_to_string(e.path().join(f)).unwrap_or_default();
-        let num = |f: &str| read(f).trim().parse::<u64>().ok();
-        let (Some(now), Some(max)) = (num("memory.current"), num("memory.max")) else { return false };
-        thrashes(now, max, parse_psi(&read("memory.pressure")).1)
-    })
+    let Ok(rd) = fs::read_dir("/sys/fs/cgroup/system.slice") else {
+        return false;
+    };
+    rd.flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("bia-chrome-"))
+        .any(|e| {
+            let read = |f: &str| fs::read_to_string(e.path().join(f)).unwrap_or_default();
+            let num = |f: &str| read(f).trim().parse::<u64>().ok();
+            let (Some(now), Some(max)) = (num("memory.current"), num("memory.max")) else {
+                return false;
+            };
+            thrashes(now, max, parse_psi(&read("memory.pressure")).1)
+        })
 }
 
 fn thrashes(now: u64, max: u64, full: f64) -> bool {
@@ -197,11 +259,16 @@ fn thrashes(now: u64, max: u64, full: f64) -> bool {
 
 /// Pages the kernel ended because Chrome reached its own limit (proc.rs of mcp/chrome).
 fn scope_kills() -> u64 {
-    let Ok(rd) = fs::read_dir("/sys/fs/cgroup/system.slice") else { return 0 };
+    let Ok(rd) = fs::read_dir("/sys/fs/cgroup/system.slice") else {
+        return 0;
+    };
     rd.flatten()
         .filter(|e| e.file_name().to_string_lossy().starts_with("bia-chrome-"))
         .filter_map(|e| fs::read_to_string(e.path().join("memory.events")).ok())
-        .filter_map(|s| s.lines().find_map(|l| l.strip_prefix("oom_kill ")?.trim().parse::<u64>().ok()))
+        .filter_map(|s| {
+            s.lines()
+                .find_map(|l| l.strip_prefix("oom_kill ")?.trim().parse::<u64>().ok())
+        })
         .sum()
 }
 
@@ -223,7 +290,10 @@ fn top(procs: &[Proc]) -> String {
 
 fn line(m: &Mem, what: &str) -> String {
     let psi = |f: &str| {
-        fs::read_to_string(f).map(|s| parse_psi(&s)).map(|(s, f)| format!("{s:.0}/{f:.0}")).unwrap_or_default()
+        fs::read_to_string(f)
+            .map(|s| parse_psi(&s))
+            .map(|(s, f)| format!("{s:.0}/{f:.0}"))
+            .unwrap_or_default()
     };
     format!(
         "avail={}M/{}M swap={}M/{}M mem={:.0}/{:.0} io={} load={} | {what}",
@@ -234,7 +304,11 @@ fn line(m: &Mem, what: &str) -> String {
         m.some,
         m.full,
         psi("/proc/pressure/io"),
-        fs::read_to_string("/proc/loadavg").unwrap_or_default().split(' ').next().unwrap_or(""),
+        fs::read_to_string("/proc/loadavg")
+            .unwrap_or_default()
+            .split(' ')
+            .next()
+            .unwrap_or(""),
     )
 }
 
@@ -261,7 +335,11 @@ fn writer(rx: mpsc::Receiver<Out>) {
             }
             Out::Event(v) => {
                 let _ = fs::create_dir_all("/run/bia");
-                if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(EVENTS) {
+                if let Ok(mut f) = fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(EVENTS)
+                {
                     let _ = writeln!(f, "{v}");
                 }
             }
@@ -296,8 +374,16 @@ pub fn run() {
             last_scores = Instant::now();
             let k = scope_kills();
             if k > kills {
-                log(&m, &format!("{} Chrome process(es) ended by Chrome's own memory limit", k - kills));
-                let _ = tx.send(Out::Event(json!({"what": "page", "why": "limit", "n": k - kills})));
+                log(
+                    &m,
+                    &format!(
+                        "{} Chrome process(es) ended by Chrome's own memory limit",
+                        k - kills
+                    ),
+                );
+                let _ = tx.send(Out::Event(
+                    json!({"what": "page", "why": "limit", "n": k - kills}),
+                ));
             }
             kills = k; // a new Chrome counts from zero
         }
@@ -316,7 +402,16 @@ pub fn run() {
             match victim(&procs, m.total).filter(|v| v.page || !chrome) {
                 Some(v) => {
                     unsafe { libc::kill(v.pid, libc::SIGKILL) };
-                    log(&m, &format!("ended {} pid {} ({}M): {}", v.name, v.pid, v.kb >> 10, top(&procs)));
+                    log(
+                        &m,
+                        &format!(
+                            "ended {} pid {} ({}M): {}",
+                            v.name,
+                            v.pid,
+                            v.kb >> 10,
+                            top(&procs)
+                        ),
+                    );
                     let what = if v.page { "page" } else { "program" };
                     let _ = tx.send(Out::Event(json!({"what": what, "why": "machine", "name": v.name, "pid": v.pid, "mb": v.kb >> 10})));
                     // PSI is an average over 10 s: let it see the freed memory before the next one
@@ -339,7 +434,14 @@ mod tests {
     use super::*;
 
     fn mem(avail: u64, swap_free: u64, some: f64, full: f64) -> Mem {
-        Mem { total: 3902, available: avail, swap_total: 1950, swap_free, some, full }
+        Mem {
+            total: 3902,
+            available: avail,
+            swap_total: 1950,
+            swap_free,
+            some,
+            full,
+        }
     }
 
     #[test]
@@ -367,12 +469,23 @@ mod tests {
     }
 
     fn p(pid: i32, name: &str, mb: u64, page: bool) -> Proc {
-        Proc { pid, name: name.into(), kb: mb << 10, page }
+        Proc {
+            pid,
+            name: name.into(),
+            kb: mb << 10,
+            page,
+        }
     }
 
     #[test]
     fn pages_go_first_then_big_programs() {
-        let mut v = vec![p(1, "chrome", 300, false), p(2, "chrome", 200, true), p(3, "chrome", 90, true), p(4, "python3", 1500, false), p(5, "bia-agent", 2000, false)];
+        let mut v = vec![
+            p(1, "chrome", 300, false),
+            p(2, "chrome", 200, true),
+            p(3, "chrome", 90, true),
+            p(4, "python3", 1500, false),
+            p(5, "bia-agent", 2000, false),
+        ];
         assert_eq!(victim(&v, 3902 << 10).unwrap().pid, 2);
         v.retain(|x| !x.page);
         assert_eq!(victim(&v, 3902 << 10).unwrap().pid, 4);
@@ -382,9 +495,18 @@ mod tests {
 
     #[test]
     fn the_addon_is_not_a_page() {
-        assert!(is_page("chrome", "/opt/google/chrome/chrome --type=renderer --lang=en"));
-        assert!(!is_page("chrome", "/opt/google/chrome/chrome --type=renderer --extension-process"));
-        assert!(!is_page("chrome", "/opt/google/chrome/chrome --type=gpu-process"));
+        assert!(is_page(
+            "chrome",
+            "/opt/google/chrome/chrome --type=renderer --lang=en"
+        ));
+        assert!(!is_page(
+            "chrome",
+            "/opt/google/chrome/chrome --type=renderer --extension-process"
+        ));
+        assert!(!is_page(
+            "chrome",
+            "/opt/google/chrome/chrome --type=gpu-process"
+        ));
         assert!(!is_page("bash", "bash --type=renderer"));
     }
 }

@@ -62,13 +62,22 @@ fn pcm_bytes(frame: &[i16]) -> String {
 }
 
 fn pcm_samples(text: &str) -> Vec<i16> {
-    let b = base64::engine::general_purpose::STANDARD.decode(text).unwrap_or_default();
-    b.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect()
+    let b = base64::engine::general_purpose::STANDARD
+        .decode(text)
+        .unwrap_or_default();
+    b.chunks_exact(2)
+        .map(|c| i16::from_le_bytes([c[0], c[1]]))
+        .collect()
 }
 
 /// A frame of what the other person says.
 pub fn heard(ev: &Value) {
-    if let Some(tx) = state().lock().unwrap().as_ref().and_then(|a| a.heard.clone()) {
+    if let Some(tx) = state()
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|a| a.heard.clone())
+    {
         let _ = tx.send(pcm_samples(s(ev, "pcm")));
     }
 }
@@ -86,7 +95,13 @@ pub fn changed(ev: &Value) {
                 return;
             }
             *state().lock().unwrap() = Some(new_active(&conversation, &chat));
-            inbound::inbound(&label, &chat, "", &format!("[incoming call] from {label}"), 0);
+            inbound::inbound(
+                &label,
+                &chat,
+                "",
+                &format!("[incoming call] from {label}"),
+                0,
+            );
         }
         "active" => mark_ready(&conversation, &chat, &label),
         "ended" | "failed" | "unsupported" => finish(ev, &conversation, &chat, &label, incoming),
@@ -130,14 +145,20 @@ fn mark_ready(conversation: &str, chat: &str, label: &str) {
     // bia's greeting first, the moment the call is up
     let greeting = GREETING.lock().unwrap().take();
     let greets = greeting.is_some_and(|g| say(chat, &g, "").is_ok());
-    let ready = if greets { "[call ready] your greeting is playing: wait for [you finished speaking]" } else { "[call ready]" };
+    let ready = if greets {
+        "[call ready] your greeting is playing: wait for [you finished speaking]"
+    } else {
+        "[call ready]"
+    };
     inbound::inbound(label, chat, "", ready, 0);
 }
 
 fn played_out(conversation: &str, id: u64, gen: u64) {
     let (chat, hang) = {
         let mut g = state().lock().unwrap();
-        let Some(a) = g.as_mut().filter(|a| a.conversation == conversation) else { return };
+        let Some(a) = g.as_mut().filter(|a| a.conversation == conversation) else {
+            return;
+        };
         if a.audio.as_ref().map(Outbound::id) != Some(id) || a.utterance != gen {
             return;
         }
@@ -156,7 +177,11 @@ fn played_out(conversation: &str, id: u64, gen: u64) {
 fn finish(ev: &Value, conversation: &str, chat: &str, label: &str, incoming: bool) {
     let was = {
         let mut g = state().lock().unwrap();
-        if g.as_ref().is_some_and(|a| a.conversation == conversation) { g.take() } else { None }
+        if g.as_ref().is_some_and(|a| a.conversation == conversation) {
+            g.take()
+        } else {
+            None
+        }
     };
     let accepted = ev.get("accepted").and_then(Value::as_bool).unwrap_or(false);
     let reason = s(ev, "reason");
@@ -182,29 +207,35 @@ fn finish(ev: &Value, conversation: &str, chat: &str, label: &str, incoming: boo
 }
 
 fn spawn_listener(rx: mpsc::Receiver<Vec<i16>>, chat: String, label: String) {
-    let _ = std::thread::Builder::new().name("call-stt".into()).spawn(move || {
-        bia_speech::warm();
-        let mut listener = match bia_speech::Listener::with_lang(16_000, bia_speech::contacts::lang_for(&channel(&chat))) {
-            Ok(l) => Some(l),
-            Err(e) => {
-                inbound::log(&format!("speech unavailable on this call: {e}"));
-                None
+    let _ = std::thread::Builder::new()
+        .name("call-stt".into())
+        .spawn(move || {
+            bia_speech::warm();
+            let mut listener = match bia_speech::Listener::with_lang(
+                16_000,
+                bia_speech::contacts::lang_for(&channel(&chat)),
+            ) {
+                Ok(l) => Some(l),
+                Err(e) => {
+                    inbound::log(&format!("speech unavailable on this call: {e}"));
+                    None
+                }
+            };
+            while let Ok(frame) = rx.recv() {
+                let Some(l) = listener.as_mut() else { continue };
+                if let Some(utt) = l.push(&frame) {
+                    transcribe(utt, chat.clone(), label.clone());
+                }
             }
-        };
-        while let Ok(frame) = rx.recv() {
-            let Some(l) = listener.as_mut() else { continue };
-            if let Some(utt) = l.push(&frame) {
-                transcribe(utt, chat.clone(), label.clone());
-            }
-        }
-    });
+        });
 }
 
 fn transcribe(utt: bia_speech::Utterance, chat: String, label: String) {
-    let echo = spoken()
-        .lock()
-        .ok()
-        .and_then(|g| g.as_ref().filter(|(_, at)| at.elapsed().as_secs() < 60 + ECHO_SECS).map(|(t, _)| t.clone()));
+    let echo = spoken().lock().ok().and_then(|g| {
+        g.as_ref()
+            .filter(|(_, at)| at.elapsed().as_secs() < 60 + ECHO_SECS)
+            .map(|(t, _)| t.clone())
+    });
     std::thread::spawn(move || {
         let speaker = channel(&chat);
         match utt.transcribe(echo.as_deref(), Some(&speaker)) {
@@ -239,7 +270,11 @@ pub fn status() -> Result<String, String> {
             s(&r, "state"),
             inbound::label(s(&r, "peer"), s(&r, "name")),
             s(&r, "chat"),
-            if r.get("incoming").and_then(Value::as_bool).unwrap_or(false) { "incoming" } else { "outgoing" },
+            if r.get("incoming").and_then(Value::as_bool).unwrap_or(false) {
+                "incoming"
+            } else {
+                "outgoing"
+            },
             n("frames_in"),
             n("peak_in"),
             n("frames_out"),
@@ -247,7 +282,12 @@ pub fn status() -> Result<String, String> {
     } else {
         lines.push("no call".to_string());
         if n("last_frames_in") > 0 || n("last_frames_out") > 0 {
-            lines.push(format!("last call: heard {} frames (peak {}), sent {} frames", n("last_frames_in"), n("last_peak_in"), n("last_frames_out")));
+            lines.push(format!(
+                "last call: heard {} frames (peak {}), sent {} frames",
+                n("last_frames_in"),
+                n("last_peak_in"),
+                n("last_frames_out")
+            ));
         }
     }
     lines.push(bia_speech::status());
@@ -257,32 +297,58 @@ pub fn status() -> Result<String, String> {
 pub fn start(chat: &str, greeting: &str) -> Result<String, String> {
     set_greeting(chat, greeting);
     let r = helper::get().call("call_start", json!({"chat": chat}), NORMAL)?;
-    Ok(format!("calling {}; wait for [call ready] or [call ended]", inbound::format_chat(s(&r, "chat"), s(&r, "name"))))
+    Ok(format!(
+        "calling {}; wait for [call ready] or [call ended]",
+        inbound::format_chat(s(&r, "chat"), s(&r, "name"))
+    ))
 }
 
 pub fn accept(chat: &str, greeting: &str) -> Result<String, String> {
     set_greeting(chat, greeting);
     let r = helper::get().call("call_accept", json!({"chat": chat}), NORMAL)?;
-    Ok(format!("answering max:{}; wait for [call ready]", s(&r, "chat")))
+    Ok(format!(
+        "answering max:{}; wait for [call ready]",
+        s(&r, "chat")
+    ))
 }
 
 /// End the call, or let a goodbye that is still being spoken finish first.
 pub fn hangup(chat: &str, goodbye: &str) -> Result<String, String> {
     // bia's goodbye replaces whatever it is still saying; the call ends once it played
-    let live = state().lock().unwrap().as_ref().filter(|a| a.ready && (chat.is_empty() || a.chat == chat)).map(|a| a.chat.clone());
+    let live = state()
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|a| a.ready && (chat.is_empty() || a.chat == chat))
+        .map(|a| a.chat.clone());
     if let (Some(c), false) = (live, goodbye.trim().is_empty()) {
         let _ = say(&c, goodbye, "");
     }
     {
         let mut g = state().lock().unwrap();
-        if let Some(a) = g.as_mut().filter(|a| a.speaking && (chat.is_empty() || a.chat == chat)) {
+        if let Some(a) = g
+            .as_mut()
+            .filter(|a| a.speaking && (chat.is_empty() || a.chat == chat))
+        {
             a.hang_up_after = true;
             return Ok("hanging up when the current sentence has been spoken".into());
         }
     }
-    let params = if chat.is_empty() { json!({}) } else { json!({"chat": chat}) };
+    let params = if chat.is_empty() {
+        json!({})
+    } else {
+        json!({"chat": chat})
+    };
     let r = helper::get().call("call_hangup", params, NORMAL)?;
-    Ok(format!("{} max:{}", if s(&r, "reason") == "REJECTED" { "rejected" } else { "hung up" }, s(&r, "chat")))
+    Ok(format!(
+        "{} max:{}",
+        if s(&r, "reason") == "REJECTED" {
+            "rejected"
+        } else {
+            "hung up"
+        },
+        s(&r, "chat")
+    ))
 }
 
 pub fn say(chat: &str, text: &str, lang: &str) -> Result<String, String> {

@@ -193,7 +193,8 @@ pub fn to_call_pcm(samples: &[f32], from_hz: u32) -> Vec<i16> {
         let v = p1
             + 0.5
                 * t
-                * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)));
+                * (p2 - p0
+                    + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)));
         out.push(conv(v));
     }
     out

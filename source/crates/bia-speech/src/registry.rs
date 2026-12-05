@@ -194,7 +194,10 @@ impl Default for Registry {
             },
         );
         let mut extras = BTreeMap::new();
-        extras.insert("silero-vad".into(), s(&b.join("silero-vad/silero_vad.onnx")));
+        extras.insert(
+            "silero-vad".into(),
+            s(&b.join("silero-vad/silero_vad.onnx")),
+        );
         extras.insert("gtcrn".into(), s(&b.join("gtcrn/gtcrn_simple.onnx")));
         Self {
             default_lang: "en".into(),
@@ -223,7 +226,8 @@ impl Registry {
             .unwrap_or_default();
         let d = Registry::default();
         // a bundled voice of an older image (lessac-medium before 2.5.1) is gone after the update
-        r.voices.retain(|k, v| !v.bundled || d.voices.contains_key(k));
+        r.voices
+            .retain(|k, v| !v.bundled || d.voices.contains_key(k));
         for (k, v) in d.voices {
             if Path::new(&v.dir).exists() {
                 r.voices.insert(k, v);
@@ -232,7 +236,10 @@ impl Registry {
             // The image lacks this voice (one before 2.5.1 has no Phonon): a copy installed
             // from the catalog under the same id stays, or is found again in the models
             // folder when an entry saved by mistake points at the image.
-            let installed = r.voices.get(&k).is_some_and(|o| !o.bundled && Path::new(&o.dir).exists());
+            let installed = r
+                .voices
+                .get(&k)
+                .is_some_and(|o| !o.bundled && Path::new(&o.dir).exists());
             if installed {
                 continue;
             }
@@ -267,7 +274,10 @@ impl Registry {
         r.voice.retain(|_, v| r.voices.contains_key(v));
         // English always has a voice: the bundled one when its own went away. The image's
         // Piper voice was English's default before Phonon came with the image: it moves on.
-        let en = r.voice.entry("en".into()).or_insert_with(|| BUNDLED_PHONON.into());
+        let en = r
+            .voice
+            .entry("en".into())
+            .or_insert_with(|| BUNDLED_PHONON.into());
         if en == BUNDLED_VOICE {
             *en = BUNDLED_PHONON.into();
         }
@@ -305,11 +315,17 @@ impl Registry {
         // only a voice that speaks the language: what bia hears in Spanish it answers in a
         // Spanish voice, never with another language's (a wrong mapping gives none)
         let id = self.voice.get(&lang.code)?;
-        self.voices.get(id).filter(|v| v.langs.contains(&lang.code)).map(|v| (id.as_str(), v))
+        self.voices
+            .get(id)
+            .filter(|v| v.langs.contains(&lang.code))
+            .map(|v| (id.as_str(), v))
     }
 
     pub fn extra(&self, id: &str) -> Option<&str> {
-        self.extras.get(id).map(String::as_str).filter(|p| Path::new(p).exists())
+        self.extras
+            .get(id)
+            .map(String::as_str)
+            .filter(|p| Path::new(p).exists())
     }
 }
 
@@ -328,7 +344,13 @@ fn lock() -> Result<Lock, String> {
     let dir = paths::store();
     std::fs::create_dir_all(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
     let p = std::ffi::CString::new(dir.join(".lock").to_string_lossy().as_bytes()).unwrap();
-    let fd = unsafe { libc::open(p.as_ptr(), libc::O_CREAT | libc::O_RDWR | libc::O_CLOEXEC, 0o644) };
+    let fd = unsafe {
+        libc::open(
+            p.as_ptr(),
+            libc::O_CREAT | libc::O_RDWR | libc::O_CLOEXEC,
+            0o644,
+        )
+    };
     if fd < 0 {
         return Err("cannot open the language registry lock".into());
     }
@@ -368,7 +390,9 @@ fn invalidate() {
 
 /// The current registry; re-read when the file changes (another MCP saved it).
 pub fn current() -> Arc<Registry> {
-    let mtime = std::fs::metadata(paths::registry()).and_then(|m| m.modified()).ok();
+    let mtime = std::fs::metadata(paths::registry())
+        .and_then(|m| m.modified())
+        .ok();
     let mut c = cache().lock().unwrap_or_else(|e| e.into_inner());
     if let Some(cached) = c.as_ref() {
         if cached.mtime == mtime {
@@ -376,7 +400,10 @@ pub fn current() -> Arc<Registry> {
         }
     }
     let reg = Arc::new(Registry::load());
-    *c = Some(Cached { mtime, reg: reg.clone() });
+    *c = Some(Cached {
+        mtime,
+        reg: reg.clone(),
+    });
     reg
 }
 
@@ -396,9 +423,15 @@ mod tests {
         r2.enabled.push("ru".into());
         r2.voices.insert(
             "piper-ru_RU-irina-medium".into(),
-            Voice { kind: "vits".into(), langs: vec!["ru".into()], locale: "ru_RU".into(), ..Default::default() },
+            Voice {
+                kind: "vits".into(),
+                langs: vec!["ru".into()],
+                locale: "ru_RU".into(),
+                ..Default::default()
+            },
         );
-        r2.voice.insert("ru".into(), "piper-ru_RU-irina-medium".into());
+        r2.voice
+            .insert("ru".into(), "piper-ru_RU-irina-medium".into());
         r2.voice.insert("de".into(), "gone".into());
         r2.save().unwrap();
         let r3 = current();
@@ -413,14 +446,25 @@ mod tests {
         let mut old = Registry::load();
         old.voices.insert(
             "piper-en_US-lessac-medium".into(),
-            Voice { kind: "vits".into(), langs: vec!["en".into()], bundled: true, ..Default::default() },
+            Voice {
+                kind: "vits".into(),
+                langs: vec!["en".into()],
+                bundled: true,
+                ..Default::default()
+            },
         );
-        old.voice.insert("en".into(), "piper-en_US-lessac-medium".into());
+        old.voice
+            .insert("en".into(), "piper-en_US-lessac-medium".into());
         old.save().unwrap();
         let up = Registry::load();
-        assert!(!up.voices.contains_key("piper-en_US-lessac-medium"), "stale bundled voice dropped");
+        assert!(
+            !up.voices.contains_key("piper-en_US-lessac-medium"),
+            "stale bundled voice dropped"
+        );
         assert_eq!(up.voice["en"], BUNDLED_PHONON);
-        assert!(up.voices[BUNDLED_VOICE].model.ends_with("en_US-lessac-low.onnx"));
+        assert!(up.voices[BUNDLED_VOICE]
+            .model
+            .ends_with("en_US-lessac-low.onnx"));
         assert!(up.voices[BUNDLED_PHONON].bundled && up.voices[BUNDLED_PHONON].kind == "phonon");
 
         // an image before 2.5.1 has no Phonon of its own: the one installed from the catalog
@@ -430,11 +474,19 @@ mod tests {
         let mut inst = Registry::load();
         inst.voices.insert(
             BUNDLED_PHONON.into(),
-            Voice { kind: "phonon".into(), langs: vec!["en".into()], dir: own.to_string_lossy().into(), ..Default::default() },
+            Voice {
+                kind: "phonon".into(),
+                langs: vec!["en".into()],
+                dir: own.to_string_lossy().into(),
+                ..Default::default()
+            },
         );
         inst.save().unwrap();
         let kept = Registry::load();
-        assert!(!kept.voices[BUNDLED_PHONON].bundled, "the installed Phonon voice is kept");
+        assert!(
+            !kept.voices[BUNDLED_PHONON].bundled,
+            "the installed Phonon voice is kept"
+        );
         assert_eq!(kept.voices[BUNDLED_PHONON].dir, own.to_string_lossy());
         // saved by mistake as the image's (which this image lacks): the installed copy in the
         // models folder is found again
@@ -444,11 +496,17 @@ mod tests {
             std::fs::write(models_own.join(f), b"x").unwrap();
         }
         let mut wrong = Registry::load();
-        wrong.voices.insert(BUNDLED_PHONON.into(), Registry::default().voices[BUNDLED_PHONON].clone());
+        wrong.voices.insert(
+            BUNDLED_PHONON.into(),
+            Registry::default().voices[BUNDLED_PHONON].clone(),
+        );
         wrong.save().unwrap();
         let fixed = Registry::load();
         assert!(!fixed.voices[BUNDLED_PHONON].bundled);
-        assert_eq!(fixed.voices[BUNDLED_PHONON].dir, models_own.to_string_lossy());
+        assert_eq!(
+            fixed.voices[BUNDLED_PHONON].dir,
+            models_own.to_string_lossy()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

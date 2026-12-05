@@ -87,7 +87,11 @@ impl Outbound {
     /// Spawn the pacer. `on_done(id, gen)` runs on the pacer thread when
     /// utterance `gen` has fully played out; `id` is unique per pacer so stale
     /// events from an earlier call can be ignored.
-    pub fn start(sink: FrameSink, chat_id: i64, on_done: impl Fn(u64, u64) + Send + 'static) -> Self {
+    pub fn start(
+        sink: FrameSink,
+        chat_id: i64,
+        on_done: impl Fn(u64, u64) + Send + 'static,
+    ) -> Self {
         static NEXT_ID: AtomicU64 = AtomicU64::new(1);
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         let q = Arc::new(Mutex::new(Queue::default()));
@@ -202,7 +206,9 @@ fn pace(
             on_done(gen);
         }
     }
-    log(format!("pacer stopped chat={chat_id} stalls={stalls} errors={errors}"));
+    log(format!(
+        "pacer stopped chat={chat_id} stalls={stalls} errors={errors}"
+    ));
 }
 
 fn log(_msg: String) {}
@@ -229,7 +235,8 @@ pub fn to_call_pcm(samples: &[f32], from_hz: u32) -> Vec<i16> {
         let v = p1
             + 0.5
                 * t
-                * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)));
+                * (p2 - p0
+                    + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)));
         out.push(conv(v));
     }
     out

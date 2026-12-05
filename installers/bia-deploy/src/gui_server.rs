@@ -3,7 +3,9 @@
 //! confirmation, the takeover, then root's certificate saved and trusted here and the wait
 //! until the new bia answers.
 use super::{card, danger_button, primary_button, FlashApp, ACCENT, GOOD};
-use bia_deploy::remote::{self, ssh::Ssh, trust, Agent, Auth, Deploy, Done, Facts, HostKey, Login, Plan, Progress};
+use bia_deploy::remote::{
+    self, ssh::Ssh, trust, Agent, Auth, Deploy, Done, Facts, HostKey, Login, Plan, Progress,
+};
 use eframe::egui;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -85,7 +87,10 @@ pub struct Server {
 impl Server {
     pub fn new() -> Server {
         let (tx, rx) = mpsc::channel();
-        let new_key = remote::keys::saved().into_iter().next().map(|(p, k)| (k, p));
+        let new_key = remote::keys::saved()
+            .into_iter()
+            .next()
+            .map(|(p, k)| (k, p));
         Server {
             land: false,
             land_secret: bia_deploy::takeover::land_secret(),
@@ -125,19 +130,31 @@ impl Server {
     pub fn demo(&mut self, page: &str) {
         self.host = "203.0.113.10".into();
         self.target = self.host.clone();
-        self.facts = Some(Facts { hostname: "vps-4f2a".into(), os: "Ubuntu 24.04.3 LTS".into(), arch: "x86_64".into(), ram_mib: 3900, root_login: true });
+        self.facts = Some(Facts {
+            hostname: "vps-4f2a".into(),
+            os: "Ubuntu 24.04.3 LTS".into(),
+            arch: "x86_64".into(),
+            ram_mib: 3900,
+            root_login: true,
+        });
         let row = |k: &str, v: &str| (k.to_string(), v.to_string(), String::new());
         self.plan = Some(Plan {
             disk: "/dev/sda".into(),
             land: false,
             rows: vec![
                 row("mode", "new agent"),
-                row("fmm", "openrouter deepseek/deepseek-v4.1-flash key sk-or-…9f2c"),
+                row(
+                    "fmm",
+                    "openrouter deepseek/deepseek-v4.1-flash key sk-or-…9f2c",
+                ),
                 row("lang", "English (en)"),
                 row("self", "Fred, male"),
                 row("network", "eth0 52:54:00:12:34:56 dhcp"),
                 row("disk", "/dev/sda 40960 MiB"),
-                row("system", "bia 1.4.3 (v1.4.3): 1190 MiB download, 3456 MiB on disk"),
+                row(
+                    "system",
+                    "bia 1.4.3 (v1.4.3): 1190 MiB download, 3456 MiB on disk",
+                ),
             ],
         });
         match page {
@@ -151,12 +168,21 @@ impl Server {
             "confirm" => self.step = Step::Confirm,
             "running" => {
                 self.step = Step::Running;
-                self.progress = ("downloading bia-x86_64.img.xz".into(), Some(0.42), "500 / 1190 MiB".into());
+                self.progress = (
+                    "downloading bia-x86_64.img.xz".into(),
+                    Some(0.42),
+                    "500 / 1190 MiB".into(),
+                );
                 self.cert = Some(PathBuf::from("bia-root.p12"));
             }
             _ => {
                 self.step = Step::Installed;
-                self.done = Some(Done { folder: Some(PathBuf::from("/tmp")), ca_pem: String::new(), ca_sha256: "4f1c9a0e7b2d…".into(), agent_name: "bia-4f1c".into() });
+                self.done = Some(Done {
+                    folder: Some(PathBuf::from("/tmp")),
+                    ca_pem: String::new(),
+                    ca_sha256: "4f1c9a0e7b2d…".into(),
+                    agent_name: "bia-4f1c".into(),
+                });
                 self.trusted = Some(trust::Report {
                     done: vec!["bia opened in your browser with root's key: type the password abcd-efgh-jkmn-pqrs on its page".into()],
                     todo: vec![],
@@ -173,31 +199,59 @@ impl Server {
 
     /// Work is going on in the background (the window keeps repainting).
     pub fn busy(&self) -> bool {
-        matches!(self.step, Step::Connecting | Step::Checking | Step::Running) || (self.step == Step::Installed && self.up.is_none())
+        matches!(self.step, Step::Connecting | Step::Checking | Step::Running)
+            || (self.step == Step::Installed && self.up.is_none())
     }
 
     fn login(&self) -> Result<Login, String> {
-        let host = self.host.trim().trim_start_matches("ssh://").trim_start_matches(|c| c == '[').trim_end_matches(']').to_string();
+        let host = self
+            .host
+            .trim()
+            .trim_start_matches("ssh://")
+            .trim_start_matches(|c| c == '[')
+            .trim_end_matches(']')
+            .to_string();
         // root@1.2.3.4 typed into the address field
         let (user, host) = match host.split_once('@') {
             Some((u, h)) => (u.to_string(), h.to_string()),
             None => (self.user.trim().to_string(), host),
         };
         if host.is_empty() {
-            return Err("type the server's address (the IP your provider shows, like 203.0.113.10)".into());
+            return Err(
+                "type the server's address (the IP your provider shows, like 203.0.113.10)".into(),
+            );
         }
-        let port: u16 = self.port.trim().parse().map_err(|_| "the port is a number, usually 22".to_string())?;
+        let port: u16 = self
+            .port
+            .trim()
+            .parse()
+            .map_err(|_| "the port is a number, usually 22".to_string())?;
         let auth = match self.how {
-            How::Password if self.password.is_empty() => return Err("type the server's password".into()),
+            How::Password if self.password.is_empty() => {
+                return Err("type the server's password".into())
+            }
             How::Password => Auth::Password(self.password.clone()),
-            How::Key if self.key_text.trim().is_empty() => return Err("choose the key file, or paste the key".into()),
-            How::Key => Auth::Key { pem: self.key_text.clone(), passphrase: Some(self.passphrase.clone()).filter(|p| !p.is_empty()) },
+            How::Key if self.key_text.trim().is_empty() => {
+                return Err("choose the key file, or paste the key".into())
+            }
+            How::Key => Auth::Key {
+                pem: self.key_text.clone(),
+                passphrase: Some(self.passphrase.clone()).filter(|p| !p.is_empty()),
+            },
             How::NewKey => match &self.new_key {
-                Some((_, p)) => Auth::Key { pem: std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?, passphrase: None },
+                Some((_, p)) => Auth::Key {
+                    pem: std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?,
+                    passphrase: None,
+                },
                 None => return Err("make a key first, and give it to the provider".into()),
             },
         };
-        Ok(Login { host, port, user: if user.is_empty() { "root".into() } else { user }, auth })
+        Ok(Login {
+            host,
+            port,
+            user: if user.is_empty() { "root".into() } else { user },
+            auth,
+        })
     }
 
     fn connect(&mut self, accept: Option<String>) {
@@ -217,7 +271,11 @@ impl Server {
                     Some(h) => Conn::HostKey(h.clone()),
                     None => Conn::Other(format!("{e:#}")),
                 })
-                .and_then(|s| remote::facts(&s).map(|f| (Arc::new(s), f)).map_err(|e| Conn::Other(format!("{e:#}"))));
+                .and_then(|s| {
+                    remote::facts(&s)
+                        .map(|f| (Arc::new(s), f))
+                        .map_err(|e| Conn::Other(format!("{e:#}")))
+                });
             let _ = tx.send(Msg::Connected(r));
         });
     }
@@ -233,16 +291,29 @@ impl Server {
 impl FlashApp {
     fn deploy(&self) -> Deploy {
         let agent = if self.srv.land {
-            Agent::Land { secret: self.srv.land_secret.clone() }
+            Agent::Land {
+                secret: self.srv.land_secret.clone(),
+            }
         } else {
-            Agent::New { fmm: self.fmm_input(), lang: self.lang.clone(), persona: self.persona(), setup: String::new() }
+            Agent::New {
+                fmm: self.fmm_input(),
+                lang: self.lang.clone(),
+                persona: self.persona(),
+                setup: String::new(),
+            }
         };
         let host = self.srv.login().map(|l| l.host).unwrap_or_default();
-        Deploy { host, agent, os: None }
+        Deploy {
+            host,
+            agent,
+            os: None,
+        }
     }
 
     fn check_server(&mut self) {
-        let Some(s) = self.srv.ssh.clone() else { return };
+        let Some(s) = self.srv.ssh.clone() else {
+            return;
+        };
         self.srv.step = Step::Checking;
         self.srv.error = None;
         let (tx, d) = (self.srv.tx.clone(), self.deploy());
@@ -255,7 +326,9 @@ impl FlashApp {
     }
 
     fn run_takeover(&mut self) {
-        let (Some(s), Some(p)) = (self.srv.ssh.clone(), self.srv.plan.clone()) else { return };
+        let (Some(s), Some(p)) = (self.srv.ssh.clone(), self.srv.plan.clone()) else {
+            return;
+        };
         self.srv.step = Step::Running;
         self.srv.error = None;
         self.srv.progress = ("starting".into(), None, String::new());
@@ -303,7 +376,10 @@ impl FlashApp {
         while let Ok(m) = self.srv.rx.try_recv() {
             match m {
                 Msg::Connected(Ok((s, f))) => {
-                    self.append_log(&format!("connected: {} — {} ({}, {} MiB RAM)", f.hostname, f.os, f.arch, f.ram_mib));
+                    self.append_log(&format!(
+                        "connected: {} — {} ({}, {} MiB RAM)",
+                        f.hostname, f.os, f.arch, f.ram_mib
+                    ));
                     self.srv.ssh = Some(s);
                     self.srv.facts = Some(f);
                     self.srv.host_key = None;
@@ -392,18 +468,30 @@ impl FlashApp {
         if let Some(e) = self.srv.error.clone() {
             ui.add_space(6.0);
             let red = ui.visuals().error_fg_color;
-            egui::Frame::none().stroke(egui::Stroke::new(1.0_f32, red)).rounding(10.0).inner_margin(egui::Margin::same(12.0)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.colored_label(red, egui::RichText::new("That did not work").strong());
-                ui.label(e);
-            });
+            egui::Frame::none()
+                .stroke(egui::Stroke::new(1.0_f32, red))
+                .rounding(10.0)
+                .inner_margin(egui::Margin::same(12.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.colored_label(red, egui::RichText::new("That did not work").strong());
+                    ui.label(e);
+                });
         }
     }
 
     fn login_step(&mut self, ui: &mut egui::Ui) {
         let busy = self.srv.step == Step::Connecting;
         card(ui, |ui| {
-            ui.label(egui::RichText::new(if self.srv.land { "Which server will receive an agent?" } else { "Which server?" }).size(19.0).strong());
+            ui.label(
+                egui::RichText::new(if self.srv.land {
+                    "Which server will receive an agent?"
+                } else {
+                    "Which server?"
+                })
+                .size(19.0)
+                .strong(),
+            );
             ui.label(
                 egui::RichText::new("A Linux server rented for bia (a VPS). Its provider's page shows its address and how to log in. Everything on it will be replaced by bia.")
                     .weak(),
@@ -424,7 +512,11 @@ impl FlashApp {
         });
         ui.add_space(8.0);
         card(ui, |ui| {
-            ui.label(egui::RichText::new("How will bia log in?").size(19.0).strong());
+            ui.label(
+                egui::RichText::new("How will bia log in?")
+                    .size(19.0)
+                    .strong(),
+            );
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.srv.how, How::Password, "🔑  With a password");
                 ui.selectable_value(&mut self.srv.how, How::Key, "📄  With a key file");
@@ -433,19 +525,35 @@ impl FlashApp {
             ui.add_space(4.0);
             match self.srv.how {
                 How::Password => {
-                    ui.add(egui::TextEdit::singleline(&mut self.srv.password).password(true).hint_text("the server's password").desired_width(300.0));
-                    ui.label(egui::RichText::new("bia uses the password only now, to log in; it is not saved.").small().weak());
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.srv.password)
+                            .password(true)
+                            .hint_text("the server's password")
+                            .desired_width(300.0),
+                    );
+                    ui.label(
+                        egui::RichText::new(
+                            "bia uses the password only now, to log in; it is not saved.",
+                        )
+                        .small()
+                        .weak(),
+                    );
                 }
                 How::Key => {
                     ui.horizontal(|ui| {
                         if ui.button("Choose the key file…").clicked() {
-                            if let Some(p) = rfd::FileDialog::new().set_title("Choose the private SSH key bia logs in with").pick_file() {
+                            if let Some(p) = rfd::FileDialog::new()
+                                .set_title("Choose the private SSH key bia logs in with")
+                                .pick_file()
+                            {
                                 match std::fs::read_to_string(&p) {
                                     Ok(t) => {
                                         self.srv.key_text = t;
                                         self.srv.key_from = p.display().to_string();
                                     }
-                                    Err(e) => self.srv.error = Some(format!("{}: {e}", p.display())),
+                                    Err(e) => {
+                                        self.srv.error = Some(format!("{}: {e}", p.display()))
+                                    }
                                 }
                             }
                         }
@@ -453,14 +561,27 @@ impl FlashApp {
                             ui.label(egui::RichText::new(&self.srv.key_from).small());
                         }
                     });
-                    ui.label(egui::RichText::new("…or paste it (the whole text, from BEGIN to END):").small());
-                    let r = ui.add(egui::TextEdit::multiline(&mut self.srv.key_text).font(egui::TextStyle::Monospace).desired_rows(3).desired_width(f32::INFINITY));
+                    ui.label(
+                        egui::RichText::new("…or paste it (the whole text, from BEGIN to END):")
+                            .small(),
+                    );
+                    let r = ui.add(
+                        egui::TextEdit::multiline(&mut self.srv.key_text)
+                            .font(egui::TextStyle::Monospace)
+                            .desired_rows(3)
+                            .desired_width(f32::INFINITY),
+                    );
                     if r.changed() {
                         self.srv.key_from.clear();
                     }
                     ui.horizontal(|ui| {
                         ui.label("Passphrase");
-                        ui.add(egui::TextEdit::singleline(&mut self.srv.passphrase).password(true).hint_text("only if the key has one").desired_width(200.0));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.srv.passphrase)
+                                .password(true)
+                                .hint_text("only if the key has one")
+                                .desired_width(200.0),
+                        );
                     });
                 }
                 How::NewKey => self.new_key_ui(ui),
@@ -498,10 +619,22 @@ impl FlashApp {
                 }
             }
             Some((public, path)) => {
-                ui.label(egui::RichText::new("1. Copy this and paste it where the provider asks for an SSH key:").strong());
-                egui::Frame::none().fill(ui.visuals().extreme_bg_color).rounding(8.0).inner_margin(egui::Margin::same(8.0)).show(ui, |ui| {
-                    ui.add(egui::Label::new(egui::RichText::new(&public).monospace().small()).wrap());
-                });
+                ui.label(
+                    egui::RichText::new(
+                        "1. Copy this and paste it where the provider asks for an SSH key:",
+                    )
+                    .strong(),
+                );
+                egui::Frame::none()
+                    .fill(ui.visuals().extreme_bg_color)
+                    .rounding(8.0)
+                    .inner_margin(egui::Margin::same(8.0))
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(&public).monospace().small())
+                                .wrap(),
+                        );
+                    });
                 ui.horizontal(|ui| {
                     if ui.button("📋  Copy").clicked() {
                         ui.ctx().copy_text(public.clone());
@@ -511,7 +644,11 @@ impl FlashApp {
                     }
                 });
                 ui.label(egui::RichText::new("2. When the server is ready, type its address above and press Connect (user root, unless the provider says otherwise).").strong());
-                ui.label(egui::RichText::new(format!("The secret half is saved in {}", path.display())).small().weak());
+                ui.label(
+                    egui::RichText::new(format!("The secret half is saved in {}", path.display()))
+                        .small()
+                        .weak(),
+                );
             }
         }
     }
@@ -521,14 +658,26 @@ impl FlashApp {
             ui.label(egui::RichText::new("Land secret").size(19.0).strong());
             ui.label("This server becomes an empty bia that waits for one of your bias to fly its agent there. That bia needs this secret:");
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(&self.srv.land_secret).monospace().size(17.0).strong());
+                ui.label(
+                    egui::RichText::new(&self.srv.land_secret)
+                        .monospace()
+                        .size(17.0)
+                        .strong(),
+                );
                 if ui.button("📋  Copy").clicked() {
                     ui.ctx().copy_text(self.srv.land_secret.clone());
                 }
             });
-            ui.collapsing(egui::RichText::new("Use the secret my bia made instead").small(), |ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.srv.land_secret).desired_width(340.0).font(egui::TextStyle::Monospace));
-            });
+            ui.collapsing(
+                egui::RichText::new("Use the secret my bia made instead").small(),
+                |ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.srv.land_secret)
+                            .desired_width(340.0)
+                            .font(egui::TextStyle::Monospace),
+                    );
+                },
+            );
         });
     }
 
@@ -537,7 +686,12 @@ impl FlashApp {
         card(ui, |ui| match &h {
             Some(HostKey::Changed { known, now }) => {
                 let red = ui.visuals().error_fg_color;
-                ui.label(egui::RichText::new("This server's fingerprint changed").size(19.0).strong().color(red));
+                ui.label(
+                    egui::RichText::new("This server's fingerprint changed")
+                        .size(19.0)
+                        .strong()
+                        .color(red),
+                );
                 ui.label(format!("bia knew it as {known}, now it says {now}."));
                 ui.label("A server that was reinstalled gets a new fingerprint. If you did not reinstall it, stop here: someone may be in between.");
                 ui.add_space(6.0);
@@ -558,40 +712,63 @@ impl FlashApp {
     }
 
     fn confirm_step(&mut self, ui: &mut egui::Ui) {
-        let (Some(f), Some(p)) = (self.srv.facts.clone(), self.srv.plan.clone()) else { return };
+        let (Some(f), Some(p)) = (self.srv.facts.clone(), self.srv.plan.clone()) else {
+            return;
+        };
         card(ui, |ui| {
-            ui.label(egui::RichText::new(format!("{}  ·  {}", f.hostname, f.os)).size(19.0).strong());
+            ui.label(
+                egui::RichText::new(format!("{}  ·  {}", f.hostname, f.os))
+                    .size(19.0)
+                    .strong(),
+            );
             ui.label(format!(
                 "{} server, {:.1} GiB of memory{}",
-                if f.arch == "x86_64" { "Intel/AMD" } else { "ARM" },
+                if f.arch == "x86_64" {
+                    "Intel/AMD"
+                } else {
+                    "ARM"
+                },
                 f.ram_mib as f64 / 1024.0,
-                if f.root_login { "" } else { "; bia works as root through sudo" }
+                if f.root_login {
+                    ""
+                } else {
+                    "; bia works as root through sudo"
+                }
             ));
             ui.add_space(6.0);
-            egui::Grid::new("plan").num_columns(2).spacing([14.0, 4.0]).striped(true).show(ui, |ui| {
-                for (k, v, _) in &p.rows {
-                    // the takeover's own names, in words; where it stages files is its business
-                    let k = match k.as_str() {
-                        "staging" => continue,
-                        "mode" => "bia",
-                        "fmm" => "brain",
-                        "lang" => "language",
-                        "self" => "bia's name",
-                        "root certificate" => "bia's key",
-                        "server certificate" => "names in its certificate",
-                        "land secret" => "land secret",
-                        k => k,
-                    };
-                    ui.label(egui::RichText::new(k).weak());
-                    ui.add(egui::Label::new(v).wrap());
-                    ui.end_row();
-                }
-            });
+            egui::Grid::new("plan")
+                .num_columns(2)
+                .spacing([14.0, 4.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    for (k, v, _) in &p.rows {
+                        // the takeover's own names, in words; where it stages files is its business
+                        let k = match k.as_str() {
+                            "staging" => continue,
+                            "mode" => "bia",
+                            "fmm" => "brain",
+                            "lang" => "language",
+                            "self" => "bia's name",
+                            "root certificate" => "bia's key",
+                            "server certificate" => "names in its certificate",
+                            "land secret" => "land secret",
+                            k => k,
+                        };
+                        ui.label(egui::RichText::new(k).weak());
+                        ui.add(egui::Label::new(v).wrap());
+                        ui.end_row();
+                    }
+                });
         });
         ui.add_space(8.0);
         let red = ui.visuals().error_fg_color;
         card(ui, |ui| {
-            ui.label(egui::RichText::new(format!("⚠  Everything on {} is erased", f.hostname)).size(19.0).strong().color(red));
+            ui.label(
+                egui::RichText::new(format!("⚠  Everything on {} is erased", f.hostname))
+                    .size(19.0)
+                    .strong()
+                    .color(red),
+            );
             ui.label(format!(
                 "Its disk ({}) is replaced by bia: files, websites, databases, all of it. Afterwards {}",
                 p.disk,
@@ -601,10 +778,19 @@ impl FlashApp {
                     "you reach bia in the browser, with the certificate this app saves and installs on this computer."
                 }
             ));
-            ui.checkbox(&mut self.srv.understood, "I understand, nothing on this server needs to be kept");
+            ui.checkbox(
+                &mut self.srv.understood,
+                "I understand, nothing on this server needs to be kept",
+            );
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if danger_button(ui, &format!("Replace {} with bia", f.hostname), self.srv.understood).clicked() {
+                if danger_button(
+                    ui,
+                    &format!("Replace {} with bia", f.hostname),
+                    self.srv.understood,
+                )
+                .clicked()
+                {
                     self.run_takeover();
                 }
                 if ui.button("Back").clicked() {
@@ -620,7 +806,11 @@ impl FlashApp {
 
     fn running_step(&mut self, ui: &mut egui::Ui) {
         card(ui, |ui| {
-            ui.label(egui::RichText::new("Putting bia on the server").size(19.0).strong());
+            ui.label(
+                egui::RichText::new("Putting bia on the server")
+                    .size(19.0)
+                    .strong(),
+            );
             let (step, frac, detail) = self.srv.progress.clone();
             ui.horizontal(|ui| {
                 ui.spinner();
@@ -630,8 +820,16 @@ impl FlashApp {
                 ui.add(egui::ProgressBar::new(f).text(format!("{:.0}%  {detail}", f * 100.0)));
             }
             ui.add_space(4.0);
-            check(ui, self.srv.cert.is_some(), "bia's key (root's certificate) is saved on this computer");
-            check(ui, self.srv.rebooting, "the server restarts into bia's installer");
+            check(
+                ui,
+                self.srv.cert.is_some(),
+                "bia's key (root's certificate) is saved on this computer",
+            );
+            check(
+                ui,
+                self.srv.rebooting,
+                "the server restarts into bia's installer",
+            );
             ui.label(egui::RichText::new("Keep this window open. Nothing on the server changes before bia's key is safe here.").small().weak());
         });
     }
@@ -639,10 +837,21 @@ impl FlashApp {
     fn installed_step(&mut self, ui: &mut egui::Ui) {
         let done = self.srv.done.clone().unwrap_or_default();
         let host = self.srv.target.clone();
-        let url = format!("https://{}/", if host.contains(':') { format!("[{host}]") } else { host.clone() });
+        let url = format!(
+            "https://{}/",
+            if host.contains(':') {
+                format!("[{host}]")
+            } else {
+                host.clone()
+            }
+        );
         card(ui, |ui| match &self.srv.up {
             None => {
-                ui.label(egui::RichText::new("bia is installing itself").size(19.0).strong());
+                ui.label(
+                    egui::RichText::new("bia is installing itself")
+                        .size(19.0)
+                        .strong(),
+                );
                 ui.horizontal(|ui| {
                     ui.spinner();
                     let t = self.srv.waited.as_secs();
@@ -650,7 +859,12 @@ impl FlashApp {
                 });
             }
             Some(Ok(())) => {
-                ui.label(egui::RichText::new("🎉  bia is up!").size(22.0).strong().color(GOOD));
+                ui.label(
+                    egui::RichText::new("🎉  bia is up!")
+                        .size(22.0)
+                        .strong()
+                        .color(GOOD),
+                );
                 if self.srv.land {
                     ui.label(format!("It waits at {host} for your bia. Tell your bia: fly to {host} with land secret {}", self.srv.land_secret));
                 } else {
@@ -661,7 +875,11 @@ impl FlashApp {
                 }
             }
             Some(Err(e)) => {
-                ui.label(egui::RichText::new("bia did not answer yet").size(19.0).strong());
+                ui.label(
+                    egui::RichText::new("bia did not answer yet")
+                        .size(19.0)
+                        .strong(),
+                );
                 ui.label(e);
                 if !self.srv.land && ui.button("Try to open it anyway").clicked() {
                     let _ = bia_deploy::chatgpt::open_browser(&url);
@@ -673,7 +891,12 @@ impl FlashApp {
             card(ui, |ui| {
                 ui.label(egui::RichText::new("bia's key").size(19.0).strong());
                 ui.label("bia-root.p12 is root's certificate: the only way into this bia. Keep a copy somewhere safe (password 12345678).");
-                ui.label(egui::RichText::new(format!("CA fingerprint {}", done.ca_sha256)).monospace().small().weak());
+                ui.label(
+                    egui::RichText::new(format!("CA fingerprint {}", done.ca_sha256))
+                        .monospace()
+                        .small()
+                        .weak(),
+                );
                 match &self.srv.trusted {
                     None => {
                         ui.horizontal(|ui| {
@@ -692,7 +915,10 @@ impl FlashApp {
                 }
                 ui.horizontal(|ui| {
                     if ui.button("Save a copy…").clicked() {
-                        if let Some(to) = rfd::FileDialog::new().set_file_name("bia-root.p12").save_file() {
+                        if let Some(to) = rfd::FileDialog::new()
+                            .set_file_name("bia-root.p12")
+                            .save_file()
+                        {
                             if let Err(e) = std::fs::copy(dir.join("bia-root.p12"), &to) {
                                 self.srv.error = Some(format!("{}: {e}", to.display()));
                             }
@@ -707,19 +933,31 @@ impl FlashApp {
                 ui.label("One file with this key and bia's address, locked with a password: the bia deploy apps open it and go straight to the chat. Whoever opens it holds this same certificate, so revoking it later ends it here too.");
                 ui.horizontal(|ui| {
                     ui.label("Password");
-                    ui.add(egui::TextEdit::singleline(&mut self.srv.config_password).desired_width(220.0));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.srv.config_password)
+                            .desired_width(220.0),
+                    );
                     if ui.button("📋  Copy").clicked() {
                         ui.ctx().copy_text(self.srv.config_password.clone());
                     }
                     if ui.button("Save .biaconfig…").clicked() {
                         let name = bia_pki::biaconfig::file_name(&host);
-                        if let Some(to) = rfd::FileDialog::new().set_file_name(&name).add_filter("bia config", &[bia_pki::biaconfig::EXTENSION]).save_file() {
-                            self.srv.config_note = Some(save_config(&dir, &host, &self.srv.config_password, &to));
+                        if let Some(to) = rfd::FileDialog::new()
+                            .set_file_name(&name)
+                            .add_filter("bia config", &[bia_pki::biaconfig::EXTENSION])
+                            .save_file()
+                        {
+                            self.srv.config_note =
+                                Some(save_config(&dir, &host, &self.srv.config_password, &to));
                         }
                     }
                 });
                 match &self.srv.config_note {
-                    Some(Ok(saved)) => check(ui, true, &format!("{saved}: send the password another way, never next to the file")),
+                    Some(Ok(saved)) => check(
+                        ui,
+                        true,
+                        &format!("{saved}: send the password another way, never next to the file"),
+                    ),
                     Some(Err(e)) => {
                         ui.colored_label(egui::Color32::from_rgb(200, 60, 50), e);
                     }
@@ -741,8 +979,14 @@ impl FlashApp {
 }
 
 /// bia's key in `dir` as a .biaconfig at `to`, private to whoever runs this.
-fn save_config(dir: &std::path::Path, host: &str, password: &str, to: &std::path::Path) -> Result<String, String> {
-    let sealed = bia_pki::biaconfig::seal_folder(dir, host, &remote::saved_name(dir), password).map_err(|e| format!("{e:#}"))?;
+fn save_config(
+    dir: &std::path::Path,
+    host: &str,
+    password: &str,
+    to: &std::path::Path,
+) -> Result<String, String> {
+    let sealed = bia_pki::biaconfig::seal_folder(dir, host, &remote::saved_name(dir), password)
+        .map_err(|e| format!("{e:#}"))?;
     std::fs::write(to, sealed).map_err(|e| format!("{}: {e}", to.display()))?;
     #[cfg(unix)]
     {

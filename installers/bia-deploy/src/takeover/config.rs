@@ -12,8 +12,22 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 pub const KNOWN: &[&str] = &[
-    "version", "disk", "wipe", "os", "fmm", "network", "pki", "setup", "instructions", "lang", "self", "reboot",
-    "gate_port", "gate_wait", "land", "stream",
+    "version",
+    "disk",
+    "wipe",
+    "os",
+    "fmm",
+    "network",
+    "pki",
+    "setup",
+    "instructions",
+    "lang",
+    "self",
+    "reboot",
+    "gate_port",
+    "gate_wait",
+    "land",
+    "stream",
 ];
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -118,7 +132,10 @@ pub struct Merged {
 
 impl Merged {
     pub fn new() -> Self {
-        Merged { value: Value::Object(Map::new()), ..Default::default() }
+        Merged {
+            value: Value::Object(Map::new()),
+            ..Default::default()
+        }
     }
 
     /// Lay `over` on top; `name` is recorded as the source of its top-level keys.
@@ -128,9 +145,14 @@ impl Merged {
         };
         for k in m.keys() {
             if !KNOWN.contains(&k.as_str()) {
-                self.warnings.push(format!("{name}: unknown field {k:?} ignored"));
+                self.warnings
+                    .push(format!("{name}: unknown field {k:?} ignored"));
             }
-            let key = if k == "instructions" { "setup" } else { k.as_str() };
+            let key = if k == "instructions" {
+                "setup"
+            } else {
+                k.as_str()
+            };
             self.source.insert(key.to_string(), name.to_string());
         }
         merge(&mut self.value, Value::Object(m));
@@ -179,7 +201,10 @@ pub fn load(src: &str, pin: Option<&str>) -> Result<Value> {
             .user_agent("bia-deploy")
             .build()
             .into();
-        let resp = agent.get(src).call().map_err(|e| anyhow!("download the config: {e}"))?;
+        let resp = agent
+            .get(src)
+            .call()
+            .map_err(|e| anyhow!("download the config: {e}"))?;
         let mut b = Vec::new();
         use std::io::Read;
         resp.into_body()
@@ -193,8 +218,14 @@ pub fn load(src: &str, pin: Option<&str>) -> Result<Value> {
     } else {
         std::fs::read(src).with_context(|| format!("read {src}"))?
     };
-    if let Some(pin) = pin.map(|p| p.trim().to_ascii_lowercase()).filter(|p| !p.is_empty()) {
-        let got: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+    if let Some(pin) = pin
+        .map(|p| p.trim().to_ascii_lowercase())
+        .filter(|p| !p.is_empty())
+    {
+        let got: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         if got != pin {
             bail!("the config has sha256 {got}, not the pinned {pin}");
         }
@@ -238,7 +269,11 @@ pub fn mask(s: &str) -> String {
     if n <= 10 {
         "****".into()
     } else {
-        format!("{}…{}", s.chars().take(6).collect::<String>(), s.chars().skip(n - 4).collect::<String>())
+        format!(
+            "{}…{}",
+            s.chars().take(6).collect::<String>(),
+            s.chars().skip(n - 4).collect::<String>()
+        )
     }
 }
 
@@ -250,23 +285,49 @@ mod tests {
     #[test]
     fn partial_configs_merge_in_order() {
         let mut m = Merged::new();
-        m.add(json!({"fmm": {"key": "sk-or-v1-abcdefabcdef"}}), "config https://x/…").unwrap();
-        m.add(json!({"fmm": {"model": "x-ai/grok-4"}, "pki": {"ips": ["203.0.113.7"]}, "bogus": 1}), "config local.json").unwrap();
-        m.add(json!({"pki": {"names": ["bia.example.com"]}, "instructions": "connect to 10.0.0.5"}), "flags").unwrap();
+        m.add(
+            json!({"fmm": {"key": "sk-or-v1-abcdefabcdef"}}),
+            "config https://x/…",
+        )
+        .unwrap();
+        m.add(
+            json!({"fmm": {"model": "x-ai/grok-4"}, "pki": {"ips": ["203.0.113.7"]}, "bogus": 1}),
+            "config local.json",
+        )
+        .unwrap();
+        m.add(
+            json!({"pki": {"names": ["bia.example.com"]}, "instructions": "connect to 10.0.0.5"}),
+            "flags",
+        )
+        .unwrap();
         let c = m.config().unwrap();
         let f = c.fmm.unwrap();
-        assert_eq!(f.api_key.as_deref(), Some("sk-or-v1-abcdefabcdef"), "key kept from the first config");
+        assert_eq!(
+            f.api_key.as_deref(),
+            Some("sk-or-v1-abcdefabcdef"),
+            "key kept from the first config"
+        );
         assert_eq!(f.model.as_deref(), Some("x-ai/grok-4"));
         let p = c.pki.unwrap();
-        assert_eq!(p.ips.unwrap(), vec!["203.0.113.7".to_string()], "objects merge");
+        assert_eq!(
+            p.ips.unwrap(),
+            vec!["203.0.113.7".to_string()],
+            "objects merge"
+        );
         assert_eq!(p.names.unwrap(), vec!["bia.example.com".to_string()]);
         assert_eq!(c.setup.as_deref(), Some("connect to 10.0.0.5"));
-        assert!(c.disk.is_none() && c.network.is_none(), "missing stays missing");
+        assert!(
+            c.disk.is_none() && c.network.is_none(),
+            "missing stays missing"
+        );
         assert_eq!(m.source_of("fmm"), Some("config local.json"));
         assert_eq!(m.source_of("setup"), Some("flags"));
         assert!(m.warnings.iter().any(|w| w.contains("bogus")));
         let shown = masked(&m.value, false).to_string();
-        assert!(!shown.contains("abcdefabcdef") && shown.contains("sk-or-"), "{shown}");
+        assert!(
+            !shown.contains("abcdefabcdef") && shown.contains("sk-or-"),
+            "{shown}"
+        );
     }
 
     #[test]
@@ -283,10 +344,16 @@ mod tests {
         let s = p.to_string_lossy().to_string();
         assert_eq!(load(&s, None).unwrap()["lang"], "ru");
         assert!(load(&s, Some("00")).is_err());
-        let sha: String = Sha256::digest(br#"{"lang": "ru"}"#).iter().map(|b| format!("{b:02x}")).collect();
+        let sha: String = Sha256::digest(br#"{"lang": "ru"}"#)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         assert!(load(&s, Some(&sha)).is_ok());
         assert!(load("http://example.com/c.json", None).is_err());
-        assert_eq!(source_name("https://cfg.example.com/a/b?t=secret"), "config https://cfg.example.com/…");
+        assert_eq!(
+            source_name("https://cfg.example.com/a/b?t=secret"),
+            "config https://cfg.example.com/…"
+        );
         let _ = std::fs::remove_file(p);
     }
 }

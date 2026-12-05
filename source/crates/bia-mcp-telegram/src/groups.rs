@@ -19,9 +19,15 @@ pub(crate) fn channel_chat_id(channel_id: i64) -> i64 {
     -(channel_id + 1_000_000_000_000)
 }
 
-pub(crate) async fn input_user(client: &Client, target: &str) -> Result<(tl::enums::InputUser, tl::enums::InputPeer), String> {
+pub(crate) async fn input_user(
+    client: &Client,
+    target: &str,
+) -> Result<(tl::enums::InputUser, tl::enums::InputPeer), String> {
     let t = target.trim().trim_start_matches("telegram:");
-    let peer = client.resolve(t).await.map_err(|e| format!("{target}: {e}"))?;
+    let peer = client
+        .resolve(t)
+        .await
+        .map_err(|e| format!("{target}: {e}"))?;
     let input = client
         .resolve_to_input_peer(&peer)
         .await
@@ -48,23 +54,37 @@ pub(crate) enum JoinTarget {
 /// t.me/+HASH, t.me/joinchat/HASH, tg://join?invite=HASH → Invite; @name, t.me/name → Public.
 pub(crate) fn join_target(link: &str) -> Result<JoinTarget, String> {
     let t = link.trim();
-    let t = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://")).unwrap_or(t);
+    let t = t
+        .strip_prefix("https://")
+        .or_else(|| t.strip_prefix("http://"))
+        .unwrap_or(t);
     let t = t.strip_prefix("www.").unwrap_or(t);
     let cut = |s: &str| s.split(['/', '?', '#']).next().unwrap_or("").to_string();
     if let Some(q) = t.strip_prefix("tg://join?invite=") {
         return Ok(JoinTarget::Invite(cut(q)));
     }
-    let path = ["t.me/", "telegram.me/", "telegram.dog/"].iter().find_map(|h| t.strip_prefix(h));
+    let path = ["t.me/", "telegram.me/", "telegram.dog/"]
+        .iter()
+        .find_map(|h| t.strip_prefix(h));
     let rest = path.unwrap_or(t);
-    let invite = rest.strip_prefix('+').or_else(|| rest.strip_prefix("joinchat/")).map(cut);
+    let invite = rest
+        .strip_prefix('+')
+        .or_else(|| rest.strip_prefix("joinchat/"))
+        .map(cut);
     if let Some(h) = invite {
-        return if h.is_empty() { Err("this invite link has no code after t.me/+".into()) } else { Ok(JoinTarget::Invite(h)) };
+        return if h.is_empty() {
+            Err("this invite link has no code after t.me/+".into())
+        } else {
+            Ok(JoinTarget::Invite(h))
+        };
     }
     let name = cut(rest.trim_start_matches('@'));
     if name.len() >= 4 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return Ok(JoinTarget::Public(name));
     }
-    Err(format!("{link:?} is not a Telegram group link (t.me/+…, t.me/joinchat/…) or a public @name"))
+    Err(format!(
+        "{link:?} is not a Telegram group link (t.me/+…, t.me/joinchat/…) or a public @name"
+    ))
 }
 
 /// "chat_id … (telegram:…)" and the title of the group (or channel) an Updates carries.
@@ -81,7 +101,11 @@ fn joined_text(what: &str, u: &tl::enums::Updates) -> String {
         Some((id, title, broadcast)) => format!(
             "{what} the {} \"{title}\": chat_id {id} (telegram:{id}){}",
             if broadcast { "channel" } else { "group" },
-            if broadcast { "; only its admins post there, bia reads it" } else { "; bia can write there now" }
+            if broadcast {
+                "; only its admins post there, bia reads it"
+            } else {
+                "; bia can write there now"
+            }
         ),
         None => format!("{what} it; telegram_chats lists it"),
     }
@@ -92,19 +116,27 @@ pub(crate) enum Group {
     Basic(i64),
 }
 
-pub(crate) async fn group(client: &Client, target: &str) -> Result<(Group, tl::enums::InputPeer), String> {
+pub(crate) async fn group(
+    client: &Client,
+    target: &str,
+) -> Result<(Group, tl::enums::InputPeer), String> {
     let t = target.trim().trim_start_matches("telegram:");
-    let peer = client.resolve(t).await.map_err(|e| format!("resolve {target}: {e}"))?;
+    let peer = client
+        .resolve(t)
+        .await
+        .map_err(|e| format!("resolve {target}: {e}"))?;
     let input = client
         .resolve_to_input_peer(&peer)
         .await
         .map_err(|e| format!("input peer: {e}"))?;
     match &input {
         tl::enums::InputPeer::Channel(c) => Ok((
-            Group::Super(tl::enums::InputChannel::InputChannel(tl::types::InputChannel {
-                channel_id: c.channel_id,
-                access_hash: c.access_hash,
-            })),
+            Group::Super(tl::enums::InputChannel::InputChannel(
+                tl::types::InputChannel {
+                    channel_id: c.channel_id,
+                    access_hash: c.access_hash,
+                },
+            )),
             input.clone(),
         )),
         tl::enums::InputPeer::Chat(c) => Ok((Group::Basic(c.chat_id), input.clone())),
@@ -189,7 +221,10 @@ async fn invite(client: &Client, g: &Group, members: &[String]) -> (Vec<String>,
     }
     let missing: Vec<i64> = match g {
         Group::Super(ch) => {
-            let req = tl::functions::channels::InviteToChannel { channel: ch.clone(), users: users.clone() };
+            let req = tl::functions::channels::InviteToChannel {
+                channel: ch.clone(),
+                users: users.clone(),
+            };
             match client.invoke(&req).await {
                 Ok(tl::enums::messages::InvitedUsers::InvitedUsers(r)) => r
                     .missing_invitees
@@ -205,7 +240,11 @@ async fn invite(client: &Client, g: &Group, members: &[String]) -> (Vec<String>,
         Group::Basic(chat_id) => {
             let mut missing = vec![];
             for (u, n) in users.iter().zip(&names) {
-                let req = tl::functions::messages::AddChatUser { chat_id: *chat_id, user_id: u.clone(), fwd_limit: 50 };
+                let req = tl::functions::messages::AddChatUser {
+                    chat_id: *chat_id,
+                    user_id: u.clone(),
+                    fwd_limit: 50,
+                };
                 if let Err(e) = client.invoke(&req).await {
                     failed.push(format!("{n}: {e}"));
                     if let tl::enums::InputUser::InputUser(x) = u {
@@ -264,7 +303,12 @@ fn report(head: String, added: &[String], failed: &[String], link: Option<String
 }
 
 /// An ordinary (basic) group: its members go in with the call that makes it.
-async fn create_basic(client: &Client, title: &str, members: &[String], about: &str) -> Result<String, String> {
+async fn create_basic(
+    client: &Client,
+    title: &str,
+    members: &[String],
+    about: &str,
+) -> Result<String, String> {
     let (mut users, mut names, mut failed) = (vec![], vec![], vec![]);
     for m in members {
         match input_user(client, m).await {
@@ -275,7 +319,11 @@ async fn create_basic(client: &Client, title: &str, members: &[String], about: &
             Err(e) => failed.push(e),
         }
     }
-    let req = tl::functions::messages::CreateChat { users: users.clone(), title: title.to_string(), ttl_period: None };
+    let req = tl::functions::messages::CreateChat {
+        users: users.clone(),
+        title: title.to_string(),
+        ttl_period: None,
+    };
     let tl::enums::messages::InvitedUsers::InvitedUsers(made) = client.invoke(&req).await.map_err(|e| {
         let e = e.to_string();
         if e.contains("USERS_TOO_FEW") {
@@ -291,7 +339,11 @@ async fn create_basic(client: &Client, title: &str, members: &[String], about: &
             _ => None,
         })
         .ok_or("Telegram did not return the new group")?;
-    let missing: Vec<i64> = made.missing_invitees.iter().map(|tl::enums::MissingInvitee::MissingInvitee(m)| m.user_id).collect();
+    let missing: Vec<i64> = made
+        .missing_invitees
+        .iter()
+        .map(|tl::enums::MissingInvitee::MissingInvitee(m)| m.user_id)
+        .collect();
     let mut added = vec![];
     for (u, n) in users.iter().zip(names) {
         let id = match u {
@@ -299,21 +351,31 @@ async fn create_basic(client: &Client, title: &str, members: &[String], about: &
             _ => 0,
         };
         if missing.contains(&id) {
-            failed.push(format!("{n}: their privacy settings do not allow adding them; send them the invite link"));
+            failed.push(format!(
+                "{n}: their privacy settings do not allow adding them; send them the invite link"
+            ));
         } else {
             added.push(n);
         }
     }
     let peer = tl::enums::InputPeer::Chat(tl::types::InputPeerChat { chat_id: chat.id });
     if !about.trim().is_empty() {
-        let req = tl::functions::messages::EditChatAbout { peer: peer.clone(), about: about.to_string() };
+        let req = tl::functions::messages::EditChatAbout {
+            peer: peer.clone(),
+            about: about.to_string(),
+        };
         if let Err(e) = client.invoke(&req).await {
             failed.push(format!("the description was not set: {e}"));
         }
     }
     let link = invite_link(client, &peer).await;
     let id = basic_chat_id(chat.id);
-    Ok(report(format!("created group \"{title}\": chat_id {id} (telegram:{id})"), &added, &failed, link))
+    Ok(report(
+        format!("created group \"{title}\": chat_id {id} (telegram:{id})"),
+        &added,
+        &failed,
+        link,
+    ))
 }
 
 /// Bot-API style id of an ordinary group: its number, negative.
@@ -324,7 +386,13 @@ pub(crate) fn basic_chat_id(chat_id: i64) -> i64 {
 impl Tg {
     /// A new group with this account as its owner, then the members: an ordinary group, as the
     /// apps make one, unless a supergroup is asked for (topics, per-member restrictions, slow mode).
-    pub fn create_group(&self, title: &str, members: &[String], about: &str, supergroup: bool) -> Result<String, String> {
+    pub fn create_group(
+        &self,
+        title: &str,
+        members: &[String],
+        about: &str,
+        supergroup: bool,
+    ) -> Result<String, String> {
         let title = title.trim();
         if title.is_empty() {
             return Err("title is required".into());
@@ -345,7 +413,10 @@ impl Tg {
                 address: None,
                 ttl_period: None,
             };
-            let upd = client.invoke(&req).await.map_err(|e| format!("create group: {e}"))?;
+            let upd = client
+                .invoke(&req)
+                .await
+                .map_err(|e| format!("create group: {e}"))?;
             let ch = chats_of(&upd)
                 .into_iter()
                 .find_map(|c| match c {
@@ -382,7 +453,11 @@ impl Tg {
         self.block_on(async {
             let (g, peer) = group(&client, chat).await?;
             let (added, failed) = invite(&client, &g, members).await;
-            let link = if failed.is_empty() { None } else { invite_link(&client, &peer).await };
+            let link = if failed.is_empty() {
+                None
+            } else {
+                invite_link(&client, &peer).await
+            };
             Ok(report(format!("group {chat}"), &added, &failed, link))
         })
     }
@@ -395,14 +470,32 @@ impl Tg {
             match g {
                 Group::Super(ch) => {
                     // kick: ban, then lift the ban so they could be added again later
-                    let ban = tl::functions::channels::EditBanned { channel: ch.clone(), participant: p.clone(), banned_rights: kicked() };
-                    client.invoke(&ban).await.map_err(|e| format!("remove: {e}"))?;
-                    let lift = tl::functions::channels::EditBanned { channel: ch, participant: p, banned_rights: no_rights() };
+                    let ban = tl::functions::channels::EditBanned {
+                        channel: ch.clone(),
+                        participant: p.clone(),
+                        banned_rights: kicked(),
+                    };
+                    client
+                        .invoke(&ban)
+                        .await
+                        .map_err(|e| format!("remove: {e}"))?;
+                    let lift = tl::functions::channels::EditBanned {
+                        channel: ch,
+                        participant: p,
+                        banned_rights: no_rights(),
+                    };
                     let _ = client.invoke(&lift).await;
                 }
                 Group::Basic(chat_id) => {
-                    let req = tl::functions::messages::DeleteChatUser { revoke_history: false, chat_id, user_id: u };
-                    client.invoke(&req).await.map_err(|e| format!("remove: {e}"))?;
+                    let req = tl::functions::messages::DeleteChatUser {
+                        revoke_history: false,
+                        chat_id,
+                        user_id: u,
+                    };
+                    client
+                        .invoke(&req)
+                        .await
+                        .map_err(|e| format!("remove: {e}"))?;
                 }
             }
             Ok(format!("removed {member} from {chat}"))
@@ -416,7 +509,10 @@ impl Tg {
             match g {
                 Group::Super(ch) => {
                     let req = tl::functions::channels::LeaveChannel { channel: ch };
-                    client.invoke(&req).await.map_err(|e| format!("leave: {e}"))?;
+                    client
+                        .invoke(&req)
+                        .await
+                        .map_err(|e| format!("leave: {e}"))?;
                 }
                 Group::Basic(chat_id) => {
                     let req = tl::functions::messages::DeleteChatUser {
@@ -424,7 +520,10 @@ impl Tg {
                         chat_id,
                         user_id: tl::enums::InputUser::UserSelf,
                     };
-                    client.invoke(&req).await.map_err(|e| format!("leave: {e}"))?;
+                    client
+                        .invoke(&req)
+                        .await
+                        .map_err(|e| format!("leave: {e}"))?;
                 }
             }
             Ok(format!("left {chat}"))
@@ -507,11 +606,23 @@ mod tests {
     #[test]
     fn join_links() {
         use super::{join_target, JoinTarget::*};
-        assert_eq!(join_target("https://t.me/+AbC-12_x").unwrap(), Invite("AbC-12_x".into()));
-        assert_eq!(join_target("t.me/joinchat/AAAA1234?x=1").unwrap(), Invite("AAAA1234".into()));
-        assert_eq!(join_target("tg://join?invite=QwE").unwrap(), Invite("QwE".into()));
+        assert_eq!(
+            join_target("https://t.me/+AbC-12_x").unwrap(),
+            Invite("AbC-12_x".into())
+        );
+        assert_eq!(
+            join_target("t.me/joinchat/AAAA1234?x=1").unwrap(),
+            Invite("AAAA1234".into())
+        );
+        assert_eq!(
+            join_target("tg://join?invite=QwE").unwrap(),
+            Invite("QwE".into())
+        );
         assert_eq!(join_target("@rust_ru").unwrap(), Public("rust_ru".into()));
-        assert_eq!(join_target("https://t.me/rust_ru/123").unwrap(), Public("rust_ru".into()));
+        assert_eq!(
+            join_target("https://t.me/rust_ru/123").unwrap(),
+            Public("rust_ru".into())
+        );
         assert!(join_target("t.me/+").is_err());
         assert!(join_target("hello world").is_err());
     }

@@ -117,11 +117,7 @@ done
         png = shell_quote(&png.to_string_lossy()),
     );
     let log = qr_dir().join("qr-window.log");
-    let log_file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log)
-        .ok();
+    let log_file = OpenOptions::new().create(true).append(true).open(&log).ok();
     let mut cmd = Command::new("kitty");
     cmd.args([
         "--class",
@@ -177,7 +173,18 @@ pub fn show(code: &str) -> Result<(), String> {
         WINDOW_PID.store(spawn_watcher()?, Ordering::SeqCst);
         // it waits for the window to appear: not for ever on a thread others depend on
         let _ = Command::new("timeout")
-            .args(["-k", "2", "10", "xdotool", "search", "--sync", "--class", CLASS, "windowactivate", "--sync"])
+            .args([
+                "-k",
+                "2",
+                "10",
+                "xdotool",
+                "search",
+                "--sync",
+                "--class",
+                CLASS,
+                "windowactivate",
+                "--sync",
+            ])
             .env("DISPLAY", display())
             .env("XAUTHORITY", xauthority())
             .stdout(Stdio::null())

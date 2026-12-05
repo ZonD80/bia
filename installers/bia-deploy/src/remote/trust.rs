@@ -25,10 +25,20 @@ pub fn install(folder: &Path, host: &str, open: bool) -> Result<Report> {
     let file = folder.join("bia-root.biaconfig");
     std::fs::write(&file, &sealed)?;
     let h = host.trim();
-    let base = if h.contains(':') && !h.starts_with('[') && h.matches(':').count() > 1 { format!("https://[{h}]") } else { format!("https://{h}") };
-    let link = format!("{base}/#biaconfig={}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&sealed));
+    let base = if h.contains(':') && !h.starts_with('[') && h.matches(':').count() > 1 {
+        format!("https://[{h}]")
+    } else {
+        format!("https://{h}")
+    };
+    let link = format!(
+        "{base}/#biaconfig={}",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&sealed)
+    );
     let mut r = Report::default();
-    let by_hand = format!("open {base}/ in a browser, drop {} on the page and type the password {password}", file.display());
+    let by_hand = format!(
+        "open {base}/ in a browser, drop {} on the page and type the password {password}",
+        file.display()
+    );
     if !open {
         r.todo.push(by_hand);
         return Ok(r);
@@ -43,9 +53,19 @@ pub fn install(folder: &Path, host: &str, open: bool) -> Result<Report> {
 /// The default browser of the person at this computer: under sudo, the user who ran it.
 fn open_as_person(url: &str) -> Result<()> {
     if cfg!(target_os = "linux") {
-        if let Some(u) = std::env::var("SUDO_USER").ok().filter(|u| !u.is_empty() && u != "root") {
-            let ok = std::process::Command::new("sudo").args(["-u", &u, "xdg-open", url]).status().is_ok_and(|s| s.success());
-            return if ok { Ok(()) } else { anyhow::bail!("could not open a browser") };
+        if let Some(u) = std::env::var("SUDO_USER")
+            .ok()
+            .filter(|u| !u.is_empty() && u != "root")
+        {
+            let ok = std::process::Command::new("sudo")
+                .args(["-u", &u, "xdg-open", url])
+                .status()
+                .is_ok_and(|s| s.success());
+            return if ok {
+                Ok(())
+            } else {
+                anyhow::bail!("could not open a browser")
+            };
         }
     }
     crate::chatgpt::open_browser(url)

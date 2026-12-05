@@ -33,7 +33,12 @@ fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
     if n < 0x80 {
         out.push(n as u8);
     } else {
-        let bytes: Vec<u8> = n.to_be_bytes().iter().copied().skip_while(|b| *b == 0).collect();
+        let bytes: Vec<u8> = n
+            .to_be_bytes()
+            .iter()
+            .copied()
+            .skip_while(|b| *b == 0)
+            .collect();
         out.push(0x80 | bytes.len() as u8);
         out.extend(bytes);
     }
@@ -62,9 +67,15 @@ fn take(d: &[u8]) -> Option<(u8, &[u8], &[u8])> {
 /// The curve of a SEC1 ECPrivateKey: its `[0]` parameters, else by the key's length.
 fn sec1_curve(sec1: &[u8]) -> Result<&'static [u8]> {
     let bad = || anyhow!("not an EC private key");
-    let (0x30, body, _) = take(sec1).ok_or_else(bad)? else { return Err(bad()) };
-    let (0x02, _, rest) = take(body).ok_or_else(bad)? else { return Err(bad()) };
-    let (0x04, private, mut rest) = take(rest).ok_or_else(bad)? else { return Err(bad()) };
+    let (0x30, body, _) = take(sec1).ok_or_else(bad)? else {
+        return Err(bad());
+    };
+    let (0x02, _, rest) = take(body).ok_or_else(bad)? else {
+        return Err(bad());
+    };
+    let (0x04, private, mut rest) = take(rest).ok_or_else(bad)? else {
+        return Err(bad());
+    };
     while let Some((tag, inner, more)) = take(rest) {
         if tag == 0xa0 {
             if let Some((0x06, oid, _)) = take(inner) {
@@ -86,7 +97,10 @@ fn sec1_curve(sec1: &[u8]) -> Result<&'static [u8]> {
 
 fn sec1_to_pkcs8(sec1: &[u8]) -> Result<Vec<u8>> {
     let curve = sec1_curve(sec1)?;
-    let alg = tlv(0x30, &[tlv(0x06, OID_EC_PUBLIC_KEY), tlv(0x06, curve)].concat());
+    let alg = tlv(
+        0x30,
+        &[tlv(0x06, OID_EC_PUBLIC_KEY), tlv(0x06, curve)].concat(),
+    );
     Ok(tlv(0x30, &[tlv(0x02, &[0]), alg, tlv(0x04, sec1)].concat()))
 }
 
@@ -116,12 +130,17 @@ mod tests {
             drop(c.stdin.take());
         }
         let o = c.wait_with_output().ok()?;
-        o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+        o.status
+            .success()
+            .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
     }
 
     #[test]
     fn sec1_and_pkcs1_keys_load_as_the_same_key() {
-        let Some(sec1) = openssl(&["ecparam", "-name", "prime256v1", "-genkey", "-noout"], None) else {
+        let Some(sec1) = openssl(
+            &["ecparam", "-name", "prime256v1", "-genkey", "-noout"],
+            None,
+        ) else {
             eprintln!("no openssl here: skipped");
             return;
         };
@@ -133,14 +152,33 @@ mod tests {
         // it signs: the bridge's sign-in
         assert!(crate::signin::sign(&sec1, "hello").is_ok());
 
-        let p384 = openssl(&["ecparam", "-name", "secp384r1", "-genkey", "-noout"], None).unwrap();
+        let p384 = openssl(
+            &["ecparam", "-name", "secp384r1", "-genkey", "-noout"],
+            None,
+        )
+        .unwrap();
         let p384_8 = openssl(&["pkcs8", "-topk8", "-nocrypt"], Some(&p384)).unwrap();
-        assert_eq!(key_pair(&p384).unwrap().public_key_der(), key_pair(&p384_8).unwrap().public_key_der());
+        assert_eq!(
+            key_pair(&p384).unwrap().public_key_der(),
+            key_pair(&p384_8).unwrap().public_key_der()
+        );
 
-        if let Some(rsa8) = openssl(&["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"], None) {
+        if let Some(rsa8) = openssl(
+            &[
+                "genpkey",
+                "-algorithm",
+                "RSA",
+                "-pkeyopt",
+                "rsa_keygen_bits:2048",
+            ],
+            None,
+        ) {
             if let Some(rsa1) = openssl(&["rsa", "-traditional"], Some(&rsa8)) {
                 assert!(rsa1.contains("BEGIN RSA PRIVATE KEY"), "{rsa1}");
-                assert_eq!(key_pair(&rsa1).unwrap().public_key_der(), key_pair(&rsa8).unwrap().public_key_der());
+                assert_eq!(
+                    key_pair(&rsa1).unwrap().public_key_der(),
+                    key_pair(&rsa8).unwrap().public_key_der()
+                );
             }
         }
         assert!(key_pair("nothing").is_err());

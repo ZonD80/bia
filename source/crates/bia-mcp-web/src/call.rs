@@ -140,7 +140,10 @@ pub fn serve(
         hang_up(&old, "replaced by a new call");
     }
     let ring = rings().lock().ok().and_then(|mut r| r.remove(&k));
-    let greeting = ring.as_ref().map(|r| r.greeting.clone()).unwrap_or_default();
+    let greeting = ring
+        .as_ref()
+        .map(|r| r.greeting.clone())
+        .unwrap_or_default();
     let answered = ring.is_some_and(|r| r.id == ring_id || ring_id.is_empty());
     if answered {
         crate::chat::emit_event(identity, json!({"t": "ring_end", "chat": chat}));
@@ -186,13 +189,21 @@ pub fn serve(
         crate::chat::agent_speech(identity, chat, &format!(
             "[incoming call] from {identity} — the web app rings on their side; web_call_accept(identity=\"{identity}\", greeting=\"…\") answers it with your first words (required; the speech models load and the voice warms up on them first, then they play the moment the call is up; never say() a greeting after it); web_call_hangup(goodbye=\"…\") declines it. It rings for {ANSWER_SECS} s."
         ));
-        bia_speech::diag::log("webcall", format!("incoming call {identity}@{}", call.channel()));
+        bia_speech::diag::log(
+            "webcall",
+            format!("incoming call {identity}@{}", call.channel()),
+        );
     }
     let mut barge = 0u32;
     let mut unanswered = !answered;
     loop {
-        if unanswered && !call.live.load(Ordering::SeqCst) && call.started.elapsed() >= Duration::from_secs(ANSWER_SECS) {
-            call.send_json(json!({"t": "end", "reason": format!("{} did not answer", crate::push::who())}));
+        if unanswered
+            && !call.live.load(Ordering::SeqCst)
+            && call.started.elapsed() >= Duration::from_secs(ANSWER_SECS)
+        {
+            call.send_json(
+                json!({"t": "end", "reason": format!("{} did not answer", crate::push::who())}),
+            );
             crate::chat::agent_notice(identity, chat, &format!("[missed call] from {identity}"));
             call.ended.store(true, Ordering::SeqCst);
             break;
@@ -294,14 +305,21 @@ fn transcribe(call: Arc<Call>, utt: bia_speech::Utterance) {
 fn go_live(call: &Arc<Call>, greeting: &str, how: &str) {
     call.live.store(true, Ordering::SeqCst);
     call.send_json(json!({"t": "ready"}));
-    crate::chat::emit_event(&call.identity, json!({"t": "call", "chat": call.chat, "on": true}));
-    let greets = !greeting.trim().is_empty() && speak(&call.identity, &call.channel(), greeting, "").is_ok();
+    crate::chat::emit_event(
+        &call.identity,
+        json!({"t": "call", "chat": call.chat, "on": true}),
+    );
+    let greets =
+        !greeting.trim().is_empty() && speak(&call.identity, &call.channel(), greeting, "").is_ok();
     call.system(&if greets {
         format!("[call started] ({how}) your greeting is playing: wait for [you finished speaking]")
     } else {
         format!("[call started] ({how})")
     });
-    bia_speech::diag::log("webcall", format!("call started {}@{}", call.identity, call.channel()));
+    bia_speech::diag::log(
+        "webcall",
+        format!("call started {}@{}", call.identity, call.channel()),
+    );
 }
 
 /// bia answers the call the person placed, with its first words: the call's speech models
@@ -318,7 +336,10 @@ pub fn accept(identity: &str, channel: &str, greeting: &str) -> Result<String, S
         return Err("they hung up while it rang".into());
     }
     go_live(&call, greeting, "you answered their call");
-    Ok(format!("answered after {:.0} s getting ready; the greeting plays now", t.elapsed().as_secs_f64()))
+    Ok(format!(
+        "answered after {:.0} s getting ready; the greeting plays now",
+        t.elapsed().as_secs_f64()
+    ))
 }
 
 /// Speak `text` (in `lang`) into the active call on this channel.
@@ -455,7 +476,10 @@ fn finish(call: &Arc<Call>, reason: Option<&str>) {
     if !call.live.load(Ordering::SeqCst) {
         // it rang and was never answered: no call to sum up
         if !was_ended {
-            call.system(&format!("[missed call] from {} (they hung up while it rang)", call.identity));
+            call.system(&format!(
+                "[missed call] from {} (they hung up while it rang)",
+                call.identity
+            ));
         }
         return;
     }
@@ -634,20 +658,37 @@ mod tests {
         });
         // they call bia: it rings on their side until bia answers with its greeting
         let ib = next_web(&con);
-        assert!(ib.text.starts_with("[incoming call] from root"), "{}", ib.text);
-        let rang = frames(&sink.0.lock().unwrap()).iter().any(|(op, p)| *op == 1 && String::from_utf8_lossy(p).contains("\"ringing\""));
+        assert!(
+            ib.text.starts_with("[incoming call] from root"),
+            "{}",
+            ib.text
+        );
+        let rang = frames(&sink.0.lock().unwrap())
+            .iter()
+            .any(|(op, p)| *op == 1 && String::from_utf8_lossy(p).contains("\"ringing\""));
         assert!(rang, "the browser shows it ringing");
-        assert!(speak("root", "web", "Too early.", "en").unwrap_err().contains("still ringing"));
-        assert!(accept("root", "web", "Hello root, Milo here.").unwrap().contains("greeting plays"));
+        assert!(speak("root", "web", "Too early.", "en")
+            .unwrap_err()
+            .contains("still ringing"));
+        assert!(accept("root", "web", "Hello root, Milo here.")
+            .unwrap()
+            .contains("greeting plays"));
         let ib = next_web(&con);
-        assert!(ib.text.starts_with("[call started] (you answered their call) your greeting is playing"), "{}", ib.text);
+        assert!(
+            ib.text
+                .starts_with("[call started] (you answered their call) your greeting is playing"),
+            "{}",
+            ib.text
+        );
         assert!(accept("root", "web", "Again.").is_err(), "answered once");
         // the greeting plays out
         let t = Instant::now();
         let greet = loop {
             let fr = frames(&sink.0.lock().unwrap());
             let end = fr.iter().find_map(|(op, p)| {
-                let v: Value = (*op == 1).then(|| serde_json::from_slice(p).ok()).flatten()?;
+                let v: Value = (*op == 1)
+                    .then(|| serde_json::from_slice(p).ok())
+                    .flatten()?;
                 (v["t"] == "say_end").then(|| v["gen"].as_u64().unwrap())
             });
             if let Some(g) = end {
@@ -656,9 +697,19 @@ mod tests {
             assert!(t.elapsed().as_secs() < 30, "no say_end for the greeting");
             std::thread::sleep(Duration::from_millis(100));
         };
-        tx.send((1, json!({"t": "played", "gen": greet}).to_string().into_bytes())).unwrap();
+        tx.send((
+            1,
+            json!({"t": "played", "gen": greet})
+                .to_string()
+                .into_bytes(),
+        ))
+        .unwrap();
         let ib = next_web(&con);
-        assert!(ib.text.starts_with("[you finished speaking]"), "{}", ib.text);
+        assert!(
+            ib.text.starts_with("[you finished speaking]"),
+            "{}",
+            ib.text
+        );
         sink.0.lock().unwrap().clear();
 
         // the caller speaks (synthesized), then is quiet
@@ -679,10 +730,7 @@ mod tests {
         for _ in 0..3 {
             let ib = next_web(&con);
             eprintln!("model got {}@{}: {}", ib.identity, ib.channel, ib.text);
-            assert_eq!(
-                (ib.identity.as_str(), ib.channel.as_str()),
-                ("root", "web")
-            );
+            assert_eq!((ib.identity.as_str(), ib.channel.as_str()), ("root", "web"));
             assert!(ib.text.starts_with("[speech en]"), "{}", ib.text);
             heard.push_str(&ib.text);
             if heard.to_lowercase().contains("madrid") {

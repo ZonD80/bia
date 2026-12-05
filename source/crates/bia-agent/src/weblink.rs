@@ -98,10 +98,7 @@ mod tests {
             r#"{"port":443,"urls":["https://10.0.0.5/"],"ca":"/v1/pki/ca"}"#,
         )
         .unwrap();
-        assert_eq!(
-            info_line(&dir),
-            "web: https://10.0.0.5/"
-        );
+        assert_eq!(info_line(&dir), "web: https://10.0.0.5/");
         std::fs::write(
             dir.join("state/web.json"),
             r#"{"port":0,"error":"port 443 busy","urls":[]}"#,

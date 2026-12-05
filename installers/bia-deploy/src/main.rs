@@ -2,15 +2,18 @@
 //! (or image), optionally with FMM keys and a GGUF model from Hugging Face.
 use anyhow::{bail, Context, Result};
 use bia_deploy::{
-    chatgpt, filter_models, hf, list_models, list_removable, probe_key, provider_for_key, test_model, write_stick,
-    FlashOptions, FmmInput, KEY_GUIDES, KEY_STEPS, LOCAL_FMM_CANDIDATES,
+    chatgpt, filter_models, hf, list_models, list_removable, probe_key, provider_for_key,
+    test_model, write_stick, FlashOptions, FmmInput, KEY_GUIDES, KEY_STEPS, LOCAL_FMM_CANDIDATES,
 };
 use clap::{Parser, Subcommand};
 use std::io::{self, Write};
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "bia-deploy", about = "Put bia on a server over SSH, or write a bootable bia USB stick")]
+#[command(
+    name = "bia-deploy",
+    about = "Put bia on a server over SSH, or write a bootable bia USB stick"
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -342,7 +345,10 @@ fn run() -> Result<()> {
     match cli.cmd {
         Cmd::Models { query, fmm } => {
             let path = FmmInput::find_local(fmm.as_deref()).with_context(|| {
-                format!("no FMM file (pass --fmm, or create one of {})", LOCAL_FMM_CANDIDATES.join(", "))
+                format!(
+                    "no FMM file (pass --fmm, or create one of {})",
+                    LOCAL_FMM_CANDIDATES.join(", ")
+                )
             })?;
             let data = std::fs::read(&path).with_context(|| format!("read {}", path.display()))?;
             let c: FmmInput = serde_json::from_slice(&data)
@@ -351,7 +357,11 @@ fn run() -> Result<()> {
                 let mut c = c;
                 c.refresh_chatgpt()?;
                 for m in filter_models(&chatgpt::list_models(&c.api_key)?, &query.join(" ")) {
-                    println!("{}\t{}", m.id, if m.name != m.id { m.name.as_str() } else { "" });
+                    println!(
+                        "{}\t{}",
+                        m.id,
+                        if m.name != m.id { m.name.as_str() } else { "" }
+                    );
                 }
                 return Ok(());
             }
@@ -376,10 +386,26 @@ fn run() -> Result<()> {
             } else {
                 list_models(&provider, &c.api_key, &base)?
             };
-            eprintln!("{provider} key{}; {} models", if base.is_empty() { String::new() } else { format!(" at {base}") }, models.len());
+            eprintln!(
+                "{provider} key{}; {} models",
+                if base.is_empty() {
+                    String::new()
+                } else {
+                    format!(" at {base}")
+                },
+                models.len()
+            );
             for m in filter_models(&models, &query.join(" ")) {
-                let ctx = if m.ctx > 0 { format!("{}k ctx", m.ctx / 1000) } else { String::new() };
-                println!("{}\t{}\t{ctx}", m.id, if m.name != m.id { m.name.as_str() } else { "" });
+                let ctx = if m.ctx > 0 {
+                    format!("{}k ctx", m.ctx / 1000)
+                } else {
+                    String::new()
+                };
+                println!(
+                    "{}\t{}\t{ctx}",
+                    m.id,
+                    if m.name != m.id { m.name.as_str() } else { "" }
+                );
             }
             Ok(())
         }
@@ -391,7 +417,10 @@ fn run() -> Result<()> {
                     .and_then(|v| v["provider"].as_str().map(str::to_string))
                     .unwrap_or_default();
                 if provider != "chatgpt" {
-                    bail!("{} already holds other FMM settings; pass --out another.json", out.display());
+                    bail!(
+                        "{} already holds other FMM settings; pass --out another.json",
+                        out.display()
+                    );
                 }
             }
             let auth = chatgpt::sign_in(email.as_deref(), &mut |s| eprintln!("== {s}"))?;
@@ -404,7 +433,11 @@ fn run() -> Result<()> {
             });
             let Some(model) = model else {
                 for m in &models {
-                    println!("{}\t{}", m.id, if m.name != m.id { m.name.as_str() } else { "" });
+                    println!(
+                        "{}\t{}",
+                        m.id,
+                        if m.name != m.id { m.name.as_str() } else { "" }
+                    );
                 }
                 eprintln!("pick one and run again with --model <id> (nothing saved)");
                 return Ok(());
@@ -413,14 +446,28 @@ fn run() -> Result<()> {
                 bail!("{model} is not available to this ChatGPT account (see the list without --model)");
             }
             let cfg = FmmInput::from_chatgpt(auth, &model, 0).normalize();
-            let mut f = chatgpt::open_private(&out).with_context(|| format!("create {}", out.display()))?;
+            let mut f =
+                chatgpt::open_private(&out).with_context(|| format!("create {}", out.display()))?;
             f.write_all(&bia_deploy::fmm_config_json(&cfg)?)?;
-            eprintln!("== saved {} (provider=chatgpt, model={model}); now: bia-deploy write … --fmm {}", out.display(), out.display());
+            eprintln!(
+                "== saved {} (provider=chatgpt, model={model}); now: bia-deploy write … --fmm {}",
+                out.display(),
+                out.display()
+            );
             Ok(())
         }
         Cmd::Langs => {
             for l in bia_deploy::lang::languages() {
-                println!("{:<4} {}{}", l.code, l.name, if l.voice { "" } else { "  (no voice: text only)" });
+                println!(
+                    "{:<4} {}{}",
+                    l.code,
+                    l.name,
+                    if l.voice {
+                        ""
+                    } else {
+                        "  (no voice: text only)"
+                    }
+                );
             }
             Ok(())
         }
@@ -445,7 +492,10 @@ fn run() -> Result<()> {
         }
         Cmd::Test { fmm } => {
             let path = FmmInput::find_local(fmm.as_deref()).with_context(|| {
-                format!("no FMM file (pass --fmm, or create one of {})", LOCAL_FMM_CANDIDATES.join(", "))
+                format!(
+                    "no FMM file (pass --fmm, or create one of {})",
+                    LOCAL_FMM_CANDIDATES.join(", ")
+                )
             })?;
             let mut cfg = FmmInput::load(&path)?;
             if cfg.chatgpt.is_some() {
@@ -517,9 +567,47 @@ fn run() -> Result<()> {
             println!("{}", bia_deploy::takeover::land_secret());
             Ok(())
         }
-        Cmd::Server { host, port, user, ssh_key, new_key, host_key, fmm, lang, bia_name, gender, setup, setup_file, land, land_secret, os, yes, no_test, no_trust, no_wait } => {
-            server(ServerArgs { host, port, user, ssh_key, new_key, host_key, fmm, lang, bia_name, gender, setup, setup_file, land, land_secret, os, yes, no_test, no_trust, no_wait })
-        }
+        Cmd::Server {
+            host,
+            port,
+            user,
+            ssh_key,
+            new_key,
+            host_key,
+            fmm,
+            lang,
+            bia_name,
+            gender,
+            setup,
+            setup_file,
+            land,
+            land_secret,
+            os,
+            yes,
+            no_test,
+            no_trust,
+            no_wait,
+        } => server(ServerArgs {
+            host,
+            port,
+            user,
+            ssh_key,
+            new_key,
+            host_key,
+            fmm,
+            lang,
+            bia_name,
+            gender,
+            setup,
+            setup_file,
+            land,
+            land_secret,
+            os,
+            yes,
+            no_test,
+            no_trust,
+            no_wait,
+        }),
         Cmd::Takeover {
             config,
             config_sha256,
@@ -569,8 +657,10 @@ fn run() -> Result<()> {
             }
             let mut fm = serde_json::Map::new();
             if let Some(p) = fmm {
-                let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&p).with_context(|| format!("read {}", p.display()))?)
-                    .with_context(|| format!("parse {}", p.display()))?;
+                let v: serde_json::Value = serde_json::from_slice(
+                    &std::fs::read(&p).with_context(|| format!("read {}", p.display()))?,
+                )
+                .with_context(|| format!("parse {}", p.display()))?;
                 if let Some(o) = v.as_object() {
                     fm.extend(o.clone());
                 }
@@ -588,14 +678,25 @@ fn run() -> Result<()> {
                 put("setup", t.into());
             }
             if let Some(p) = setup_file {
-                put("setup", std::fs::read_to_string(&p).with_context(|| format!("read {}", p.display()))?.into());
+                put(
+                    "setup",
+                    std::fs::read_to_string(&p)
+                        .with_context(|| format!("read {}", p.display()))?
+                        .into(),
+                );
             }
             if let Some(l) = lang {
                 put("lang", l.into());
             }
             if bia_name.is_some() || gender.is_some() {
-                let p = bia_deploy::lang::Persona::new(bia_name.as_deref().unwrap_or(""), gender.as_deref().unwrap_or(""))?;
-                put("self", serde_json::json!({"name": p.name, "gender": p.gender}));
+                let p = bia_deploy::lang::Persona::new(
+                    bia_name.as_deref().unwrap_or(""),
+                    gender.as_deref().unwrap_or(""),
+                )?;
+                put(
+                    "self",
+                    serde_json::json!({"name": p.name, "gender": p.gender}),
+                );
             }
             let mut pk = serde_json::Map::new();
             if !name.is_empty() {
@@ -605,7 +706,8 @@ fn run() -> Result<()> {
                 pk.insert("ips".into(), ip.into());
             }
             if let Some(p) = root_csr {
-                let csr = std::fs::read_to_string(&p).with_context(|| format!("read {}", p.display()))?;
+                let csr =
+                    std::fs::read_to_string(&p).with_context(|| format!("read {}", p.display()))?;
                 pk.insert("root".into(), serde_json::json!({"csr": csr}));
             }
             if let Some(n) = agent_name {
@@ -642,10 +744,28 @@ fn run() -> Result<()> {
                 events,
             })
         }
-        Cmd::Image { root, esp, kern, arch, out } => {
-            let kern_dir = kern.unwrap_or_else(|| root.parent().map_or_else(|| PathBuf::from("."), |p| p.to_path_buf()));
-            let src = bia_deploy::ImageSources { root_img: root, esp_src: esp, kern_dir, arch };
-            bia_deploy::build_image(&src, &out, &mut (Box::new(|m: &str| eprintln!("== {m}")) as bia_deploy::ProgressFn))?;
+        Cmd::Image {
+            root,
+            esp,
+            kern,
+            arch,
+            out,
+        } => {
+            let kern_dir = kern.unwrap_or_else(|| {
+                root.parent()
+                    .map_or_else(|| PathBuf::from("."), |p| p.to_path_buf())
+            });
+            let src = bia_deploy::ImageSources {
+                root_img: root,
+                esp_src: esp,
+                kern_dir,
+                arch,
+            };
+            bia_deploy::build_image(
+                &src,
+                &out,
+                &mut (Box::new(|m: &str| eprintln!("== {m}")) as bia_deploy::ProgressFn),
+            )?;
             Ok(())
         }
         Cmd::Write {
@@ -665,17 +785,25 @@ fn run() -> Result<()> {
             bia_name,
             gender,
         } => {
-            let persona = bia_deploy::lang::Persona::new(bia_name.as_deref().unwrap_or(""), gender.as_deref().unwrap_or(""))?;
+            let persona = bia_deploy::lang::Persona::new(
+                bia_name.as_deref().unwrap_or(""),
+                gender.as_deref().unwrap_or(""),
+            )?;
             let lang = match lang {
                 Some(l) => bia_deploy::lang::find(&l)
                     .with_context(|| format!("unknown language {l:?} (see bia-deploy langs)"))?,
-                None => bia_deploy::lang::find(&bia_deploy::lang::host_default()).context("no English in the catalog")?,
+                None => bia_deploy::lang::find(&bia_deploy::lang::host_default())
+                    .context("no English in the catalog")?,
             };
             eprintln!(
                 "note: language {} ({}){}",
                 lang.name,
                 lang.code,
-                if lang.voice { "" } else { " — no voice exists for it: bia reads and writes it, and speaks English" }
+                if lang.voice {
+                    ""
+                } else {
+                    " — no voice exists for it: bia reads and writes it, and speaks English"
+                }
             );
             let hf_token = token(hf_token);
             let model = match model {
@@ -717,10 +845,7 @@ fn run() -> Result<()> {
                         Some(cfg)
                     }
                     None if fmm.is_some() => {
-                        bail!(
-                            "FMM file not found: {}",
-                            fmm.as_ref().unwrap().display()
-                        );
+                        bail!("FMM file not found: {}", fmm.as_ref().unwrap().display());
                     }
                     None => {
                         eprintln!(
@@ -735,7 +860,8 @@ fn run() -> Result<()> {
             let greeting = match fmm.as_ref().filter(|_| !no_test) {
                 Some(cfg) => {
                     eprintln!("== waking {} {} …", cfg.provider, cfg.model);
-                    let g = test_model(cfg).context("FMM model test failed (fix fmm.json, or --no-test)")?;
+                    let g = test_model(cfg)
+                        .context("FMM model test failed (fix fmm.json, or --no-test)")?;
                     eprintln!("\n  bia: {}\n", g.hello);
                     Some(g)
                 }
@@ -758,7 +884,8 @@ fn run() -> Result<()> {
                 None => {
                     let m = bia_deploy::release::manifest(&os)?;
                     eprintln!("== bia {} ({}) for {arch} from GitHub", m.version, m.tag);
-                    let f = bia_deploy::release::fetch(&m, &arch, &mut |msg| eprintln!("== {msg}"))?;
+                    let f =
+                        bia_deploy::release::fetch(&m, &arch, &mut |msg| eprintln!("== {msg}"))?;
                     (f.path, Some(f.raw_sha256))
                 }
             };
@@ -834,33 +961,61 @@ fn server(a: ServerArgs) -> Result<()> {
     use bia_deploy::remote::{self, ssh, Agent, Auth, Deploy, HostKey, Login, Progress};
     if a.new_key {
         let k = remote::keys::generate("bia-deploy")?;
-        eprintln!("== new SSH key saved as {} (keep it; --ssh-key uses it)", k.path.display());
-        eprintln!("   Give this public key to the hosting provider when the server for bia is ordered:");
+        eprintln!(
+            "== new SSH key saved as {} (keep it; --ssh-key uses it)",
+            k.path.display()
+        );
+        eprintln!(
+            "   Give this public key to the hosting provider when the server for bia is ordered:"
+        );
         println!("{}", k.public);
         return Ok(());
     }
     let agent = if a.land || a.land_secret.is_some() {
-        let secret = a.land_secret.clone().unwrap_or_else(bia_deploy::takeover::land_secret);
+        let secret = a
+            .land_secret
+            .clone()
+            .unwrap_or_else(bia_deploy::takeover::land_secret);
         Agent::Land { secret }
     } else {
-        let path = FmmInput::find_local(a.fmm.as_deref())
-            .with_context(|| format!("no FMM file (pass --fmm, or create one of {})", LOCAL_FMM_CANDIDATES.join(", ")))?;
-        let mut fmm = FmmInput::load(&path).with_context(|| format!("load FMM from {}", path.display()))?;
+        let path = FmmInput::find_local(a.fmm.as_deref()).with_context(|| {
+            format!(
+                "no FMM file (pass --fmm, or create one of {})",
+                LOCAL_FMM_CANDIDATES.join(", ")
+            )
+        })?;
+        let mut fmm =
+            FmmInput::load(&path).with_context(|| format!("load FMM from {}", path.display()))?;
         fmm.refresh_chatgpt()?;
         let fmm = fmm.resolve()?;
         if !a.no_test {
             eprintln!("== waking {} {} …", fmm.provider, fmm.model);
-            let g = test_model(&fmm).context("the model did not answer (fix the key or model, or --no-test)")?;
+            let g = test_model(&fmm)
+                .context("the model did not answer (fix the key or model, or --no-test)")?;
             eprintln!("   bia: {}", g.hello);
         }
-        let l = a.lang.clone().unwrap_or_else(bia_deploy::lang::host_default);
-        let lang = bia_deploy::lang::find(&l).with_context(|| format!("unknown language {l:?} (see bia-deploy langs)"))?;
-        let persona = bia_deploy::lang::Persona::new(a.bia_name.as_deref().unwrap_or(""), a.gender.as_deref().unwrap_or(""))?;
+        let l = a
+            .lang
+            .clone()
+            .unwrap_or_else(bia_deploy::lang::host_default);
+        let lang = bia_deploy::lang::find(&l)
+            .with_context(|| format!("unknown language {l:?} (see bia-deploy langs)"))?;
+        let persona = bia_deploy::lang::Persona::new(
+            a.bia_name.as_deref().unwrap_or(""),
+            a.gender.as_deref().unwrap_or(""),
+        )?;
         let setup = match &a.setup_file {
-            Some(p) => std::fs::read_to_string(p).with_context(|| format!("read {}", p.display()))?,
+            Some(p) => {
+                std::fs::read_to_string(p).with_context(|| format!("read {}", p.display()))?
+            }
             None => a.setup.clone().unwrap_or_default(),
         };
-        Agent::New { fmm, lang: lang.code, persona, setup }
+        Agent::New {
+            fmm,
+            lang: lang.code,
+            persona,
+            setup,
+        }
     };
     let auth = match &a.ssh_key {
         Some(p) => Auth::Key {
@@ -872,8 +1027,16 @@ fn server(a: ServerArgs) -> Result<()> {
             Err(_) => bail!("no login: pass --ssh-key, or put the password in BIA_SSH_PASSWORD"),
         }),
     };
-    let login = Login { host: a.host.trim().to_string(), port: a.port, user: a.user.clone(), auth };
-    eprintln!("== connecting to {}@{} port {}", login.user, login.host, login.port);
+    let login = Login {
+        host: a.host.trim().to_string(),
+        port: a.port,
+        user: a.user.clone(),
+        auth,
+    };
+    eprintln!(
+        "== connecting to {}@{} port {}",
+        login.user, login.host, login.port
+    );
     let s = match ssh::Ssh::connect(&login, a.host_key.as_deref()) {
         Ok(s) => s,
         Err(e) => match e.downcast_ref::<HostKey>() {
@@ -884,20 +1047,45 @@ fn server(a: ServerArgs) -> Result<()> {
         },
     };
     let f = remote::facts(&s)?;
-    eprintln!("== {} — {} ({}, {} MiB RAM){}", f.hostname, f.os, f.arch, f.ram_mib, if f.root_login { "" } else { ", root through sudo" });
-    let d = Deploy { host: login.host.clone(), agent: agent.clone(), os: a.os.clone() };
+    eprintln!(
+        "== {} — {} ({}, {} MiB RAM){}",
+        f.hostname,
+        f.os,
+        f.arch,
+        f.ram_mib,
+        if f.root_login {
+            ""
+        } else {
+            ", root through sudo"
+        }
+    );
+    let d = Deploy {
+        host: login.host.clone(),
+        agent: agent.clone(),
+        os: a.os.clone(),
+    };
     eprintln!("== checking the server (nothing changes yet)");
     let plan = remote::plan(&s, &d, &mut |l| eprintln!("   {l}"))?;
     eprintln!("\n== plan for {}", f.hostname);
     for (k, v, src) in &plan.rows {
         eprintln!("  {k:<19} {v}   [{src}]");
     }
-    eprintln!("\nEverything on {} of {} is replaced by bia.", plan.disk, f.hostname);
-    if !a.yes && ask_line(&format!("Type the server's name ({}) to go ahead", f.hostname))? != f.hostname {
+    eprintln!(
+        "\nEverything on {} of {} is replaced by bia.",
+        plan.disk, f.hostname
+    );
+    if !a.yes
+        && ask_line(&format!(
+            "Type the server's name ({}) to go ahead",
+            f.hostname
+        ))? != f.hostname
+    {
         bail!("not confirmed; nothing was changed");
     }
     if let Agent::Land { secret } = &agent {
-        eprintln!("\n== land secret (write it down; your bia needs it to fly here):\n\n   {secret}\n");
+        eprintln!(
+            "\n== land secret (write it down; your bia needs it to fly here):\n\n   {secret}\n"
+        );
     }
     let done = remote::run(&s, &d, &plan.disk, &|p| match p {
         Progress::Line(l) => eprintln!("   {l}"),
@@ -923,8 +1111,16 @@ fn server(a: ServerArgs) -> Result<()> {
     if a.no_wait {
         return hand_over(false);
     }
-    eprintln!("== waiting for bia to start at {} (a few minutes)…", login.host);
-    remote::wait_up(&login.host, Some(done.ca_pem.as_str()).filter(|c| !c.is_empty()), std::time::Duration::from_secs(25 * 60), &mut |_| {})?;
+    eprintln!(
+        "== waiting for bia to start at {} (a few minutes)…",
+        login.host
+    );
+    remote::wait_up(
+        &login.host,
+        Some(done.ca_pem.as_str()).filter(|c| !c.is_empty()),
+        std::time::Duration::from_secs(25 * 60),
+        &mut |_| {},
+    )?;
     match &agent {
         Agent::New { .. } => {
             eprintln!("== bia is up: https://{}/", login.host);

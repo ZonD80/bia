@@ -36,7 +36,11 @@ fn ask(prompt: &str, default: Option<&str>) -> Result<String> {
         bail!("no answer (the input ended)");
     }
     let line = line.trim();
-    Ok(if line.is_empty() { default.unwrap_or("").to_string() } else { line.to_string() })
+    Ok(if line.is_empty() {
+        default.unwrap_or("").to_string()
+    } else {
+        line.to_string()
+    })
 }
 
 fn me_file() -> std::path::PathBuf {
@@ -53,10 +57,26 @@ fn check_identity(n: &str) -> Result<()> {
 
 /// The first usable form of the computer's user name, as a suggestion.
 fn os_user() -> String {
-    let raw = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_default();
-    let n: String = raw.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '-' }).collect();
+    let raw = std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .unwrap_or_default();
+    let n: String = raw
+        .to_lowercase()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "-_.".contains(c) {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
     let n = n.trim_matches(|c| c == '-' || c == '.').to_string();
-    if check_identity(&n).is_ok() { n } else { String::new() }
+    if check_identity(&n).is_ok() {
+        n
+    } else {
+        String::new()
+    }
 }
 
 /// Who is typing: `--agent` / `--identity`, else the name remembered from the last time,
@@ -70,13 +90,22 @@ fn who(a: &Args) -> Result<String> {
         check_identity(&n)?;
         return Ok(n);
     }
-    let saved: Option<Value> = std::fs::read(me_file()).ok().and_then(|b| serde_json::from_slice(&b).ok());
-    if let Some(n) = saved.as_ref().and_then(|v| v["name"].as_str()).filter(|n| check_identity(n).is_ok()) {
+    let saved: Option<Value> = std::fs::read(me_file())
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok());
+    if let Some(n) = saved
+        .as_ref()
+        .and_then(|v| v["name"].as_str())
+        .filter(|n| check_identity(n).is_ok())
+    {
         return Ok(n.to_string());
     }
     println!("A bia knows everyone by a name of their own. Yours is asked once and kept on this computer.");
     loop {
-        let n = ask("Your name for bias (letters, digits, - _ .)", Some(&os_user()))?;
+        let n = ask(
+            "Your name for bias (letters, digits, - _ .)",
+            Some(&os_user()),
+        )?;
         match check_identity(&n) {
             Ok(()) => {
                 std::fs::create_dir_all(profile::home())?;
@@ -97,12 +126,21 @@ pub fn address(s: &str) -> Result<String> {
     if s.starts_with("http://") {
         bail!("{s}: a bia answers on https:// only");
     }
-    let full = if s.starts_with("https://") { s.to_string() } else { format!("https://{s}") };
+    let full = if s.starts_with("https://") {
+        s.to_string()
+    } else {
+        format!("https://{s}")
+    };
     bia_pki::client::origin(&full)
 }
 
 fn fingerprint(sha: &str) -> String {
-    sha.to_uppercase().as_bytes().chunks(2).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join(":")
+    sha.to_uppercase()
+        .as_bytes()
+        .chunks(2)
+        .map(|c| String::from_utf8_lossy(c).into_owned())
+        .collect::<Vec<_>>()
+        .join(":")
 }
 
 /// A new profile for `identity` at `url`: pin the CA, file the certificate request (as a
@@ -121,12 +159,18 @@ fn request(a: &Args, identity: &str, url: &str) -> Result<Profile> {
         identity: identity.to_string(),
         ca_sha256: sha.clone(),
         role: "user".into(),
-        note: a.opt("--note").map(str::to_string).unwrap_or_else(|| format!("{identity}, a person at a terminal (bia-bridge)")),
+        note: a
+            .opt("--note")
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("{identity}, a person at a terminal (bia-bridge)")),
         ..Default::default()
     };
     link::request_cert(&mut p, &ca)?;
     ipc::ensure(&p)?;
-    println!("It is a bia. Its CA fingerprint (SHA-256), kept from now on:\n  {}", fingerprint(&sha));
+    println!(
+        "It is a bia. Its CA fingerprint (SHA-256), kept from now on:\n  {}",
+        fingerprint(&sha)
+    );
     if a.opt("--ca-sha256").is_none() {
         println!("If you can, compare it with what the bia's owner sees (its web app: Settings → Agent CA).");
     }
@@ -138,12 +182,22 @@ fn choose(a: &Args, identity: &str, url: Option<&str>) -> Result<Profile> {
     let known = Profile::of_agent(identity);
     if let Some(u) = url {
         let u = address(u)?;
-        if let Some(p) = known.iter().find(|p| p.url == u || bia_pki::client::split_url(&p.url).ok().map(|x| x.0) == bia_pki::client::split_url(&u).ok().map(|x| x.0) && a.opt("--as").is_none_or(|n| n == p.name)) {
+        if let Some(p) = known.iter().find(|p| {
+            p.url == u
+                || bia_pki::client::split_url(&p.url).ok().map(|x| x.0)
+                    == bia_pki::client::split_url(&u).ok().map(|x| x.0)
+                    && a.opt("--as").is_none_or(|n| n == p.name)
+        }) {
             return Ok(p.clone());
         }
         return request(a, identity, &u);
     }
-    if let Some(n) = a.opt("--bia").map(str::to_string).or_else(|| std::env::var("BIA_BRIDGE_PROFILE").ok()).filter(|n| !n.is_empty()) {
+    if let Some(n) = a
+        .opt("--bia")
+        .map(str::to_string)
+        .or_else(|| std::env::var("BIA_BRIDGE_PROFILE").ok())
+        .filter(|n| !n.is_empty())
+    {
         return Profile::load(identity, &n);
     }
     if known.len() == 1 {
@@ -154,13 +208,27 @@ fn choose(a: &Args, identity: &str, url: Option<&str>) -> Result<Profile> {
     } else {
         println!("Your bias:");
         for (i, p) in known.iter().enumerate() {
-            println!("  {}. {}  {}  {}", i + 1, p.name, p.url, if p.state == "active" { "" } else { &p.state });
+            println!(
+                "  {}. {}  {}  {}",
+                i + 1,
+                p.name,
+                p.url,
+                if p.state == "active" { "" } else { &p.state }
+            );
         }
     }
     loop {
-        let prompt = if known.is_empty() { "The bia's address (like 192.168.1.20 or bia.example.com:8443)" } else { "A number, or the address of another bia" };
+        let prompt = if known.is_empty() {
+            "The bia's address (like 192.168.1.20 or bia.example.com:8443)"
+        } else {
+            "A number, or the address of another bia"
+        };
         let ans = ask(prompt, None)?;
-        if let Some(p) = ans.parse::<usize>().ok().and_then(|n| known.get(n.wrapping_sub(1))) {
+        if let Some(p) = ans
+            .parse::<usize>()
+            .ok()
+            .and_then(|n| known.get(n.wrapping_sub(1)))
+        {
             return Ok(p.clone());
         }
         if let Some(p) = known.iter().find(|p| p.name == ans) {
@@ -181,7 +249,14 @@ fn approved(a: &Args, p: &mut Profile) -> Result<()> {
         match s["state"].as_str().unwrap_or("") {
             "active" => {
                 if told {
-                    println!("Approved.{}", s["message"].as_str().filter(|m| !m.is_empty()).map(|m| format!(" The owner says: {}", clean(m))).unwrap_or_default());
+                    println!(
+                        "Approved.{}",
+                        s["message"]
+                            .as_str()
+                            .filter(|m| !m.is_empty())
+                            .map(|m| format!(" The owner says: {}", clean(m)))
+                            .unwrap_or_default()
+                    );
                 }
                 *p = Profile::load(&p.identity, &p.name)?;
                 return Ok(());
@@ -191,16 +266,35 @@ fn approved(a: &Args, p: &mut Profile) -> Result<()> {
                     told = true;
                     let id = s["request"].as_str().unwrap_or("");
                     let short = &id[..8.min(id.len())];
-                    println!("\nAsked {} to let {} in (request {short}).", p.url, p.identity);
+                    println!(
+                        "\nAsked {} to let {} in (request {short}).",
+                        p.url, p.identity
+                    );
                     println!("Its owner approves it: in the bia's web app under Settings → Certificates → Requests from other agents,\nor by telling bia “approve {short}”. Waiting for that …");
-                    println!("(Ctrl-C stops the waiting, not the request: run bia-bridge again later.)");
+                    println!(
+                        "(Ctrl-C stops the waiting, not the request: run bia-bridge again later.)"
+                    );
                 }
                 std::thread::sleep(Duration::from_secs(2));
             }
             state => {
-                let why = s["message"].as_str().filter(|m| !m.is_empty()).map(|m| format!(": {}", clean(m))).unwrap_or_default();
-                println!("{}", if state == "denied" { format!("The owner said no{why}.") } else { format!("The request ran out before anyone approved it{why}.") });
-                if !ask("Ask again? (y/n)", Some("y"))?.to_lowercase().starts_with('y') {
+                let why = s["message"]
+                    .as_str()
+                    .filter(|m| !m.is_empty())
+                    .map(|m| format!(": {}", clean(m)))
+                    .unwrap_or_default();
+                println!(
+                    "{}",
+                    if state == "denied" {
+                        format!("The owner said no{why}.")
+                    } else {
+                        format!("The request ran out before anyone approved it{why}.")
+                    }
+                );
+                if !ask("Ask again? (y/n)", Some("y"))?
+                    .to_lowercase()
+                    .starts_with('y')
+                {
                     bail!("not connected to {}", p.name);
                 }
                 let url = p.url.clone();
@@ -248,7 +342,11 @@ struct Look {
 
 impl Look {
     fn paint(&self, code: &str, s: &str) -> String {
-        if self.colour { format!("\x1b[{code}m{s}\x1b[0m") } else { s.to_string() }
+        if self.colour {
+            format!("\x1b[{code}m{s}\x1b[0m")
+        } else {
+            s.to_string()
+        }
     }
     /// One message: `HH:MM who  text`, further lines indented under the text.
     fn line(&self, ts: u64, who: &str, code: &str, text: &str, files: &[String]) -> String {
@@ -260,7 +358,11 @@ impl Look {
             }
             body.push_str(&self.paint("2", &format!("[file] {}", clean(f))));
         }
-        format!("{} {}  {body}", self.paint("2", &clock(ts)), self.paint(code, who))
+        format!(
+            "{} {}  {body}",
+            self.paint("2", &clock(ts)),
+            self.paint(code, who)
+        )
     }
     fn note(&self, text: &str) -> String {
         self.paint("2", &format!("      {}", clean(text)))
@@ -271,16 +373,42 @@ impl Look {
         if m["kind"] == "note" {
             return self.note(text);
         }
-        let files: Vec<String> = m["files"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_string)).collect();
-        let who = if m["kind"] == "edit" { "bia (edited)" } else { "bia" };
+        let files: Vec<String> = m["files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f.as_str().map(str::to_string))
+            .collect();
+        let who = if m["kind"] == "edit" {
+            "bia (edited)"
+        } else {
+            "bia"
+        };
         self.line(m["ts"].as_u64().unwrap_or(0), who, "1;36", text, &files)
     }
     /// A message of the chat's history (both sides; times in milliseconds, files by name).
     fn past(&self, m: &Value, me: &str) -> String {
-        let files: Vec<String> = m["files"].as_array().into_iter().flatten().filter_map(|f| f["name"].as_str().map(str::to_string)).collect();
+        let files: Vec<String> = m["files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f["name"].as_str().map(str::to_string))
+            .collect();
         let from = m["from"].as_str().unwrap_or("");
-        let (who, code) = if from == "bia" { ("bia", "1;36") } else if from == me { ("you", "32") } else { (from, "33") };
-        self.line(m["ts"].as_u64().unwrap_or(0) / 1000, &clean(who), code, m["text"].as_str().unwrap_or(""), &files)
+        let (who, code) = if from == "bia" {
+            ("bia", "1;36")
+        } else if from == me {
+            ("you", "32")
+        } else {
+            (from, "33")
+        };
+        self.line(
+            m["ts"].as_u64().unwrap_or(0) / 1000,
+            &clean(who),
+            code,
+            m["text"].as_str().unwrap_or(""),
+            &files,
+        )
     }
 }
 
@@ -305,7 +433,11 @@ fn cols() -> usize {
 
 /// Columns a character takes, erring wide: a redraw must never spill to a second row.
 fn wide(c: char) -> usize {
-    if c.is_ascii() { 1 } else { 2 }
+    if c.is_ascii() {
+        1
+    } else {
+        2
+    }
 }
 
 impl Screen {
@@ -320,7 +452,11 @@ impl Screen {
             used += wide(c);
             start = i;
         }
-        if start == 0 { self.line.clone() } else { format!("…{}", &self.line[start..]) }
+        if start == 0 {
+            self.line.clone()
+        } else {
+            format!("…{}", &self.line[start..])
+        }
     }
     fn prompt(&self) {
         if self.raw {
@@ -425,10 +561,12 @@ fn typed(line: &mut String, hold: &mut Vec<u8>, bytes: &[u8]) -> Vec<Key> {
                 let rest = &hold[i + 1..];
                 match rest.first() {
                     None => break, // may still be coming
-                    Some(b'[') | Some(b'O') => match rest[1..].iter().position(|c| (0x40..=0x7e).contains(c)) {
-                        Some(end) => i += 2 + end + 1,
-                        None => break,
-                    },
+                    Some(b'[') | Some(b'O') => {
+                        match rest[1..].iter().position(|c| (0x40..=0x7e).contains(c)) {
+                            Some(end) => i += 2 + end + 1,
+                            None => break,
+                        }
+                    }
                     Some(_) => i += 2,
                 }
             }
@@ -465,7 +603,13 @@ fn typed(line: &mut String, hold: &mut Vec<u8>, bytes: &[u8]) -> Vec<Key> {
 
 // ---- the conversation ----
 
-fn show_history(p: &Profile, look: &Look, scr: &Screen, limit: u64, seen: &mut HashSet<String>) -> Result<usize> {
+fn show_history(
+    p: &Profile,
+    look: &Look,
+    scr: &Screen,
+    limit: u64,
+    seen: &mut HashSet<String>,
+) -> Result<usize> {
     let v = ipc::call(p, json!({"op": "history", "limit": limit}))?;
     let msgs = v["messages"].as_array().cloned().unwrap_or_default();
     for m in &msgs {
@@ -476,7 +620,13 @@ fn show_history(p: &Profile, look: &Look, scr: &Screen, limit: u64, seen: &mut H
 }
 
 /// One line typed. Ok(false) = leave.
-fn submit(p: &Profile, look: &Look, scr: &Screen, text: &str, seen: &mut HashSet<String>) -> Result<bool> {
+fn submit(
+    p: &Profile,
+    look: &Look,
+    scr: &Screen,
+    text: &str,
+    seen: &mut HashSet<String>,
+) -> Result<bool> {
     let text = text.trim();
     if text.is_empty() {
         scr.prompt();
@@ -484,7 +634,10 @@ fn submit(p: &Profile, look: &Look, scr: &Screen, text: &str, seen: &mut HashSet
     }
     let (cmd, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
     let send = |text: &str, files: Vec<String>| -> Result<()> {
-        let v = ipc::call(p, json!({"op": "send", "text": text, "files": files, "reply_to": ""}))?;
+        let v = ipc::call(
+            p,
+            json!({"op": "send", "text": text, "files": files, "reply_to": ""}),
+        )?;
         scr.say(&look.line(profile::now_secs(), "you", "32", text, &files));
         if v["sent"] != true {
             scr.say(&look.note("not connected right now: it goes as soon as the link is back"));
@@ -502,8 +655,14 @@ fn submit(p: &Profile, look: &Look, scr: &Screen, text: &str, seen: &mut HashSet
             }
         }
         "/file" => {
-            let (path, caption) = rest.trim().split_once(char::is_whitespace).unwrap_or((rest.trim(), ""));
-            let path = path.strip_prefix("~/").and_then(|r| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(r))).unwrap_or_else(|| path.into());
+            let (path, caption) = rest
+                .trim()
+                .split_once(char::is_whitespace)
+                .unwrap_or((rest.trim(), ""));
+            let path = path
+                .strip_prefix("~/")
+                .and_then(|r| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(r)))
+                .unwrap_or_else(|| path.into());
             match std::fs::canonicalize(&path) {
                 Ok(f) if f.is_file() => {
                     if let Err(e) = send(caption.trim(), vec![f.display().to_string()]) {
@@ -514,7 +673,9 @@ fn submit(p: &Profile, look: &Look, scr: &Screen, text: &str, seen: &mut HashSet
                 Err(e) => scr.say(&look.note(&format!("{}: {e}", path.display()))),
             }
         }
-        c if c.starts_with('/') && !c[1..].contains('/') => scr.say(&look.note(&format!("{c}: no such command; /help lists them"))),
+        c if c.starts_with('/') && !c[1..].contains('/') => {
+            scr.say(&look.note(&format!("{c}: no such command; /help lists them")))
+        }
         _ => {
             if let Err(e) = send(text, vec![]) {
                 scr.say(&look.note(&format!("not sent: {e:#}")));
@@ -532,9 +693,20 @@ pub fn run(a: &Args, url: Option<&str>) -> Result<()> {
     ipc::ensure(&p)?;
     approved(a, &mut p)?;
 
-    let look = Look { colour: tty && cfg!(unix) && std::env::var_os("NO_COLOR").is_none() };
-    println!("{}", look.paint("1", &format!("{} ({}) — you are {}", p.name, p.url, p.identity)));
-    println!("{}", look.paint("2", "Enter sends. /help for commands, Ctrl-C leaves."));
+    let look = Look {
+        colour: tty && cfg!(unix) && std::env::var_os("NO_COLOR").is_none(),
+    };
+    println!(
+        "{}",
+        look.paint(
+            "1",
+            &format!("{} ({}) — you are {}", p.name, p.url, p.identity)
+        )
+    );
+    println!(
+        "{}",
+        look.paint("2", "Enter sends. /help for commands, Ctrl-C leaves.")
+    );
 
     #[cfg(unix)]
     let raw_mode = if tty { RawMode::on() } else { None };
@@ -542,16 +714,23 @@ pub fn run(a: &Args, url: Option<&str>) -> Result<()> {
     let raw = raw_mode.is_some();
     #[cfg(not(unix))]
     let raw = false;
-    let mut scr = Screen { raw, line: String::new() };
+    let mut scr = Screen {
+        raw,
+        line: String::new(),
+    };
 
     // the last of the conversation, then whatever came while away (minus what history showed)
     let mut seen = HashSet::new();
-    let mut online = ipc::call(&p, json!({"op": "status"})).map(|s| s["online"] == true).unwrap_or(false);
+    let mut online = ipc::call(&p, json!({"op": "status"}))
+        .map(|s| s["online"] == true)
+        .unwrap_or(false);
     if !online {
         // the link takes a moment after the daemon starts
         for _ in 0..25 {
             std::thread::sleep(Duration::from_millis(200));
-            online = ipc::call(&p, json!({"op": "status"})).map(|s| s["online"] == true).unwrap_or(false);
+            online = ipc::call(&p, json!({"op": "status"}))
+                .map(|s| s["online"] == true)
+                .unwrap_or(false);
             if online {
                 break;
             }
@@ -628,11 +807,18 @@ pub fn run(a: &Args, url: Option<&str>) -> Result<()> {
         match ev {
             Ev::Msgs(msgs) => {
                 failing = false;
-                for m in msgs.iter().filter(|m| !seen.contains(m["id"].as_str().unwrap_or(""))) {
+                for m in msgs
+                    .iter()
+                    .filter(|m| !seen.contains(m["id"].as_str().unwrap_or("")))
+                {
                     scr.say(&look.entry(m));
                 }
             }
-            Ev::Online(on) => scr.say(&look.note(if on { "connected again" } else { "the link is down; trying to get it back (what you write waits)" })),
+            Ev::Online(on) => scr.say(&look.note(if on {
+                "connected again"
+            } else {
+                "the link is down; trying to get it back (what you write waits)"
+            })),
             Ev::Fail(e) => {
                 if !failing {
                     failing = true;
@@ -678,19 +864,38 @@ mod tests {
     #[test]
     fn addresses_take_a_host_a_port_or_a_full_url() {
         assert_eq!(address("192.168.1.20").unwrap(), "https://192.168.1.20");
-        assert_eq!(address(" bia.example.com:8443/ ").unwrap(), "https://bia.example.com:8443");
-        assert_eq!(address("https://bia.example.com:443/").unwrap(), "https://bia.example.com");
+        assert_eq!(
+            address(" bia.example.com:8443/ ").unwrap(),
+            "https://bia.example.com:8443"
+        );
+        assert_eq!(
+            address("https://bia.example.com:443/").unwrap(),
+            "https://bia.example.com"
+        );
         assert_eq!(address("[::1]:8443").unwrap(), "https://[::1]:8443");
-        assert!(address("http://bia.example.com").is_err() && address("").is_err() && address("host:port").is_err());
+        assert!(
+            address("http://bia.example.com").is_err()
+                && address("").is_err()
+                && address("host:port").is_err()
+        );
     }
 
     #[test]
     fn what_bia_says_cannot_drive_the_terminal() {
-        assert_eq!(clean("hi\x1b[2J\x1b]0;x\x07 there\r\nline\ttwo\u{202e}"), "hi[2J]0;x there\nline two");
+        assert_eq!(
+            clean("hi\x1b[2J\x1b]0;x\x07 there\r\nline\ttwo\u{202e}"),
+            "hi[2J]0;x there\nline two"
+        );
         let look = Look { colour: false };
         let l = look.line(0, "bia", "1", "one\ntwo", &["/tmp/a.png".into()]);
-        assert!(l.ends_with("bia  one\n           two\n           [file] /tmp/a.png"), "{l:?}");
-        assert_eq!(look.entry(&json!({"kind": "note", "text": "[bridge] moved"})), "      [bridge] moved");
+        assert!(
+            l.ends_with("bia  one\n           two\n           [file] /tmp/a.png"),
+            "{l:?}"
+        );
+        assert_eq!(
+            look.entry(&json!({"kind": "note", "text": "[bridge] moved"})),
+            "      [bridge] moved"
+        );
     }
 
     #[test]
@@ -711,7 +916,10 @@ mod tests {
         assert_eq!(line, "hello worldé ж");
         typed(&mut line, &mut hold, b"\x17\x17");
         assert_eq!(line, "hello ");
-        assert_eq!(typed(&mut line, &mut hold, b"you\rnext"), [Key::Submit("hello you".into()), Key::Redraw]);
+        assert_eq!(
+            typed(&mut line, &mut hold, b"you\rnext"),
+            [Key::Submit("hello you".into()), Key::Redraw]
+        );
         assert_eq!(line, "next");
         // Ctrl-D leaves only an empty line, Ctrl-U empties it, Ctrl-C always leaves
         assert_eq!(typed(&mut line, &mut hold, b"\x04"), [Key::Redraw]);
@@ -723,10 +931,16 @@ mod tests {
 
     #[test]
     fn a_long_line_shows_its_end() {
-        let s = Screen { raw: true, line: "abcdefghij".into() };
+        let s = Screen {
+            raw: true,
+            line: "abcdefghij".into(),
+        };
         assert_eq!(s.visible(20), "abcdefghij");
         assert_eq!(s.visible(4), "…ghij");
-        let s = Screen { raw: true, line: "aжжж".into() };
+        let s = Screen {
+            raw: true,
+            line: "aжжж".into(),
+        };
         assert_eq!(s.visible(4), "…жж");
     }
 }

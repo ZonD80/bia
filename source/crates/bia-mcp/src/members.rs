@@ -21,7 +21,10 @@ pub struct From {
 
 impl From {
     pub fn new(sender: impl Into<String>, group: bool) -> From {
-        From { sender: sender.into(), group }
+        From {
+            sender: sender.into(),
+            group,
+        }
     }
 }
 
@@ -46,7 +49,13 @@ pub struct Snapshot {
 impl Snapshot {
     /// A snapshot from a listed set: bia's own id is left out; more than [`MAX_LISTED`]
     /// people (or `count` above it) make it partial.
-    pub fn new(channel: &str, title: &str, mut members: Vec<Member>, me: &str, count: usize) -> Snapshot {
+    pub fn new(
+        channel: &str,
+        title: &str,
+        mut members: Vec<Member>,
+        me: &str,
+        count: usize,
+    ) -> Snapshot {
         members.retain(|m| !m.id.is_empty() && m.id != me);
         members.dedup_by(|a, b| a.id == b.id);
         let count = count.max(members.len());
@@ -54,7 +63,13 @@ impl Snapshot {
         if members.len() > MAX_LISTED {
             members.truncate(MAX_LISTED);
         }
-        Snapshot { channel: channel.into(), title: title.into(), members, count, complete }
+        Snapshot {
+            channel: channel.into(),
+            title: title.into(),
+            members,
+            count,
+            complete,
+        }
     }
 
     pub fn to_json(&self) -> Value {
@@ -82,10 +97,28 @@ pub struct Change {
 
 impl Change {
     pub fn join(channel: &str, title: &str, id: &str, name: &str, by: &str) -> Change {
-        Change { channel: channel.into(), title: title.into(), op: "join".into(), member: Member { id: id.into(), name: name.into() }, by: by.into() }
+        Change {
+            channel: channel.into(),
+            title: title.into(),
+            op: "join".into(),
+            member: Member {
+                id: id.into(),
+                name: name.into(),
+            },
+            by: by.into(),
+        }
     }
     pub fn leave(channel: &str, title: &str, id: &str, name: &str, by: &str) -> Change {
-        Change { channel: channel.into(), title: title.into(), op: "leave".into(), member: Member { id: id.into(), name: name.into() }, by: by.into() }
+        Change {
+            channel: channel.into(),
+            title: title.into(),
+            op: "leave".into(),
+            member: Member {
+                id: id.into(),
+                name: name.into(),
+            },
+            by: by.into(),
+        }
     }
     pub fn to_json(&self) -> Value {
         let mut v = json!({
@@ -124,7 +157,10 @@ impl Tracker {
     }
     /// Fetch the list again at the group's next message (after a catch-up: joins were missed).
     pub fn forget(&self, channel: &str) {
-        self.sent.lock().unwrap_or_else(|e| e.into_inner()).remove(channel);
+        self.sent
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(channel);
     }
     pub fn forget_all(&self) {
         self.sent.lock().unwrap_or_else(|e| e.into_inner()).clear();
@@ -142,12 +178,21 @@ mod tests {
     use super::*;
 
     fn m(id: &str) -> Member {
-        Member { id: id.into(), name: id.into() }
+        Member {
+            id: id.into(),
+            name: id.into(),
+        }
     }
 
     #[test]
     fn snapshots_leave_bia_out_and_mark_big_groups_partial() {
-        let s = Snapshot::new("telegram:-5", "Family", vec![m("telegram:1"), m("telegram:2"), m("telegram:9")], "telegram:9", 0);
+        let s = Snapshot::new(
+            "telegram:-5",
+            "Family",
+            vec![m("telegram:1"), m("telegram:2"), m("telegram:9")],
+            "telegram:9",
+            0,
+        );
         assert_eq!(s.members.len(), 2);
         assert!(s.complete);
         assert_eq!(s.count, 2);

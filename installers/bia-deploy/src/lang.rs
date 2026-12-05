@@ -62,7 +62,8 @@ pub fn host_default() -> String {
             .ok()
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
     });
-    env.and_then(|v| find(&v)).map_or_else(|| "en".to_string(), |l| l.code)
+    env.and_then(|v| find(&v))
+        .map_or_else(|| "en".to_string(), |l| l.code)
 }
 
 /// The name and gender the owner gives bia in the wizard, carried in `EFI/bia/self.json`;
@@ -80,7 +81,11 @@ impl Persona {
     pub fn new(name: &str, gender: &str) -> anyhow::Result<Persona> {
         let name = name.trim().to_string();
         let gender = gender.trim().to_lowercase();
-        if name.chars().count() > 40 || name.chars().any(|c| c.is_control() || matches!(c, '|' | '·')) {
+        if name.chars().count() > 40
+            || name
+                .chars()
+                .any(|c| c.is_control() || matches!(c, '|' | '·'))
+        {
             anyhow::bail!("bia's name: up to 40 characters, no | or ·");
         }
         if !gender.is_empty() && !GENDERS.contains(&gender.as_str()) {
@@ -120,13 +125,19 @@ mod tests {
         assert_eq!(find("pt-BR").unwrap().code, "pt");
         assert_eq!(find("ru_RU.UTF-8").unwrap().code, "ru");
         assert!(find("xx").is_none());
-        let j: Value = serde_json::from_slice(&self_json(Some("ru"), &Persona::default()).unwrap()).unwrap();
+        let j: Value =
+            serde_json::from_slice(&self_json(Some("ru"), &Persona::default()).unwrap()).unwrap();
         assert_eq!(j, serde_json::json!({"lang": "ru"}));
         assert!(self_json(None, &Persona::default()).is_none());
         let p = Persona::new(" Фред ", "Male").unwrap();
         let j: Value = serde_json::from_slice(&self_json(Some("ru"), &p).unwrap()).unwrap();
-        assert_eq!(j, serde_json::json!({"lang": "ru", "name": "Фред", "gender": "male"}));
-        let j: Value = serde_json::from_slice(&self_json(None, &Persona::new("", "female").unwrap()).unwrap()).unwrap();
+        assert_eq!(
+            j,
+            serde_json::json!({"lang": "ru", "name": "Фред", "gender": "male"})
+        );
+        let j: Value =
+            serde_json::from_slice(&self_json(None, &Persona::new("", "female").unwrap()).unwrap())
+                .unwrap();
         assert_eq!(j, serde_json::json!({"gender": "female"}));
         assert!(Persona::new("a|b", "").is_err());
         assert!(Persona::new("Fred", "robot").is_err());

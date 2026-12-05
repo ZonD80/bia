@@ -15,14 +15,18 @@ use tlspipe::SharedTls;
 
 /// First contact: the bia's CA, checked against `pin` (sha256 hex) when given.
 pub fn fetch_ca(url: &str, pin: Option<&str>) -> Result<(String, String)> {
-    let r = client::request(url, "GET", "/v1/pki/ca", None, ServerTrust::Any, None).with_context(|| format!("reach {url}"))?;
+    let r = client::request(url, "GET", "/v1/pki/ca", None, ServerTrust::Any, None)
+        .with_context(|| format!("reach {url}"))?;
     if r.status != 200 {
         bail!("{url}/v1/pki/ca: HTTP {} (is it a bia?)", r.status);
     }
     let pem = r.text();
     let ders = bia_pki::pem_to_cert_ders(&pem).context("the bia's CA")?;
     let sha = sha256_hex(ders[0].as_ref());
-    if let Some(pin) = pin.map(|p| p.trim().to_ascii_lowercase().replace(':', "")).filter(|p| !p.is_empty()) {
+    if let Some(pin) = pin
+        .map(|p| p.trim().to_ascii_lowercase().replace(':', ""))
+        .filter(|p| !p.is_empty())
+    {
         if pin != sha {
             bail!("{url} has CA fingerprint {sha}, not the expected {pin}; not connecting");
         }
@@ -38,9 +42,21 @@ pub fn request_cert(p: &mut Profile, ca: &str) -> Result<()> {
     std::fs::write(p.path("ca.pem"), ca)?;
     let role = if p.role == "user" { "user" } else { "agent" };
     let body = json!({"identity": p.identity, "role": role, "note": p.note, "csr": csr});
-    let r = client::request(&p.url, "POST", "/v1/pki/requests", Some(&body), ServerTrust::Ca(ca), None)?;
+    let r = client::request(
+        &p.url,
+        "POST",
+        "/v1/pki/requests",
+        Some(&body),
+        ServerTrust::Ca(ca),
+        None,
+    )?;
     if r.status != 202 && r.status != 200 {
-        bail!("{} refused the request: HTTP {} {}", p.url, r.status, r.text().trim());
+        bail!(
+            "{} refused the request: HTTP {} {}",
+            p.url,
+            r.status,
+            r.text().trim()
+        );
     }
     let v = r.json()?;
     p.request = v["id"].as_str().unwrap_or("").to_string();
@@ -53,7 +69,14 @@ pub fn request_cert(p: &mut Profile, ca: &str) -> Result<()> {
 /// seconds to wait before the next check.
 pub fn poll_request(p: &mut Profile) -> Result<u64> {
     let ca = p.read("ca.pem")?;
-    let r = client::request(&p.url, "GET", &format!("/v1/pki/requests/{}", p.request), None, ServerTrust::Ca(&ca), None)?;
+    let r = client::request(
+        &p.url,
+        "GET",
+        &format!("/v1/pki/requests/{}", p.request),
+        None,
+        ServerTrust::Ca(&ca),
+        None,
+    )?;
     if r.status == 404 {
         p.state = "expired".into();
         p.save()?;
@@ -62,7 +85,14 @@ pub fn poll_request(p: &mut Profile) -> Result<u64> {
     let v = r.json()?;
     match v["status"].as_str().unwrap_or("") {
         "approved" | "issued" => {
-            let c = client::request(&p.url, "GET", &format!("/v1/pki/requests/{}/cert", p.request), None, ServerTrust::Ca(&ca), None)?;
+            let c = client::request(
+                &p.url,
+                "GET",
+                &format!("/v1/pki/requests/{}/cert", p.request),
+                None,
+                ServerTrust::Ca(&ca),
+                None,
+            )?;
             if c.status != 200 {
                 bail!("collect the certificate: HTTP {}", c.status);
             }
@@ -92,7 +122,14 @@ pub fn renew(p: &Profile) -> Result<()> {
     let (key, csr) = bia_pki::new_key_csr(&p.identity)?;
     let v = json!({"csr": csr});
     let (ca, cert, oldkey) = p.creds()?;
-    let r = client::request(&p.url, "POST", "/v1/pki/renew", Some(&v), ServerTrust::Ca(&ca), Some((&cert, &oldkey)))?;
+    let r = client::request(
+        &p.url,
+        "POST",
+        "/v1/pki/renew",
+        Some(&v),
+        ServerTrust::Ca(&ca),
+        Some((&cert, &oldkey)),
+    )?;
     if r.status != 200 {
         bail!("renew: HTTP {} {}", r.status, r.text().trim());
     }
@@ -119,7 +156,14 @@ pub fn my_platform() -> &'static str {
 /// The bia's list of bridge builds (`GET /v1/bridge`; public, the CA pinned).
 pub fn bridge_list(p: &Profile) -> Result<Value> {
     let ca = p.read("ca.pem")?;
-    let r = client::request(&p.url, "GET", "/v1/bridge", None, ServerTrust::Ca(&ca), None)?;
+    let r = client::request(
+        &p.url,
+        "GET",
+        "/v1/bridge",
+        None,
+        ServerTrust::Ca(&ca),
+        None,
+    )?;
     if r.status == 404 {
         bail!("{} is an older bia that does not serve bia-bridge", p.url);
     }
@@ -132,7 +176,14 @@ pub fn bridge_list(p: &Profile) -> Result<Value> {
 /// One bridge build from the bia, checked against the sha256 it lists.
 pub fn bridge_download(p: &Profile, file: &str, sha: &str) -> Result<Vec<u8>> {
     let ca = p.read("ca.pem")?;
-    let r = client::request(&p.url, "GET", &format!("/bridge/{}", urlenc(file)), None, ServerTrust::Ca(&ca), None)?;
+    let r = client::request(
+        &p.url,
+        "GET",
+        &format!("/bridge/{}", urlenc(file)),
+        None,
+        ServerTrust::Ca(&ca),
+        None,
+    )?;
     if r.status != 200 {
         bail!("GET /bridge/{file}: HTTP {}", r.status);
     }
@@ -145,7 +196,9 @@ pub fn bridge_download(p: &Profile, file: &str, sha: &str) -> Result<Vec<u8>> {
 pub fn urlenc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
             _ => format!("%{b:02X}"),
         })
         .collect()
@@ -166,7 +219,11 @@ pub fn ws_connect(p: &Profile) -> Result<Ws> {
     let (host, port) = client::split_url(&p.url)?;
     let tls = SharedTls::new(conn, tcp)?;
     let k = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, rnd::<16>());
-    let hosthdr = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
+    let hosthdr = if host.contains(':') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    };
     let mut w = tls.clone();
     write!(
         w,
@@ -185,7 +242,11 @@ pub fn ws_connect(p: &Profile) -> Result<Ws> {
     if !status.contains(" 101 ") {
         bail!("the bia refused the link: {}", status.trim());
     }
-    Ok(Ws { tls, reader, exporter })
+    Ok(Ws {
+        tls,
+        reader,
+        exporter,
+    })
 }
 
 fn rnd<const N: usize>() -> [u8; N] {

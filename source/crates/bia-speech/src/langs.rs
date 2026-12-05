@@ -2,27 +2,105 @@
 //! model passes as `lang` ("ru", "ru-RU", "ru_RU", "Russian").
 
 pub const WHISPER: &[(&str, &str)] = &[
-    ("en", "English"), ("zh", "Chinese"), ("de", "German"), ("es", "Spanish"), ("ru", "Russian"),
-    ("ko", "Korean"), ("fr", "French"), ("ja", "Japanese"), ("pt", "Portuguese"), ("tr", "Turkish"),
-    ("pl", "Polish"), ("ca", "Catalan"), ("nl", "Dutch"), ("ar", "Arabic"), ("sv", "Swedish"),
-    ("it", "Italian"), ("id", "Indonesian"), ("hi", "Hindi"), ("fi", "Finnish"), ("vi", "Vietnamese"),
-    ("he", "Hebrew"), ("uk", "Ukrainian"), ("el", "Greek"), ("ms", "Malay"), ("cs", "Czech"),
-    ("ro", "Romanian"), ("da", "Danish"), ("hu", "Hungarian"), ("ta", "Tamil"), ("no", "Norwegian"),
-    ("th", "Thai"), ("ur", "Urdu"), ("hr", "Croatian"), ("bg", "Bulgarian"), ("lt", "Lithuanian"),
-    ("la", "Latin"), ("mi", "Maori"), ("ml", "Malayalam"), ("cy", "Welsh"), ("sk", "Slovak"),
-    ("te", "Telugu"), ("fa", "Persian"), ("lv", "Latvian"), ("bn", "Bengali"), ("sr", "Serbian"),
-    ("az", "Azerbaijani"), ("sl", "Slovenian"), ("kn", "Kannada"), ("et", "Estonian"),
-    ("mk", "Macedonian"), ("br", "Breton"), ("eu", "Basque"), ("is", "Icelandic"), ("hy", "Armenian"),
-    ("ne", "Nepali"), ("mn", "Mongolian"), ("bs", "Bosnian"), ("kk", "Kazakh"), ("sq", "Albanian"),
-    ("sw", "Swahili"), ("gl", "Galician"), ("mr", "Marathi"), ("pa", "Punjabi"), ("si", "Sinhala"),
-    ("km", "Khmer"), ("sn", "Shona"), ("yo", "Yoruba"), ("so", "Somali"), ("af", "Afrikaans"),
-    ("oc", "Occitan"), ("ka", "Georgian"), ("be", "Belarusian"), ("tg", "Tajik"), ("sd", "Sindhi"),
-    ("gu", "Gujarati"), ("am", "Amharic"), ("yi", "Yiddish"), ("lo", "Lao"), ("uz", "Uzbek"),
-    ("fo", "Faroese"), ("ht", "Haitian Creole"), ("ps", "Pashto"), ("tk", "Turkmen"),
-    ("nn", "Nynorsk"), ("mt", "Maltese"), ("sa", "Sanskrit"), ("lb", "Luxembourgish"),
-    ("my", "Myanmar"), ("bo", "Tibetan"), ("tl", "Tagalog"), ("mg", "Malagasy"), ("as", "Assamese"),
-    ("tt", "Tatar"), ("haw", "Hawaiian"), ("ln", "Lingala"), ("ha", "Hausa"), ("ba", "Bashkir"),
-    ("jw", "Javanese"), ("su", "Sundanese"),
+    ("en", "English"),
+    ("zh", "Chinese"),
+    ("de", "German"),
+    ("es", "Spanish"),
+    ("ru", "Russian"),
+    ("ko", "Korean"),
+    ("fr", "French"),
+    ("ja", "Japanese"),
+    ("pt", "Portuguese"),
+    ("tr", "Turkish"),
+    ("pl", "Polish"),
+    ("ca", "Catalan"),
+    ("nl", "Dutch"),
+    ("ar", "Arabic"),
+    ("sv", "Swedish"),
+    ("it", "Italian"),
+    ("id", "Indonesian"),
+    ("hi", "Hindi"),
+    ("fi", "Finnish"),
+    ("vi", "Vietnamese"),
+    ("he", "Hebrew"),
+    ("uk", "Ukrainian"),
+    ("el", "Greek"),
+    ("ms", "Malay"),
+    ("cs", "Czech"),
+    ("ro", "Romanian"),
+    ("da", "Danish"),
+    ("hu", "Hungarian"),
+    ("ta", "Tamil"),
+    ("no", "Norwegian"),
+    ("th", "Thai"),
+    ("ur", "Urdu"),
+    ("hr", "Croatian"),
+    ("bg", "Bulgarian"),
+    ("lt", "Lithuanian"),
+    ("la", "Latin"),
+    ("mi", "Maori"),
+    ("ml", "Malayalam"),
+    ("cy", "Welsh"),
+    ("sk", "Slovak"),
+    ("te", "Telugu"),
+    ("fa", "Persian"),
+    ("lv", "Latvian"),
+    ("bn", "Bengali"),
+    ("sr", "Serbian"),
+    ("az", "Azerbaijani"),
+    ("sl", "Slovenian"),
+    ("kn", "Kannada"),
+    ("et", "Estonian"),
+    ("mk", "Macedonian"),
+    ("br", "Breton"),
+    ("eu", "Basque"),
+    ("is", "Icelandic"),
+    ("hy", "Armenian"),
+    ("ne", "Nepali"),
+    ("mn", "Mongolian"),
+    ("bs", "Bosnian"),
+    ("kk", "Kazakh"),
+    ("sq", "Albanian"),
+    ("sw", "Swahili"),
+    ("gl", "Galician"),
+    ("mr", "Marathi"),
+    ("pa", "Punjabi"),
+    ("si", "Sinhala"),
+    ("km", "Khmer"),
+    ("sn", "Shona"),
+    ("yo", "Yoruba"),
+    ("so", "Somali"),
+    ("af", "Afrikaans"),
+    ("oc", "Occitan"),
+    ("ka", "Georgian"),
+    ("be", "Belarusian"),
+    ("tg", "Tajik"),
+    ("sd", "Sindhi"),
+    ("gu", "Gujarati"),
+    ("am", "Amharic"),
+    ("yi", "Yiddish"),
+    ("lo", "Lao"),
+    ("uz", "Uzbek"),
+    ("fo", "Faroese"),
+    ("ht", "Haitian Creole"),
+    ("ps", "Pashto"),
+    ("tk", "Turkmen"),
+    ("nn", "Nynorsk"),
+    ("mt", "Maltese"),
+    ("sa", "Sanskrit"),
+    ("lb", "Luxembourgish"),
+    ("my", "Myanmar"),
+    ("bo", "Tibetan"),
+    ("tl", "Tagalog"),
+    ("mg", "Malagasy"),
+    ("as", "Assamese"),
+    ("tt", "Tatar"),
+    ("haw", "Hawaiian"),
+    ("ln", "Lingala"),
+    ("ha", "Hausa"),
+    ("ba", "Bashkir"),
+    ("jw", "Javanese"),
+    ("su", "Sundanese"),
 ];
 
 const EXTRA: &[(&str, &str)] = &[("ku", "Kurdish")];
@@ -66,13 +144,19 @@ pub fn parse(input: &str) -> Option<Lang> {
     let lower = base.to_ascii_lowercase();
     let known = |c: &str| WHISPER.iter().chain(EXTRA).any(|(k, _)| *k == c);
     if known(&lower) {
-        return Some(Lang { code: lower, region });
+        return Some(Lang {
+            code: lower,
+            region,
+        });
     }
     WHISPER
         .iter()
         .chain(EXTRA)
         .find(|(_, n)| n.eq_ignore_ascii_case(s))
-        .map(|(c, _)| Lang { code: c.to_string(), region: None })
+        .map(|(c, _)| Lang {
+            code: c.to_string(),
+            region: None,
+        })
 }
 
 /// A piece of text to speak in one language.
@@ -96,7 +180,10 @@ pub fn spans(text: &str, base: &str) -> Result<Vec<Span>, String> {
                 last.text.push(' ');
                 last.text.push_str(t);
             }
-            _ => out.push(Span { lang: lang.to_string(), text: t.to_string() }),
+            _ => out.push(Span {
+                lang: lang.to_string(),
+                text: t.to_string(),
+            }),
         }
     };
     let mut rest = text;
@@ -140,13 +227,28 @@ mod tests {
         assert_eq!(
             s,
             vec![
-                Span { lang: "en".into(), text: "Book it at".into() },
-                Span { lang: "fr".into(), text: "Le Petit Bistro".into() },
-                Span { lang: "en".into(), text: "tomorrow".into() },
+                Span {
+                    lang: "en".into(),
+                    text: "Book it at".into()
+                },
+                Span {
+                    lang: "fr".into(),
+                    text: "Le Petit Bistro".into()
+                },
+                Span {
+                    lang: "en".into(),
+                    text: "tomorrow".into()
+                },
             ]
         );
         let s = spans("<lang=en>hello</lang> world", "en").unwrap();
-        assert_eq!(s, vec![Span { lang: "en".into(), text: "hello world".into() }]);
+        assert_eq!(
+            s,
+            vec![Span {
+                lang: "en".into(),
+                text: "hello world".into()
+            }]
+        );
         assert!(spans("<lang=zz>x</lang>", "en").is_err());
         assert!(spans("<lang=fr>x", "en").is_err());
     }

@@ -101,10 +101,18 @@ impl StoreLock {
         if let Some(d) = p.parent() {
             fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        let f = File::options().create(true).read(true).write(true).open(&p).map_err(|e| format!("lock: {e}"))?;
+        let f = File::options()
+            .create(true)
+            .read(true)
+            .write(true)
+            .open(&p)
+            .map_err(|e| format!("lock: {e}"))?;
         let rc = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) };
         if rc != 0 {
-            return Err(format!("lock passwords.json: {}", std::io::Error::last_os_error()));
+            return Err(format!(
+                "lock passwords.json: {}",
+                std::io::Error::last_os_error()
+            ));
         }
         Ok(StoreLock(f))
     }
@@ -126,9 +134,15 @@ fn load() -> Result<Vec<Entry>, String> {
     let v: Value = match serde_json::from_slice(&bytes) {
         Ok(v) => v,
         // kept aside as .bad-<time>; the last good copy comes back (bia_mcp::statefile)
-        Err(e) => bia_mcp::statefile::read::<Value>(&p).ok_or_else(|| format!("passwords.json: {e}"))?,
+        Err(e) => {
+            bia_mcp::statefile::read::<Value>(&p).ok_or_else(|| format!("passwords.json: {e}"))?
+        }
     };
-    let items = v.get("items").and_then(|i| i.as_array()).cloned().unwrap_or_default();
+    let items = v
+        .get("items")
+        .and_then(|i| i.as_array())
+        .cloned()
+        .unwrap_or_default();
     let mut out = Vec::new();
     for item in items {
         if let Ok(e) = serde_json::from_value::<Entry>(item) {
@@ -149,7 +163,12 @@ fn save(items: &[Entry]) -> Result<(), String> {
     {
         let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
         let data = json!({"v": VERSION, "items": items});
-        f.write_all(serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())?.as_slice()).map_err(|e| e.to_string())?;
+        f.write_all(
+            serde_json::to_vec_pretty(&data)
+                .map_err(|e| e.to_string())?
+                .as_slice(),
+        )
+        .map_err(|e| e.to_string())?;
         f.write_all(b"\n").map_err(|e| e.to_string())?;
         f.sync_all().map_err(|e| e.to_string())?;
     }
@@ -157,7 +176,9 @@ fn save(items: &[Entry]) -> Result<(), String> {
     if let Some(files) = p.parent().and_then(Path::parent) {
         own_like_files(&tmp, files);
     }
-    fs::rename(&tmp, &p).or_else(|_| fs::copy(&tmp, &p).map(|_| ())).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &p)
+        .or_else(|_| fs::copy(&tmp, &p).map(|_| ()))
+        .map_err(|e| e.to_string())?;
     let _ = fs::remove_file(&tmp);
     let _ = bia_mcp::statefile::backup(&p);
     unsafe { libc::sync() };
@@ -170,7 +191,13 @@ fn is_uuid(s: &str) -> bool {
         return false;
     }
     let b = s.as_bytes();
-    b[8] == b'-' && b[13] == b'-' && b[18] == b'-' && b[23] == b'-' && s.bytes().enumerate().all(|(i, c)| matches!(i, 8 | 13 | 18 | 23) || c.is_ascii_hexdigit())
+    b[8] == b'-'
+        && b[13] == b'-'
+        && b[18] == b'-'
+        && b[23] == b'-'
+        && s.bytes()
+            .enumerate()
+            .all(|(i, c)| matches!(i, 8 | 13 | 18 | 23) || c.is_ascii_hexdigit())
 }
 
 pub(crate) fn new_uuid() -> Result<String, String> {
@@ -190,7 +217,10 @@ pub fn find<'a>(items: &'a [Entry], key: &str) -> Result<&'a Entry, String> {
         return Err("id or description is required".into());
     }
     if is_uuid(key) {
-        return items.iter().find(|e| e.uuid.eq_ignore_ascii_case(key)).ok_or_else(|| format!("no secret {key}"));
+        return items
+            .iter()
+            .find(|e| e.uuid.eq_ignore_ascii_case(key))
+            .ok_or_else(|| format!("no secret {key}"));
     }
     let exact: Vec<_> = items.iter().filter(|e| e.description == key).collect();
     if exact.len() == 1 {
@@ -199,7 +229,10 @@ pub fn find<'a>(items: &'a [Entry], key: &str) -> Result<&'a Entry, String> {
     if exact.len() > 1 {
         return Err(format!("several secrets named {key:?}; use uuid"));
     }
-    let ci: Vec<_> = items.iter().filter(|e| e.description.eq_ignore_ascii_case(key)).collect();
+    let ci: Vec<_> = items
+        .iter()
+        .filter(|e| e.description.eq_ignore_ascii_case(key))
+        .collect();
     match ci.len() {
         1 => Ok(ci[0]),
         0 => Err(format!("no secret {key:?}")),
@@ -270,10 +303,16 @@ pub fn set(description: &str, kind: &str, value: &str, force: bool) -> Result<St
     let mut items = load()?;
     if let Some(existing) = items.iter().find(|e| e.description == description) {
         if !force {
-            return Err(format!("Secret \"{description}\" already exists. Use force=true to overwrite."));
+            return Err(format!(
+                "Secret \"{description}\" already exists. Use force=true to overwrite."
+            ));
         }
         let uuid = existing.uuid.clone();
-        let keep_count = if existing.kind == "passkey" { existing.sign_count } else { None };
+        let keep_count = if existing.kind == "passkey" {
+            existing.sign_count
+        } else {
+            None
+        };
         items.retain(|e| e.uuid != uuid);
         let mut entry = build_entry(uuid, description, kind, value)?;
         if entry.kind == "passkey" {
@@ -293,7 +332,11 @@ pub fn set(description: &str, kind: &str, value: &str, force: bool) -> Result<St
 fn build_entry(uuid: String, description: &str, kind: &str, value: &str) -> Result<Entry, String> {
     let mut kind = kind.trim().to_ascii_lowercase();
     if kind.is_empty() {
-        kind = if value.starts_with("otpauth://") { String::new() } else { "string".into() };
+        kind = if value.starts_with("otpauth://") {
+            String::new()
+        } else {
+            "string".into()
+        };
     }
     if value.starts_with("otpauth://") {
         let p = otp::parse_otpauth(value)?;
@@ -337,8 +380,16 @@ fn entry_from_otp(uuid: String, description: &str, p: OtpParams) -> Entry {
         period: if p.hotp { None } else { Some(p.period) },
         algorithm: Some(p.algorithm.as_str().into()),
         counter: if p.hotp { Some(p.counter) } else { None },
-        issuer: if p.issuer.is_empty() { None } else { Some(p.issuer) },
-        account: if p.account.is_empty() { None } else { Some(p.account) },
+        issuer: if p.issuer.is_empty() {
+            None
+        } else {
+            Some(p.issuer)
+        },
+        account: if p.account.is_empty() {
+            None
+        } else {
+            Some(p.account)
+        },
         rp_id: None,
         user_name: None,
         user_id: None,
@@ -357,7 +408,15 @@ pub fn delete(key: &str) -> Result<String, String> {
     Ok(format!("removed {uuid}"))
 }
 
-pub fn passkey_create(description: &str, rp_id: &str, user_name: &str, user_id: Option<&str>, challenge: Option<&str>, origin: Option<&str>, force: bool) -> Result<String, String> {
+pub fn passkey_create(
+    description: &str,
+    rp_id: &str,
+    user_name: &str,
+    user_id: Option<&str>,
+    challenge: Option<&str>,
+    origin: Option<&str>,
+    force: bool,
+) -> Result<String, String> {
     let ch = match challenge {
         Some(s) if !s.trim().is_empty() => Some(passkey::decode_challenge(s)?),
         _ => None,
@@ -365,7 +424,15 @@ pub fn passkey_create(description: &str, rp_id: &str, user_name: &str, user_id: 
     passkey_create_with(description, rp_id, user_name, user_id, ch, origin, force)
 }
 
-fn passkey_create_with(description: &str, rp_id: &str, user_name: &str, user_id: Option<&str>, challenge: Option<Vec<u8>>, origin: Option<&str>, force: bool) -> Result<String, String> {
+fn passkey_create_with(
+    description: &str,
+    rp_id: &str,
+    user_name: &str,
+    user_id: Option<&str>,
+    challenge: Option<Vec<u8>>,
+    origin: Option<&str>,
+    force: bool,
+) -> Result<String, String> {
     let _lock = StoreLock::acquire()?;
     let description = description.trim();
     let rp_id = rp_id.trim();
@@ -375,11 +442,17 @@ fn passkey_create_with(description: &str, rp_id: &str, user_name: &str, user_id:
     if rp_id.is_empty() {
         return Err("rp_id is required (the site hostname, e.g. github.com)".into());
     }
-    let user_name = if user_name.trim().is_empty() { "bia" } else { user_name.trim() };
+    let user_name = if user_name.trim().is_empty() {
+        "bia"
+    } else {
+        user_name.trim()
+    };
     let mut items = load()?;
     if let Some(existing) = items.iter().find(|e| e.description == description) {
         if !force {
-            return Err(format!("Secret \"{description}\" already exists. Use force=true to overwrite."));
+            return Err(format!(
+                "Secret \"{description}\" already exists. Use force=true to overwrite."
+            ));
         }
         let uuid = existing.uuid.clone();
         items.retain(|e| e.uuid != uuid);
@@ -388,9 +461,14 @@ fn passkey_create_with(description: &str, rp_id: &str, user_name: &str, user_id:
         Some(c) => c,
         None => passkey::random_bytes(32)?,
     };
-    let origin = origin.filter(|s| !s.trim().is_empty()).map(|s| s.trim().to_string()).unwrap_or_else(|| passkey::default_origin(rp_id));
+    let origin = origin
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| passkey::default_origin(rp_id));
     let uid = match user_id {
-        Some(s) if !s.trim().is_empty() => Some(crate::b64url_decode(s).unwrap_or_else(|_| s.as_bytes().to_vec())),
+        Some(s) if !s.trim().is_empty() => {
+            Some(crate::b64url_decode(s).unwrap_or_else(|_| s.as_bytes().to_vec()))
+        }
         _ => None,
     };
     let created = passkey::create(rp_id, user_name, uid.as_deref(), &ch, &origin)?;
@@ -436,11 +514,21 @@ fn passkey_create_with(description: &str, rp_id: &str, user_name: &str, user_id:
     .to_string())
 }
 
-pub fn passkey_assert(key: &str, challenge: &str, origin: Option<&str>, rp_id: Option<&str>) -> Result<String, String> {
+pub fn passkey_assert(
+    key: &str,
+    challenge: &str,
+    origin: Option<&str>,
+    rp_id: Option<&str>,
+) -> Result<String, String> {
     passkey_assert_with(key, &passkey::decode_challenge(challenge)?, origin, rp_id)
 }
 
-fn passkey_assert_with(key: &str, ch: &[u8], origin: Option<&str>, rp_id: Option<&str>) -> Result<String, String> {
+fn passkey_assert_with(
+    key: &str,
+    ch: &[u8],
+    origin: Option<&str>,
+    rp_id: Option<&str>,
+) -> Result<String, String> {
     let _lock = StoreLock::acquire()?;
     let mut items = load()?;
     let idx = {
@@ -456,7 +544,10 @@ fn passkey_assert_with(key: &str, ch: &[u8], origin: Option<&str>, rp_id: Option
         .or_else(|| items[idx].rp_id.clone())
         .filter(|s| !s.is_empty())
         .ok_or_else(|| "rp_id missing on this passkey".to_string())?;
-    let origin = origin.filter(|s| !s.trim().is_empty()).map(|s| s.trim().to_string()).unwrap_or_else(|| passkey::default_origin(&rp));
+    let origin = origin
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| passkey::default_origin(&rp));
     let priv_bytes = crate::b64_decode(&items[idx].value)?;
     let next = items[idx].sign_count.unwrap_or(0).saturating_add(1);
     let assertion = passkey::assert(&priv_bytes, &rp, next, ch, &origin)?;
@@ -477,9 +568,15 @@ fn passkey_assert_with(key: &str, ch: &[u8], origin: Option<&str>, rp_id: Option
 }
 
 fn upsert(items: &mut Vec<Entry>, mut entry: Entry, force: bool) -> Result<Entry, String> {
-    if let Some(i) = items.iter().position(|e| e.description == entry.description) {
+    if let Some(i) = items
+        .iter()
+        .position(|e| e.description == entry.description)
+    {
         if !force {
-            return Err(format!("Secret \"{}\" already exists. Use force=true to overwrite.", entry.description));
+            return Err(format!(
+                "Secret \"{}\" already exists. Use force=true to overwrite.",
+                entry.description
+            ));
         }
         entry.uuid = items[i].uuid.clone();
         if entry.kind == "passkey" {
@@ -525,7 +622,10 @@ pub fn import_bytes(bytes: &[u8], force: bool) -> Result<String, String> {
     let v = crate::onep::parse_json_bytes(bytes)?;
     let found = crate::onep::collect_items(&v);
     if found.is_empty() {
-        return Err("no credentials found (need 1Password CSV, or legacy 1Password unencrypted JSON)".into());
+        return Err(
+            "no credentials found (need 1Password CSV, or legacy 1Password unencrypted JSON)"
+                .into(),
+        );
     }
     for item in found {
         match crate::onep::entries_from_item(&item, &mut notes) {
@@ -554,7 +654,11 @@ pub fn import_bytes(bytes: &[u8], force: bool) -> Result<String, String> {
 pub fn import_path(rel: &str, force: bool) -> Result<String, String> {
     let files = std::env::var("BIA_FILES").unwrap_or_else(|_| "/home/bia/files".into());
     let p = std::path::Path::new(rel);
-    let abs = if p.is_absolute() { p.to_path_buf() } else { std::path::PathBuf::from(files).join(rel.trim_start_matches('/')) };
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::path::PathBuf::from(files).join(rel.trim_start_matches('/'))
+    };
     let bytes = fs::read(&abs).map_err(|e| format!("{}: {e}", abs.display()))?;
     import_bytes(&bytes, force)
 }
@@ -591,7 +695,8 @@ pub fn export_path(id: &str, rel: &str) -> Result<String, String> {
         fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     }
     let mut f = File::create(&abs).map_err(|e| format!("{}: {e}", abs.display()))?;
-    f.write_all(bytes).map_err(|e| format!("{}: {e}", abs.display()))?;
+    f.write_all(bytes)
+        .map_err(|e| format!("{}: {e}", abs.display()))?;
     let _ = f.set_permissions(std::fs::Permissions::from_mode(0o600));
     own_like_files(&abs, Path::new(&files));
     Ok(json!({
@@ -631,8 +736,17 @@ fn group_title_public(e: &Entry) -> String {
 }
 
 fn origin_ok(origin: &str, rp_id: &str) -> Result<(), String> {
-    let rest = origin.trim().trim_start_matches("https://").trim_start_matches("http://");
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("").split(':').next().unwrap_or("");
+    let rest = origin
+        .trim()
+        .trim_start_matches("https://")
+        .trim_start_matches("http://");
+    let host = rest
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("");
     if host.is_empty() {
         return Err("origin is missing a host".into());
     }
@@ -664,11 +778,22 @@ fn same_credential(stored: Option<&str>, wanted: &str) -> bool {
 
 /// Registration from the Chrome extension. Stores a new passkey and returns the create response fields.
 /// Errors start with the DOMException name the page should see.
-pub fn passkey_ceremony_create(rp_id: &str, origin: &str, challenge: &str, user_name: &str, user_id: Option<&str>, exclude: &[String]) -> Result<String, String> {
+pub fn passkey_ceremony_create(
+    rp_id: &str,
+    origin: &str,
+    challenge: &str,
+    user_name: &str,
+    user_id: Option<&str>,
+    exclude: &[String],
+) -> Result<String, String> {
     passkey_ceremony_check_create(rp_id, origin, challenge, exclude)?;
     let rp_id = rp_id.trim();
     let ch = ceremony_challenge(challenge)?;
-    let user_name = if user_name.trim().is_empty() { "bia" } else { user_name.trim() };
+    let user_name = if user_name.trim().is_empty() {
+        "bia"
+    } else {
+        user_name.trim()
+    };
     let description = {
         let _lock = StoreLock::acquire()?;
         let items = load()?;
@@ -689,11 +814,24 @@ pub fn passkey_ceremony_create(rp_id: &str, origin: &str, challenge: &str, user_
             }
         }
     };
-    passkey_create_with(&description, rp_id, user_name, user_id, Some(ch), Some(origin), false)
+    passkey_create_with(
+        &description,
+        rp_id,
+        user_name,
+        user_id,
+        Some(ch),
+        Some(origin),
+        false,
+    )
 }
 
 /// Would this registration be refused anyway? Asked before anyone is bothered to approve it.
-pub fn passkey_ceremony_check_create(rp_id: &str, origin: &str, challenge: &str, exclude: &[String]) -> Result<(), String> {
+pub fn passkey_ceremony_check_create(
+    rp_id: &str,
+    origin: &str,
+    challenge: &str,
+    exclude: &[String],
+) -> Result<(), String> {
     let rp_id = rp_id.trim();
     if rp_id.is_empty() {
         return Err("SecurityError: rp_id is required".into());
@@ -705,28 +843,48 @@ pub fn passkey_ceremony_check_create(rp_id: &str, origin: &str, challenge: &str,
     let excluded = items.iter().any(|e| {
         e.kind == "passkey"
             && e.rp_id.as_deref().unwrap_or("").eq_ignore_ascii_case(rp_id)
-            && exclude.iter().any(|id| same_credential(e.credential_id.as_deref(), id))
+            && exclude
+                .iter()
+                .any(|id| same_credential(e.credential_id.as_deref(), id))
     });
     if excluded {
-        return Err(format!("InvalidStateError: a passkey for {rp_id} is already registered with this account"));
+        return Err(format!(
+            "InvalidStateError: a passkey for {rp_id} is already registered with this account"
+        ));
     }
     Ok(())
 }
 
 /// Names of the stored passkeys this login could use; an error when it could use none.
-pub fn passkey_ceremony_names(rp_id: &str, origin: &str, challenge: &str, allow: &[String]) -> Result<Vec<String>, String> {
+pub fn passkey_ceremony_names(
+    rp_id: &str,
+    origin: &str,
+    challenge: &str,
+    allow: &[String],
+) -> Result<Vec<String>, String> {
     let rp_id = rp_id.trim();
     if rp_id.is_empty() {
         return Err("SecurityError: rp_id is required".into());
     }
     origin_ok(origin, rp_id).map_err(|e| format!("SecurityError: {e}"))?;
     ceremony_challenge(challenge)?;
-    let allow: Vec<String> = allow.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+    let allow: Vec<String> = allow
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
     let _lock = StoreLock::acquire()?;
     let names: Vec<String> = load()?
         .iter()
-        .filter(|e| e.kind == "passkey" && e.rp_id.as_deref().unwrap_or("").eq_ignore_ascii_case(rp_id))
-        .filter(|e| allow.is_empty() || allow.iter().any(|id| same_credential(e.credential_id.as_deref(), id)))
+        .filter(|e| {
+            e.kind == "passkey" && e.rp_id.as_deref().unwrap_or("").eq_ignore_ascii_case(rp_id)
+        })
+        .filter(|e| {
+            allow.is_empty()
+                || allow
+                    .iter()
+                    .any(|id| same_credential(e.credential_id.as_deref(), id))
+        })
         .map(|e| e.description.clone())
         .collect();
     if names.is_empty() {
@@ -736,14 +894,29 @@ pub fn passkey_ceremony_names(rp_id: &str, origin: &str, challenge: &str, allow:
 }
 
 /// Login from the Chrome extension, once approved. `pick` names the passkey when several fit.
-pub fn passkey_ceremony_get(rp_id: &str, origin: &str, challenge: &str, allow: &[String], pick: Option<&str>) -> Result<String, String> {
+pub fn passkey_ceremony_get(
+    rp_id: &str,
+    origin: &str,
+    challenge: &str,
+    allow: &[String],
+    pick: Option<&str>,
+) -> Result<String, String> {
     let rp_id = rp_id.trim();
     let names = passkey_ceremony_names(rp_id, origin, challenge, allow)?;
     let name = match pick {
         Some(p) if names.iter().any(|n| n == p) => p.to_string(),
-        Some(p) => return Err(format!("NotAllowedError: {p} is not a passkey for this request")),
+        Some(p) => {
+            return Err(format!(
+                "NotAllowedError: {p} is not a passkey for this request"
+            ))
+        }
         None if names.len() == 1 => names[0].clone(),
-        None => return Err(format!("NotAllowedError: several passkeys for {rp_id}: {}", names.join(", "))),
+        None => {
+            return Err(format!(
+                "NotAllowedError: several passkeys for {rp_id}: {}",
+                names.join(", ")
+            ))
+        }
     };
     let ch = ceremony_challenge(challenge)?;
     let key = {
@@ -771,39 +944,91 @@ mod tests {
         let origin = "https://login.example.com";
         let challenge = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"; // hex-looking bytes, base64url text
 
-        assert!(passkey_ceremony_create("example.com", "https://evil.test", challenge, "ann", None, &[]).unwrap_err().starts_with("SecurityError:"));
-        let created: Value = serde_json::from_str(&passkey_ceremony_create("example.com", origin, challenge, "ann", Some("dXNlcjE"), &[]).unwrap()).unwrap();
+        assert!(passkey_ceremony_create(
+            "example.com",
+            "https://evil.test",
+            challenge,
+            "ann",
+            None,
+            &[]
+        )
+        .unwrap_err()
+        .starts_with("SecurityError:"));
+        let created: Value = serde_json::from_str(
+            &passkey_ceremony_create(
+                "example.com",
+                origin,
+                challenge,
+                "ann",
+                Some("dXNlcjE"),
+                &[],
+            )
+            .unwrap(),
+        )
+        .unwrap();
         let cred = created["credential_id"].as_str().unwrap().to_string();
-        let cdj: Value = serde_json::from_slice(&crate::b64url_decode(created["clientDataJSON"].as_str().unwrap()).unwrap()).unwrap();
+        let cdj: Value = serde_json::from_slice(
+            &crate::b64url_decode(created["clientDataJSON"].as_str().unwrap()).unwrap(),
+        )
+        .unwrap();
         assert_eq!(cdj["challenge"], challenge);
         assert_eq!(cdj["origin"], origin);
         assert_eq!(cdj["type"], "webauthn.create");
         assert_eq!(cdj["crossOrigin"], false);
         assert_eq!(created["publicKeyAlgorithm"], -7);
 
-        let auth_data = crate::b64url_decode(created["authenticatorData"].as_str().unwrap()).unwrap();
+        let auth_data =
+            crate::b64url_decode(created["authenticatorData"].as_str().unwrap()).unwrap();
         let att = crate::b64url_decode(created["attestationObject"].as_str().unwrap()).unwrap();
         let embedded = auth_data_in_attestation(&att);
-        assert_eq!(auth_data, embedded, "authenticatorData must be the authData inside the attestation object");
-        assert_eq!(&auth_data[..32], sha2::Sha256::digest(b"example.com").as_slice());
+        assert_eq!(
+            auth_data, embedded,
+            "authenticatorData must be the authData inside the attestation object"
+        );
+        assert_eq!(
+            &auth_data[..32],
+            sha2::Sha256::digest(b"example.com").as_slice()
+        );
         assert_eq!(auth_data[32], 0x45, "UP|UV|AT");
         assert_eq!(&auth_data[33..37], &[0, 0, 0, 0]);
         let spki = crate::b64url_decode(created["publicKey"].as_str().unwrap()).unwrap();
         assert_eq!(spki.len(), 91);
-        assert_eq!(&spki[..27], &[
-            0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce,
-            0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04,
-        ]);
+        assert_eq!(
+            &spki[..27],
+            &[
+                0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06,
+                0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04,
+            ]
+        );
         let cose = cose_key_in_auth_data(&auth_data);
         let x_at = cose.len() - 67;
-        assert_eq!(&spki[27..59], &cose[x_at..x_at + 32], "SPKI x must match the COSE key");
-        assert_eq!(&spki[59..], &cose[cose.len() - 32..], "SPKI y must match the COSE key");
+        assert_eq!(
+            &spki[27..59],
+            &cose[x_at..x_at + 32],
+            "SPKI x must match the COSE key"
+        );
+        assert_eq!(
+            &spki[59..],
+            &cose[cose.len() - 32..],
+            "SPKI y must match the COSE key"
+        );
 
         // Same id with padding still counts as registered.
-        let err = passkey_ceremony_create("example.com", origin, challenge, "ann", None, &[format!("{cred}=")]).unwrap_err();
+        let err = passkey_ceremony_create(
+            "example.com",
+            origin,
+            challenge,
+            "ann",
+            None,
+            &[format!("{cred}=")],
+        )
+        .unwrap_err();
         assert!(err.starts_with("InvalidStateError:"), "{err}");
 
-        let got: Value = serde_json::from_str(&passkey_ceremony_get("example.com", origin, challenge, &[cred.clone()], None).unwrap()).unwrap();
+        let got: Value = serde_json::from_str(
+            &passkey_ceremony_get("example.com", origin, challenge, &[cred.clone()], None).unwrap(),
+        )
+        .unwrap();
         assert_eq!(got["userHandle"], "dXNlcjE");
         let auth = crate::b64url_decode(got["authenticatorData"].as_str().unwrap()).unwrap();
         let cdj_bytes = crate::b64url_decode(got["clientDataJSON"].as_str().unwrap()).unwrap();
@@ -816,7 +1041,9 @@ mod tests {
         assert_eq!(auth[32], 0x05, "UP|UV, no attested credential data");
         assert_eq!(&auth[..32], sha2::Sha256::digest(b"example.com").as_slice());
         assert_eq!(&auth[33..37], &[0, 0, 0, 1]);
-        let sig = Signature::from_der(&crate::b64url_decode(got["signature"].as_str().unwrap()).unwrap()).unwrap();
+        let sig =
+            Signature::from_der(&crate::b64url_decode(got["signature"].as_str().unwrap()).unwrap())
+                .unwrap();
         let items = load().unwrap();
         let priv_bytes = crate::b64_decode(&items[0].value).unwrap();
         let vk = VerifyingKey::from(&p256::ecdsa::SigningKey::from_slice(&priv_bytes).unwrap());
@@ -824,7 +1051,11 @@ mod tests {
         msg.extend_from_slice(&sha2::Sha256::digest(&cdj_bytes));
         vk.verify(&msg, &sig).unwrap();
 
-        assert!(passkey_ceremony_get("other.com", "https://other.com", challenge, &[], None).unwrap_err().starts_with("NotAllowedError:"));
+        assert!(
+            passkey_ceremony_get("other.com", "https://other.com", challenge, &[], None)
+                .unwrap_err()
+                .starts_with("NotAllowedError:")
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -832,7 +1063,10 @@ mod tests {
         let k = key.as_bytes();
         let mut needle = vec![0x60 | k.len() as u8];
         needle.extend_from_slice(k);
-        let pos = buf.windows(needle.len()).position(|w| w == needle).unwrap_or_else(|| panic!("missing {key}"));
+        let pos = buf
+            .windows(needle.len())
+            .position(|w| w == needle)
+            .unwrap_or_else(|| panic!("missing {key}"));
         let mut i = pos + needle.len();
         let head = buf[i];
         i += 1;
@@ -855,7 +1089,10 @@ mod tests {
     fn auth_data_in_attestation(att: &[u8]) -> Vec<u8> {
         assert_eq!(att[0], 0xa3, "attestation object is a 3-entry map");
         assert!(att.windows(5).any(|w| w == b"\x64none"), "fmt none");
-        assert!(att.windows(9).any(|w| w == b"\x67attStmt\xa0"), "empty attStmt");
+        assert!(
+            att.windows(9).any(|w| w == b"\x67attStmt\xa0"),
+            "empty attStmt"
+        );
         cbor_bstr_after(att, "authData")
     }
 

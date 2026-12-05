@@ -32,7 +32,10 @@ pub struct Crash {
 pub fn install_hook() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let location = info.location().map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column())).unwrap_or_default();
+        let location = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_default();
         let trace = std::backtrace::Backtrace::force_capture().to_string();
         if let Ok(mut last) = LAST.lock() {
             *last = Some((location, trace));
@@ -43,8 +46,18 @@ pub fn install_hook() {
 
 /// The panic that reached main, with what the hook kept. → (crash, full trace)
 pub fn take(message: String, version: &str, now: u64) -> (Crash, String) {
-    let (location, full) = LAST.lock().ok().and_then(|mut l| l.take()).unwrap_or_default();
-    let crash = Crash { at: now, version: version.into(), message, location, trace: own_frames(&full) };
+    let (location, full) = LAST
+        .lock()
+        .ok()
+        .and_then(|mut l| l.take())
+        .unwrap_or_default();
+    let crash = Crash {
+        at: now,
+        version: version.into(),
+        message,
+        location,
+        trace: own_frames(&full),
+    };
     (crash, full)
 }
 
@@ -56,12 +69,17 @@ pub fn own_frames(full: &str) -> String {
     while i < lines.len() && out.len() < TRACE_LINES {
         let l = lines[i].trim();
         // "12: bia_agent::tools::Tools::builtin" then "at ./source/crates/bia-agent/src/tools.rs:3330:23"
-        let is_frame = l.split_once(": ").is_some_and(|(n, _)| n.chars().all(|c| c.is_ascii_digit()));
+        let is_frame = l
+            .split_once(": ")
+            .is_some_and(|(n, _)| n.chars().all(|c| c.is_ascii_digit()));
         if is_frame && l.contains("bia_") {
             out.push(l.split_once(": ").map(|x| x.1).unwrap_or(l).to_string());
             if let Some(next) = lines.get(i + 1).map(|s| s.trim()) {
                 if let Some(at) = next.strip_prefix("at ") {
-                    let at = at.rsplit_once("/source/").map(|x| format!("source/{}", x.1)).unwrap_or_else(|| at.to_string());
+                    let at = at
+                        .rsplit_once("/source/")
+                        .map(|x| format!("source/{}", x.1))
+                        .unwrap_or_else(|| at.to_string());
                     out.push(format!("  at {at}"));
                     i += 1;
                 }
@@ -76,7 +94,10 @@ pub fn own_frames(full: &str) -> String {
 /// trace appended to crash.log. → whether to restart by itself (false: a crash loop).
 pub fn record(state: &Path, crash: &Crash, full_trace: &str) -> bool {
     let _ = std::fs::create_dir_all(state);
-    let _ = std::fs::write(state.join("crash.json"), serde_json::to_vec_pretty(crash).unwrap_or_default());
+    let _ = std::fs::write(
+        state.join("crash.json"),
+        serde_json::to_vec_pretty(crash).unwrap_or_default(),
+    );
     let recent_path = state.join("crashes.json");
     let mut recent: Vec<u64> = std::fs::read(&recent_path)
         .ok()
@@ -84,14 +105,21 @@ pub fn record(state: &Path, crash: &Crash, full_trace: &str) -> bool {
         .unwrap_or_default();
     recent.retain(|t| crash.at.saturating_sub(*t) < CRASH_WINDOW_SECS);
     recent.push(crash.at);
-    let _ = std::fs::write(&recent_path, serde_json::to_vec(&recent).unwrap_or_default());
+    let _ = std::fs::write(
+        &recent_path,
+        serde_json::to_vec(&recent).unwrap_or_default(),
+    );
     let entry = format!(
         "=== {} bia {} — panic: {} at {}\n{}\n\n",
         crate::clock::rfc3339_unix(crash.at),
         crash.version,
         crash.message,
         crash.location,
-        if full_trace.trim().is_empty() { "(no trace)" } else { full_trace.trim_end() }
+        if full_trace.trim().is_empty() {
+            "(no trace)"
+        } else {
+            full_trace.trim_end()
+        }
     );
     let log = state.join("crash.log");
     let mut text = std::fs::read_to_string(&log).unwrap_or_default();
@@ -108,7 +136,9 @@ pub fn record(state: &Path, crash: &Crash, full_trace: &str) -> bool {
 /// The crash the previous run left, once (the file is removed).
 pub fn take_last(state: &Path) -> Option<Crash> {
     let p = state.join("crash.json");
-    let c = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    let c = std::fs::read(&p)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok());
     let _ = std::fs::remove_file(&p);
     c
 }
@@ -125,7 +155,10 @@ pub fn notice(c: &Crash, now: u64) -> String {
         s.push_str(&format!(" at {}", c.location));
     }
     if !c.trace.is_empty() {
-        s.push_str(&format!("\nTrace (bia's frames, newest first):\n{}", c.trace));
+        s.push_str(&format!(
+            "\nTrace (bia's frames, newest first):\n{}",
+            c.trace
+        ));
     }
     s.push_str(
         "\nTell root on the channel root last wrote on: that you crashed and restarted, the panic \
@@ -162,7 +195,10 @@ mod tests {
     fn a_real_trace_keeps_bias_frames() {
         let full = std::backtrace::Backtrace::force_capture().to_string();
         let f = own_frames(&full);
-        assert!(f.contains("bia_agent::crash::tests::a_real_trace_keeps_bias_frames"), "{f}\n---\n{full}");
+        assert!(
+            f.contains("bia_agent::crash::tests::a_real_trace_keeps_bias_frames"),
+            "{f}\n---\n{full}"
+        );
         assert!(f.contains("src/crash.rs:"), "{f}");
     }
 
@@ -170,7 +206,13 @@ mod tests {
     fn restarts_until_a_crash_loop() {
         let dir = std::env::temp_dir().join(format!("bia-crash-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let c = |at| Crash { at, version: "2.1.7".into(), message: "boom".into(), location: "x.rs:1:1".into(), trace: String::new() };
+        let c = |at| Crash {
+            at,
+            version: "2.1.7".into(),
+            message: "boom".into(),
+            location: "x.rs:1:1".into(),
+            trace: String::new(),
+        };
         assert!(record(&dir, &c(1000), TRACE));
         assert!(record(&dir, &c(1100), TRACE));
         assert!(!record(&dir, &c(1200), TRACE)); // the third within ten minutes: stop

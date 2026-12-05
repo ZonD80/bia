@@ -12,8 +12,15 @@ pub fn location_text(
     live_secs: Option<u32>,
     note: &str,
 ) -> String {
-    let mut s = String::from(if live_secs.is_some() { "[live location]" } else { "[location]" });
-    let place: Vec<&str> = [name.trim(), address.trim()].into_iter().filter(|x| !x.is_empty()).collect();
+    let mut s = String::from(if live_secs.is_some() {
+        "[live location]"
+    } else {
+        "[location]"
+    });
+    let place: Vec<&str> = [name.trim(), address.trim()]
+        .into_iter()
+        .filter(|x| !x.is_empty())
+        .collect();
     if !place.is_empty() {
         s.push(' ');
         s.push_str(&place.join(", "));
@@ -48,8 +55,14 @@ pub fn maps_link(lat: f64, lon: f64) -> String {
 
 /// Check coordinates passed to a send tool.
 pub fn check_coords(lat: f64, lon: f64) -> Result<(), String> {
-    if !lat.is_finite() || !lon.is_finite() || !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
-        return Err(format!("latitude must be -90…90 and longitude -180…180 (got {lat}, {lon})"));
+    if !lat.is_finite()
+        || !lon.is_finite()
+        || !(-90.0..=90.0).contains(&lat)
+        || !(-180.0..=180.0).contains(&lon)
+    {
+        return Err(format!(
+            "latitude must be -90…90 and longitude -180…180 (got {lat}, {lon})"
+        ));
     }
     Ok(())
 }
@@ -71,7 +84,14 @@ pub fn contact_text(card: &Card, extra: &str) -> String {
     }
     parts.extend(card.phones.iter().cloned());
     parts.extend(card.emails.iter().cloned());
-    let mut s = format!("[contact] {}", if parts.is_empty() { "(empty)".into() } else { parts.join(", ") });
+    let mut s = format!(
+        "[contact] {}",
+        if parts.is_empty() {
+            "(empty)".into()
+        } else {
+            parts.join(", ")
+        }
+    );
     if !card.org.trim().is_empty() {
         s.push_str(&format!(" ({})", card.org.trim()));
     }
@@ -96,9 +116,18 @@ pub fn parse_vcard(vcard: &str) -> Card {
     let mut c = Card::default();
     let mut n_name = String::new();
     for l in &lines {
-        let Some((head, value)) = l.split_once(':') else { continue };
+        let Some((head, value)) = l.split_once(':') else {
+            continue;
+        };
         // "item1.TEL;type=CELL;waid=491701234567" → "TEL"
-        let prop = head.split(';').next().unwrap_or("").rsplit('.').next().unwrap_or("").to_ascii_uppercase();
+        let prop = head
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .rsplit('.')
+            .next()
+            .unwrap_or("")
+            .to_ascii_uppercase();
         let value = unescape(value.trim());
         if value.is_empty() {
             continue;
@@ -110,7 +139,11 @@ pub fn parse_vcard(vcard: &str) -> Card {
                 let f: Vec<&str> = value.split(';').collect();
                 let given = f.get(1).copied().unwrap_or("");
                 let family = f.first().copied().unwrap_or("");
-                n_name = [given, family].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
+                n_name = [given, family]
+                    .into_iter()
+                    .filter(|x| !x.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ");
             }
             "TEL" => {
                 let v = value.trim_start_matches("tel:").to_string();
@@ -123,7 +156,13 @@ pub fn parse_vcard(vcard: &str) -> Card {
                     c.emails.push(value);
                 }
             }
-            "ORG" => c.org = value.split(';').filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", "),
+            "ORG" => {
+                c.org = value
+                    .split(';')
+                    .filter(|x| !x.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
             _ => {}
         }
     }
@@ -142,7 +181,9 @@ pub fn build_vcard(name: &str, phone: &str, email: &str, whatsapp_id: bool) -> S
     if !phone.is_empty() {
         let digits: String = phone.chars().filter(|c| c.is_ascii_digit()).collect();
         if whatsapp_id && !digits.is_empty() {
-            v.push_str(&format!("TEL;type=CELL;type=VOICE;waid={digits}:{phone}\r\n"));
+            v.push_str(&format!(
+                "TEL;type=CELL;type=VOICE;waid={digits}:{phone}\r\n"
+            ));
         } else {
             v.push_str(&format!("TEL;type=CELL:{phone}\r\n"));
         }
@@ -155,7 +196,10 @@ pub fn build_vcard(name: &str, phone: &str, email: &str, whatsapp_id: bool) -> S
 }
 
 fn escape(s: &str) -> String {
-    s.replace('\\', "\\\\").replace(',', "\\,").replace(';', "\\;").replace('\n', "\\n")
+    s.replace('\\', "\\\\")
+        .replace(',', "\\,")
+        .replace(';', "\\;")
+        .replace('\n', "\\n")
 }
 
 fn unescape(s: &str) -> String {
@@ -230,13 +274,26 @@ impl LiveTracker {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        LiveTracker { path, map: std::sync::Mutex::new((map, 0)) }
+        LiveTracker {
+            path,
+            map: std::sync::Mutex::new((map, 0)),
+        }
     }
 
     /// A live point from `chat`. `until`: end of the share when known. `stopped`: the
     /// sender ended it with this point.
     #[allow(clippy::too_many_arguments)]
-    pub fn seen(&self, chat: &str, who: &str, lat: f64, lon: f64, accuracy_m: Option<u32>, until: Option<u64>, stopped: bool, now: u64) -> LiveEvent {
+    pub fn seen(
+        &self,
+        chat: &str,
+        who: &str,
+        lat: f64,
+        lon: f64,
+        accuracy_m: Option<u32>,
+        until: Option<u64>,
+        stopped: bool,
+        now: u64,
+    ) -> LiveEvent {
         let mut g = self.map.lock().unwrap_or_else(|e| e.into_inner());
         let running = g.0.get(chat).is_some_and(|l| l.ended.is_none());
         let ev = if running {
@@ -258,7 +315,17 @@ impl LiveTracker {
         } else {
             g.0.insert(
                 chat.to_string(),
-                Live { who: who.to_string(), lat, lon, accuracy_m, started: now, updated: now, until, ended: stopped.then_some(now), updates: 0 },
+                Live {
+                    who: who.to_string(),
+                    lat,
+                    lon,
+                    accuracy_m,
+                    started: now,
+                    updated: now,
+                    until,
+                    ended: stopped.then_some(now),
+                    updates: 0,
+                },
             );
             LiveEvent::Started
         };
@@ -283,7 +350,11 @@ impl LiveTracker {
             let expired = l.until.is_some_and(|u| now >= u);
             let quiet = now >= l.updated + LIVE_QUIET_SECS;
             if expired || quiet {
-                l.ended = Some(if expired { l.until.unwrap_or(now).min(now) } else { now });
+                l.ended = Some(if expired {
+                    l.until.unwrap_or(now).min(now)
+                } else {
+                    now
+                });
                 out.push((k.clone(), l.clone()));
             }
         }
@@ -297,7 +368,12 @@ impl LiveTracker {
     }
 
     pub fn get(&self, chat: &str) -> Option<Live> {
-        self.map.lock().unwrap_or_else(|e| e.into_inner()).0.get(chat).cloned()
+        self.map
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .0
+            .get(chat)
+            .cloned()
     }
 
     /// Every share in a chat: the chat itself (one-to-one) or `chat/sender` keys (groups),
@@ -305,7 +381,11 @@ impl LiveTracker {
     pub fn for_chat(&self, chat: &str) -> Vec<Live> {
         let g = self.map.lock().unwrap_or_else(|e| e.into_inner());
         let prefix = format!("{chat}/");
-        let mut v: Vec<Live> = g.0.iter().filter(|(k, _)| *k == chat || k.starts_with(&prefix)).map(|(_, l)| l.clone()).collect();
+        let mut v: Vec<Live> =
+            g.0.iter()
+                .filter(|(k, _)| *k == chat || k.starts_with(&prefix))
+                .map(|(_, l)| l.clone())
+                .collect();
         v.sort_by_key(|l| (l.ended.is_some(), std::cmp::Reverse(l.updated)));
         v
     }
@@ -329,7 +409,12 @@ impl LiveTracker {
     /// Tool answer for a chat: every share in it, or None.
     pub fn status_for_chat(&self, chat: &str, now: u64) -> Option<String> {
         let all = self.for_chat(chat);
-        (!all.is_empty()).then(|| all.iter().map(|l| live_status(l, now)).collect::<Vec<_>>().join("\n"))
+        (!all.is_empty()).then(|| {
+            all.iter()
+                .map(|l| live_status(l, now))
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
     }
 
     fn save(path: &std::path::Path, map: &std::collections::BTreeMap<String, Live>) {
@@ -359,7 +444,11 @@ fn clock(unix: u64) -> String {
 
 /// The tool answer for "where is X now".
 pub fn live_status(l: &Live, now: u64) -> String {
-    let acc = l.accuracy_m.filter(|a| *a > 0).map(|a| format!(" (±{a} m)")).unwrap_or_default();
+    let acc = l
+        .accuracy_m
+        .filter(|a| *a > 0)
+        .map(|a| format!(" (±{a} m)"))
+        .unwrap_or_default();
     let state = match (l.ended, l.until) {
         (Some(e), _) => format!("sharing ended {}", ago(now.saturating_sub(e))),
         (None, Some(u)) if u > now => format!("still sharing, until {}", clock(u)),
@@ -395,14 +484,23 @@ pub fn live_ended_text(l: &Live, now: u64) -> String {
 pub fn utc(unix: i64) -> String {
     let (year, month, day) = civil(unix.div_euclid(86_400));
     let t = unix.rem_euclid(86_400);
-    format!("{year}-{month:02}-{day:02} {:02}:{:02} UTC", t / 3600, t % 3600 / 60)
+    format!(
+        "{year}-{month:02}-{day:02} {:02}:{:02} UTC",
+        t / 3600,
+        t % 3600 / 60
+    )
 }
 
 /// `2026-10-13T14:02:05Z`, the envelope's timestamp format (history lines use it too).
 pub fn rfc3339(unix: i64) -> String {
     let (year, month, day) = civil(unix.div_euclid(86_400));
     let t = unix.rem_euclid(86_400);
-    format!("{year}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z", t / 3600, t % 3600 / 60, t % 60)
+    format!(
+        "{year}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        t / 3600,
+        t % 3600 / 60,
+        t % 60
+    )
 }
 
 /// Days since 1970-01-01 → (year, month, day) (Howard Hinnant's algorithm).
@@ -457,7 +555,11 @@ pub fn reply_text(id: &str, from: &str, text: &str, quote: &str) -> String {
             s
         }
     };
-    let from = if from.trim().is_empty() { String::new() } else { format!(" from {}", from.trim()) };
+    let from = if from.trim().is_empty() {
+        String::new()
+    } else {
+        format!(" from {}", from.trim())
+    };
     let (quote, text) = (clip(quote), clip(text));
     if !quote.is_empty() {
         format!("[reply to {id}{from}, quoting: \"{quote}\"]")
@@ -476,7 +578,11 @@ pub fn edit_text(id: &str, sent: Option<i64>, edited: i64, old: Option<&str>, ne
         Some(s) => {
             let sent_s = utc(s);
             // same day: only the time of the edit
-            let short = if sent_s[..10] == edited_s[..10] { edited_s[11..].to_string() } else { edited_s.clone() };
+            let short = if sent_s[..10] == edited_s[..10] {
+                edited_s[11..].to_string()
+            } else {
+                edited_s.clone()
+            };
             format!("sent {sent_s}, edited {short}")
         }
         None => format!("edited {edited_s}"),
@@ -486,7 +592,11 @@ pub fn edit_text(id: &str, sent: Option<i64>, edited: i64, old: Option<&str>, ne
         Some(_) => "(no text)".into(),
         None => "(not known: sent before bia saw this chat)".into(),
     };
-    let now = if new.trim().is_empty() { "(no text)" } else { new };
+    let now = if new.trim().is_empty() {
+        "(no text)"
+    } else {
+        new
+    };
     format!("[edited {id}] {when}\nwas: {was}\nnow: {now}")
 }
 
@@ -505,7 +615,11 @@ impl TextMemory {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        TextMemory { path, max, inner: std::sync::Mutex::new((v, false)) }
+        TextMemory {
+            path,
+            max,
+            inner: std::sync::Mutex::new((v, false)),
+        }
     }
 
     /// Remember (or replace) the text of message `key` sent at `sent`.
@@ -544,7 +658,10 @@ impl TextMemory {
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;
-                    let _ = std::fs::set_permissions(&self.path, std::fs::Permissions::from_mode(0o600));
+                    let _ = std::fs::set_permissions(
+                        &self.path,
+                        std::fs::Permissions::from_mode(0o600),
+                    );
                 }
             }
         }
@@ -570,7 +687,10 @@ pub fn mentions_text(who: &[String]) -> Option<String> {
 pub fn name_mentions(text: &str, names: &[(String, String)]) -> String {
     let mut out = text.to_string();
     // longest id first, so 1234 never cuts into @12345
-    let mut names: Vec<&(String, String)> = names.iter().filter(|(id, n)| !id.is_empty() && !n.is_empty()).collect();
+    let mut names: Vec<&(String, String)> = names
+        .iter()
+        .filter(|(id, n)| !id.is_empty() && !n.is_empty())
+        .collect();
     names.sort_by_key(|(id, _)| std::cmp::Reverse(id.len()));
     for (id, name) in names {
         let pat = format!("@{id}");
@@ -633,16 +753,30 @@ pub fn find_tags(text: &str, members: &[Taggable]) -> Vec<Tag> {
         let start = at + off;
         let after = start + 1;
         at = after;
-        if text[..start].chars().next_back().is_some_and(|c| c.is_alphanumeric()) {
+        if text[..start]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric())
+        {
             continue;
         }
         // @+34 625 640 810 / @34625640810
-        let num: String = text[after..].chars().take_while(|c| c.is_ascii_digit() || *c == '+' || *c == ' ' || *c == '-').collect();
+        let num: String = text[after..]
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '+' || *c == ' ' || *c == '-')
+            .collect();
         let num = num.trim_end_matches([' ', '-']);
         if digits(num).len() >= 6 {
             let d = digits(num);
-            if let Some(who) = members.iter().position(|m| !m.number.is_empty() && digits(&m.number) == d) {
-                out.push(Tag { start, end: after + num.len(), who });
+            if let Some(who) = members
+                .iter()
+                .position(|m| !m.number.is_empty() && digits(&m.number) == d)
+            {
+                out.push(Tag {
+                    start,
+                    end: after + num.len(),
+                    who,
+                });
                 at = after + num.len();
                 continue;
             }
@@ -654,8 +788,16 @@ pub fn find_tags(text: &str, members: &[Taggable]) -> Vec<Tag> {
         for (n, who) in &names {
             if low[after..].starts_with(n.as_str()) {
                 let end = after + n.len();
-                if !text[end..].chars().next().is_some_and(|c| c.is_alphanumeric() || c == '_') {
-                    out.push(Tag { start, end, who: *who });
+                if !text[end..]
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_alphanumeric() || c == '_')
+                {
+                    out.push(Tag {
+                        start,
+                        end,
+                        who: *who,
+                    });
                     at = end;
                     break;
                 }
@@ -671,19 +813,37 @@ mod tests {
 
     #[test]
     fn forwards_name_the_author() {
-        assert_eq!(forward_text("Mikhail  (@mikh)", 1_762_596_000, false), "[forwarded from Mikhail (@mikh), sent 2025-11-08T10:00:00Z]");
+        assert_eq!(
+            forward_text("Mikhail  (@mikh)", 1_762_596_000, false),
+            "[forwarded from Mikhail (@mikh), sent 2025-11-08T10:00:00Z]"
+        );
         assert_eq!(forward_text("you", 0, false), "[forwarded from you]");
-        assert_eq!(forward_text("", 0, false), "[forwarded (original author not shown)]");
-        assert_eq!(forward_text("", 0, true), "[forwarded many times (original author not shown)]");
+        assert_eq!(
+            forward_text("", 0, false),
+            "[forwarded (original author not shown)]"
+        );
+        assert_eq!(
+            forward_text("", 0, true),
+            "[forwarded many times (original author not shown)]"
+        );
     }
 
     #[test]
     fn replies_name_the_quoted_message() {
-        assert_eq!(reply_text("7", "you", "Starting the\nupdate", ""), "[reply to 7 from you: \"Starting the update\"]");
-        assert_eq!(reply_text("7", "Ann", "long text", "text"), "[reply to 7 from Ann, quoting: \"text\"]");
+        assert_eq!(
+            reply_text("7", "you", "Starting the\nupdate", ""),
+            "[reply to 7 from you: \"Starting the update\"]"
+        );
+        assert_eq!(
+            reply_text("7", "Ann", "long text", "text"),
+            "[reply to 7 from Ann, quoting: \"text\"]"
+        );
         assert_eq!(reply_text("7", "", "", ""), "[reply to 7]");
         let long = "x".repeat(300);
-        assert_eq!(reply_text("7", "you", &long, "").chars().count(), "[reply to 7 from you: \"\"]".len() + 201);
+        assert_eq!(
+            reply_text("7", "you", &long, "").chars().count(),
+            "[reply to 7 from you: \"\"]".len() + 201
+        );
     }
 
     #[test]
@@ -696,7 +856,8 @@ mod tests {
             location_text(-33.8688, 151.2093, "", "", None, Some(900), "meet here"),
             "[live location] -33.868800, 151.209300 (sharing live for 15 min) https://maps.google.com/?q=-33.868800,151.209300\nmeet here"
         );
-        assert!(location_text(1.0, 2.0, "", "", None, Some(0x7fff_ffff), "").contains("until they stop"));
+        assert!(location_text(1.0, 2.0, "", "", None, Some(0x7fff_ffff), "")
+            .contains("until they stop"));
         assert!(check_coords(91.0, 0.0).is_err());
         assert!(check_coords(f64::NAN, 0.0).is_err());
         assert!(check_coords(-90.0, 180.0).is_ok());
@@ -724,7 +885,10 @@ mod tests {
         assert_eq!(c.name, "John Doe");
         assert_eq!(c.phones, vec!["+1 555-123-4567"]);
         assert_eq!(c.org, "ACME, Inc., Sales");
-        assert_eq!(contact_text(&c, ""), "[contact] John Doe, +1 555-123-4567 (ACME, Inc., Sales)");
+        assert_eq!(
+            contact_text(&c, ""),
+            "[contact] John Doe, +1 555-123-4567 (ACME, Inc., Sales)"
+        );
         assert_eq!(contact_text(&Card::default(), ""), "[contact] (empty)");
     }
 
@@ -734,31 +898,86 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("live.json");
         let t = LiveTracker::open(&path);
-        assert_eq!(t.seen("c1", "Lena", 52.5, 13.4, Some(10), Some(1000 + 3600), false, 1000), LiveEvent::Started);
-        assert_eq!(t.seen("c1", "Lena", 52.51, 13.41, None, None, false, 1010), LiveEvent::Updated);
+        assert_eq!(
+            t.seen(
+                "c1",
+                "Lena",
+                52.5,
+                13.4,
+                Some(10),
+                Some(1000 + 3600),
+                false,
+                1000
+            ),
+            LiveEvent::Started
+        );
+        assert_eq!(
+            t.seen("c1", "Lena", 52.51, 13.41, None, None, false, 1010),
+            LiveEvent::Updated
+        );
         let l = t.get("c1").unwrap();
-        assert_eq!((l.lat, l.updates, l.accuracy_m, l.until), (52.51, 1, Some(10), Some(4600)));
+        assert_eq!(
+            (l.lat, l.updates, l.accuracy_m, l.until),
+            (52.51, 1, Some(10), Some(4600))
+        );
         assert!(live_status(&l, 1070).contains("Lena — 52.510000, 13.410000 (±10 m), updated 1 min ago (1 updates since 00:16 UTC); still sharing, until 01:16 UTC"));
         // nothing ended yet
         assert!(t.sweep(2000).is_empty());
         // the share runs out
         let ended = t.sweep(4600);
         assert_eq!(ended.len(), 1);
-        assert!(live_ended_text(&ended[0].1, 4600).starts_with("[live location ended] Lena — last seen 52.510000, 13.410000"));
+        assert!(live_ended_text(&ended[0].1, 4600)
+            .starts_with("[live location ended] Lena — last seen 52.510000, 13.410000"));
         assert!(t.sweep(4700).is_empty(), "reported once");
         // a new share in the same chat starts fresh
-        assert_eq!(t.seen("c1", "Lena", 1.0, 2.0, None, None, false, 5000), LiveEvent::Started);
+        assert_eq!(
+            t.seen("c1", "Lena", 1.0, 2.0, None, None, false, 5000),
+            LiveEvent::Started
+        );
         // quiet share (WhatsApp: no end time) ends after LIVE_QUIET_SECS
         assert!(t.sweep(5000 + LIVE_QUIET_SECS - 1).is_empty());
         assert_eq!(t.sweep(5000 + LIVE_QUIET_SECS).len(), 1);
         // the sender stops it
-        assert_eq!(t.seen("c2", "Max", 1.0, 2.0, None, None, false, 6000), LiveEvent::Started);
-        assert_eq!(t.seen("c2", "Max", 1.5, 2.5, None, None, true, 6100), LiveEvent::Stopped);
-        assert!(t.sweep(6200).is_empty(), "stopped shares are not reported again");
+        assert_eq!(
+            t.seen("c2", "Max", 1.0, 2.0, None, None, false, 6000),
+            LiveEvent::Started
+        );
+        assert_eq!(
+            t.seen("c2", "Max", 1.5, 2.5, None, None, true, 6100),
+            LiveEvent::Stopped
+        );
+        assert!(
+            t.sweep(6200).is_empty(),
+            "stopped shares are not reported again"
+        );
         // groups: one share per sender, listed together
-        t.seen(&live_key("g", "a", true), "A", 1.0, 1.0, None, None, false, 7000);
-        t.seen(&live_key("g", "b", true), "B", 2.0, 2.0, None, None, false, 7001);
-        assert_eq!(t.for_chat("g").iter().map(|l| l.who.as_str()).collect::<Vec<_>>(), vec!["B", "A"]);
+        t.seen(
+            &live_key("g", "a", true),
+            "A",
+            1.0,
+            1.0,
+            None,
+            None,
+            false,
+            7000,
+        );
+        t.seen(
+            &live_key("g", "b", true),
+            "B",
+            2.0,
+            2.0,
+            None,
+            None,
+            false,
+            7001,
+        );
+        assert_eq!(
+            t.for_chat("g")
+                .iter()
+                .map(|l| l.who.as_str())
+                .collect::<Vec<_>>(),
+            vec!["B", "A"]
+        );
         assert_eq!(live_chat("g/b"), "g");
         assert!(t.status_for_chat("nobody", 7002).is_none());
         // survives a restart
@@ -777,7 +996,13 @@ mod tests {
             "[edited 77] sent 2026-10-13 14:00 UTC, edited 14:05 UTC\nwas: see you at 5\nnow: see you at 6"
         );
         assert_eq!(
-            edit_text("8", Some(1_791_900_000), 1_791_900_000 + 86_400, Some("a"), "b"),
+            edit_text(
+                "8",
+                Some(1_791_900_000),
+                1_791_900_000 + 86_400,
+                Some("a"),
+                "b"
+            ),
             "[edited 8] sent 2026-10-13 14:00 UTC, edited 2026-10-14 14:00 UTC\nwas: a\nnow: b"
         );
         assert!(edit_text("9", None, 1_791_900_000, None, "x").contains("was: (not known"));
@@ -791,32 +1016,66 @@ mod tests {
         assert_eq!(m.get("c:1"), None, "oldest dropped past max");
         assert_eq!(m.get("c:3"), Some((30, "three".into())));
         m.flush();
-        assert_eq!(TextMemory::open(dir.join("t.json"), 2).get("c:2"), Some((20, "two".into())));
+        assert_eq!(
+            TextMemory::open(dir.join("t.json"), 2).get("c:2"),
+            Some((20, "two".into()))
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn mentions_line_and_names_in_text() {
-        assert_eq!(mentions_text(&["you".into(), "Les (+16462692038)".into(), "you".into()]).unwrap(), "[mentions: you, Les (+16462692038)]");
+        assert_eq!(
+            mentions_text(&["you".into(), "Les (+16462692038)".into(), "you".into()]).unwrap(),
+            "[mentions: you, Les (+16462692038)]"
+        );
         assert!(mentions_text(&[]).is_none());
-        let names = vec![("130606214176782".to_string(), "Les".to_string()), ("1306".to_string(), "Short".to_string())];
-        assert_eq!(name_mentions("So @130606214176782 are you ready? cc @1306, not @13060621417678299", &names),
-                   "So @Les are you ready? cc @Short, not @13060621417678299");
+        let names = vec![
+            ("130606214176782".to_string(), "Les".to_string()),
+            ("1306".to_string(), "Short".to_string()),
+        ];
+        assert_eq!(
+            name_mentions(
+                "So @130606214176782 are you ready? cc @1306, not @13060621417678299",
+                &names
+            ),
+            "So @Les are you ready? cc @Short, not @13060621417678299"
+        );
     }
 
     #[test]
     fn tags_in_outgoing_text() {
         let m = vec![
-            Taggable { names: vec!["Les".into()], number: "16462692038".into() },
-            Taggable { names: vec!["ZonD Eighty".into(), "ZonD".into()], number: "34625640810".into() },
-            Taggable { names: vec!["Ana".into(), "@ana_b".into()], number: String::new() },
+            Taggable {
+                names: vec!["Les".into()],
+                number: "16462692038".into(),
+            },
+            Taggable {
+                names: vec!["ZonD Eighty".into(), "ZonD".into()],
+                number: "34625640810".into(),
+            },
+            Taggable {
+                names: vec!["Ana".into(), "@ana_b".into()],
+                number: String::new(),
+            },
         ];
         let t = "@Les and @zond eighty, ask @+34 625 640 810 or @ana_b. mail les@x.com, @Nobody, @Lesley";
         let tags = find_tags(t, &m);
         let got: Vec<(&str, usize)> = tags.iter().map(|g| (&t[g.start..g.end], g.who)).collect();
-        assert_eq!(got, vec![("@Les", 0), ("@zond eighty", 1), ("@+34 625 640 810", 1), ("@ana_b", 2)]);
+        assert_eq!(
+            got,
+            vec![
+                ("@Les", 0),
+                ("@zond eighty", 1),
+                ("@+34 625 640 810", 1),
+                ("@ana_b", 2)
+            ]
+        );
         // Cyrillic names keep their offsets
-        let m = vec![Taggable { names: vec!["Лёша".into()], number: String::new() }];
+        let m = vec![Taggable {
+            names: vec!["Лёша".into()],
+            number: String::new(),
+        }];
         let t = "Привет, @лёша!";
         let tags = find_tags(t, &m);
         assert_eq!(&t[tags[0].start..tags[0].end], "@лёша");

@@ -35,7 +35,10 @@ impl Me {
         let pron = match self.gender.as_str() {
             "male" => Some(("male (he/him)", "masculine")),
             "female" => Some(("female (she/her)", "feminine")),
-            "neutral" => Some(("neither male nor female (it/they)", "neuter (or plural where the language has no neuter)")),
+            "neutral" => Some((
+                "neither male nor female (it/they)",
+                "neuter (or plural where the language has no neuter)",
+            )),
             _ => None,
         };
         match (self.name.is_empty(), pron) {
@@ -56,8 +59,14 @@ impl Me {
 
     /// Apply a self_set call. Returns what changed.
     pub fn apply(&mut self, args: &Value) -> Result<String, String> {
-        let name = args.get("name").and_then(Value::as_str).map(|s| s.trim().to_string());
-        let gender = args.get("gender").and_then(Value::as_str).map(|s| s.trim().to_lowercase());
+        let name = args
+            .get("name")
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_string());
+        let gender = args
+            .get("gender")
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_lowercase());
         let mut done = vec![];
         if let Some(n) = name {
             check_name(&n)?;
@@ -91,7 +100,9 @@ pub fn check_name(n: &str) -> Result<(), String> {
     if n.is_empty() || n.chars().count() > NAME_MAX {
         return Err(format!("name must be 1..{NAME_MAX} characters"));
     }
-    if n.chars().any(|c| c.is_control() || matches!(c, '|' | '\n' | '·')) {
+    if n.chars()
+        .any(|c| c.is_control() || matches!(c, '|' | '\n' | '·'))
+    {
         return Err("name cannot hold control characters, | or ·".into());
     }
     Ok(())
@@ -103,7 +114,11 @@ pub fn refuse(me: &Me, args: &Value, by_root: bool, by_system: bool) -> Option<S
     if by_root {
         return None;
     }
-    let changes = |k: &str, cur: &str| args.get(k).and_then(Value::as_str).is_some_and(|v| !cur.is_empty() && !v.trim().eq_ignore_ascii_case(cur));
+    let changes = |k: &str, cur: &str| {
+        args.get(k)
+            .and_then(Value::as_str)
+            .is_some_and(|v| !cur.is_empty() && !v.trim().eq_ignore_ascii_case(cur))
+    };
     if by_system && !changes("name", &me.name) && !changes("gender", &me.gender) {
         return None;
     }
@@ -124,7 +139,11 @@ pub fn seed(files: &Path, esp_json: &Value) -> Option<String> {
     }
     let mut args = serde_json::json!({});
     for k in ["name", "gender"] {
-        if let Some(v) = esp_json.get(k).and_then(Value::as_str).filter(|v| !v.trim().is_empty()) {
+        if let Some(v) = esp_json
+            .get(k)
+            .and_then(Value::as_str)
+            .filter(|v| !v.trim().is_empty())
+        {
             args[k] = v.into();
         }
     }
@@ -147,24 +166,65 @@ mod tests {
 
     #[test]
     fn the_prompt_line_names_and_genders() {
-        let fred = Me { name: "Fred".into(), gender: "male".into() };
+        let fred = Me {
+            name: "Fred".into(),
+            gender: "male".into(),
+        };
         let l = fred.prompt_line();
         assert!(l.starts_with("You are Fred, a bia."), "{l}");
-        assert!(l.contains("male (he/him)") && l.contains("masculine forms"), "{l}");
+        assert!(
+            l.contains("male (he/him)") && l.contains("masculine forms"),
+            "{l}"
+        );
         let p = with_self("You are bia, this Debian machine.", &fred);
-        assert!(p.starts_with("You are Fred, a bia.") && p.ends_with("\nYou are bia, this Debian machine."));
-        assert!(Me { name: "Ann".into(), gender: "female".into() }.prompt_line().contains("feminine"));
-        assert!(Me { name: "R2".into(), gender: "neutral".into() }.prompt_line().contains("it/they"));
-        assert!(Me::default().prompt_line().contains("self_set(name=…, gender=…)"));
-        assert!(Me { name: "Fred".into(), gender: String::new() }.prompt_line().contains("self_set(gender=…)"));
-        assert!(Me { name: String::new(), gender: "male".into() }.prompt_line().contains("self_set(name=…)"));
+        assert!(
+            p.starts_with("You are Fred, a bia.")
+                && p.ends_with("\nYou are bia, this Debian machine.")
+        );
+        assert!(Me {
+            name: "Ann".into(),
+            gender: "female".into()
+        }
+        .prompt_line()
+        .contains("feminine"));
+        assert!(Me {
+            name: "R2".into(),
+            gender: "neutral".into()
+        }
+        .prompt_line()
+        .contains("it/they"));
+        assert!(Me::default()
+            .prompt_line()
+            .contains("self_set(name=…, gender=…)"));
+        assert!(Me {
+            name: "Fred".into(),
+            gender: String::new()
+        }
+        .prompt_line()
+        .contains("self_set(gender=…)"));
+        assert!(Me {
+            name: String::new(),
+            gender: "male".into()
+        }
+        .prompt_line()
+        .contains("self_set(name=…)"));
     }
 
     #[test]
     fn apply_checks_and_reports() {
         let mut m = Me::default();
-        assert_eq!(m.apply(&json!({"name": " Фред ", "gender": "Male"})).unwrap(), "name Фред (was unset), gender male (was unset)");
-        assert_eq!(m, Me { name: "Фред".into(), gender: "male".into() });
+        assert_eq!(
+            m.apply(&json!({"name": " Фред ", "gender": "Male"}))
+                .unwrap(),
+            "name Фред (was unset), gender male (was unset)"
+        );
+        assert_eq!(
+            m,
+            Me {
+                name: "Фред".into(),
+                gender: "male".into()
+            }
+        );
         assert_eq!(m.apply(&json!({"name": "Фред"})).unwrap(), "");
         assert!(m.apply(&json!({"gender": "robot"})).is_err());
         assert!(m.apply(&json!({"name": "a|b"})).is_err());
@@ -176,14 +236,35 @@ mod tests {
     #[test]
     fn only_root_renames() {
         let empty = Me::default();
-        let fred = Me { name: "Fred".into(), gender: "male".into() };
+        let fred = Me {
+            name: "Fred".into(),
+            gender: "male".into(),
+        };
         let rename = json!({"name": "Bob"});
         assert!(refuse(&fred, &rename, true, false).is_none());
         assert!(refuse(&fred, &rename, false, false).is_some());
-        assert!(refuse(&fred, &rename, false, true).is_some(), "a notice cannot rename");
-        assert!(refuse(&empty, &json!({"name": "Fred", "gender": "male"}), false, true).is_none(), "the update fills empty ones");
-        assert!(refuse(&fred, &json!({"name": "Fred"}), false, true).is_none(), "the same value again is fine");
-        assert!(refuse(&empty, &rename, false, false).is_some(), "a stranger cannot name it either");
+        assert!(
+            refuse(&fred, &rename, false, true).is_some(),
+            "a notice cannot rename"
+        );
+        assert!(
+            refuse(
+                &empty,
+                &json!({"name": "Fred", "gender": "male"}),
+                false,
+                true
+            )
+            .is_none(),
+            "the update fills empty ones"
+        );
+        assert!(
+            refuse(&fred, &json!({"name": "Fred"}), false, true).is_none(),
+            "the same value again is fine"
+        );
+        assert!(
+            refuse(&empty, &rename, false, false).is_some(),
+            "a stranger cannot name it either"
+        );
     }
 
     #[test]
@@ -193,7 +274,13 @@ mod tests {
         assert!(seed(&d, &json!({})).is_none());
         let msg = seed(&d, &json!({"name": "Fred", "gender": "male"})).unwrap();
         assert!(msg.contains("name Fred"), "{msg}");
-        assert_eq!(Me::load(&d), Me { name: "Fred".into(), gender: "male".into() });
+        assert_eq!(
+            Me::load(&d),
+            Me {
+                name: "Fred".into(),
+                gender: "male".into()
+            }
+        );
         // already named: a later file does not rename it
         assert!(seed(&d, &json!({"name": "Bob"})).is_none());
         assert_eq!(Me::load(&d).name, "Fred");

@@ -346,7 +346,8 @@ impl Link {
     /// Their bye arrived: keep its code and its words.
     fn heard_bye(&self, v: &Value) {
         *self.their_bye.lock().unwrap() = v["reason"].as_str().map(str::to_string);
-        *self.their_why.lock().unwrap() = v["why"].as_str().map(clean_why).filter(|w| !w.is_empty());
+        *self.their_why.lock().unwrap() =
+            v["why"].as_str().map(clean_why).filter(|w| !w.is_empty());
     }
     /// The other bia's link metadata (`hello` or `link`): its idle timeout and whether it
     /// has dialed this one before.
@@ -523,7 +524,14 @@ pub fn shutdown_reason(files: &Path) -> String {
 /// dialed, only the typing indicator goes (our changes travel as actions there).
 pub fn emit(identity: &str, v: Value) {
     let Some(l) = links() else { return };
-    let all = l.inner.lock().unwrap().rt.get(identity).map(|r| r.links.clone()).unwrap_or_default();
+    let all = l
+        .inner
+        .lock()
+        .unwrap()
+        .rt
+        .get(identity)
+        .map(|r| r.links.clone())
+        .unwrap_or_default();
     for link in all {
         if !link.dialed {
             link.w.json(&v);
@@ -536,7 +544,14 @@ pub fn emit(identity: &str, v: Value) {
 /// A frame for every session that came to this bia (web apps, bridges, bias that dialed in).
 pub fn broadcast(v: &Value) {
     let Some(l) = links() else { return };
-    let all: Vec<Arc<Link>> = l.inner.lock().unwrap().rt.values().flat_map(|r| r.links.clone()).collect();
+    let all: Vec<Arc<Link>> = l
+        .inner
+        .lock()
+        .unwrap()
+        .rt
+        .values()
+        .flat_map(|r| r.links.clone())
+        .collect();
     for link in all.iter().filter(|k| !k.dialed) {
         link.w.json(v);
     }
@@ -556,7 +571,14 @@ pub fn online(identity: &str) -> bool {
 
 /// The highest chat revision a session of `identity` acknowledged (`ack {seq}`).
 pub fn delivered(identity: &str) -> u64 {
-    links().map_or(0, |l| l.inner.lock().unwrap().rt.get(identity).map_or(0, |r| r.delivered))
+    links().map_or(0, |l| {
+        l.inner
+            .lock()
+            .unwrap()
+            .rt
+            .get(identity)
+            .map_or(0, |r| r.delivered)
+    })
 }
 
 /// The identity is looking at the web app right now (no push needed).
@@ -592,9 +614,18 @@ impl Links {
     fn state_path(&self, name: &str) -> PathBuf {
         let safe: String = name
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || "-_.@".contains(c) { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || "-_.@".contains(c) {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
-        self.files.join("state").join("links").join(format!("{safe}.json"))
+        self.files
+            .join("state")
+            .join("links")
+            .join(format!("{safe}.json"))
     }
 
     fn inbox_dir(&self, name: &str) -> PathBuf {
@@ -718,10 +749,15 @@ impl Links {
                     self.save_state(&name, &st);
                 }
             }
-            let _ = fs::write(d.join("imported"), format!("{n} messages into the web chat\n"));
+            let _ = fs::write(
+                d.join("imported"),
+                format!("{n} messages into the web chat\n"),
+            );
             self.own(&d.join("imported"));
             if n > 0 {
-                self.bus.log(&format!("  link {name}: {n} messages of the old peer chat are now its web chat"));
+                self.bus.log(&format!(
+                    "  link {name}: {n} messages of the old peer chat are now its web chat"
+                ));
             }
         }
     }
@@ -736,7 +772,11 @@ impl Links {
         let rt = self.rt(&mut inner, name);
         // a message (not an edit, reaction or read mark) brings a link that is down up
         let message = action["t"] == "send";
-        let o = Out { cid: format!("o{}", hex(&rnd_bytes::<6>())), rev, action };
+        let o = Out {
+            cid: format!("o{}", hex(&rnd_bytes::<6>())),
+            rev,
+            action,
+        };
         rt.st.outbox.push(o.clone());
         if message && rt.links.is_empty() {
             bring_up(rt, Instant::now());
@@ -780,7 +820,11 @@ impl Links {
     ) {
         let refuse = |code: &str| {
             let mut t = tls.clone();
-            let _ = t.write_all(&encode_frame(1, bye_frame(code, "").to_string().as_bytes(), None));
+            let _ = t.write_all(&encode_frame(
+                1,
+                bye_frame(code, "").to_string().as_bytes(),
+                None,
+            ));
             let _ = t.flush();
             tls.shutdown();
         };
@@ -812,7 +856,10 @@ impl Links {
         {
             let mut t = tls.clone();
             let ch = json!({"t": "challenge", "proto": PROTO, "nonce": nonce, "bind": bind});
-            if t.write_all(&encode_frame(1, ch.to_string().as_bytes(), None)).and_then(|_| t.flush()).is_err() {
+            if t.write_all(&encode_frame(1, ch.to_string().as_bytes(), None))
+                .and_then(|_| t.flush())
+                .is_err()
+            {
                 tls.shutdown();
                 return;
             }
@@ -824,7 +871,8 @@ impl Links {
         let id = match verify_auth(&pki, &auth, &nonce, &exporter, ip) {
             Ok(id) => id,
             Err(kind) => {
-                self.bus.log(&format!("  web: sign-in from {ip} refused ({kind})"));
+                self.bus
+                    .log(&format!("  web: sign-in from {ip} refused ({kind})"));
                 refuse(if kind == "revoked" { "revoked" } else { "auth" });
                 return;
             }
@@ -833,7 +881,10 @@ impl Links {
         let busy = {
             let inner = self.inner.lock().unwrap();
             inner.rt.values().map(|r| r.links.len()).sum::<usize>() >= MAX_LINKS
-                && !inner.rt.get(&id.identity).is_some_and(|r| !r.links.is_empty())
+                && !inner
+                    .rt
+                    .get(&id.identity)
+                    .is_some_and(|r| !r.links.is_empty())
         };
         if busy || self.closing.load(Ordering::Relaxed) {
             refuse("busy");
@@ -841,7 +892,10 @@ impl Links {
         }
         self.run_link(
             id.identity.clone(),
-            Side::Server { root, serial: id.serial_hint.clone() },
+            Side::Server {
+                root,
+                serial: id.serial_hint.clone(),
+            },
             tls,
             Box::new(reader),
             ip.to_string(),
@@ -857,7 +911,12 @@ impl Links {
         let (ca, cert, key) = pki.peer_tls(name).map_err(|e| format!("{e:#}"))?;
         let (conn, tcp) = client::connect(&p.url).map_err(|e| format!("{e:#}"))?;
         let exporter = client::exporter(&conn).map_err(|e| format!("{e:#}"))?;
-        let signin = Signin { ca, cert, key, exporter };
+        let signin = Signin {
+            ca,
+            cert,
+            key,
+            exporter,
+        };
         set_sndbuf(&tcp);
         let ip = tcp
             .peer_addr()
@@ -923,12 +982,25 @@ impl Links {
                 self.save_state(name, &rt.st);
             }
         }
-        let me_there = if p.my_identity.is_empty() { self.me() } else { p.my_identity.clone() };
+        let me_there = if p.my_identity.is_empty() {
+            self.me()
+        } else {
+            p.my_identity.clone()
+        };
         let me = self.clone();
         let name = name.to_string();
         let _ = std::thread::Builder::new()
             .name(format!("link-{name}"))
-            .spawn(move || me.run_link(name, Side::Client { me_there, signin }, tls, Box::new(reader), ip, None));
+            .spawn(move || {
+                me.run_link(
+                    name,
+                    Side::Client { me_there, signin },
+                    tls,
+                    Box::new(reader),
+                    ip,
+                    None,
+                )
+            });
         Ok(())
     }
 
@@ -1076,7 +1148,11 @@ impl Links {
                 let mut inner = self.inner.lock().unwrap();
                 let rt = self.rt(&mut inner, &name);
                 let idle = rt.st.idle;
-                (rt.st.rx, rt.st.asked, idle.unwrap_or(self.idle_default.load(Ordering::Relaxed)))
+                (
+                    rt.st.rx,
+                    rt.st.asked,
+                    idle.unwrap_or(self.idle_default.load(Ordering::Relaxed)),
+                )
             };
             // redial: this bia comes back by itself (after a restart, a loss, as a new peer),
             // nobody here asked for the link just now. idle/reached: the link metadata (this
@@ -1099,7 +1175,10 @@ impl Links {
             match v {
                 Ok(v) if v["t"] == "challenge" && dialed && !challenged => {
                     challenged = true;
-                    let answer = signin.as_ref().ok_or_else(|| "no sign-in".to_string()).and_then(|s| s.answer(&v));
+                    let answer = signin
+                        .as_ref()
+                        .ok_or_else(|| "no sign-in".to_string())
+                        .and_then(|s| s.answer(&v));
                     match answer {
                         Ok(a) => w.json(&a),
                         Err(e) => {
@@ -1274,7 +1353,10 @@ impl Links {
                         link.ip, old.ip
                     ));
                 } else {
-                    self.bus.log(&format!("  link {name}: a second session from {} refused (one is live from {})", link.ip, old.ip));
+                    self.bus.log(&format!(
+                        "  link {name}: a second session from {} refused (one is live from {})",
+                        link.ip, old.ip
+                    ));
                 }
                 return Err(());
             } else {
@@ -1301,7 +1383,12 @@ impl Links {
         rt.st.closed = false;
         rt.st.closed_why.clear();
         rt.st.idle_closed = false;
-        let meta = (rt.st.idle.unwrap_or(self.idle_default.load(Ordering::Relaxed)), rt.st.reached);
+        let meta = (
+            rt.st
+                .idle
+                .unwrap_or(self.idle_default.load(Ordering::Relaxed)),
+            rt.st.reached,
+        );
         if is_peer {
             // a link both ends took is wanted again at both, whoever closed the last one:
             // after a loss or a restart either may bring it back
@@ -1367,7 +1454,10 @@ impl Links {
     /// Our certificate at a peer: renewed over HTTPS 30 days before it expires.
     fn renew_there(&self, name: &str) {
         let Ok(pki) = self.pki() else { return };
-        if !pki.peer_cert_days_left(name).is_some_and(|d| d < RENEW_WITHIN_DAYS) {
+        if !pki
+            .peer_cert_days_left(name)
+            .is_some_and(|d| d < RENEW_WITHIN_DAYS)
+        {
             return;
         }
         let name = name.to_string();
@@ -1379,15 +1469,25 @@ impl Links {
                 let p = pki.peer(&name).ok_or("no such peer")?;
                 let (ca, cert, key) = pki.peer_tls(&name).map_err(|e| format!("{e:#}"))?;
                 let csr = pki.agent_renew_csr().map_err(|e| format!("{e:#}"))?;
-                let r = client::request(&p.url, "POST", "/v1/pki/renew", Some(&json!({"csr": csr})), client::ServerTrust::Ca(&ca), Some((&cert, &key)))
-                    .map_err(|e| format!("{e:#}"))?;
+                let r = client::request(
+                    &p.url,
+                    "POST",
+                    "/v1/pki/renew",
+                    Some(&json!({"csr": csr})),
+                    client::ServerTrust::Ca(&ca),
+                    Some((&cert, &key)),
+                )
+                .map_err(|e| format!("{e:#}"))?;
                 if r.status != 200 {
                     return Err(format!("HTTP {} {}", r.status, r.text().trim()));
                 }
-                pki.peer_save_cert(&name, &r.text()).map_err(|e| format!("{e:#}"))
+                pki.peer_save_cert(&name, &r.text())
+                    .map_err(|e| format!("{e:#}"))
             })();
             match r {
-                Ok(()) => bus.log(&format!("  link {name}: this bia's certificate there was renewed")),
+                Ok(()) => bus.log(&format!(
+                    "  link {name}: this bia's certificate there was renewed"
+                )),
                 Err(e) => bus.log(&format!("  link {name}: renewal there failed: {e}")),
             }
         });
@@ -1465,7 +1565,10 @@ impl Links {
         let why = link.their_why.lock().unwrap().clone();
         let ours = link.our_bye.lock().unwrap().clone();
         let mut tell = None;
-        if current && !link.replaced.load(Ordering::Relaxed) && !self.closing.load(Ordering::Relaxed) {
+        if current
+            && !link.replaced.load(Ordering::Relaxed)
+            && !self.closing.load(Ordering::Relaxed)
+        {
             match (theirs.as_deref(), ours.as_deref()) {
                 (Some(r), _) if BYE_RESTARTS.contains(&r) => {
                     rt.attempts = 0;
@@ -1497,8 +1600,9 @@ impl Links {
                 _ => {
                     // network loss: redial at once (jittered)
                     rt.attempts = 0;
-                    rt.next_dial =
-                        Some(Instant::now() + Duration::from_millis(500 + (rnd01() * 2500.0) as u64));
+                    rt.next_dial = Some(
+                        Instant::now() + Duration::from_millis(500 + (rnd01() * 2500.0) as u64),
+                    );
                 }
             }
         }
@@ -1543,7 +1647,9 @@ impl Links {
         match v["t"].as_str().unwrap_or("") {
             "ping" | "typing" => {}
             "link" => link.take_meta(v),
-            "active" => link.active.store(v["on"].as_bool().unwrap_or(false), Ordering::Relaxed),
+            "active" => link
+                .active
+                .store(v["on"].as_bool().unwrap_or(false), Ordering::Relaxed),
             "ack" => {
                 // a session has the chat up to seq (delivered: no push needed for it); a bia
                 // that dialed us has our changes up to seq: its outbox here is done
@@ -1587,7 +1693,9 @@ impl Links {
                     let rt = self.rt(&mut inner, name);
                     for f in v["files"].as_array().into_iter().flatten() {
                         if let Some(fid) = f["fid"].as_str() {
-                            rt.file_from.entry(fid.to_ascii_lowercase()).or_insert_with(|| instance.clone());
+                            rt.file_from
+                                .entry(fid.to_ascii_lowercase())
+                                .or_insert_with(|| instance.clone());
                         }
                     }
                     drop(inner);
@@ -1611,7 +1719,12 @@ impl Links {
                         self.bus.log(&format!("  link {name}: {e}"));
                     }
                 } else {
-                    let ids: Vec<String> = v["ids"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect();
+                    let ids: Vec<String> = v["ids"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|x| x.as_str().map(str::to_string))
+                        .collect();
                     crate::chat::apply_remote_gone(name, &ids);
                 }
                 link.w.json(&json!({"t": "ack", "seq": seq}));
@@ -1631,7 +1744,8 @@ impl Links {
             }
             "reset" => {
                 // we are behind its tombstones: take its latest messages as they are
-                link.w.json(&json!({"t": "hist", "cid": "reset", "limit": 200}));
+                link.w
+                    .json(&json!({"t": "hist", "cid": "reset", "limit": 200}));
             }
             "ack" => {
                 let cid = v["cid"].as_str().unwrap_or("");
@@ -1649,7 +1763,10 @@ impl Links {
                     return;
                 }
                 if v["ok"] != true {
-                    self.bus.log(&format!("  link {name}: refused {cid}: {}", v["error"].as_str().unwrap_or("")));
+                    self.bus.log(&format!(
+                        "  link {name}: refused {cid}: {}",
+                        v["error"].as_str().unwrap_or("")
+                    ));
                 }
                 let mut inner = self.inner.lock().unwrap();
                 let rt = self.rt(&mut inner, name);
@@ -1700,7 +1817,9 @@ impl Links {
                         end: size,
                         acked: off.min(size),
                     }),
-                    None => link.w.json(&json!({"t": "frefuse", "fid": fid, "reason": "no such file here"})),
+                    None => link
+                        .w
+                        .json(&json!({"t": "frefuse", "fid": fid, "reason": "no such file here"})),
                 }
             }
             "fack" => link.w.acked(&fid, v["off"].as_u64().unwrap_or(0)),
@@ -1721,7 +1840,10 @@ impl Links {
                             tried.push(instance);
                         }
                         let tried = tried.clone();
-                        let untried_live = rt.links.iter().any(|l| !tried.contains(&*l.instance.lock().unwrap()));
+                        let untried_live = rt
+                            .links
+                            .iter()
+                            .any(|l| !tried.contains(&*l.instance.lock().unwrap()));
                         let owner_away = rt.file_from.get(&fid).is_some_and(|o| !tried.contains(o));
                         Some(!untried_live && !owner_away)
                     } else {
@@ -1730,7 +1852,10 @@ impl Links {
                 };
                 match give_up {
                     Some(true) => {
-                        let why = v["reason"].as_str().unwrap_or("the sender refused it").to_string();
+                        let why = v["reason"]
+                            .as_str()
+                            .unwrap_or("the sender refused it")
+                            .to_string();
                         self.settle(name, &fid, None, &why);
                     }
                     Some(false) => self.pump(name),
@@ -1761,10 +1886,15 @@ impl Links {
                 if rt.pulls.contains_key(&fid) {
                     continue;
                 }
-                let have = fs::metadata(self.part_path(name, &fid)).map(|m| m.len()).unwrap_or(0);
+                let have = fs::metadata(self.part_path(name, &fid))
+                    .map(|m| m.len())
+                    .unwrap_or(0);
                 let free = free_bytes(&self.files);
                 if free < size.saturating_sub(have) + DISK_MARGIN {
-                    refuse.push((fid, format!("not enough disk space here ({} MB free)", free >> 20)));
+                    refuse.push((
+                        fid,
+                        format!("not enough disk space here ({} MB free)", free >> 20),
+                    ));
                     continue;
                 }
                 if rt.pulls.len() >= PULLS_PER_LINK || pulling >= PULLS_TOTAL {
@@ -1773,7 +1903,11 @@ impl Links {
                 // the page that sent it, else the newest session that has not refused it
                 let tried = rt.tried.get(&fid).cloned().unwrap_or_default();
                 let owner = rt.file_from.get(&fid).cloned();
-                let live: Vec<&Arc<Link>> = rt.links.iter().filter(|l| !tried.contains(&*l.instance.lock().unwrap())).collect();
+                let live: Vec<&Arc<Link>> = rt
+                    .links
+                    .iter()
+                    .filter(|l| !tried.contains(&*l.instance.lock().unwrap()))
+                    .collect();
                 let Some(link) = live
                     .iter()
                     .find(|l| owner.as_deref() == Some(l.instance.lock().unwrap().as_str()))
@@ -1782,7 +1916,13 @@ impl Links {
                 else {
                     continue;
                 };
-                rt.pulls.insert(fid.clone(), Pull { size, link: link.id });
+                rt.pulls.insert(
+                    fid.clone(),
+                    Pull {
+                        size,
+                        link: link.id,
+                    },
+                );
                 pulling += 1;
                 if size == 0 {
                     // nothing to pull: an empty file is complete
@@ -1800,7 +1940,14 @@ impl Links {
                 let part = self.part_path(name, &fid);
                 self.finish_pull(name, &fid, &part);
             } else {
-                let all = self.inner.lock().unwrap().rt.get(name).map(|r| r.links.clone()).unwrap_or_default();
+                let all = self
+                    .inner
+                    .lock()
+                    .unwrap()
+                    .rt
+                    .get(name)
+                    .map(|r| r.links.clone())
+                    .unwrap_or_default();
                 for l in all {
                     l.w.json(&json!({"t": "frefuse", "fid": fid, "reason": why}));
                 }
@@ -1844,7 +1991,9 @@ impl Links {
             .and_then(|mut f| f.write_all(&data[..take]))
             .is_ok();
         if !ok {
-            link.w.json(&json!({"t": "frefuse", "fid": fid, "reason": "the receiver could not write it"}));
+            link.w.json(
+                &json!({"t": "frefuse", "fid": fid, "reason": "the receiver could not write it"}),
+            );
             self.settle(name, &fid, None, "could not write it here");
             return;
         }
@@ -1860,13 +2009,12 @@ impl Links {
 
     /// A pull is complete: check the hash, move it into the inbox.
     fn finish_pull(self: &Arc<Self>, name: &str, fid: &str, part: &Path) {
-        let link = self
-            .inner
-            .lock()
-            .unwrap()
-            .rt
-            .get(name)
-            .and_then(|r| r.pulls.get(fid).and_then(|p| r.find(p.link)).or_else(|| r.link()));
+        let link = self.inner.lock().unwrap().rt.get(name).and_then(|r| {
+            r.pulls
+                .get(fid)
+                .and_then(|p| r.find(p.link))
+                .or_else(|| r.link())
+        });
         let sum = crate::chat::sha256_file(part).unwrap_or_default();
         if sum != fid {
             let _ = fs::remove_file(part);
@@ -1918,12 +2066,15 @@ impl Links {
         let n = self.ticks.fetch_add(1, Ordering::Relaxed);
         // peers set up or removed (at either end), every 5 s
         if n % 5 == 0 {
-            let before: HashSet<String> = self.inner.lock().unwrap().peers.keys().cloned().collect();
+            let before: HashSet<String> =
+                self.inner.lock().unwrap().peers.keys().cloned().collect();
             self.refresh_peers();
             let mut inner = self.inner.lock().unwrap();
             let now: Vec<String> = inner.peers.keys().cloned().collect();
             for name in &now {
-                let fresh = !before.contains(name) && !inner.rt.contains_key(name) && self.load_state(name).is_none();
+                let fresh = !before.contains(name)
+                    && !inner.rt.contains_key(name)
+                    && self.load_state(name).is_none();
                 let rt = self.rt(&mut inner, name);
                 if fresh {
                     rt.next_dial = Some(Instant::now());
@@ -1996,7 +2147,8 @@ impl Links {
                 for l in links {
                     let ok = pki.issued_meta(&l.serial).is_none_or(|m| {
                         // a renewed certificate's link stays: it moves to the new one next time
-                        (!m.revoked || pki.renewed(&m.serial)) && (m.not_after == 0 || m.not_after > now_secs())
+                        (!m.revoked || pki.renewed(&m.serial))
+                            && (m.not_after == 0 || m.not_after > now_secs())
                     });
                     if !ok {
                         l.close("revoked");
@@ -2012,7 +2164,9 @@ impl Links {
     /// Unfinished transfers older than 3 days.
     fn cleanup(&self) {
         let now = now_secs();
-        let Ok(rd) = fs::read_dir(self.files.join("inbox").join("web")) else { return };
+        let Ok(rd) = fs::read_dir(self.files.join("inbox").join("web")) else {
+            return;
+        };
         for d in rd.flatten() {
             if let Ok(parts) = fs::read_dir(d.path().join(".part")) {
                 for e in parts.flatten() {
@@ -2028,11 +2182,25 @@ impl Links {
 
     /// Another bia said in its `bye` that its web app moves to `v["port"]`.
     fn peer_moved(&self, link: &Link, v: &Value) {
-        let Some(port) = v["port"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0) else { return };
-        match self.pki().and_then(|pki| pki.peer_moved(&link.peer, port).map_err(|e| format!("{e:#}"))) {
-            Ok(Some(url)) => self.bus.log(&format!("  web: {} moved its web app to {url}", link.peer)),
+        let Some(port) = v["port"]
+            .as_u64()
+            .and_then(|p| u16::try_from(p).ok())
+            .filter(|p| *p > 0)
+        else {
+            return;
+        };
+        match self.pki().and_then(|pki| {
+            pki.peer_moved(&link.peer, port)
+                .map_err(|e| format!("{e:#}"))
+        }) {
+            Ok(Some(url)) => self
+                .bus
+                .log(&format!("  web: {} moved its web app to {url}", link.peer)),
             Ok(None) => {}
-            Err(e) => self.bus.log(&format!("  web: {} moved to port {port}, not saved: {e}", link.peer)),
+            Err(e) => self.bus.log(&format!(
+                "  web: {} moved to port {port}, not saved: {e}",
+                link.peer
+            )),
         }
     }
 
@@ -2077,7 +2245,9 @@ impl Links {
 
     /// The idle timeout this end runs on with `name` (its own setting, else the default).
     fn my_idle(&self, rt: &Rt) -> u64 {
-        rt.st.idle.unwrap_or(self.idle_default.load(Ordering::Relaxed))
+        rt.st
+            .idle
+            .unwrap_or(self.idle_default.load(Ordering::Relaxed))
     }
 
     /// Close links with other bias that carried nothing but pings for the timeout both ends
@@ -2098,7 +2268,8 @@ impl Links {
                 }
                 let we_can = l.dialed || (rt.st.reached && has_url);
                 let they_can = !l.dialed || l.their_reached.load(Ordering::Relaxed);
-                let busy = !rt.st.outbox.is_empty() || !rt.pulls.is_empty() || !l.w.sending().is_empty();
+                let busy =
+                    !rt.st.outbox.is_empty() || !rt.pulls.is_empty() || !l.w.sending().is_empty();
                 if !we_can || !they_can || busy {
                     continue;
                 }
@@ -2110,9 +2281,12 @@ impl Links {
             }
         }
         for (name, l, secs) in close {
-            self.bus.log(&format!("  link {name}: closed after {secs} s idle"));
+            self.bus
+                .log(&format!("  link {name}: closed after {secs} s idle"));
             *l.our_bye.lock().unwrap() = Some("idle".into());
-            l.w.close_with(Some(&json!({"t": "bye", "reason": "idle", "idle": secs, "why": idle_why(secs)})));
+            l.w.close_with(Some(
+                &json!({"t": "bye", "reason": "idle", "idle": secs, "why": idle_why(secs)}),
+            ));
             let (tls, w) = (l.tls.clone(), l.w.clone());
             std::thread::spawn(move || {
                 w.wait_done(Instant::now() + BYE_FLUSH);
@@ -2134,7 +2308,8 @@ impl Links {
             None => {
                 let s = secs.ok_or("seconds is required without a peer")?;
                 let p = idle_path(&self.files);
-                bia_mcp::statefile::write_json(&p, &json!({"secs": s})).map_err(|e| format!("{}: {e}", p.display()))?;
+                bia_mcp::statefile::write_json(&p, &json!({"secs": s}))
+                    .map_err(|e| format!("{}: {e}", p.display()))?;
                 self.own(&p);
                 self.idle_default.store(s, Ordering::Relaxed);
                 self.inner.lock().unwrap().peers.keys().cloned().collect()
@@ -2153,7 +2328,13 @@ impl Links {
             }
         }
         drop(inner);
-        let what = |s: u64| if s == 0 { "kept up while idle".to_string() } else { format!("closed after {s} s without messages") };
+        let what = |s: u64| {
+            if s == 0 {
+                "kept up while idle".to_string()
+            } else {
+                format!("closed after {s} s without messages")
+            }
+        };
         Ok(match (peer, secs) {
             (Some(p), Some(s)) => format!("the link with {p} is {} from this end (the other bia is told; with 0 at either end it stays up, otherwise the longer timeout counts)", what(s)),
             (Some(p), None) => format!("the link with {p} uses the default again: {}", what(self.idle_default.load(Ordering::Relaxed))),
@@ -2214,7 +2395,9 @@ impl Links {
                 return Ok(format!("connected to {name}"));
             }
             if rt.st.banned_us {
-                return Err(format!("{name} banned this bia; what you send waits here until it lifts the ban"));
+                return Err(format!(
+                    "{name} banned this bia; what you send waits here until it lifts the ban"
+                ));
             }
             if rt.err_at.is_some_and(|t| t > start) && !rt.dialing {
                 let e = rt.last_err.clone();
@@ -2242,7 +2425,9 @@ impl Links {
         self.require_peer(name)?;
         let why = clean_why(why);
         if why.is_empty() {
-            return Err(format!("reason is required: one line telling {name} why the link is closed"));
+            return Err(format!(
+                "reason is required: one line telling {name} why the link is closed"
+            ));
         }
         let link = {
             let mut inner = self.inner.lock().unwrap();
@@ -2310,12 +2495,24 @@ impl Links {
 
     /// Stop the files of one of our messages from going to a peer.
     pub fn cancel(&self, name: &str, message_id: &str) -> Result<String, String> {
-        let all = self.inner.lock().unwrap().rt.get(name).map(|r| r.links.clone()).unwrap_or_default();
-        let sending: Vec<String> = all.iter().flat_map(|l| l.w.sending().into_iter().map(|(f, _, _)| f)).collect();
+        let all = self
+            .inner
+            .lock()
+            .unwrap()
+            .rt
+            .get(name)
+            .map(|r| r.links.clone())
+            .unwrap_or_default();
+        let sending: Vec<String> = all
+            .iter()
+            .flat_map(|l| l.w.sending().into_iter().map(|(f, _, _)| f))
+            .collect();
         let fids = crate::chat::message_fids(name, message_id);
         let hit: Vec<&String> = fids.iter().filter(|f| sending.contains(f)).collect();
         if hit.is_empty() {
-            return Err(format!("no file of message {message_id} is going to {name} now"));
+            return Err(format!(
+                "no file of message {message_id} is going to {name} now"
+            ));
         }
         for l in &all {
             let theirs: Vec<String> = l.w.sending().into_iter().map(|(f, _, _)| f).collect();
@@ -2324,7 +2521,10 @@ impl Links {
                 l.w.json(&json!({"t": "fcancel", "fid": fid}));
             }
         }
-        Ok(format!("stopped {} file(s) of {message_id}; {name} gets the message without them", hit.len()))
+        Ok(format!(
+            "stopped {} file(s) of {message_id}; {name} gets the message without them",
+            hit.len()
+        ))
     }
 
     /// Close at once every link signed in here with certificate `serial` (it was revoked).
@@ -2336,7 +2536,13 @@ impl Links {
             .rt
             .values()
             .flat_map(|r| r.links.clone())
-            .filter(|l| !l.dialed && !l.serial.is_empty() && (l.serial == serial || l.serial.starts_with(serial) || serial.starts_with(&l.serial)))
+            .filter(|l| {
+                !l.dialed
+                    && !l.serial.is_empty()
+                    && (l.serial == serial
+                        || l.serial.starts_with(serial)
+                        || serial.starts_with(&l.serial))
+            })
             .collect();
         for l in &links {
             l.close("revoked");
@@ -2378,7 +2584,11 @@ impl Links {
                 crate::bus::rfc3339_unix(st.last_up),
                 if l.dialed { "dialed to" } else { "dialed from" },
                 l.ip,
-                if sessions > 1 { format!("; {sessions} sessions open") } else { String::new() }
+                if sessions > 1 {
+                    format!("; {sessions} sessions open")
+                } else {
+                    String::new()
+                }
             )
         } else if st.cannot == "old" {
             "runs an older bia (before 1.9)".into()
@@ -2403,8 +2613,16 @@ impl Links {
         };
         let mut transfers = vec![];
         for (fid, Pull { size, .. }) in &rt.pulls {
-            let have = fs::metadata(self.part_path(name, fid)).map(|m| m.len()).unwrap_or(0);
-            transfers.push(format!("from {name}: {} {}% ({}/{})", &fid[..12.min(fid.len())], pct(have, *size), human_bytes(have), human_bytes(*size)));
+            let have = fs::metadata(self.part_path(name, fid))
+                .map(|m| m.len())
+                .unwrap_or(0);
+            transfers.push(format!(
+                "from {name}: {} {}% ({}/{})",
+                &fid[..12.min(fid.len())],
+                pct(have, *size),
+                human_bytes(have),
+                human_bytes(*size)
+            ));
         }
         for l in &rt.links {
             for (fid, acked, end) in l.w.sending() {
@@ -2457,8 +2675,14 @@ pub struct Signin {
 impl Signin {
     /// The `auth` answer to a server's `challenge`, after checking the server's `bind`.
     fn answer(&self, challenge: &Value) -> Result<Value, String> {
-        bia_pki::signin::answer_challenge(&self.ca, &self.cert, &self.key, &self.exporter, challenge)
-            .map_err(|e| format!("{e:#}"))
+        bia_pki::signin::answer_challenge(
+            &self.ca,
+            &self.cert,
+            &self.key,
+            &self.exporter,
+            challenge,
+        )
+        .map_err(|e| format!("{e:#}"))
     }
 }
 
@@ -2574,17 +2798,27 @@ pub fn tool_connect(_: &bia_mcp::Ctx, args: Value) -> Result<String, String> {
 }
 
 pub fn tool_disconnect(_: &bia_mcp::Ctx, args: Value) -> Result<String, String> {
-    l()?.disconnect(&peer_arg(&args)?, bia_mcp::arg_str_opt(&args, "reason").unwrap_or_default())
+    l()?.disconnect(
+        &peer_arg(&args)?,
+        bia_mcp::arg_str_opt(&args, "reason").unwrap_or_default(),
+    )
 }
 
 pub fn tool_idle(_: &bia_mcp::Ctx, args: Value) -> Result<String, String> {
-    let peer = bia_mcp::arg_str_opt(&args, "peer").map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let peer = bia_mcp::arg_str_opt(&args, "peer")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     let secs = match &args["seconds"] {
         Value::Null => None,
         v => match v.as_i64() {
             Some(-1) if peer.is_some() => None,
             Some(n) if n >= 0 => Some(n as u64),
-            _ => return Err("seconds: 0 (keep up), 10 or more, or -1 with peer (back to the default)".into()),
+            _ => {
+                return Err(
+                    "seconds: 0 (keep up), 10 or more, or -1 with peer (back to the default)"
+                        .into(),
+                )
+            }
         },
     };
     if peer.is_some() && args["seconds"].is_null() {
@@ -2659,7 +2893,9 @@ fn bring_up(rt: &mut Rt, now: Instant) -> bool {
         rt.next_dial = Some(now);
         return true;
     }
-    let recent = rt.err_at.is_some_and(|t| now.saturating_duration_since(t) < SEND_REDIAL);
+    let recent = rt
+        .err_at
+        .is_some_and(|t| now.saturating_duration_since(t) < SEND_REDIAL);
     if !recent && rt.next_dial.is_none_or(|t| t > now) {
         rt.next_dial = Some(now);
     }
@@ -2676,7 +2912,11 @@ pub fn bringing_up(identity: &str) -> bool {
         let inner = l.inner.lock().unwrap();
         inner.peers.get(identity).is_some_and(|u| !u.is_empty())
             && inner.rt.get(identity).is_some_and(|r| {
-                r.links.is_empty() && r.st.want && r.st.banned_by.is_empty() && !r.st.banned_us && r.st.cannot.is_empty()
+                r.links.is_empty()
+                    && r.st.want
+                    && r.st.banned_by.is_empty()
+                    && !r.st.banned_us
+                    && r.st.cannot.is_empty()
             })
     })
 }
@@ -2707,7 +2947,15 @@ mod tests {
         // otherwise the longer one
         assert_eq!(idle_of_link(60, Some(300)), 300);
         assert_eq!(idle_of_link(120, Some(60)), 120);
-        assert_eq!((clamp_idle(0), clamp_idle(3), clamp_idle(90), clamp_idle(u64::MAX)), (0, IDLE_MIN, 90, IDLE_MAX));
+        assert_eq!(
+            (
+                clamp_idle(0),
+                clamp_idle(3),
+                clamp_idle(90),
+                clamp_idle(u64::MAX)
+            ),
+            (0, IDLE_MIN, 90, IDLE_MAX)
+        );
         assert!(idle_why(60).contains("60 s"));
     }
 
@@ -2722,7 +2970,10 @@ mod tests {
 
     #[test]
     fn disconnect_reason_words() {
-        assert_eq!(clean_why("  moving\nto a\tnew  host\u{7} "), "moving to a new host");
+        assert_eq!(
+            clean_why("  moving\nto a\tnew  host\u{7} "),
+            "moving to a new host"
+        );
         assert_eq!(clean_why(" \n "), "");
         let long = clean_why(&"é".repeat(WHY_MAX + 50));
         assert_eq!(long.chars().count(), WHY_MAX);
@@ -2731,11 +2982,29 @@ mod tests {
         assert_eq!(says(&None), "");
         // every bye carries words: the model's for a disconnect, else the code's own
         let b = bye_frame("disconnect", "back at 5");
-        assert_eq!((b["reason"].as_str(), b["why"].as_str()), (Some("disconnect"), Some("back at 5")));
-        for code in ["banned", "revoked", "busy", "proto", "duplicate", "duplicate_key", "update", "restart", "anything"] {
+        assert_eq!(
+            (b["reason"].as_str(), b["why"].as_str()),
+            (Some("disconnect"), Some("back at 5"))
+        );
+        for code in [
+            "banned",
+            "revoked",
+            "busy",
+            "proto",
+            "duplicate",
+            "duplicate_key",
+            "update",
+            "restart",
+            "anything",
+        ] {
             let b = bye_frame(code, "");
             assert_eq!(b["reason"], code);
-            assert!(b["why"].as_str().is_some_and(|w| !w.is_empty() && w != code), "{code}");
+            assert!(
+                b["why"]
+                    .as_str()
+                    .is_some_and(|w| !w.is_empty() && w != code),
+                "{code}"
+            );
         }
     }
 
@@ -2748,8 +3017,15 @@ mod tests {
         assert_eq!(unique_path(&d, "a.txt"), d.join("a (2).txt"));
         assert_eq!(human_bytes(1536), "1 KB");
         assert_eq!(pct(1, 4), 25);
-        let o = Out { cid: "o1".into(), rev: 3, action: json!({"t": "edit", "id": "b1", "text": "x"}) };
-        assert_eq!(out_frame(&o), json!({"t": "edit", "id": "b1", "text": "x", "cid": "o1"}));
+        let o = Out {
+            cid: "o1".into(),
+            rev: 3,
+            action: json!({"t": "edit", "id": "b1", "text": "x"}),
+        };
+        assert_eq!(
+            out_frame(&o),
+            json!({"t": "edit", "id": "b1", "text": "x", "cid": "o1"})
+        );
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -2775,7 +3051,10 @@ mod tests {
         rt.next_dial = Some(now + Duration::from_secs(300));
         rt.err_at = Some(now - Duration::from_secs(60));
         assert!(bring_up(&mut rt, now));
-        assert_eq!((rt.attempts, rt.next_dial, rt.st.asked), (5, Some(now), false));
+        assert_eq!(
+            (rt.attempts, rt.next_dial, rt.st.asked),
+            (5, Some(now), false)
+        );
         // ... but not again right after a failed dial
         rt.next_dial = Some(now + Duration::from_secs(300));
         rt.err_at = Some(now - Duration::from_secs(1));
@@ -2800,7 +3079,13 @@ mod tests {
 /// Check a client's `auth` frame. A certificate with role `agent` (another bia,
 /// bia-bridge) must bind its signature to this TLS connection; a browser cannot read the
 /// exporter and signs without it.
-pub fn verify_auth(pki: &bia_pki::Pki, auth: &Value, nonce: &str, exporter: &[u8], ip: &str) -> Result<bia_pki::ClientId, &'static str> {
+pub fn verify_auth(
+    pki: &bia_pki::Pki,
+    auth: &Value,
+    nonce: &str,
+    exporter: &[u8],
+    ip: &str,
+) -> Result<bia_pki::ClientId, &'static str> {
     use base64::Engine;
     let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
     let chain: Vec<Vec<u8>> = auth["chain"]
@@ -2812,13 +3097,18 @@ pub fn verify_auth(pki: &bia_pki::Pki, auth: &Value, nonce: &str, exporter: &[u8
         .filter(|c| !c.is_empty())
         .ok_or("invalid")?;
     let ts = auth["ts"].as_i64().ok_or("invalid")?;
-    let sig = auth["sig"].as_str().and_then(|s| b64.decode(s).ok()).ok_or("invalid")?;
+    let sig = auth["sig"]
+        .as_str()
+        .and_then(|s| b64.decode(s).ok())
+        .ok_or("invalid")?;
     let now = now_secs() as i64;
     let peer = bia_pki::parse_ip(ip).ok();
     match pki.verify_auth(&chain, nonce, ts, exporter, &sig, now, peer) {
         Ok(id) => Ok(id),
         Err(p) if p.kind == "signature" => {
-            let id = pki.verify_auth(&chain, nonce, ts, &[], &sig, now, peer).map_err(|p| p.kind)?;
+            let id = pki
+                .verify_auth(&chain, nonce, ts, &[], &sig, now, peer)
+                .map_err(|p| p.kind)?;
             if id.role == "agent" {
                 return Err("unbound");
             }

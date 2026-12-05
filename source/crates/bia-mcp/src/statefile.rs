@@ -40,7 +40,10 @@ pub fn read_or_default<T: DeserializeOwned + Default>(path: &Path) -> T {
 }
 
 pub fn write_json<T: Serialize>(path: &Path, v: &T) -> std::io::Result<()> {
-    write(path, &serde_json::to_vec_pretty(v).map_err(std::io::Error::other)?)
+    write(
+        path,
+        &serde_json::to_vec_pretty(v).map_err(std::io::Error::other)?,
+    )
 }
 
 /// Replace the file atomically, then refresh its `.bak`.
@@ -104,7 +107,9 @@ fn parse<T: DeserializeOwned>(p: &Path) -> Result<Option<T>, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.to_string()),
         Ok(b) if b.iter().all(|c| c.is_ascii_whitespace()) => Err("the file is empty".into()),
-        Ok(b) => serde_json::from_slice(&b).map(Some).map_err(|e| e.to_string()),
+        Ok(b) => serde_json::from_slice(&b)
+            .map(Some)
+            .map_err(|e| e.to_string()),
     }
 }
 
@@ -124,14 +129,24 @@ fn load<T: DeserializeOwned>(path: &Path, restore_missing: bool) -> Option<T> {
         Some(e) => {
             let t = now();
             let aside = (0..)
-                .map(|n| PathBuf::from(if n == 0 { format!("{}.bad-{t}", path.display()) } else { format!("{}.bad-{t}-{n}", path.display()) }))
+                .map(|n| {
+                    PathBuf::from(if n == 0 {
+                        format!("{}.bad-{t}", path.display())
+                    } else {
+                        format!("{}.bad-{t}-{n}", path.display())
+                    })
+                })
                 .find(|p| !p.exists())
                 .unwrap_or_default();
             let kept = std::fs::rename(path, &aside).is_ok();
             format!(
                 "{} could not be read ({e}){}",
                 path.display(),
-                if kept { format!(", kept as {}", aside.display()) } else { String::new() }
+                if kept {
+                    format!(", kept as {}", aside.display())
+                } else {
+                    String::new()
+                }
             )
         }
         None => format!("{} was missing", path.display()),
@@ -155,7 +170,10 @@ fn load<T: DeserializeOwned>(path: &Path, restore_missing: bool) -> Option<T> {
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// The `state` folder above the file (else its own folder).
@@ -171,14 +189,20 @@ fn state_dir(path: &Path) -> PathBuf {
 fn note(path: &Path, what: &str) {
     eprintln!("state: {what}");
     let log = state_dir(path).join(REPAIRS_LOG);
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&log) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log)
+    {
         let _ = writeln!(f, "{} {}", now(), what.replace('\n', " "));
     }
 }
 
 /// repairs.log lines after `offset` bytes → (lines, new offset). For the agent's notices.
 pub fn repairs_since(state: &Path, offset: u64) -> (Vec<String>, u64) {
-    let Ok(b) = std::fs::read(state.join(REPAIRS_LOG)) else { return (vec![], 0) };
+    let Ok(b) = std::fs::read(state.join(REPAIRS_LOG)) else {
+        return (vec![], 0);
+    };
     let len = b.len() as u64;
     let from = if offset > len { 0 } else { offset as usize };
     let text = String::from_utf8_lossy(&b[from..]);
@@ -208,7 +232,11 @@ mod tests {
     }
 
     fn bad_files(d: &Path) -> usize {
-        std::fs::read_dir(d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains(".bad-")).count()
+        std::fs::read_dir(d)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains(".bad-"))
+            .count()
     }
 
     #[test]
@@ -216,10 +244,20 @@ mod tests {
         let d = dir("broken");
         let p = d.join("state/book.json");
         assert_eq!(read::<Book>(&p), None);
-        write_json(&p, &Book { items: vec!["a".into(), "b".into()] }).unwrap();
+        write_json(
+            &p,
+            &Book {
+                items: vec!["a".into(), "b".into()],
+            },
+        )
+        .unwrap();
         assert!(backup_path(&p).is_file());
 
-        for junk in [&br#"{"NewTabPage":{},"profile":{"exit_type":"Normal"}}"#[..], b"", b"{\"items\":[\"a\""] {
+        for junk in [
+            &br#"{"NewTabPage":{},"profile":{"exit_type":"Normal"}}"#[..],
+            b"",
+            b"{\"items\":[\"a\"",
+        ] {
             std::fs::write(&p, junk).unwrap();
             let b: Book = read(&p).unwrap();
             assert_eq!(b.items, ["a", "b"]);
@@ -228,7 +266,11 @@ mod tests {
         assert_eq!(bad_files(&d.join("state")), 3);
         let (lines, off) = repairs_since(&d.join("state"), 0);
         assert_eq!(lines.len(), 3);
-        assert!(lines[0].contains("could not be read") && lines[0].contains("restored from"), "{}", lines[0]);
+        assert!(
+            lines[0].contains("could not be read") && lines[0].contains("restored from"),
+            "{}",
+            lines[0]
+        );
         assert_eq!(repairs_since(&d.join("state"), off).0.len(), 0);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -237,7 +279,13 @@ mod tests {
     fn missing_is_a_first_start_unless_restoring() {
         let d = dir("missing");
         let p = d.join("state/book.json");
-        write_json(&p, &Book { items: vec!["x".into()] }).unwrap();
+        write_json(
+            &p,
+            &Book {
+                items: vec!["x".into()],
+            },
+        )
+        .unwrap();
         std::fs::remove_file(&p).unwrap();
         assert_eq!(read::<Book>(&p), None);
         assert_eq!(read_restoring::<Book>(&p).unwrap().items, ["x"]);
@@ -271,9 +319,18 @@ mod tests {
         let p = d.join("state/secret.json");
         write_json(&p, &Book::default()).unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).unwrap();
-        write_json(&p, &Book { items: vec!["s".into()] }).unwrap();
+        write_json(
+            &p,
+            &Book {
+                items: vec!["s".into()],
+            },
+        )
+        .unwrap();
         assert_eq!(std::fs::metadata(&p).unwrap().mode() & 0o777, 0o600);
-        assert_eq!(std::fs::metadata(backup_path(&p)).unwrap().mode() & 0o777, 0o600);
+        assert_eq!(
+            std::fs::metadata(backup_path(&p)).unwrap().mode() & 0o777,
+            0o600
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 }

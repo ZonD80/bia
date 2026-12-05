@@ -20,10 +20,15 @@ struct Model {
 /// Runs `f` with the model `name`, loading it once.
 fn with_model<T>(name: &str, f: impl FnOnce(&mut Model) -> Result<T, String>) -> Result<T, String> {
     static MODELS: OnceLock<Mutex<HashMap<String, Model>>> = OnceLock::new();
-    let mut models = MODELS.get_or_init(Default::default).lock().map_err(|_| "OCR models lock poisoned".to_string())?;
+    let mut models = MODELS
+        .get_or_init(Default::default)
+        .lock()
+        .map_err(|_| "OCR models lock poisoned".to_string())?;
     if !models.contains_key(name) {
         let path = models::path(name).ok_or_else(|| format!("no OCR model {name}"))?;
-        let threads = std::thread::available_parallelism().map(|n| n.get().min(4)).unwrap_or(2);
+        let threads = std::thread::available_parallelism()
+            .map(|n| n.get().min(4))
+            .unwrap_or(2);
         let session = Session::builder(bia_ort::env()?)
             .map_err(|e| e.to_string())?
             // the CPU as RapidOCR runs it (ort's default may pick a reduced-precision NPU)
@@ -35,7 +40,11 @@ fn with_model<T>(name: &str, f: impl FnOnce(&mut Model) -> Result<T, String>) ->
             .map_err(|e| format!("{}: {e}", path.display()))?;
         let mut chars = vec!["blank".to_string()];
         if name != models::DET {
-            let list = session.metadata().ok().and_then(|m| m.custom("character")).ok_or_else(|| format!("{name}: no character list"))?;
+            let list = session
+                .metadata()
+                .ok()
+                .and_then(|m| m.custom("character"))
+                .ok_or_else(|| format!("{name}: no character list"))?;
             chars.extend(list.lines().map(str::to_string));
             chars.push(" ".into());
         }
@@ -87,17 +96,32 @@ fn detect(img: &Rgb, area: Rect) -> Result<Vec<Rect>, String> {
     let (rw, rh) = (side(area.w), side(area.h));
     let input = img.tensor(area, rw, rh);
     let (shape, prob) = with_model(models::DET, |m| {
-        let out = m.session.run(ort::inputs![Tensor::from_array(([1usize, 3, rh, rw], input)).map_err(|e| e.to_string())?]).map_err(|e| e.to_string())?;
-        let (shape, data) = out[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+        let out = m
+            .session
+            .run(ort::inputs![Tensor::from_array((
+                [1usize, 3, rh, rw],
+                input
+            ))
+            .map_err(|e| e.to_string())?])
+            .map_err(|e| e.to_string())?;
+        let (shape, data) = out[0]
+            .try_extract_tensor::<f32>()
+            .map_err(|e| e.to_string())?;
         Ok((shape.to_vec(), data.to_vec()))
     })?;
-    let (mh, mw) = (shape[shape.len() - 2] as usize, shape[shape.len() - 1] as usize);
+    let (mh, mw) = (
+        shape[shape.len() - 2] as usize,
+        shape[shape.len() - 1] as usize,
+    );
     // threshold, then dilate by a 2x2 kernel
     let on: Vec<bool> = prob.iter().map(|&p| p > 0.3).collect();
     let mask: Vec<bool> = (0..mw * mh)
         .map(|i| {
             let (x, y) = (i % mw, i / mw);
-            on[i] || (x > 0 && on[i - 1]) || (y > 0 && on[i - mw]) || (x > 0 && y > 0 && on[i - mw - 1])
+            on[i]
+                || (x > 0 && on[i - 1])
+                || (y > 0 && on[i - mw])
+                || (x > 0 && y > 0 && on[i - mw - 1])
         })
         .collect();
     let mut seen = vec![false; mw * mh];
@@ -147,11 +171,21 @@ fn detect(img: &Rgb, area: Rect) -> Result<Vec<Rect>, String> {
         let sy = area.h as f32 / mh as f32;
         let fx = |v: f32| ((v * sx).round() as i32).clamp(0, area.w);
         let fy = |v: f32| ((v * sy).round() as i32).clamp(0, area.h);
-        let (bx0, by0, bx1, by1) = (fx(x0 as f32 - d), fy(y0 as f32 - d), fx(x1 as f32 + d), fy(y1 as f32 + d));
+        let (bx0, by0, bx1, by1) = (
+            fx(x0 as f32 - d),
+            fy(y0 as f32 - d),
+            fx(x1 as f32 + d),
+            fy(y1 as f32 + d),
+        );
         if bx1 - bx0 <= 3 || by1 - by0 <= 3 {
             continue;
         }
-        out.push(Rect { x: area.x + bx0, y: area.y + by0, w: bx1 - bx0, h: by1 - by0 });
+        out.push(Rect {
+            x: area.x + bx0,
+            y: area.y + by0,
+            w: bx1 - bx0,
+            h: by1 - by0,
+        });
     }
     Ok(out)
 }
@@ -165,22 +199,38 @@ fn recognize(img: &Rgb, b: Rect, script: &str) -> Result<Option<Line>, String> {
     let part = img.tensor(b, rw, H);
     for c in 0..3 {
         for y in 0..H {
-            input[(c * H + y) * width..(c * H + y) * width + rw].copy_from_slice(&part[(c * H + y) * rw..(c * H + y + 1) * rw]);
+            input[(c * H + y) * width..(c * H + y) * width + rw]
+                .copy_from_slice(&part[(c * H + y) * rw..(c * H + y + 1) * rw]);
         }
     }
     with_model(script, |m| {
-        let out = m.session.run(ort::inputs![Tensor::from_array(([1usize, 3, H, width], input)).map_err(|e| e.to_string())?]).map_err(|e| e.to_string())?;
-        let (shape, data) = out[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+        let out = m
+            .session
+            .run(ort::inputs![Tensor::from_array((
+                [1usize, 3, H, width],
+                input
+            ))
+            .map_err(|e| e.to_string())?])
+            .map_err(|e| e.to_string())?;
+        let (shape, data) = out[0]
+            .try_extract_tensor::<f32>()
+            .map_err(|e| e.to_string())?;
         let (t_len, classes) = (shape[1] as usize, shape[2] as usize);
         if classes != m.chars.len() {
-            return Err(format!("{script}: {classes} classes but {} characters", m.chars.len()));
+            return Err(format!(
+                "{script}: {classes} classes but {} characters",
+                m.chars.len()
+            ));
         }
         // (class, first frame, last frame, probability) per decoded character
         let mut chars: Vec<(usize, usize, usize, f32)> = Vec::new();
         let mut prev = 0;
         for t in 0..t_len {
             let row = &data[t * classes..(t + 1) * classes];
-            let (idx, p) = row.iter().enumerate().fold((0, f32::MIN), |a, (i, &v)| if v > a.1 { (i, v) } else { a });
+            let (idx, p) =
+                row.iter()
+                    .enumerate()
+                    .fold((0, f32::MIN), |a, (i, &v)| if v > a.1 { (i, v) } else { a });
             if idx != 0 && idx == prev {
                 if let Some(last) = chars.last_mut() {
                     last.2 = t;
@@ -218,7 +268,13 @@ fn recognize(img: &Rgb, b: Rect, script: &str) -> Result<Option<Line>, String> {
             .map(|(text, t0, t1)| {
                 let x0 = (t0 as f32 * px) as i32;
                 let x1 = (((t1 + 1) as f32 * px) as i32).min(b.w);
-                Word { text, x: b.x + (x0 + x1) / 2, y: b.y + b.h / 2, w: (x1 - x0).max(1), h: b.h }
+                Word {
+                    text,
+                    x: b.x + (x0 + x1) / 2,
+                    y: b.y + b.h / 2,
+                    w: (x1 - x0).max(1),
+                    h: b.h,
+                }
             })
             .collect();
         Ok(Some(Line { words, score }))
@@ -249,15 +305,32 @@ impl Rgb {
         };
         let px = buf[..info.buffer_size()]
             .chunks(info.line_size)
-            .flat_map(|row| row.chunks(ch).take(info.width as usize).flat_map(move |p| if ch < 3 { [p[0]; 3] } else { [p[0], p[1], p[2]] }))
+            .flat_map(|row| {
+                row.chunks(ch).take(info.width as usize).flat_map(move |p| {
+                    if ch < 3 {
+                        [p[0]; 3]
+                    } else {
+                        [p[0], p[1], p[2]]
+                    }
+                })
+            })
             .collect();
-        Ok(Rgb { w: info.width as i32, h: info.height as i32, px })
+        Ok(Rgb {
+            w: info.width as i32,
+            h: info.height as i32,
+            px,
+        })
     }
 
     fn clip(&self, r: Rect) -> Rect {
         let x0 = r.x.clamp(0, self.w);
         let y0 = r.y.clamp(0, self.h);
-        Rect { x: x0, y: y0, w: (r.x + r.w).clamp(x0, self.w) - x0, h: (r.y + r.h).clamp(y0, self.h) - y0 }
+        Rect {
+            x: x0,
+            y: y0,
+            w: (r.x + r.w).clamp(x0, self.w) - x0,
+            h: (r.y + r.h).clamp(y0, self.h) - y0,
+        }
     }
 
     /// `r` resized (bilinear) to `w`x`h` as a CHW tensor, BGR, scaled to -1..1.
@@ -266,7 +339,10 @@ impl Rgb {
         let mut out = vec![0f32; 3 * w * h];
         let (sx, sy) = (r.w as f32 / w as f32, r.h as f32 / h as f32);
         let at = |x: i32, y: i32, c: usize| {
-            let (x, y) = ((r.x + x.clamp(0, r.w - 1)) as usize, (r.y + y.clamp(0, r.h - 1)) as usize);
+            let (x, y) = (
+                (r.x + x.clamp(0, r.w - 1)) as usize,
+                (r.y + y.clamp(0, r.h - 1)) as usize,
+            );
             self.px[(y * self.w as usize + x) * 3 + c] as f32
         };
         for y in 0..h {
@@ -294,7 +370,8 @@ mod tests {
 
     /// Needs onnxruntime (BIA_ONNXRUNTIME) and the models (BIA_OCR_MODELS).
     fn ready() -> bool {
-        let ok = std::env::var("BIA_ONNXRUNTIME").is_ok() && models::path(models::DET).is_some_and(|p| p.is_file());
+        let ok = std::env::var("BIA_ONNXRUNTIME").is_ok()
+            && models::path(models::DET).is_some_and(|p| p.is_file());
         if !ok {
             eprintln!("skipped: set BIA_ONNXRUNTIME and BIA_OCR_MODELS");
         }
@@ -316,8 +393,14 @@ mod tests {
         let cancel = crate::find(&lines, "Cancel");
         let upload = crate::find(&lines, "Upload");
         assert_eq!(cancel.len(), 1, "Cancel");
-        let button = upload.iter().find(|u| u.1 > cancel[0].1 && (u.2 - cancel[0].2).abs() < 8).expect("Upload button");
-        assert!((button.1 - 494).abs() < 12 && (button.2 - 158).abs() < 6, "{button:?}");
+        let button = upload
+            .iter()
+            .find(|u| u.1 > cancel[0].1 && (u.2 - cancel[0].2).abs() < 8)
+            .expect("Upload button");
+        assert!(
+            (button.1 - 494).abs() < 12 && (button.2 - 158).abs() < 6,
+            "{button:?}"
+        );
     }
 
     /// The same prompt in Russian (a page drawn like it), with the eslav recognizer.
@@ -331,7 +414,11 @@ mod tests {
         let cancel = crate::find(&lines, "Отмена");
         let upload = crate::find(&lines, "Загрузить");
         assert_eq!(cancel.len(), 1, "Отмена");
-        assert!(upload.iter().any(|u| u.1 > cancel[0].1 && (u.2 - cancel[0].2).abs() < 8), "Загрузить");
+        assert!(
+            upload
+                .iter()
+                .any(|u| u.1 > cancel[0].1 && (u.2 - cancel[0].2).abs() < 8),
+            "Загрузить"
+        );
     }
 }
-

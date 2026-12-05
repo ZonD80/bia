@@ -41,7 +41,9 @@ pub fn speakable(md: &str) -> String {
             l = l[hashes..].trim().trim_end_matches('#').trim_end();
             pause = true;
         }
-        for m in ["- [ ] ", "- [x] ", "- [X] ", "* [ ] ", "* [x] ", "- ", "* ", "+ ", "• "] {
+        for m in [
+            "- [ ] ", "- [x] ", "- [X] ", "* [ ] ", "* [x] ", "- ", "* ", "+ ", "• ",
+        ] {
             if let Some(r) = l.strip_prefix(m) {
                 l = r.trim_start();
                 pause = true;
@@ -49,20 +51,32 @@ pub fn speakable(md: &str) -> String {
             }
         }
         let digits = l.chars().take_while(|c| c.is_ascii_digit()).count();
-        if digits > 0 && digits < 4 && (l[digits..].starts_with(". ") || l[digits..].starts_with(") ")) {
+        if digits > 0
+            && digits < 4
+            && (l[digits..].starts_with(". ") || l[digits..].starts_with(") "))
+        {
             l = l[digits + 2..].trim_start();
             pause = true;
         }
         let mut s = if l.starts_with('|') && l.len() > 1 {
             pause = true;
-            l.trim_matches('|').split('|').map(|c| inline(c.trim())).filter(|c| !c.is_empty()).collect::<Vec<_>>().join(", ")
+            l.trim_matches('|')
+                .split('|')
+                .map(|c| inline(c.trim()))
+                .filter(|c| !c.is_empty())
+                .collect::<Vec<_>>()
+                .join(", ")
         } else {
             inline(l)
         };
         if s.trim().is_empty() {
             continue;
         }
-        if pause && !s.trim_end().ends_with(|c: char| ".!?…:;,。！？".contains(c)) {
+        if pause
+            && !s
+                .trim_end()
+                .ends_with(|c: char| ".!?…:;,。！？".contains(c))
+        {
             s.push('.');
         }
         out.push(s);
@@ -80,11 +94,16 @@ pub fn speakable(md: &str) -> String {
 
 fn is_rule(t: &str) -> bool {
     let c: String = t.chars().filter(|c| !c.is_whitespace()).collect();
-    c.len() >= 3 && (c.chars().all(|x| x == '-') || c.chars().all(|x| x == '*') || c.chars().all(|x| x == '_'))
+    c.len() >= 3
+        && (c.chars().all(|x| x == '-')
+            || c.chars().all(|x| x == '*')
+            || c.chars().all(|x| x == '_'))
 }
 
 fn is_table_sep(t: &str) -> bool {
-    t.contains('-') && t.contains('|') && t.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ' | '\t'))
+    t.contains('-')
+        && t.contains('|')
+        && t.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ' | '\t'))
 }
 
 /// `[1]: https://…` link reference definitions.
@@ -102,7 +121,11 @@ fn inline(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
     let mut i = 0;
     let at = |i: usize| c.get(i).copied();
-    let starts = |i: usize, p: &str| p.chars().enumerate().all(|(k, ch)| c.get(i + k) == Some(&ch));
+    let starts = |i: usize, p: &str| {
+        p.chars()
+            .enumerate()
+            .all(|(k, ch)| c.get(i + k) == Some(&ch))
+    };
     while i < c.len() {
         let ch = c[i];
         match ch {
@@ -113,7 +136,8 @@ fn inline(s: &str) -> String {
             }
             '`' => {
                 let n = c[i..].iter().take_while(|&&x| x == '`').count();
-                let close = (i + n..c.len()).find(|&j| c[j..].iter().take_while(|&&x| x == '`').count() == n);
+                let close = (i + n..c.len())
+                    .find(|&j| c[j..].iter().take_while(|&&x| x == '`').count() == n);
                 if let Some(j) = close {
                     o.extend(&c[i + n..j]);
                     i = j + n;
@@ -143,7 +167,14 @@ fn inline(s: &str) -> String {
                         let text: String = c[i + 1..e].iter().collect();
                         let target: String = c[e + 2..k].iter().collect();
                         let shown = inline(&text);
-                        o.push_str(if shown.trim().is_empty() && after == Some('(') { host(&target) } else { shown }.as_str());
+                        o.push_str(
+                            if shown.trim().is_empty() && after == Some('(') {
+                                host(&target)
+                            } else {
+                                shown
+                            }
+                            .as_str(),
+                        );
                         i = k + 1;
                         continue;
                     }
@@ -152,7 +183,10 @@ fn inline(s: &str) -> String {
             '<' => {
                 if let Some(e) = (i + 1..c.len().min(i + 300)).find(|&j| c[j] == '>') {
                     let inner: String = c[i + 1..e].iter().collect();
-                    if inner.starts_with("http://") || inner.starts_with("https://") || inner.starts_with("mailto:") {
+                    if inner.starts_with("http://")
+                        || inner.starts_with("https://")
+                        || inner.starts_with("mailto:")
+                    {
                         o.push_str(&host(&inner));
                         i = e + 1;
                         continue;
@@ -164,7 +198,10 @@ fn inline(s: &str) -> String {
                         i = e + 1;
                         continue;
                     }
-                    if tag.chars().next().is_some_and(|x| x.is_ascii_alphabetic()) && !inner.contains(char::is_whitespace) || tag.starts_with("br") {
+                    if tag.chars().next().is_some_and(|x| x.is_ascii_alphabetic())
+                        && !inner.contains(char::is_whitespace)
+                        || tag.starts_with("br")
+                    {
                         if tag.starts_with("br") || tag.starts_with('p') {
                             o.push(' ');
                         }
@@ -173,8 +210,12 @@ fn inline(s: &str) -> String {
                     }
                 }
             }
-            'h' if (starts(i, "http://") || starts(i, "https://")) && !word(i.checked_sub(1).and_then(at)) => {
-                let e = (i..c.len()).find(|&j| c[j].is_whitespace()).unwrap_or(c.len());
+            'h' if (starts(i, "http://") || starts(i, "https://"))
+                && !word(i.checked_sub(1).and_then(at)) =>
+            {
+                let e = (i..c.len())
+                    .find(|&j| c[j].is_whitespace())
+                    .unwrap_or(c.len());
                 let mut url: String = c[i..e].iter().collect();
                 let mut tail = String::new();
                 while url.ends_with(|x: char| ".,;:!?)".contains(x)) {
@@ -192,8 +233,14 @@ fn inline(s: &str) -> String {
                 let markup = match (ch, n) {
                     ('~', 1) => false,
                     ('_', _) => !(word(prev) && word(next)),
-                    (_, 1) => !(prev.is_some_and(|p| !p.is_whitespace()) && next.is_some_and(|x| !x.is_whitespace()) && word(prev) && word(next))
-                        && (next.is_some_and(|x| !x.is_whitespace()) || prev.is_some_and(|p| !p.is_whitespace())),
+                    (_, 1) => {
+                        !(prev.is_some_and(|p| !p.is_whitespace())
+                            && next.is_some_and(|x| !x.is_whitespace())
+                            && word(prev)
+                            && word(next))
+                            && (next.is_some_and(|x| !x.is_whitespace())
+                                || prev.is_some_and(|p| !p.is_whitespace()))
+                    }
                     _ => true,
                 };
                 if markup {
@@ -238,14 +285,26 @@ mod tests {
 
     #[test]
     fn emphasis_code_links() {
-        assert_eq!(speakable("This is **very** important and *quite* _nice_."), "This is very important and quite nice.");
+        assert_eq!(
+            speakable("This is **very** important and *quite* _nice_."),
+            "This is very important and quite nice."
+        );
         assert_eq!(speakable("Run `ls -la` now"), "Run ls -la now");
-        assert_eq!(speakable("See [the docs](https://ownbia.com/docs) or https://www.example.com/a?b=1."), "See the docs or example.com.");
+        assert_eq!(
+            speakable("See [the docs](https://ownbia.com/docs) or https://www.example.com/a?b=1."),
+            "See the docs or example.com."
+        );
         assert_eq!(speakable("~~old~~ new"), "old new");
         assert_eq!(speakable("![a cat](cat.png)"), "a cat");
-        assert_eq!(speakable("write to <mailto:a@b.c> or <https://x.org/p>"), "write to a@b.c or x.org");
+        assert_eq!(
+            speakable("write to <mailto:a@b.c> or <https://x.org/p>"),
+            "write to a@b.c or x.org"
+        );
         assert_eq!(speakable("line<br>next"), "line next");
-        assert_eq!(speakable("Say <lang=ru>**привет**</lang> now"), "Say <lang=ru>привет</lang> now");
+        assert_eq!(
+            speakable("Say <lang=ru>**привет**</lang> now"),
+            "Say <lang=ru>привет</lang> now"
+        );
     }
 
     #[test]
@@ -261,7 +320,10 @@ mod tests {
     #[test]
     fn blocks() {
         let md = "# Plan\n\n1. Buy milk\n2. Call **Ann**\n- [x] done item\n\n> quoted words\n\n---\n\n```bash\nrm -rf /tmp/x\n```\nAfter code.";
-        assert_eq!(speakable(md), "Plan.\n\nBuy milk.\nCall Ann.\ndone item.\n\nquoted words\n\nAfter code.");
+        assert_eq!(
+            speakable(md),
+            "Plan.\n\nBuy milk.\nCall Ann.\ndone item.\n\nquoted words\n\nAfter code."
+        );
     }
 
     #[test]

@@ -21,8 +21,10 @@ const SHIPPED_KEY: &str = include_str!("../extension.pem");
 
 pub fn load_or_create_key(pem_path: &Path) -> Result<RsaPrivateKey, String> {
     if pem_path.is_file() {
-        let text = fs::read_to_string(pem_path).map_err(|e| format!("read {}: {e}", pem_path.display()))?;
-        let key = RsaPrivateKey::from_pkcs8_pem(&text).map_err(|e| format!("parse {}: {e}", pem_path.display()))?;
+        let text = fs::read_to_string(pem_path)
+            .map_err(|e| format!("read {}: {e}", pem_path.display()))?;
+        let key = RsaPrivateKey::from_pkcs8_pem(&text)
+            .map_err(|e| format!("parse {}: {e}", pem_path.display()))?;
         lock_down(pem_path);
         return Ok(key);
     }
@@ -41,18 +43,26 @@ fn lock_down(path: &Path) {
         let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
     }
     if let Some(s) = path.to_str() {
-        let _ = std::process::Command::new("chown").args(["bia:bia", s]).status();
+        let _ = std::process::Command::new("chown")
+            .args(["bia:bia", s])
+            .status();
     }
 }
 
 pub fn extension_id(key: &RsaPrivateKey) -> Result<String, String> {
-    let der = key.to_public_key().to_public_key_der().map_err(|e| format!("public key: {e}"))?;
+    let der = key
+        .to_public_key()
+        .to_public_key_der()
+        .map_err(|e| format!("public key: {e}"))?;
     Ok(id_from_der(der.as_bytes()))
 }
 
 fn id_from_der(der: &[u8]) -> String {
     let hash = Sha256::digest(der);
-    hash[..16].iter().flat_map(|b| [nibble(b >> 4), nibble(b & 0x0f)]).collect()
+    hash[..16]
+        .iter()
+        .flat_map(|b| [nibble(b >> 4), nibble(b & 0x0f)])
+        .collect()
 }
 
 fn nibble(n: u8) -> char {
@@ -66,7 +76,10 @@ mod tests {
     #[test]
     fn shipped_key_id() {
         let shipped = RsaPrivateKey::from_pkcs8_pem(SHIPPED_KEY).unwrap();
-        assert_eq!(extension_id(&shipped).unwrap(), "oadmcnjaofpjifgeledkdmaidhfgbnmb");
+        assert_eq!(
+            extension_id(&shipped).unwrap(),
+            "oadmcnjaofpjifgeledkdmaidhfgbnmb"
+        );
     }
 
     #[test]

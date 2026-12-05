@@ -41,7 +41,11 @@ pub fn morph(ctx: &Ctx, disk_arg: Option<&str>) -> Result<String, String> {
     if Path::new(UPDATE).join("pending").is_file() || Path::new(UPDATE).join("copying").is_file() {
         return Err("an unfold is already waiting for the next boot".into());
     }
-    ctx.log(format!("morph: this boot is {} ({})", root_dev.display(), fs_label(&root_dev)));
+    ctx.log(format!(
+        "morph: this boot is {} ({})",
+        root_dev.display(),
+        fs_label(&root_dev)
+    ));
     ctx.log(format!("morph: folding the agent on {}", disk.display()));
     let mount = mount_ro(&disk)?;
     let agent = mount.path.join("home/bia");
@@ -120,7 +124,10 @@ fn mount_ro(dev: &Path) -> Result<RoMount, String> {
     if !st.success() {
         return Err(format!("could not mount {} read-only", dev.display()));
     }
-    Ok(RoMount { path, mounted: true })
+    Ok(RoMount {
+        path,
+        mounted: true,
+    })
 }
 
 fn stash_disk_only(ctx: &Ctx, disk_mcps: &Path) -> Result<(), String> {
@@ -143,10 +150,14 @@ fn stash_disk_only(ctx: &Ctx, disk_mcps: &Path) -> Result<(), String> {
             continue;
         }
         if here.join(&name).is_dir() {
-            ctx.log(format!("morph: MCP {name_s} is on this flash; it keeps this image's bin/ and mcp.json"));
+            ctx.log(format!(
+                "morph: MCP {name_s} is on this flash; it keeps this image's bin/ and mcp.json"
+            ));
             continue;
         }
-        ctx.log(format!("morph: keeping MCP {name_s} from the disk, including its binaries"));
+        ctx.log(format!(
+            "morph: keeping MCP {name_s} from the disk, including its binaries"
+        ));
         let st = Command::new("cp")
             .args(["-a"])
             .arg(ent.path())
@@ -179,7 +190,10 @@ fn root_device() -> Result<PathBuf, String> {
 
 fn devices_with_label(label: &str) -> Vec<PathBuf> {
     let spec = format!("LABEL={label}");
-    let Ok(out) = Command::new("blkid").args(["-c", "/dev/null", "-o", "device", "-t", &spec]).output() else {
+    let Ok(out) = Command::new("blkid")
+        .args(["-c", "/dev/null", "-o", "device", "-t", &spec])
+        .output()
+    else {
         return vec![];
     };
     String::from_utf8_lossy(&out.stdout)
@@ -191,7 +205,11 @@ fn devices_with_label(label: &str) -> Vec<PathBuf> {
 }
 
 fn fs_label(dev: &Path) -> String {
-    let Ok(out) = Command::new("blkid").args(["-s", "LABEL", "-o", "value"]).arg(dev).output() else {
+    let Ok(out) = Command::new("blkid")
+        .args(["-s", "LABEL", "-o", "value"])
+        .arg(dev)
+        .output()
+    else {
         return String::new();
     };
     String::from_utf8_lossy(&out.stdout).trim().to_string()
@@ -199,7 +217,9 @@ fn fs_label(dev: &Path) -> String {
 
 fn block_disk(dev: &Path) -> String {
     let canon = fs::canonicalize(dev).unwrap_or_else(|_| dev.to_path_buf());
-    let Some(name) = canon.file_name() else { return String::new() };
+    let Some(name) = canon.file_name() else {
+        return String::new();
+    };
     let name = name.to_string_lossy();
     let class = PathBuf::from(format!("/sys/class/block/{name}"));
     if class.join("partition").is_file() {

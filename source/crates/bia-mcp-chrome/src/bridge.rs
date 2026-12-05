@@ -2,10 +2,10 @@
 //! until the model answers them (see passkey.rs).
 use bia_mcp::Ctx;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -84,7 +84,10 @@ impl Bridge {
                     log(&watch, format!("chrome bridge: {problem}; listening again"));
                     open_parent(&sock);
                     if let Err(e) = listen(&watch, &dir, &sock) {
-                        log(&watch, format!("chrome bridge: bind {}: {e}", sock.display()));
+                        log(
+                            &watch,
+                            format!("chrome bridge: bind {}: {e}", sock.display()),
+                        );
                     }
                 }
             })
@@ -106,9 +109,21 @@ impl Bridge {
 
     /// Tool `passkey_answer`: the only way a waiting passkey request goes through.
     pub fn answer(&self, args: &Value) -> Result<String, String> {
-        let request = args.get("request").and_then(|v| v.as_str()).unwrap_or("").trim();
-        let answer = args.get("answer").and_then(|v| v.as_str()).unwrap_or("").trim();
-        let pick = args.get("passkey").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty());
+        let request = args
+            .get("request")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
+        let answer = args
+            .get("answer")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
+        let pick = args
+            .get("passkey")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
         let approve = match answer {
             "approve" => true,
             "deny" => false,
@@ -116,22 +131,41 @@ impl Bridge {
         };
         let live = *self.shared.connected.lock().unwrap();
         // Out of the table first: one request can only ever be answered once.
-        let open = self.shared.table.lock().unwrap().take(request, live, approve, pick)?;
+        let open = self
+            .shared
+            .table
+            .lock()
+            .unwrap()
+            .take(request, live, approve, pick)?;
         let (rp, origin) = (open.rp(), open.origin());
         if !approve {
-            log(&self.shared, format!("passkey denied origin={origin} rp={rp}"));
-            let _ = write_msg(&self.shared, &json!({"id": open.wire_id, "error": passkey::DENIED}));
-            return Ok(format!("Denied. {origin} was told no; nothing was signed or created."));
+            log(
+                &self.shared,
+                format!("passkey denied origin={origin} rp={rp}"),
+            );
+            let _ = write_msg(
+                &self.shared,
+                &json!({"id": open.wire_id, "error": passkey::DENIED}),
+            );
+            return Ok(format!(
+                "Denied. {origin} was told no; nothing was signed or created."
+            ));
         }
         let pick = pick.and_then(|p| passkey::chosen(&open.names, p));
         match passkey::ceremony(&open, pick) {
             Ok(result) => {
-                log(&self.shared, format!("passkey approved {} origin={origin} rp={rp}", open.method));
+                log(
+                    &self.shared,
+                    format!("passkey approved {} origin={origin} rp={rp}", open.method),
+                );
                 write_msg(&self.shared, &json!({"id": open.wire_id, "result": result}))?;
                 Ok(format!("Approved. The passkey answer went to {origin}."))
             }
             Err(e) => {
-                log(&self.shared, format!("passkey {} origin={origin} rp={rp}: {e}", open.method));
+                log(
+                    &self.shared,
+                    format!("passkey {} origin={origin} rp={rp}: {e}", open.method),
+                );
                 let _ = write_msg(&self.shared, &json!({"id": open.wire_id, "error": e}));
                 Err(e)
             }
@@ -160,7 +194,10 @@ impl Bridge {
             let owner = std::fs::metadata(&sock).map(|m| m.uid()).ok();
             let uid = uid_of(&user);
             if uid.is_some() && owner != uid {
-                return Some(format!("{} is not owned by {user}, the user Chrome runs as", sock.display()));
+                return Some(format!(
+                    "{} is not owned by {user}, the user Chrome runs as",
+                    sock.display()
+                ));
             }
         }
         Some(if self.shared.generation.load(Ordering::Relaxed) == 0 {
@@ -177,9 +214,14 @@ impl crate::voice::Link for Bridge {
         let id = format!("h{}", self.shared.next_ask.fetch_add(1, Ordering::Relaxed));
         let (tx, rx) = mpsc::channel();
         self.shared.asked.lock().unwrap().insert(id.clone(), tx);
-        let sent = write_msg(&self.shared, &json!({"id": id, "method": method, "params": params}));
+        let sent = write_msg(
+            &self.shared,
+            &json!({"id": id, "method": method, "params": params}),
+        );
         let r = match sent {
-            Ok(()) => rx.recv_timeout(wait).unwrap_or_else(|_| Err("the add-on did not answer".into())),
+            Ok(()) => rx
+                .recv_timeout(wait)
+                .unwrap_or_else(|_| Err("the add-on did not answer".into())),
             Err(e) => Err(e),
         };
         self.shared.asked.lock().unwrap().remove(&id);
@@ -202,9 +244,15 @@ fn listen(shared: &Arc<Shared>, dir: &Path, sock: &Path) -> std::io::Result<()> 
     let listener = UnixListener::bind(sock)?;
     let _ = std::fs::set_permissions(sock, std::fs::Permissions::from_mode(0o660));
     if let Some(user) = crate::install::remember_user(dir) {
-        let _ = std::process::Command::new("chown").arg(&user).arg(sock).status();
+        let _ = std::process::Command::new("chown")
+            .arg(&user)
+            .arg(sock)
+            .status();
     }
-    shared.inode.store(std::fs::metadata(sock).map(|m| m.ino()).unwrap_or(0), Ordering::Relaxed);
+    shared.inode.store(
+        std::fs::metadata(sock).map(|m| m.ino()).unwrap_or(0),
+        Ordering::Relaxed,
+    );
     let accept = shared.clone();
     let mine = shared.inode.load(Ordering::Relaxed);
     std::thread::Builder::new()
@@ -217,7 +265,9 @@ fn listen(shared: &Arc<Shared>, dir: &Path, sock: &Path) -> std::io::Result<()> 
                 }
                 let Ok(stream) = conn else { continue };
                 let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
-                let Ok(read) = stream.try_clone() else { continue };
+                let Ok(read) = stream.try_clone() else {
+                    continue;
+                };
                 let gen = accept.generation.fetch_add(1, Ordering::Relaxed) + 1;
                 // A newer native host replaces the old one; stop the old reader too.
                 // Lock order connected -> writer, same as reader().
@@ -248,17 +298,26 @@ fn open_parent(sock: &Path) {
     let _ = std::fs::create_dir_all(parent);
     if let Ok(m) = std::fs::metadata(parent) {
         if m.permissions().mode() & 0o001 == 0 && parent.starts_with("/run") {
-            let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(m.permissions().mode() | 0o055));
+            let _ = std::fs::set_permissions(
+                parent,
+                std::fs::Permissions::from_mode(m.permissions().mode() | 0o055),
+            );
         }
     }
 }
 
 /// What keeps a native host from reaching this bridge's socket, if anything.
 fn sock_problem(shared: &Shared, sock: &PathBuf) -> Option<String> {
-    let Some(parent) = sock.parent() else { return None };
+    let Some(parent) = sock.parent() else {
+        return None;
+    };
     if let Ok(m) = std::fs::metadata(parent) {
         if m.permissions().mode() & 0o001 == 0 {
-            return Some(format!("{} is mode {:o}; the Chrome user cannot reach the socket", parent.display(), m.permissions().mode() & 0o7777));
+            return Some(format!(
+                "{} is mode {:o}; the Chrome user cannot reach the socket",
+                parent.display(),
+                m.permissions().mode() & 0o7777
+            ));
         }
     }
     match std::fs::metadata(sock) {
@@ -271,7 +330,10 @@ fn sock_problem(shared: &Shared, sock: &PathBuf) -> Option<String> {
 }
 
 fn uid_of(user: &str) -> Option<u32> {
-    let out = std::process::Command::new("id").args(["-u", user]).output().ok()?;
+    let out = std::process::Command::new("id")
+        .args(["-u", user])
+        .output()
+        .ok()?;
     String::from_utf8_lossy(&out.stdout).trim().parse().ok()
 }
 
@@ -326,15 +388,21 @@ fn reader(shared: Arc<Shared>, mut stream: UnixStream, gen: u64) {
             let calls = shared.calls.lock().unwrap().clone();
             if let Some(r) = calls.and_then(|c| c.from_addon(method, &params)) {
                 if !id.is_null() {
-                    let _ = write_msg(&shared, &match r {
-                        Ok(v) => json!({"id": id, "result": v}),
-                        Err(e) => json!({"id": id, "error": e}),
-                    });
+                    let _ = write_msg(
+                        &shared,
+                        &match r {
+                            Ok(v) => json!({"id": id, "result": v}),
+                            Err(e) => json!({"id": id, "error": e}),
+                        },
+                    );
                 }
                 continue;
             }
             if !id.is_null() {
-                let _ = write_msg(&shared, &json!({"id": id, "error": format!("unknown method {method}")}));
+                let _ = write_msg(
+                    &shared,
+                    &json!({"id": id, "error": format!("unknown method {method}")}),
+                );
             }
             continue;
         }
@@ -345,14 +413,30 @@ fn reader(shared: Arc<Shared>, mut stream: UnixStream, gen: u64) {
 }
 
 /// Queue a passkey request and tell the model. Err: refused at once, nothing to approve.
-fn ask(shared: &Shared, method: &str, params: Value, wire_id: Value, gen: u64) -> Result<(), String> {
+fn ask(
+    shared: &Shared,
+    method: &str,
+    params: Value,
+    wire_id: Value,
+    gen: u64,
+) -> Result<(), String> {
     let names = passkey::check(method, &params).inspect_err(|e| {
         log(shared, format!("passkey {method} refused: {e}"));
     })?;
-    let announce = shared.announce.lock().unwrap().clone().ok_or(passkey::NOBODY)?;
-    let line = shared.table.lock().unwrap().open(method, params, wire_id, gen, names).inspect_err(|e| {
-        log(shared, format!("passkey {method} refused: {e}"));
-    })?;
+    let announce = shared
+        .announce
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or(passkey::NOBODY)?;
+    let line = shared
+        .table
+        .lock()
+        .unwrap()
+        .open(method, params, wire_id, gen, names)
+        .inspect_err(|e| {
+            log(shared, format!("passkey {method} refused: {e}"));
+        })?;
     announce(&line);
     Ok(())
 }
@@ -361,8 +445,18 @@ fn ask(shared: &Shared, method: &str, params: Value, wire_id: Value, gen: u64) -
 fn expire(shared: &Shared) {
     let gone = shared.table.lock().unwrap().expired();
     for open in gone {
-        log(shared, format!("passkey {} origin={} expired unanswered", open.method, open.origin()));
-        let _ = write_msg(shared, &json!({"id": open.wire_id, "error": passkey::EXPIRED}));
+        log(
+            shared,
+            format!(
+                "passkey {} origin={} expired unanswered",
+                open.method,
+                open.origin()
+            ),
+        );
+        let _ = write_msg(
+            shared,
+            &json!({"id": open.wire_id, "error": passkey::EXPIRED}),
+        );
     }
 }
 
@@ -391,14 +485,25 @@ mod tests {
         let sock = dir.join("chrome.sock");
         std::env::set_var("BIA_CHROME_SOCK", &sock);
         let b = Bridge::start(&dir);
-        assert!(b.problem(&dir).unwrap().contains("never connected"), "{:?}", b.problem(&dir));
+        assert!(
+            b.problem(&dir).unwrap().contains("never connected"),
+            "{:?}",
+            b.problem(&dir)
+        );
 
         let mut c = UnixStream::connect(&sock).unwrap();
-        c.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        c.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
         frame::write_frame(&mut c, &json!({"id": "p1", "method": "ping"})).unwrap();
-        assert_eq!(frame::read_frame(&mut c).unwrap(), json!({"id": "p1", "result": "pong"}));
+        assert_eq!(
+            frame::read_frame(&mut c).unwrap(),
+            json!({"id": "p1", "result": "pong"})
+        );
         frame::write_frame(&mut c, &json!({"id": "p2", "method": "nope"})).unwrap();
-        assert_eq!(frame::read_frame(&mut c).unwrap()["error"], json!("unknown method nope"));
+        assert_eq!(
+            frame::read_frame(&mut c).unwrap()["error"],
+            json!("unknown method nope")
+        );
         assert!(b.connected() && b.problem(&dir).is_none());
         drop(c);
 
@@ -406,17 +511,22 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(200));
         std::fs::remove_file(&sock).unwrap();
         std::os::unix::net::UnixListener::bind(&sock).unwrap();
-        assert!(sock_problem(&b.shared, &sock).unwrap().contains("another process"));
+        assert!(sock_problem(&b.shared, &sock)
+            .unwrap()
+            .contains("another process"));
         listen(&b.shared, &dir, &sock).unwrap();
         assert_eq!(sock_problem(&b.shared, &sock), None);
         let mut c = UnixStream::connect(&sock).unwrap();
-        c.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        c.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
         frame::write_frame(&mut c, &json!({"id": "p3", "method": "ping"})).unwrap();
         assert_eq!(frame::read_frame(&mut c).unwrap()["result"], json!("pong"));
 
         // a directory others cannot traverse is named (outside /run it is not changed)
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
-        assert!(sock_problem(&b.shared, &sock).unwrap().contains("cannot reach"));
+        assert!(sock_problem(&b.shared, &sock)
+            .unwrap()
+            .contains("cannot reach"));
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -430,9 +540,12 @@ mod tests {
         let shared = Arc::new(Shared::new());
         let sock = dir.join("pk.sock");
         listen(&shared, &dir, &sock).unwrap();
-        let b = Bridge { shared: shared.clone() };
+        let b = Bridge {
+            shared: shared.clone(),
+        };
         let mut c = UnixStream::connect(&sock).unwrap();
-        c.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        c.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
         let create = |id: &str, challenge: &str| {
             json!({"id": id, "method": "passkey_create", "params": {
                 "rpId": "example.com", "origin": "https://example.com", "challenge": challenge, "userName": "ann", "known": true
@@ -441,11 +554,16 @@ mod tests {
 
         // nobody to ask: refused, never signed
         frame::write_frame(&mut c, &create("e1", "AAEC")).unwrap();
-        assert_eq!(frame::read_frame(&mut c).unwrap()["error"], json!(passkey::NOBODY));
+        assert_eq!(
+            frame::read_frame(&mut c).unwrap()["error"],
+            json!(passkey::NOBODY)
+        );
 
         let lines: Arc<Mutex<Vec<String>>> = Arc::default();
         let sink = lines.clone();
-        *shared.announce.lock().unwrap() = Some(Arc::new(move |l: &str| sink.lock().unwrap().push(l.to_string())));
+        *shared.announce.lock().unwrap() = Some(Arc::new(move |l: &str| {
+            sink.lock().unwrap().push(l.to_string())
+        }));
         let wait_line = |n: usize| -> String {
             for _ in 0..100 {
                 if let Some(l) = lines.lock().unwrap().get(n) {
@@ -455,7 +573,15 @@ mod tests {
             }
             panic!("no notice {n}");
         };
-        let request_of = |line: &str| line.split(['[', ']']).nth(1).unwrap().split(' ').next_back().unwrap().to_string();
+        let request_of = |line: &str| {
+            line.split(['[', ']'])
+                .nth(1)
+                .unwrap()
+                .split(' ')
+                .next_back()
+                .unwrap()
+                .to_string()
+        };
 
         // denied: the page hears no, and nothing reached the store
         frame::write_frame(&mut c, &create("e2", "AAEC")).unwrap();
@@ -467,28 +593,59 @@ mod tests {
         let reply = frame::read_frame(&mut c).unwrap();
         assert_eq!(reply["id"], json!("e2"));
         assert_eq!(reply["error"], json!(passkey::DENIED));
-        assert!(bia_mcp_secrets::store::passkey_ceremony_names("example.com", "https://example.com", "AAEC", &[]).is_err());
-        assert!(b.answer(&json!({"request": r, "answer": "approve"})).unwrap_err().contains("no longer open"), "answered twice");
+        assert!(bia_mcp_secrets::store::passkey_ceremony_names(
+            "example.com",
+            "https://example.com",
+            "AAEC",
+            &[]
+        )
+        .is_err());
+        assert!(
+            b.answer(&json!({"request": r, "answer": "approve"}))
+                .unwrap_err()
+                .contains("no longer open"),
+            "answered twice"
+        );
 
         // approved: only now does the passkey exist
         frame::write_frame(&mut c, &create("e3", "AAEC")).unwrap();
         let r = request_of(&wait_line(1));
         assert!(b.answer(&json!({"request": r, "answer": "maybe"})).is_err());
-        b.answer(&json!({"request": r, "answer": "approve"})).unwrap();
+        b.answer(&json!({"request": r, "answer": "approve"}))
+            .unwrap();
         let reply = frame::read_frame(&mut c).unwrap();
         assert_eq!(reply["id"], json!("e3"));
-        assert!(reply["result"]["id"].is_string() || reply["result"]["credential_id"].is_string(), "{reply}");
-        assert_eq!(bia_mcp_secrets::store::passkey_ceremony_names("example.com", "https://example.com", "AAEC", &[]).unwrap().len(), 1);
+        assert!(
+            reply["result"]["id"].is_string() || reply["result"]["credential_id"].is_string(),
+            "{reply}"
+        );
+        assert_eq!(
+            bia_mcp_secrets::store::passkey_ceremony_names(
+                "example.com",
+                "https://example.com",
+                "AAEC",
+                &[]
+            )
+            .unwrap()
+            .len(),
+            1
+        );
 
         // the page gave up: the old id approves nothing
         frame::write_frame(&mut c, &json!({"id": "e4", "method": "passkey_get", "params": {
             "rpId": "example.com", "origin": "https://example.com", "challenge": "AAEC", "known": true
         }})).unwrap();
         let r = request_of(&wait_line(2));
-        frame::write_frame(&mut c, &json!({"method": "passkey_cancel", "params": {"id": "e4"}})).unwrap();
+        frame::write_frame(
+            &mut c,
+            &json!({"method": "passkey_cancel", "params": {"id": "e4"}}),
+        )
+        .unwrap();
         frame::write_frame(&mut c, &json!({"id": "p", "method": "ping"})).unwrap();
         assert_eq!(frame::read_frame(&mut c).unwrap()["id"], json!("p"));
-        assert!(b.answer(&json!({"request": r, "answer": "approve"})).is_err());
+        assert!(b
+            .answer(&json!({"request": r, "answer": "approve"}))
+            .is_err());
 
         // the extension went away: its request cannot be approved either
         frame::write_frame(&mut c, &json!({"id": "e5", "method": "passkey_get", "params": {
@@ -502,7 +659,9 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        assert!(b.answer(&json!({"request": r, "answer": "approve"})).is_err());
+        assert!(b
+            .answer(&json!({"request": r, "answer": "approve"}))
+            .is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

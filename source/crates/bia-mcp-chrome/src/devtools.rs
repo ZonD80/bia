@@ -184,7 +184,9 @@ impl DevTools {
         let id = self.shared.next.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = mpsc::channel();
         self.shared.pending.lock().unwrap().insert(id, tx);
-        if let Err(e) = self.write(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})) {
+        if let Err(e) =
+            self.write(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))
+        {
             self.shared.pending.lock().unwrap().remove(&id);
             return Err(e);
         }

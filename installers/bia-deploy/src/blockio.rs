@@ -175,7 +175,9 @@ mod tests {
             .unwrap();
         f.set_len(5 * BLOCK).unwrap();
         let mut io = BlockIo::new(f);
-        let data: Vec<u8> = (0..3 * BLOCK as usize + 77).map(|i| (i % 251) as u8).collect();
+        let data: Vec<u8> = (0..3 * BLOCK as usize + 77)
+            .map(|i| (i % 251) as u8)
+            .collect();
         io.seek(SeekFrom::Start(100)).unwrap();
         io.write_all(&data).unwrap();
         io.seek(SeekFrom::Start(BLOCK)).unwrap();

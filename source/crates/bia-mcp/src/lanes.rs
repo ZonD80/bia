@@ -46,7 +46,12 @@ impl Lanes {
         });
         let ticket = lane.next;
         lane.next += 1;
-        Turn { lanes: self, key: key.to_string(), ticket, rx: lane.tx.subscribe() }
+        Turn {
+            lanes: self,
+            key: key.to_string(),
+            ticket,
+            rx: lane.tx.subscribe(),
+        }
     }
 }
 
@@ -60,7 +65,10 @@ impl Turn {
     /// [`Turn::wait`] for a plain thread (not inside an async runtime).
     pub fn wait_blocking(&mut self) {
         let mut lanes = self.lanes.lanes.lock().unwrap();
-        while lanes.get(&self.key).is_some_and(|l| l.serving < self.ticket) {
+        while lanes
+            .get(&self.key)
+            .is_some_and(|l| l.serving < self.ticket)
+        {
             lanes = self.lanes.moved.wait(lanes).unwrap();
         }
     }
@@ -69,7 +77,9 @@ impl Turn {
 impl Drop for Turn {
     fn drop(&mut self) {
         let mut lanes = self.lanes.lanes.lock().unwrap();
-        let Some(lane) = lanes.get_mut(&self.key) else { return };
+        let Some(lane) = lanes.get_mut(&self.key) else {
+            return;
+        };
         lane.done.insert(self.ticket);
         while lane.done.remove(&lane.serving) {
             lane.serving += 1;
@@ -112,7 +122,10 @@ mod tests {
         a1.await.unwrap();
         a2.await.unwrap();
         assert_eq!(*got.lock().unwrap(), vec!["b1", "a1", "a2"]);
-        assert!(lanes.lanes.lock().unwrap().is_empty(), "finished lanes are gone");
+        assert!(
+            lanes.lanes.lock().unwrap().is_empty(),
+            "finished lanes are gone"
+        );
     }
 
     #[test]

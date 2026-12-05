@@ -11,7 +11,11 @@ use std::path::{Path, PathBuf};
 
 use bia_mcp::{arg_str_opt, Ctx};
 
-const NAMES: [(&str, u32); 3] = [("icon-512.png", 512), ("icon-192.png", 192), ("apple-touch-icon.png", 180)];
+const NAMES: [(&str, u32); 3] = [
+    ("icon-512.png", 512),
+    ("icon-192.png", 192),
+    ("apple-touch-icon.png", 180),
+];
 /// Smaller pictures look blurred on a home screen.
 const MIN_SIDE: u32 = 192;
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
@@ -23,7 +27,9 @@ fn dir(files: &Path) -> PathBuf {
 /// "" while the built-in icon is used.
 pub fn rev_in(files: &Path) -> String {
     let v: Option<Value> = bia_mcp::statefile::read(&dir(files).join("icon.json"));
-    let rev = v.and_then(|v| v["rev"].as_str().map(str::to_string)).unwrap_or_default();
+    let rev = v
+        .and_then(|v| v["rev"].as_str().map(str::to_string))
+        .unwrap_or_default();
     // a half-written set (or files removed by hand) falls back to the built-in icon
     if rev.is_empty() || NAMES.iter().any(|(n, _)| !dir(files).join(n).is_file()) {
         return String::new();
@@ -63,7 +69,11 @@ fn encode(img: &image::RgbaImage) -> Result<Vec<u8>, String> {
 }
 
 /// Make the three PNGs from the picture at `src` and keep them. Returns (rev, notes for bia).
-pub fn set_in(files: &Path, src: &Path, background: [u8; 3]) -> Result<(String, Vec<String>), String> {
+pub fn set_in(
+    files: &Path,
+    src: &Path,
+    background: [u8; 3],
+) -> Result<(String, Vec<String>), String> {
     let meta = std::fs::metadata(src).map_err(|e| format!("{}: {e}", src.display()))?;
     if meta.len() > MAX_BYTES {
         return Err(format!("{}: larger than 20 MB", src.display()));
@@ -87,17 +97,21 @@ pub fn set_in(files: &Path, src: &Path, background: [u8; 3]) -> Result<(String, 
     }
     let mut notes = Vec::new();
     if w != h {
-        notes.push(format!("The picture was {w}x{h}, so the middle {side}x{side} square was taken."));
+        notes.push(format!(
+            "The picture was {w}x{h}, so the middle {side}x{side} square was taken."
+        ));
     }
     if side < 512 {
         notes.push(format!("It is only {side} pixels wide: a 512x512 or larger one would look sharper on a home screen."));
     }
-    let square = image::imageops::crop_imm(&img, (w - side) / 2, (h - side) / 2, side, side).to_image();
+    let square =
+        image::imageops::crop_imm(&img, (w - side) / 2, (h - side) / 2, side, side).to_image();
     let d = dir(files);
     std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
     let mut rev = String::new();
     for (name, px) in NAMES {
-        let mut out = image::imageops::resize(&square, px, px, image::imageops::FilterType::Lanczos3);
+        let mut out =
+            image::imageops::resize(&square, px, px, image::imageops::FilterType::Lanczos3);
         if name.starts_with("apple") {
             for p in out.pixels_mut() {
                 let a = p.0[3] as u32;
@@ -110,12 +124,18 @@ pub fn set_in(files: &Path, src: &Path, background: [u8; 3]) -> Result<(String, 
         let png = encode(&out)?;
         if px == 512 {
             let sum = ring::digest::digest(&ring::digest::SHA256, &png);
-            rev = sum.as_ref()[..6].iter().map(|b| format!("{b:02x}")).collect();
+            rev = sum.as_ref()[..6]
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
         }
         let tmp = d.join(format!(".{name}.tmp"));
-        std::fs::write(&tmp, &png).and_then(|_| std::fs::rename(&tmp, d.join(name))).map_err(|e| format!("{}: {e}", d.join(name).display()))?;
+        std::fs::write(&tmp, &png)
+            .and_then(|_| std::fs::rename(&tmp, d.join(name)))
+            .map_err(|e| format!("{}: {e}", d.join(name).display()))?;
     }
-    bia_mcp::statefile::write_json(&d.join("icon.json"), &json!({"rev": rev})).map_err(|e| format!("{}: {e}", d.display()))?;
+    bia_mcp::statefile::write_json(&d.join("icon.json"), &json!({"rev": rev}))
+        .map_err(|e| format!("{}: {e}", d.display()))?;
     Ok((rev, notes))
 }
 
@@ -146,7 +166,8 @@ pub fn tool(_: &Ctx, args: Value) -> Result<String, String> {
         return Ok("The web app is back on the built-in icon. Open web apps show it at once; an app already on a phone's home screen keeps its old picture until it is installed again (Android may refresh it by itself within days).".into());
     }
     let bg = colour(&arg_str_opt(&args, "background").unwrap_or_else(|| "#ffffff".into()))?;
-    let src = crate::chat::att_abs(&files, path).ok_or_else(|| format!("path: {path:?} is not a file path"))?;
+    let src = crate::chat::att_abs(&files, path)
+        .ok_or_else(|| format!("path: {path:?} is not a file path"))?;
     let (_, notes) = set_in(&files, &src, bg)?;
     crate::link::broadcast(&self_frame(called()));
     let mut said = "The web app has its new icon: browser tab, notifications, bia's picture in the chat and the home-screen icon of the installed web app. Open web apps show it at once, no restart needed. A web app already on a phone's home screen keeps its old picture: on iPhone and iPad remove it and add it to the Home Screen again; Android may refresh it by itself within days, or install it again.".to_string();
@@ -174,7 +195,11 @@ mod tests {
         let (rev, notes) = set_in(&files, &src, [255, 255, 255]).unwrap();
         assert_eq!(rev.len(), 12);
         assert_eq!(rev_in(&files), rev);
-        assert!(notes.iter().any(|n| n.contains("400x400")) && notes.iter().any(|n| n.contains("sharper")), "{notes:?}");
+        assert!(
+            notes.iter().any(|n| n.contains("400x400"))
+                && notes.iter().any(|n| n.contains("sharper")),
+            "{notes:?}"
+        );
         for (name, px) in NAMES {
             let i = image::open(dir(&files).join(name)).unwrap().to_rgba8();
             assert_eq!(i.dimensions(), (px, px), "{name}");
@@ -189,14 +214,36 @@ mod tests {
         }
         // the same picture gives the same rev, another one another
         assert_eq!(set_in(&files, &src, [0, 0, 0]).unwrap().0, rev);
-        std::fs::write(&src, encode(&image::RgbaImage::from_pixel(512, 512, image::Rgba([0, 0, 255, 255]))).unwrap()).unwrap();
+        std::fs::write(
+            &src,
+            encode(&image::RgbaImage::from_pixel(
+                512,
+                512,
+                image::Rgba([0, 0, 255, 255]),
+            ))
+            .unwrap(),
+        )
+        .unwrap();
         let (rev2, notes) = set_in(&files, &src, [255, 255, 255]).unwrap();
         assert!(rev2 != rev && notes.is_empty(), "{notes:?}");
         // too small, not a picture: refused and the icon stays
-        std::fs::write(&src, encode(&image::RgbaImage::from_pixel(100, 100, image::Rgba([0, 0, 0, 255]))).unwrap()).unwrap();
-        assert!(set_in(&files, &src, [255, 255, 255]).unwrap_err().contains("too small"));
+        std::fs::write(
+            &src,
+            encode(&image::RgbaImage::from_pixel(
+                100,
+                100,
+                image::Rgba([0, 0, 0, 255]),
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        assert!(set_in(&files, &src, [255, 255, 255])
+            .unwrap_err()
+            .contains("too small"));
         std::fs::write(&src, b"<svg/>").unwrap();
-        assert!(set_in(&files, &src, [255, 255, 255]).unwrap_err().contains("Convert it first"));
+        assert!(set_in(&files, &src, [255, 255, 255])
+            .unwrap_err()
+            .contains("Convert it first"));
         assert_eq!(rev_in(&files), rev2);
         // a missing file of the set means the built-in icon
         std::fs::remove_file(dir(&files).join("icon-192.png")).unwrap();
@@ -204,7 +251,11 @@ mod tests {
         clear_in(&files).unwrap();
         clear_in(&files).unwrap();
         assert_eq!(rev_in(&files), "");
-        assert!(colour("#17212b").unwrap() == [0x17, 0x21, 0x2b] && colour("red").is_err() && colour("#ffé1").is_err());
+        assert!(
+            colour("#17212b").unwrap() == [0x17, 0x21, 0x2b]
+                && colour("red").is_err()
+                && colour("#ffé1").is_err()
+        );
         let _ = std::fs::remove_dir_all(&files);
     }
 }

@@ -24,7 +24,6 @@ impl Report for CtxReport<'_> {
     }
 }
 
-
 fn files_path(p: &str) -> PathBuf {
     let path = Path::new(p);
     if path.is_absolute() {
@@ -45,7 +44,10 @@ pub fn remove(lang: &str) -> Result<String, String> {
     let code = l.code.clone();
     let (freed, voice) = update(|r| {
         if r.default_lang == code {
-            return Err(format!("{} is the default language; lang_default another one first", label(&code)));
+            return Err(format!(
+                "{} is the default language; lang_default another one first",
+                label(&code)
+            ));
         }
         r.enabled.retain(|x| *x != code);
         let voice = r.voice.remove(&code);
@@ -65,14 +67,21 @@ pub fn remove(lang: &str) -> Result<String, String> {
         "removed {}{}{}",
         label(&l.code),
         voice.map(|v| format!(" (voice {v})")).unwrap_or_default(),
-        if freed > 0 { format!("; freed {}", catalog::mb(freed)) } else { String::new() }
+        if freed > 0 {
+            format!("; freed {}", catalog::mb(freed))
+        } else {
+            String::new()
+        }
     ))
 }
 
 pub fn enable(lang: &str) -> Result<String, String> {
     let l = parse_lang(lang)?;
     if !langs::can_hear(&l.code) {
-        return Err(format!("{} cannot be heard (Whisper does not know it)", label(&l.code)));
+        return Err(format!(
+            "{} cannot be heard (Whisper does not know it)",
+            label(&l.code)
+        ));
     }
     let code = l.code.clone();
     let has_voice = update(|r| {
@@ -85,7 +94,11 @@ pub fn enable(lang: &str) -> Result<String, String> {
     Ok(format!(
         "{} enabled{}",
         label(&l.code),
-        if has_voice { "" } else { " for hearing only (no voice installed: lang_install to speak it)" }
+        if has_voice {
+            ""
+        } else {
+            " for hearing only (no voice installed: lang_install to speak it)"
+        }
     ))
 }
 
@@ -94,7 +107,10 @@ pub fn disable(lang: &str) -> Result<String, String> {
     let code = l.code.clone();
     update(|r| {
         if r.default_lang == code {
-            return Err(format!("{} is the default language; lang_default another one first", label(&code)));
+            return Err(format!(
+                "{} is the default language; lang_default another one first",
+                label(&code)
+            ));
         }
         let was = r.enabled.contains(&code);
         r.enabled.retain(|x| *x != code);
@@ -112,7 +128,12 @@ pub fn disable(lang: &str) -> Result<String, String> {
 pub fn set_voice(ctx: &Ctx, lang: &str, voice: &str) -> Result<String, String> {
     let l = parse_lang(lang)?;
     let cat = catalog::load()?;
-    let cv = cat.voices.get(voice).ok_or_else(|| format!("unknown voice {voice}; lang_catalog(query=\"{}\") lists them", l.code))?;
+    let cv = cat.voices.get(voice).ok_or_else(|| {
+        format!(
+            "unknown voice {voice}; lang_catalog(query=\"{}\") lists them",
+            l.code
+        )
+    })?;
     if !cv.langs.contains(&l.code) {
         return Err(format!("voice {voice} does not speak {}", label(&l.code)));
     }
@@ -130,7 +151,10 @@ pub fn set_default(lang: &str) -> Result<String, String> {
     let code = l.code.clone();
     update(|r| {
         if !r.enabled.contains(&code) {
-            return Err(format!("{} is not installed; lang_install it first", label(&code)));
+            return Err(format!(
+                "{} is not installed; lang_install it first",
+                label(&code)
+            ));
         }
         r.default_lang = code.clone();
         Ok(())
@@ -158,16 +182,26 @@ pub fn set_input(lang: &str, input: &str) -> Result<String, String> {
         Ok(r.clone())
     })?;
     let now = bia_speech::input::for_lang(&r, &code);
-    let learned = r.enabled.contains(&code) || r.voice.contains_key(&code) || r.default_lang == code;
+    let learned =
+        r.enabled.contains(&code) || r.voice.contains_key(&code) || r.default_lang == code;
     Ok(format!(
         "{} types with {}{}",
         label(&code),
         now.as_deref().unwrap_or("the US keyboard"),
-        if learned { "; the console's input list is updated (top bar, Ctrl+Space)" } else { " once it is learned" }
+        if learned {
+            "; the console's input list is updated (top bar, Ctrl+Space)"
+        } else {
+            " once it is learned"
+        }
     ))
 }
 
-pub fn preview(ctx: &Ctx, lang: &str, voice: Option<&str>, text: Option<&str>) -> Result<String, String> {
+pub fn preview(
+    ctx: &Ctx,
+    lang: &str,
+    voice: Option<&str>,
+    text: Option<&str>,
+) -> Result<String, String> {
     let l = parse_lang(lang)?;
     let mut speak_lang = l.code.clone();
     if let Some(v) = voice.filter(|v| !v.is_empty()) {
@@ -175,10 +209,17 @@ pub fn preview(ctx: &Ctx, lang: &str, voice: Option<&str>, text: Option<&str>) -
         ensure_voice(&CtxReport(ctx), &cat, v, (0, 90))?;
         // Speak with exactly this voice: its locale picks it in voice_for.
         let reg = registry::current();
-        let loc = reg.voices.get(v).map(|x| x.locale.clone()).unwrap_or_default();
+        let loc = reg
+            .voices
+            .get(v)
+            .map(|x| x.locale.clone())
+            .unwrap_or_default();
         if reg.voice.get(&l.code).map(String::as_str) != Some(v) {
             if loc.is_empty() {
-                return Err(format!("preview of {v} needs it set: lang_voice(lang=\"{}\", voice=\"{v}\")", l.code));
+                return Err(format!(
+                    "preview of {v} needs it set: lang_voice(lang=\"{}\", voice=\"{v}\")",
+                    l.code
+                ));
             }
             speak_lang = loc.replace('_', "-");
         }
@@ -191,12 +232,16 @@ pub fn preview(ctx: &Ctx, lang: &str, voice: Option<&str>, text: Option<&str>) -
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let out = dir.join(format!("{}-{}.ogg", l.code, bia_speech::paths::stamp()));
     let (secs, _) = bia_speech::tts::voice_note(&text, &speak_lang, &out)?;
-    Ok(format!("preview: {} ({secs:.1}s). Send it with say(files=[that path]).", rel(&out)))
+    Ok(format!(
+        "preview: {} ({secs:.1}s). Send it with say(files=[that path]).",
+        rel(&out)
+    ))
 }
 
-
 fn rel(p: &Path) -> String {
-    p.strip_prefix(bia_speech::paths::files()).map(|r| r.to_string_lossy().into_owned()).unwrap_or_else(|_| p.to_string_lossy().into_owned())
+    p.strip_prefix(bia_speech::paths::files())
+        .map(|r| r.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| p.to_string_lossy().into_owned())
 }
 
 pub fn transcribe(file: &str, lang: Option<&str>, model: Option<&str>) -> Result<String, String> {
@@ -217,7 +262,10 @@ pub fn transcribe(file: &str, lang: Option<&str>, model: Option<&str>) -> Result
         Some(l) => {
             let p = parse_lang(l)?;
             if !langs::can_hear(&p.code) {
-                return Err(format!("{} cannot be transcribed (Whisper does not know it)", label(&p.code)));
+                return Err(format!(
+                    "{} cannot be transcribed (Whisper does not know it)",
+                    label(&p.code)
+                ));
             }
             Some(p.code)
         }
@@ -249,7 +297,11 @@ pub fn synthesize(text: &str, lang: &str, format: &str) -> Result<String, String
         let (samples, rate) = bia_speech::tts::synthesize(text, lang)?;
         let out = dir.join(format!("speech-{stamp}.wav"));
         write_wav(&out, &samples, rate)?;
-        return Ok(format!("{} ({:.1}s)", rel(&out), samples.len() as f32 / rate.max(1) as f32));
+        return Ok(format!(
+            "{} ({:.1}s)",
+            rel(&out),
+            samples.len() as f32 / rate.max(1) as f32
+        ));
     }
     let out = dir.join(format!("speech-{stamp}.ogg"));
     let (secs, _) = bia_speech::tts::voice_note(text, lang, &out)?;
@@ -335,10 +387,17 @@ pub fn enroll(ctx: &Ctx, key: &str, files: &[String], remove: bool) -> Result<St
     if remove {
         let k = key.to_string();
         let had = update(move |r| Ok(r.speakers.remove(&k).is_some()))?;
-        return Ok(if had { format!("voice print for {key} removed") } else { format!("no voice print for {key}") });
+        return Ok(if had {
+            format!("voice print for {key} removed")
+        } else {
+            format!("no voice print for {key}")
+        });
     }
     if files.is_empty() {
-        return Err("files: one or more recordings (voice notes) of this person, 3 s of speech or more".into());
+        return Err(
+            "files: one or more recordings (voice notes) of this person, 3 s of speech or more"
+                .into(),
+        );
     }
     let cat = catalog::load()?;
     ensure_extra(&CtxReport(ctx), &cat, "speaker-campplus")?;
@@ -363,33 +422,65 @@ pub fn enroll(ctx: &Ctx, key: &str, files: &[String], remove: bool) -> Result<St
     Ok(format!(
         "voice print for {key} saved from {} recording(s).{}",
         files.len(),
-        if on { "" } else { " The speaker check is off: lang_settings(speaker_check=true) turns it on." }
+        if on {
+            ""
+        } else {
+            " The speaker check is off: lang_settings(speaker_check=true) turns it on."
+        }
     ))
 }
 
 pub fn list() -> String {
     let r = registry::current();
-    let mut out = format!("default language: {}\nlearned (heard and spoken):\n", label(&r.default_lang));
+    let mut out = format!(
+        "default language: {}\nlearned (heard and spoken):\n",
+        label(&r.default_lang)
+    );
     for l in &r.enabled {
-        let v = r.voice.get(l).map(String::as_str).unwrap_or("no voice: hear only");
-        let typed = bia_speech::input::for_lang(&r, l).map(|i| format!(", typed with {i}")).unwrap_or_default();
+        let v = r
+            .voice
+            .get(l)
+            .map(String::as_str)
+            .unwrap_or("no voice: hear only");
+        let typed = bia_speech::input::for_lang(&r, l)
+            .map(|i| format!(", typed with {i}"))
+            .unwrap_or_default();
         out.push_str(&format!("  {} — voice {v}{typed}\n", label(l)));
     }
-    let speak_only: Vec<String> = r.voice.keys().filter(|l| !r.enabled.contains(l)).map(|l| label(l)).collect();
+    let speak_only: Vec<String> = r
+        .voice
+        .keys()
+        .filter(|l| !r.enabled.contains(l))
+        .map(|l| label(l))
+        .collect();
     if !speak_only.is_empty() {
-        out.push_str(&format!("voice installed but disabled: {}\n", speak_only.join(", ")));
+        out.push_str(&format!(
+            "voice installed but disabled: {}\n",
+            speak_only.join(", ")
+        ));
     }
     if !r.ignored.is_empty() {
-        out.push_str(&format!("ignored (no new-language notices): {}\n", r.ignored.join(", ")));
+        out.push_str(&format!(
+            "ignored (no new-language notices): {}\n",
+            r.ignored.join(", ")
+        ));
     }
     out.push_str("installed voices:\n");
     for (id, v) in &r.voices {
-        let size = if v.bundled { "bundled".to_string() } else { catalog::mb(store::dir_size(Path::new(&v.dir))) };
+        let size = if v.bundled {
+            "bundled".to_string()
+        } else {
+            catalog::mb(store::dir_size(Path::new(&v.dir)))
+        };
         out.push_str(&format!("  {id} ({}, {size})\n", v.langs.join("/")));
     }
     out.push_str("speech models:\n");
     for (id, a) in &r.asr {
-        let size = if a.bundled { "bundled".to_string() } else { catalog::mb(store::dir_size(Path::new(&a.dir))) };
+        let size = if a.bundled {
+            "bundled".to_string()
+        } else {
+            catalog::mb(store::dir_size(Path::new(&a.dir)))
+        };
         let mut uses = vec![];
         if r.asr_call == *id {
             uses.push("calls");
@@ -400,11 +491,29 @@ pub fn list() -> String {
         if a.kind != "whisper" && !a.langs.is_empty() && r.asr_file != *id {
             uses.push("voice notes in its languages");
         }
-        out.push_str(&format!("  {id} ({size}{}){}\n", if a.kind == "whisper" { String::new() } else { format!(", {}", a.langs.join(" ")) }, if uses.is_empty() { String::new() } else { format!(" — used for {}", uses.join(" and ")) }));
+        out.push_str(&format!(
+            "  {id} ({size}{}){}\n",
+            if a.kind == "whisper" {
+                String::new()
+            } else {
+                format!(", {}", a.langs.join(" "))
+            },
+            if uses.is_empty() {
+                String::new()
+            } else {
+                format!(" — used for {}", uses.join(" and "))
+            }
+        ));
     }
-    out.push_str(&format!("settings: {}\n", serde_json::to_string(&r.settings).unwrap_or_default()));
+    out.push_str(&format!(
+        "settings: {}\n",
+        serde_json::to_string(&r.settings).unwrap_or_default()
+    ));
     if !r.speakers.is_empty() {
-        out.push_str(&format!("voice prints: {}\n", r.speakers.keys().cloned().collect::<Vec<_>>().join(", ")));
+        out.push_str(&format!(
+            "voice prints: {}\n",
+            r.speakers.keys().cloned().collect::<Vec<_>>().join(", ")
+        ));
     }
     out.push_str(&format!(
         "disk: {} in {}\n{}",
@@ -419,13 +528,22 @@ pub fn catalog_text(query: Option<&str>) -> Result<String, String> {
     let cat = catalog::load()?;
     let reg = registry::current();
     let q = query.map(str::trim).filter(|q| !q.is_empty());
-    let mark = |code: &str| if reg.is_enabled(code) { " [learned]" } else { "" };
+    let mark = |code: &str| {
+        if reg.is_enabled(code) {
+            " [learned]"
+        } else {
+            ""
+        }
+    };
     if let Some(q) = q {
         let code = langs::parse(q).map(|l| l.code);
         let hits: Vec<(&String, &catalog::LangInfo)> = cat
             .languages
             .iter()
-            .filter(|(c, i)| Some(c.as_str()) == code.as_deref() || i.name.to_lowercase().contains(&q.to_lowercase()))
+            .filter(|(c, i)| {
+                Some(c.as_str()) == code.as_deref()
+                    || i.name.to_lowercase().contains(&q.to_lowercase())
+            })
             .collect();
         if hits.is_empty() {
             return Ok(format!("no language matches {q:?}"));
@@ -437,7 +555,11 @@ pub fn catalog_text(query: Option<&str>) -> Result<String, String> {
                 i.name,
                 mark(c),
                 if i.hear { "yes" } else { "no" },
-                if i.voices.is_empty() { "none (cannot be spoken)".to_string() } else { i.voices.len().to_string() }
+                if i.voices.is_empty() {
+                    "none (cannot be spoken)".to_string()
+                } else {
+                    i.voices.len().to_string()
+                }
             ));
             for v in &i.voices {
                 let cv = &cat.voices[v];
@@ -456,8 +578,16 @@ pub fn catalog_text(query: Option<&str>) -> Result<String, String> {
                     cv.locale,
                     cv.quality,
                     catalog::mb(cv.total_size()),
-                    if cv.note.is_empty() { String::new() } else { format!(", {}", cv.note) },
-                    if flags.is_empty() { String::new() } else { format!(" [{}]", flags.join(", ")) }
+                    if cv.note.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", {}", cv.note)
+                    },
+                    if flags.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" [{}]", flags.join(", "))
+                    }
                 ));
             }
         }
@@ -465,7 +595,13 @@ pub fn catalog_text(query: Option<&str>) -> Result<String, String> {
     }
     let mut out = String::from("languages (code name — hear/speak):\n");
     for (c, i) in &cat.languages {
-        let speak = if i.voices.is_empty() { "hear only" } else if i.hear { "hear+speak" } else { "speak only" };
+        let speak = if i.voices.is_empty() {
+            "hear only"
+        } else if i.hear {
+            "hear+speak"
+        } else {
+            "speak only"
+        };
         out.push_str(&format!("{c} {} — {speak}{}\n", i.name, mark(c)));
     }
     out.push_str("speech models: ");

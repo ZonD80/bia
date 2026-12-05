@@ -13,7 +13,10 @@ use std::time::Duration;
 pub enum Auth {
     Password(String),
     /// An OpenSSH, PEM or PuTTY (.ppk) private key, with its passphrase if it has one.
-    Key { pem: String, passphrase: Option<String> },
+    Key {
+        pem: String,
+        passphrase: Option<String>,
+    },
 }
 
 #[derive(Clone)]
@@ -67,7 +70,10 @@ fn known_path() -> Option<std::path::PathBuf> {
 }
 
 fn known_all() -> BTreeMap<String, String> {
-    known_path().and_then(|p| std::fs::read(p).ok()).and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
+    known_path()
+        .and_then(|p| std::fs::read(p).ok())
+        .and_then(|d| serde_json::from_slice(&d).ok())
+        .unwrap_or_default()
 }
 
 /// The host key fingerprint remembered for `host:port`.
@@ -105,7 +111,9 @@ impl client::Handler for Client {
     async fn check_server_key(&mut self, k: &PublicKeyOrCertificate) -> Result<bool, Self::Error> {
         let fp = match k {
             PublicKeyOrCertificate::PublicKey { key, .. } => fingerprint(key),
-            PublicKeyOrCertificate::Certificate(c) => c.public_key().fingerprint(HashAlg::Sha256).to_string(),
+            PublicKeyOrCertificate::Certificate(c) => {
+                c.public_key().fingerprint(HashAlg::Sha256).to_string()
+            }
         };
         *self.seen.lock().unwrap() = Some(fp.clone());
         // nothing known yet: trust on first contact
@@ -157,7 +165,10 @@ impl Ssh {
     /// after that the key must be the remembered one, or `accept` (a fingerprint the person
     /// agreed to or expects); otherwise the error is a [`HostKey`].
     pub fn connect(l: &Login, accept: Option<&str>) -> Result<Ssh> {
-        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()?;
         let known = known(&l.id());
         let want = accept.map(str::to_string).or(known.clone());
         let seen = Arc::new(Mutex::new(None));
@@ -167,13 +178,20 @@ impl Ssh {
             keepalive_max: 8,
             ..Default::default()
         });
-        let handler = Client { want: want.clone(), seen: seen.clone() };
+        let handler = Client {
+            want: want.clone(),
+            seen: seen.clone(),
+        };
         let addr = (l.host.trim().to_string(), l.port);
         let connected = rt.block_on(async {
             tokio::time::timeout(Duration::from_secs(20), client::connect(cfg, addr, handler)).await
         });
         let mut handle = match connected {
-            Err(_) => bail!("{} does not answer on port {} (wrong address or port, or a firewall)", l.host, l.port),
+            Err(_) => bail!(
+                "{} does not answer on port {} (wrong address or port, or a firewall)",
+                l.host,
+                l.port
+            ),
             Ok(Ok(h)) => h,
             Ok(Err(e)) => {
                 if let (Some(now), Some(w)) = (seen.lock().unwrap().clone(), want.clone()) {
@@ -181,7 +199,8 @@ impl Ssh {
                         return Err(HostKey::Changed { known: w, now }.into());
                     }
                 }
-                return Err(anyhow!(e)).with_context(|| format!("cannot connect to {} port {}", l.host, l.port));
+                return Err(anyhow!(e))
+                    .with_context(|| format!("cannot connect to {} port {}", l.host, l.port));
             }
         };
         let host_key = seen.lock().unwrap().clone().unwrap_or_default();
@@ -193,24 +212,41 @@ impl Ssh {
                         return Ok::<bool, anyhow::Error>(true);
                     }
                     // some servers take the password only as keyboard-interactive
-                    let mut r = handle.authenticate_keyboard_interactive_start(&l.user, None).await?;
+                    let mut r = handle
+                        .authenticate_keyboard_interactive_start(&l.user, None)
+                        .await?;
                     for _ in 0..4 {
                         match r {
                             client::KeyboardInteractiveAuthResponse::Success => return Ok(true),
-                            client::KeyboardInteractiveAuthResponse::Failure { .. } => return Ok(false),
-                            client::KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } => {
+                            client::KeyboardInteractiveAuthResponse::Failure { .. } => {
+                                return Ok(false)
+                            }
+                            client::KeyboardInteractiveAuthResponse::InfoRequest {
+                                prompts,
+                                ..
+                            } => {
                                 let answers = prompts.iter().map(|_| p.clone()).collect();
-                                r = handle.authenticate_keyboard_interactive_respond(answers).await?;
+                                r = handle
+                                    .authenticate_keyboard_interactive_respond(answers)
+                                    .await?;
                             }
                         }
                     }
                     Ok(false)
                 }
                 Auth::Key { pem, passphrase } => {
-                    let key = russh::keys::decode_secret_key(pem.trim(), passphrase.as_deref().filter(|p| !p.is_empty()))
-                        .map_err(|e| anyhow!("{}", key_error(&e.to_string(), passphrase.is_some())))?;
+                    let key = russh::keys::decode_secret_key(
+                        pem.trim(),
+                        passphrase.as_deref().filter(|p| !p.is_empty()),
+                    )
+                    .map_err(|e| anyhow!("{}", key_error(&e.to_string(), passphrase.is_some())))?;
                     let hash = handle.best_supported_rsa_hash().await?.flatten();
-                    let r = handle.authenticate_publickey(&l.user, PrivateKeyWithHashAlg::new(Arc::new(key), hash)).await?;
+                    let r = handle
+                        .authenticate_publickey(
+                            &l.user,
+                            PrivateKeyWithHashAlg::new(Arc::new(key), hash),
+                        )
+                        .await?;
                     Ok(r.success())
                 }
             }
@@ -222,7 +258,8 @@ impl Ssh {
                 l.user,
                 match l.auth {
                     Auth::Password(_) => "wrong password, or this server takes only keys",
-                    Auth::Key { .. } => "this server does not know that key (or the user name is wrong)",
+                    Auth::Key { .. } =>
+                        "this server does not know that key (or the user name is wrong)",
                 }
             );
         }
@@ -230,7 +267,13 @@ impl Ssh {
         if known.as_deref() != Some(host_key.as_str()) {
             remember(&l.id(), &host_key)?;
         }
-        let mut s = Ssh { rt, handle, user: l.user.clone(), host_key, sudo: Sudo::Root };
+        let mut s = Ssh {
+            rt,
+            handle,
+            user: l.user.clone(),
+            host_key,
+            sudo: Sudo::Root,
+        };
         s.sudo = s.find_sudo(match &l.auth {
             Auth::Password(p) => Some(p.as_str()),
             Auth::Key { .. } => None,
@@ -244,7 +287,15 @@ impl Ssh {
         if id.code != 0 {
             // AWS-style "Please login as the user ubuntu rather than root" and the like
             let said = String::from_utf8_lossy(&id.stdout).trim().to_string();
-            bail!("the server refused to run commands as {}{}", self.user, if said.is_empty() { String::new() } else { format!(": {said}") });
+            bail!(
+                "the server refused to run commands as {}{}",
+                self.user,
+                if said.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {said}")
+                }
+            );
         }
         if id.text() == "0" {
             return Ok(Sudo::Root);
@@ -261,7 +312,11 @@ impl Ssh {
         bail!(
             "{} is not root and cannot use sudo{}; log in as root, or give {} sudo rights",
             self.user,
-            if password.is_some() { " with this password" } else { " without a password" },
+            if password.is_some() {
+                " with this password"
+            } else {
+                " without a password"
+            },
             self.user
         )
     }
@@ -276,7 +331,11 @@ impl Ssh {
             Stream::Out => out.extend_from_slice(b),
             Stream::Err => err.extend_from_slice(b),
         })?;
-        Ok(Output { code, stdout: out, stderr: err })
+        Ok(Output {
+            code,
+            stdout: out,
+            stderr: err,
+        })
     }
 
     /// Run `cmd` (a shell command line) as the login user.
@@ -285,7 +344,12 @@ impl Ssh {
     }
 
     /// Run `cmd` as root (through sudo when needed); `stdin` goes to the command.
-    pub fn run_root(&self, cmd: &str, stdin: Option<Vec<u8>>, on: &mut dyn FnMut(Stream, &[u8])) -> Result<u32> {
+    pub fn run_root(
+        &self,
+        cmd: &str,
+        stdin: Option<Vec<u8>>,
+        on: &mut dyn FnMut(Stream, &[u8]),
+    ) -> Result<u32> {
         let (line, stdin) = match &self.sudo {
             Sudo::Root => (format!("sh -c {}", quote(cmd)), stdin),
             Sudo::NoPassword => (format!("sudo -n sh -c {}", quote(cmd)), stdin),
@@ -300,9 +364,18 @@ impl Ssh {
         self.exec(&line, stdin, on)
     }
 
-    fn exec(&self, cmd: &str, stdin: Option<Vec<u8>>, on: &mut dyn FnMut(Stream, &[u8])) -> Result<u32> {
+    fn exec(
+        &self,
+        cmd: &str,
+        stdin: Option<Vec<u8>>,
+        on: &mut dyn FnMut(Stream, &[u8]),
+    ) -> Result<u32> {
         self.rt.block_on(async {
-            let mut ch = self.handle.channel_open_session().await.context("open an ssh channel")?;
+            let mut ch = self
+                .handle
+                .channel_open_session()
+                .await
+                .context("open an ssh channel")?;
             ch.exec(true, cmd).await?;
             if let Some(b) = stdin {
                 ch.data_bytes(b).await?;
@@ -321,12 +394,15 @@ impl Ssh {
             Ok(code.unwrap_or(255))
         })
     }
-
 }
 
 fn key_error(e: &str, had_passphrase: bool) -> String {
     let l = e.to_ascii_lowercase();
-    if l.contains("encrypted") || l.contains("passphrase") || l.contains("decrypt") || l.contains("crypto") {
+    if l.contains("encrypted")
+        || l.contains("passphrase")
+        || l.contains("decrypt")
+        || l.contains("crypto")
+    {
         if had_passphrase {
             "the key's passphrase is wrong".into()
         } else {

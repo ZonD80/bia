@@ -25,7 +25,11 @@ pub const FALLBACK_TEXT: &str = "Still working on it.";
 
 /// "Still working on it." in `lang` (its first part, e.g. es-ES → es); English otherwise.
 pub fn fallback_text(lang: &str) -> &'static str {
-    let l = lang.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+    let l = lang
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
     match l.as_str() {
         "ru" => "Ещё работаю над этим.",
         "uk" => "Ще працюю над цим.",
@@ -42,7 +46,11 @@ pub fn fallback_text(lang: &str) -> &'static str {
 /// "One moment, please, let me think." in `lang`: said into a call before bia stops to
 /// reflect (its context is full), so the caller does not wait in silence. English otherwise.
 pub fn think_text(lang: &str) -> &'static str {
-    let l = lang.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+    let l = lang
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
     match l.as_str() {
         "ru" => "Минутку, мне нужно подумать.",
         "uk" => "Хвилинку, мені треба подумати.",
@@ -225,13 +233,19 @@ impl Set {
         self.calls
             .iter()
             .map(|c| {
-                let lang = self.open.iter().rev().find(|e| e.channel == *c && !e.lang.is_empty()).map(|e| e.lang.clone()).unwrap_or_default();
+                let lang = self
+                    .open
+                    .iter()
+                    .rev()
+                    .find(|e| e.channel == *c && !e.lang.is_empty())
+                    .map(|e| e.lang.clone())
+                    .unwrap_or_default();
                 (c.clone(), lang)
             })
             .collect()
     }
 
-        pub fn in_call(&self, channel: &str) -> bool {
+    pub fn in_call(&self, channel: &str) -> bool {
         self.calls.iter().any(|c| c == channel)
     }
 
@@ -280,7 +294,12 @@ impl Set {
     /// began, and the [incoming call] that rang just before), except `busy` ids that still
     /// have work running for them. Their ids.
     pub fn close_call(&mut self, channel: &str, busy: &[String]) -> Vec<String> {
-        let Some(since) = self.call_since.iter().find(|(c, _)| c == channel).map(|(_, t)| *t) else {
+        let Some(since) = self
+            .call_since
+            .iter()
+            .find(|(c, _)| c == channel)
+            .map(|(_, t)| *t)
+        else {
             return vec![];
         };
         self.call_since.retain(|(c, _)| c != channel);
@@ -328,7 +347,9 @@ impl Set {
 
     /// bia is speaking into the call on `channel` now (for at most SPEAK_CAP_SECS).
     pub fn is_speaking(&self, channel: &str, now: u64) -> bool {
-        self.speaking.iter().any(|(c, t)| c == channel && now.saturating_sub(*t) < SPEAK_CAP_SECS)
+        self.speaking
+            .iter()
+            .any(|(c, t)| c == channel && now.saturating_sub(*t) < SPEAK_CAP_SECS)
     }
 
     /// A job result for people on `channel`: may it ask the model for a status now? Only
@@ -340,7 +361,12 @@ impl Set {
             return None;
         }
         let call = self.in_call(channel);
-        let oldest = self.open.iter().filter(|e| e.channel == channel).map(|e| e.received).min()?;
+        let oldest = self
+            .open
+            .iter()
+            .filter(|e| e.channel == channel)
+            .map(|e| e.received)
+            .min()?;
         let c = self.chans.iter_mut().find(|c| c.channel == channel)?;
         if c.muted || c.next_due > now {
             return None;
@@ -379,7 +405,11 @@ impl Set {
     /// When bia last said anything on `channel` (0 = never, or nothing open there).
     #[cfg(test)]
     pub fn last_reply(&self, channel: &str) -> u64 {
-        self.chans.iter().find(|c| c.channel == channel).map(|c| c.last_reply).unwrap_or(0)
+        self.chans
+            .iter()
+            .find(|c| c.channel == channel)
+            .map(|c| c.last_reply)
+            .unwrap_or(0)
     }
 
     pub fn len(&self) -> usize {
@@ -400,10 +430,21 @@ impl Set {
     }
 
     /// [`Set::add`] with what the fallback needs: sent in a group, the phrase's language.
-    pub fn add_msg(&mut self, id: &str, channel: &str, identity: &str, now: u64, group: bool, lang: &str) {
+    pub fn add_msg(
+        &mut self,
+        id: &str,
+        channel: &str,
+        identity: &str,
+        now: u64,
+        group: bool,
+        lang: &str,
+    ) {
         // someone else already waits here: their status stays due when it was (a busy group
         // must not push it back); the same person writing on restarts the wait
-        let others_wait = self.open.iter().any(|e| e.channel == channel && e.identity != identity);
+        let others_wait = self
+            .open
+            .iter()
+            .any(|e| e.channel == channel && e.identity != identity);
         if !self.open.iter().any(|e| e.id == id && e.channel == channel) {
             self.open.push(Entry {
                 id: id.into(),
@@ -420,7 +461,11 @@ impl Set {
         c.step = 0;
         c.silent = 0;
         c.muted = false;
-        c.next_due = if keep { c.next_due.min(now + first) } else { now + first };
+        c.next_due = if keep {
+            c.next_due.min(now + first)
+        } else {
+            now + first
+        };
         self.persist();
     }
 
@@ -507,7 +552,12 @@ impl Set {
             c.muted = false;
             c.step = 0;
             c.silent = 0;
-            c.next_due = now + if calls.contains(&c.channel) { CALL_SECS } else { TICK_SECS };
+            c.next_due = now
+                + if calls.contains(&c.channel) {
+                    CALL_SECS
+                } else {
+                    TICK_SECS
+                };
             changed = true;
         }
         if changed {
@@ -524,7 +574,9 @@ impl Set {
                 // while bia speaks there: look again when the cap would run out (a
                 // [you finished speaking] wakes the loop by itself)
                 match self.speaking.iter().find(|(ch, _)| *ch == c.channel) {
-                    Some((_, t)) if now.saturating_sub(*t) < SPEAK_CAP_SECS => (t + SPEAK_CAP_SECS).saturating_sub(now).max(1),
+                    Some((_, t)) if now.saturating_sub(*t) < SPEAK_CAP_SECS => {
+                        (t + SPEAK_CAP_SECS).saturating_sub(now).max(1)
+                    }
                     _ => c.next_due.saturating_sub(now),
                 }
             })
@@ -550,12 +602,22 @@ impl Set {
             if speaking.contains(&c.channel) {
                 continue;
             }
-            let mine: Vec<&Entry> = self.open.iter().filter(|e| e.channel == c.channel).collect();
+            let mine: Vec<&Entry> = self
+                .open
+                .iter()
+                .filter(|e| e.channel == c.channel)
+                .collect();
             let Some(first) = mine.first() else {
                 continue;
             };
             let call = self.calls.contains(&c.channel);
-            if c.silent >= if call { MAX_SILENT_CALL } else { MAX_SILENT_NUDGES } {
+            if c.silent
+                >= if call {
+                    MAX_SILENT_CALL
+                } else {
+                    MAX_SILENT_NUDGES
+                }
+            {
                 c.muted = true;
                 let mut names: Vec<String> = vec![];
                 if mine.iter().any(|e| e.group) {
@@ -565,7 +627,12 @@ impl Set {
                         }
                     }
                 }
-                let lang = mine.iter().rev().find(|e| !e.lang.is_empty()).map(|e| e.lang.clone()).unwrap_or_default();
+                let lang = mine
+                    .iter()
+                    .rev()
+                    .find(|e| !e.lang.is_empty())
+                    .map(|e| e.lang.clone())
+                    .unwrap_or_default();
                 due.fallback.push(Fallback {
                     identity: first.identity.clone(),
                     channel: c.channel.clone(),
@@ -662,7 +729,10 @@ pub fn notice(due: &Due, jobs: &str, work: &[Work], now: u64) -> String {
         let mine: Vec<&Entry> = due.nudge.iter().filter(|e| e.channel == channel).collect();
         for e in &mine {
             notice_line(&mut s, due, e, now);
-            for w in work.iter().filter(|w| w.channel == e.channel && w.id == e.id) {
+            for w in work
+                .iter()
+                .filter(|w| w.channel == e.channel && w.id == e.id)
+            {
                 s.push_str(&format!("    working for it: {}\n", w.job));
             }
         }
@@ -683,10 +753,18 @@ pub fn notice(due: &Due, jobs: &str, work: &[Work], now: u64) -> String {
         s.push_str(&format!(
             "  → still working: say(identity={:?}, channel={channel:?}, message=\"{status}\"){}\n",
             people[0],
-            if call { " — in a voice call: say it now, every pause feels like a dropped line" } else { "" }
+            if call {
+                " — in a voice call: say it now, every pause feels like a dropped line"
+            } else {
+                ""
+            }
         ));
         for who in people {
-            let ids: Vec<String> = mine.iter().filter(|e| e.identity == who).map(|e| format!("{:?}", e.id)).collect();
+            let ids: Vec<String> = mine
+                .iter()
+                .filter(|e| e.identity == who)
+                .map(|e| format!("{:?}", e.id))
+                .collect();
             s.push_str(&format!(
                 "  → done: say(identity={who:?}, channel={channel:?}, message=\"<answer>\", answered=[{}])\n",
                 ids.join(", ")
@@ -794,7 +872,13 @@ mod tests {
         assert!(d.nudge.is_empty());
         assert_eq!(
             d.fallback,
-            [Fallback { identity: "bob".into(), channel: "whatsapp:9".into(), names: vec![], lang: String::new(), call: false }]
+            [Fallback {
+                identity: "bob".into(),
+                channel: "whatsapp:9".into(),
+                names: vec![],
+                lang: String::new(),
+                call: false
+            }]
         );
         assert_eq!(d.fallback[0].text(), FALLBACK_TEXT);
         assert_eq!(s.muted_len(), 1);
@@ -863,13 +947,28 @@ mod tests {
         let d = s.check(22);
         assert_eq!(ids(&d.nudge), ["m12", "m15"]);
         let work = [
-            Work { channel: "telegram:-100".into(), id: "m12".into(), job: "job:0a12 chrome_read, running 20s".into() },
-            Work { channel: "telegram:-100".into(), id: "m15".into(), job: "job:0a13 bash, running 18s".into() },
-            Work { channel: "telegram:-100".into(), id: "m15".into(), job: "job:0a14 bash, running 3s".into() },
+            Work {
+                channel: "telegram:-100".into(),
+                id: "m12".into(),
+                job: "job:0a12 chrome_read, running 20s".into(),
+            },
+            Work {
+                channel: "telegram:-100".into(),
+                id: "m15".into(),
+                job: "job:0a13 bash, running 18s".into(),
+            },
+            Work {
+                channel: "telegram:-100".into(),
+                id: "m15".into(),
+                job: "job:0a14 bash, running 3s".into(),
+            },
         ];
         let n = notice(&d, "", &work, 22);
         assert_eq!(n.matches("→ still working: say(").count(), 1, "{n}");
-        assert!(n.contains("message=\"<one short status for everyone waiting here, @Name each>\""), "{n}");
+        assert!(
+            n.contains("message=\"<one short status for everyone waiting here, @Name each>\""),
+            "{n}"
+        );
         assert!(n.contains("id=m12 from Anna, open 22s, no reply yet\n    working for it: job:0a12 chrome_read, running 20s\n"), "{n}");
         assert!(n.contains("id=m15 from Ben, open 20s, no reply yet\n    working for it: job:0a13 bash, running 18s\n    working for it: job:0a14 bash, running 3s\n"), "{n}");
         assert!(n.contains("say(identity=\"Anna\", channel=\"telegram:-100\", message=\"<answer>\", answered=[\"m12\"])"), "{n}");
@@ -919,7 +1018,11 @@ mod tests {
         // its next reminder (22) and the fallback after it would fall inside the speech
         let d = s.check(30);
         assert!(d.nudge.is_empty() && d.fallback.is_empty(), "{d:?}");
-        assert_eq!(s.secs_until_due(30), Some(42), "looks again when the cap runs out");
+        assert_eq!(
+            s.secs_until_due(30),
+            Some(42),
+            "looks again when the cap runs out"
+        );
         s.speaking_done("phone:+1", 35);
         assert!(s.check(44).nudge.is_empty());
         assert_eq!(s.check(45).nudge.len(), 1);
@@ -972,7 +1075,10 @@ mod tests {
         assert_eq!(d.nudge.len(), 1);
         assert_eq!(d.calls, ["phone:+34600"]);
         let n = notice(&d, "", &[], 110);
-        assert!(n.contains("<one short spoken sentence: what you are doing now>"), "{n}");
+        assert!(
+            n.contains("<one short spoken sentence: what you are doing now>"),
+            "{n}"
+        );
         assert!(n.contains("in a voice call"), "{n}");
         // the model said a status: the next nudge is 10s after it, no backoff
         s.on_reply("phone:+34600", &[], 112);
@@ -1003,7 +1109,11 @@ mod tests {
         let closed = s.close_call("phone:+1", &["b".to_string()]);
         assert_eq!(closed, vec!["ring".to_string(), "a".to_string()]);
         let left: Vec<String> = s.open.iter().map(|e| e.id.clone()).collect();
-        assert_eq!(left, vec!["sms", "b", "other"], "work still running for b keeps it open");
+        assert_eq!(
+            left,
+            vec!["sms", "b", "other"],
+            "work still running for b keeps it open"
+        );
         assert!(s.close_call("phone:+1", &[]).is_empty(), "once per call");
     }
 
@@ -1053,7 +1163,10 @@ mod tests {
         s.add("7", "telegram:2", "b", 0);
         s.add("9", "web", "root", 0);
         assert_eq!(s.find("7", "telegram:2").unwrap().identity, "b");
-        assert!(s.find("7", "web").is_none(), "ambiguous elsewhere: not guessed");
+        assert!(
+            s.find("7", "web").is_none(),
+            "ambiguous elsewhere: not guessed"
+        );
         assert_eq!(s.find("9", "telegram:1").unwrap().channel, "web");
         assert!(s.find("nope", "web").is_none());
     }

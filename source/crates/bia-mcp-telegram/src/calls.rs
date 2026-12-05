@@ -106,7 +106,10 @@ struct SttState {
 
 impl SttState {
     fn new() -> Self {
-        Self { listener: None, failed: false }
+        Self {
+            listener: None,
+            failed: false,
+        }
     }
 }
 
@@ -220,9 +223,7 @@ impl Calls {
             parts.push("calls=none".into());
         }
         for (chat, user, video) in &g.pending {
-            parts.push(format!(
-                "pending telegram:{chat} user={user} video={video}"
-            ));
+            parts.push(format!("pending telegram:{chat} user={user} video={video}"));
         }
         if let Some(chat) = g.active_p2p {
             parts.push(format!("active private telegram:{chat}"));
@@ -234,7 +235,10 @@ impl Calls {
         if log.is_empty() {
             parts.join("  ")
         } else {
-            format!("{}\nrecent speech log (files/speech/logs/speech.log):\n{log}", parts.join("  "))
+            format!(
+                "{}\nrecent speech log (files/speech/logs/speech.log):\n{log}",
+                parts.join("  ")
+            )
         }
     }
 
@@ -278,7 +282,12 @@ impl Calls {
         })
     }
 
-    pub fn hangup(&self, target: Option<&str>, goodbye: &str, lang: &str) -> Result<String, String> {
+    pub fn hangup(
+        &self,
+        target: Option<&str>,
+        goodbye: &str,
+        lang: &str,
+    ) -> Result<String, String> {
         Self::sync_cmd(|reply| CallCmd::Hangup {
             target: target.map(str::to_string),
             goodbye: goodbye.to_string(),
@@ -329,10 +338,16 @@ fn check_lang(greeting: &str, lang: &str) -> Result<(), String> {
 
 fn warm_greeting(target: &str, greeting: &str, lang: &str) {
     let t = target.trim();
-    let chat = if t.starts_with("telegram:") { t.to_string() } else { format!("telegram:{t}") };
+    let chat = if t.starts_with("telegram:") {
+        t.to_string()
+    } else {
+        format!("telegram:{t}")
+    };
     let lang = Some(lang.trim()).filter(|l| !l.is_empty());
     let secs = bia_speech::prepare_call(&chat, lang, greeting);
-    stt_dbg(format!("speech models and greeting voice ready in {secs:.1}s"));
+    stt_dbg(format!(
+        "speech models and greeting voice ready in {secs:.1}s"
+    ));
 }
 
 pub struct CallLoopState {
@@ -376,25 +391,39 @@ impl CallLoopState {
         );
     }
 
-    pub async fn handle_cmd(
-        &mut self,
-        client: &Client,
-        stream: &mut UpdateStream,
-        cmd: CallCmd,
-    ) {
+    pub async fn handle_cmd(&mut self, client: &Client, stream: &mut UpdateStream, cmd: CallCmd) {
         match cmd {
-            CallCmd::Start { target, greeting, lang, reply } => {
+            CallCmd::Start {
+                target,
+                greeting,
+                lang,
+                reply,
+            } => {
                 self.lang = lang.trim().to_string();
                 let _ = reply.send(self.do_start(client, stream, &target, &greeting).await);
             }
-            CallCmd::Accept { target, greeting, lang, reply } => {
+            CallCmd::Accept {
+                target,
+                greeting,
+                lang,
+                reply,
+            } => {
                 self.lang = lang.trim().to_string();
                 let _ = reply.send(self.do_accept(client, stream, &target, &greeting).await);
             }
-            CallCmd::Hangup { target, goodbye, lang, reply } => {
+            CallCmd::Hangup {
+                target,
+                goodbye,
+                lang,
+                reply,
+            } => {
                 let in_call = self.p2p.is_some() || self.group.is_some();
                 // the goodbye replaces whatever bia is still saying; the call ends once it played
-                let chat = self.p2p.as_ref().map(|c| c.chat_id).or(self.group.as_ref().map(|g| g.chat_id));
+                let chat = self
+                    .p2p
+                    .as_ref()
+                    .map(|c| c.chat_id)
+                    .or(self.group.as_ref().map(|g| g.chat_id));
                 if let (true, Some(chat), false) = (in_call, chat, goodbye.trim().is_empty()) {
                     let lang = self.speak_lang(chat, &lang);
                     let _ = self.begin_speech(chat, goodbye.trim(), &lang);
@@ -407,13 +436,20 @@ impl CallLoopState {
                         std::thread::sleep(Duration::from_secs(HANGUP_WAIT_SECS));
                         Calls::global().force_hangup(gen);
                     });
-                    let _ = reply.send(Ok("hanging up as soon as what you are saying has played".into()));
+                    let _ = reply.send(Ok(
+                        "hanging up as soon as what you are saying has played".into()
+                    ));
                 } else {
                     self.hangup_after = None;
                     let _ = reply.send(self.do_hangup(client, target.as_deref()).await);
                 }
             }
-            CallCmd::Say { target, text, lang, reply } => {
+            CallCmd::Say {
+                target,
+                text,
+                lang,
+                reply,
+            } => {
                 let _ = reply.send(self.do_say(&target, &text, &lang).await);
             }
             CallCmd::JoinGroup { target, reply } => {
@@ -423,7 +459,11 @@ impl CallLoopState {
                 self.refresh_snap();
                 let _ = reply.send(Calls::global().status());
             }
-            CallCmd::SpeakDone { pacer, gen, chat_id } => {
+            CallCmd::SpeakDone {
+                pacer,
+                gen,
+                chat_id,
+            } => {
                 let announce = self.hangup_after.is_none();
                 if self.finish_speak(pacer, gen, chat_id, announce).await && !announce {
                     let target = self.hangup_after.take().flatten();
@@ -499,7 +539,12 @@ impl CallLoopState {
                     },
                 );
                 let label = format!("user:{user_id}");
-                Tg::global().inbound(&label, chat_id, "", &format!("[incoming call] from {label}"));
+                Tg::global().inbound(
+                    &label,
+                    chat_id,
+                    "",
+                    &format!("[incoming call] from {label}"),
+                );
             }
             tl::enums::PhoneCall::Discarded(d) => {
                 self.pending.retain(|_, p| p.call.id != d.id);
@@ -514,12 +559,20 @@ impl CallLoopState {
                 }
                 if let Some(mut active) = self.p2p.take() {
                     // If discarded matches, end locally
-                    if active.call.handle_update(&tl::enums::PhoneCall::Discarded(d.clone())).is_some()
+                    if active
+                        .call
+                        .handle_update(&tl::enums::PhoneCall::Discarded(d.clone()))
+                        .is_some()
                     {
                         let chat = active.chat_id;
                         self.stop_speaking(&mut active.audio);
                         active.call.end().await;
-                        Tg::global().inbound(&format!("user:{}", active.user_id), chat, "", "[call ended]");
+                        Tg::global().inbound(
+                            &format!("user:{}", active.user_id),
+                            chat,
+                            "",
+                            "[call ended]",
+                        );
                         post_transcript(chat);
                     } else {
                         self.p2p = Some(active);
@@ -561,20 +614,15 @@ impl CallLoopState {
                 .resolve(user_id)
                 .await
                 .map_err(|e| format!("resolve callee: {e}"))?;
-            let input = client
-                .resolve_to_input_peer(&peer)
-                .await
-                .map_err(|e| {
-                    format!(
-                        "callee access_hash missing for user {user_id} ({e}); \
+            let input = client.resolve_to_input_peer(&peer).await.map_err(|e| {
+                format!(
+                    "callee access_hash missing for user {user_id} ({e}); \
                          resolve @username or exchange a message first"
-                    )
-                })?;
+                )
+            })?;
             match input {
                 tl::enums::InputPeer::User(u) if u.access_hash != 0 => {
-                    stt_dbg(format!(
-                        "outbound callee user={user_id} access_hash=ok"
-                    ));
+                    stt_dbg(format!("outbound callee user={user_id} access_hash=ok"));
                 }
                 _ => {
                     return Err(format!(
@@ -685,7 +733,9 @@ impl CallLoopState {
         bia_speech::calllog::start(&format!("telegram:{chat_id}"));
         let ready = self.greet(chat_id, greeting);
         Tg::global().inbound(&format!("user:{user_id}"), chat_id, "", ready);
-        Ok(format!("accepted call telegram:{chat_id}; the greeting plays now"))
+        Ok(format!(
+            "accepted call telegram:{chat_id}; the greeting plays now"
+        ))
     }
 
     /// After ICE is up: mark active chat and prime outbound silence keepalive.
@@ -730,7 +780,8 @@ impl CallLoopState {
     /// The call is up: bia's greeting first. The [call ready] text for the model.
     fn greet(&mut self, chat_id: i64, greeting: &str) -> &'static str {
         let lang = self.speak_lang(chat_id, "");
-        if !greeting.trim().is_empty() && self.begin_speech(chat_id, greeting.trim(), &lang).is_ok() {
+        if !greeting.trim().is_empty() && self.begin_speech(chat_id, greeting.trim(), &lang).is_ok()
+        {
             "[call ready] your greeting is playing: wait for [you finished speaking]"
         } else {
             "[call ready]"
@@ -739,7 +790,11 @@ impl CallLoopState {
 
     /// `lang` when given, else the call's language, else the person's preferred one.
     fn speak_lang(&self, chat_id: i64, lang: &str) -> String {
-        let lang = if lang.trim().is_empty() { self.lang.as_str() } else { lang.trim() };
+        let lang = if lang.trim().is_empty() {
+            self.lang.as_str()
+        } else {
+            lang.trim()
+        };
         bia_speech::contacts::lang_or(lang, &format!("telegram:{chat_id}"))
     }
 
@@ -765,11 +820,7 @@ impl CallLoopState {
         Ok(())
     }
 
-    async fn do_hangup(
-        &mut self,
-        client: &Client,
-        target: Option<&str>,
-    ) -> Result<String, String> {
+    async fn do_hangup(&mut self, client: &Client, target: Option<&str>) -> Result<String, String> {
         let want = match target {
             Some(t) => Some(Tg::global().resolve_target_async(t).await?.0),
             None => None,
@@ -861,7 +912,10 @@ impl CallLoopState {
                 .await
                 .map_err(|e| format!("group say: {e}"))?;
             self.begin_speech(chat_id, text, lang)?;
-            stt_dbg(format!("tts stream (group) chat={chat_id} gen={}", self.speak_gen));
+            stt_dbg(format!(
+                "tts stream (group) chat={chat_id} gen={}",
+                self.speak_gen
+            ));
             return Ok(format!("speaking on group telegram:{chat_id}"));
         }
 
@@ -896,10 +950,7 @@ impl CallLoopState {
                 return false;
             }
             let quiet = quiet_capture();
-            let _ = g
-                .call
-                .set_stream_sources(StreamMode::Capture, &quiet)
-                .await;
+            let _ = g.call.set_stream_sources(StreamMode::Capture, &quiet).await;
             let _ = g.call.record(&playback_receive()).await;
             if let Ok(parts) = g.call.get_participants().await {
                 Calls::global().set_ssrc_users(ssrc_map_from_participants(&parts));
@@ -953,7 +1004,11 @@ impl CallLoopState {
 fn speak_done(chat_id: i64) -> impl Fn(u64, u64) + Send + 'static {
     move |pacer, gen| {
         if let Ok(tx) = Tg::global().call_tx() {
-            let _ = tx.send(CallCmd::SpeakDone { pacer, gen, chat_id });
+            let _ = tx.send(CallCmd::SpeakDone {
+                pacer,
+                gen,
+                chat_id,
+            });
         }
     }
 }
@@ -1233,16 +1288,24 @@ fn feed_stt(stt: &mut SttState, ssrc: i64, pcm: &[u8]) {
             _ => {
                 static NO_CHAT: AtomicU64 = AtomicU64::new(0);
                 if NO_CHAT.fetch_add(1, Ordering::Relaxed) < 3 {
-                    stt_dbg(format!("feed: no active_chat in snap (ssrc={ssrc} bytes={})", pcm.len()));
+                    stt_dbg(format!(
+                        "feed: no active_chat in snap (ssrc={ssrc} bytes={})",
+                        pcm.len()
+                    ));
                 }
                 return;
             }
         }
     };
     if stt.listener.is_none() && !stt.failed {
-        match bia_speech::Listener::with_lang(48_000, bia_speech::contacts::lang_for(&format!("telegram:{chat}"))) {
+        match bia_speech::Listener::with_lang(
+            48_000,
+            bia_speech::contacts::lang_for(&format!("telegram:{chat}")),
+        ) {
             Ok(l) => {
-                stt_dbg(format!("listener ready ssrc={ssrc} chat={chat} (48 kHz mono)"));
+                stt_dbg(format!(
+                    "listener ready ssrc={ssrc} chat={chat} (48 kHz mono)"
+                ));
                 stt.listener = Some(l)
             }
             Err(e) => {
@@ -1252,10 +1315,20 @@ fn feed_stt(stt: &mut SttState, ssrc: i64, pcm: &[u8]) {
             }
         }
     }
-    let Some(listener) = stt.listener.as_mut() else { return };
-    let samples: Vec<i16> = pcm.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
-    let Some(utt) = listener.push(&samples) else { return };
-    stt_dbg(format!("utterance ssrc={ssrc} chat={chat} {:.2}s of speech", utt.secs()));
+    let Some(listener) = stt.listener.as_mut() else {
+        return;
+    };
+    let samples: Vec<i16> = pcm
+        .chunks_exact(2)
+        .map(|c| i16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    let Some(utt) = listener.push(&samples) else {
+        return;
+    };
+    stt_dbg(format!(
+        "utterance ssrc={ssrc} chat={chat} {:.2}s of speech",
+        utt.secs()
+    ));
     let user = Calls::global().user_for_ssrc(ssrc).unwrap_or(ssrc);
     let echo = echo_ref();
     std::thread::spawn(move || {
@@ -1269,11 +1342,17 @@ fn feed_stt(stt: &mut SttState, ssrc: i64, pcm: &[u8]) {
                 let text = heard.text();
                 if !text.is_empty() {
                     let words: Vec<&str> = heard.runs.iter().map(|r| r.text.as_str()).collect();
-                    let who = if p2p { bia_speech::calllog::PEER.to_string() } else { format!("user:{user}") };
+                    let who = if p2p {
+                        bia_speech::calllog::PEER.to_string()
+                    } else {
+                        format!("user:{user}")
+                    };
                     bia_speech::calllog::add(&format!("telegram:{chat}"), &who, &words.join(" "));
                     Tg::global().inbound(&format!("user:{user}"), chat, "", &text);
                 } else {
-                    stt_dbg(format!("nothing to deliver chat={chat} user={user} ({secs:.1}s)"));
+                    stt_dbg(format!(
+                        "nothing to deliver chat={chat} user={user} ({secs:.1}s)"
+                    ));
                 }
                 if let Some(n) = heard.notice {
                     Tg::global().inbound("system", chat, "", &n);

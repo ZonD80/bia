@@ -343,10 +343,14 @@ fn main() {
         if name == "new_page" {
             // the other open tabs come back with it; ahead of the rest so the tool brief has it
             let desc = format!("Open a tab with url; close the tabs it lists that are not required (chrome_close_pages). {desc}");
-            server = server.tool(&name, &desc, t.schema, move |_ctx, a| tabs::new_page(&dt, a));
+            server = server.tool(&name, &desc, t.schema, move |_ctx, a| {
+                tabs::new_page(&dt, a)
+            });
             continue;
         }
-        server = server.tool(&name, &desc, t.schema, move |_ctx, a| dt.call(&name_for_call, a));
+        server = server.tool(&name, &desc, t.schema, move |_ctx, a| {
+            dt.call(&name_for_call, a)
+        });
     }
 
     let watcher = watch::Watcher::start();

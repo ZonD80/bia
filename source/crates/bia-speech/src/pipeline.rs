@@ -61,7 +61,10 @@ impl LangState {
     }
 
     pub fn for_file(default_lang: &str) -> Self {
-        Self { file: true, ..Self::new(default_lang) }
+        Self {
+            file: true,
+            ..Self::new(default_lang)
+        }
     }
 
     fn note(&mut self, lang: &str, secs: f32) {
@@ -111,8 +114,15 @@ impl LangState {
     /// another clearly leads. A language bia has not learned is taken only when Whisper
     /// names it and SpeechBrain rates it above every learned one (alone, SpeechBrain hears
     /// Russian phone calls as Belarusian, and Whisper's guess on a short phrase is noise).
-    fn call_lang(&self, reg: &Registry, whisper: Option<&str>, sb: Option<&crate::lid::Scores>) -> Option<String> {
-        let Some(sb) = sb else { return whisper.map(str::to_string) };
+    fn call_lang(
+        &self,
+        reg: &Registry,
+        whisper: Option<&str>,
+        sb: Option<&crate::lid::Scores>,
+    ) -> Option<String> {
+        let Some(sb) = sb else {
+            return whisper.map(str::to_string);
+        };
         let known: Vec<&str> = reg
             .enabled
             .iter()
@@ -123,13 +133,18 @@ impl LangState {
         let Some((best, _)) = sb.best_of(known.iter().copied()) else {
             return whisper.map(str::to_string);
         };
-        if let Some(w) = whisper.filter(|w| !reg.is_enabled(w) && *w != self.current && langs::can_hear(w)) {
+        if let Some(w) =
+            whisper.filter(|w| !reg.is_enabled(w) && *w != self.current && langs::can_hear(w))
+        {
             if crate::lid::LABELS.contains(&w) && sb.of(w) > sb.of(&best) {
                 return Some(w.to_string());
             }
         }
         let (pb, pc) = (sb.of(&best), sb.of(&self.current));
-        if best != self.current && crate::lid::LABELS.contains(&self.current.as_str()) && pb < SWITCH_SHARE * (pb + pc) {
+        if best != self.current
+            && crate::lid::LABELS.contains(&self.current.as_str())
+            && pb < SWITCH_SHARE * (pb + pc)
+        {
             return Some(self.current.clone());
         }
         Some(best)
@@ -160,7 +175,11 @@ impl LangState {
         // Not learned yet. Never force another language onto it (Whisper would
         // translate): with enough evidence force this one, else let Whisper detect.
         let sure = secs >= FOREIGN_SECS || self.evidence(l);
-        Route { lang: l.to_string(), installed: false, decode: if sure { l.to_string() } else { String::new() } }
+        Route {
+            lang: l.to_string(),
+            installed: false,
+            decode: if sure { l.to_string() } else { String::new() },
+        }
     }
 }
 
@@ -175,7 +194,11 @@ pub struct Route {
 
 impl Route {
     fn installed(l: &str) -> Self {
-        Self { lang: l.to_string(), installed: true, decode: l.to_string() }
+        Self {
+            lang: l.to_string(),
+            installed: true,
+            decode: l.to_string(),
+        }
     }
 }
 
@@ -278,7 +301,9 @@ pub fn discovery_notice(lang: &str, file: Option<&str>) -> String {
         "[new language heard: {lang} ({name}), not installed yet. Tell the user (in the language you are using with them) that you are learning {name} now, then call lang_install(lang=\"{lang}\") (lang MCP)."
     );
     if let Some(f) = file {
-        s.push_str(&format!(" When it is installed, lang_transcribe(file=\"{f}\") gives an accurate transcript."));
+        s.push_str(&format!(
+            " When it is installed, lang_transcribe(file=\"{f}\") gives an accurate transcript."
+        ));
     }
     s.push_str(" If the user does not want it, lang_disable(lang) stops these notices.]");
     s
@@ -332,7 +357,10 @@ pub fn prepare(reg: &Registry, samples: &[f32]) -> Pre {
         .ok()
         .and_then(|s| s.lock().ok().and_then(|s| s.detect(audio).ok()))
         .filter(|l| !l.is_empty());
-    Pre { lang, scores: sb_scores(audio) }
+    Pre {
+        lang,
+        scores: sb_scores(audio),
+    }
 }
 
 /// SpeechBrain scores for a call segment; None without the model (or on an error, logged).
@@ -340,7 +368,9 @@ fn sb_scores(audio: &[f32]) -> Option<crate::lid::Scores> {
     if !crate::lid::available() {
         return None;
     }
-    crate::lid::scores(audio).map_err(|e| crate::diag::log("speech", format!("lid: {e}"))).ok()
+    crate::lid::scores(audio)
+        .map_err(|e| crate::diag::log("speech", format!("lid: {e}")))
+        .ok()
 }
 
 fn secs(n: usize) -> f32 {
@@ -350,7 +380,9 @@ fn secs(n: usize) -> f32 {
 /// Characters of a transcript as a measure of how much was said: a digit stands for a
 /// spoken word ("1, 2, 3, 4" is short text for four words, not a skipped stretch).
 fn spoken_len(text: &str) -> f32 {
-    text.chars().map(|c| if c.is_ascii_digit() { 5.0 } else { 1.0 }).sum()
+    text.chars()
+        .map(|c| if c.is_ascii_digit() { 5.0 } else { 1.0 })
+        .sum()
 }
 
 fn concat<'a>(parts: impl Iterator<Item = &'a [f32]>) -> Vec<f32> {
@@ -371,24 +403,43 @@ fn concat<'a>(parts: impl Iterator<Item = &'a [f32]>) -> Vec<f32> {
 /// hears is in the language it then answers and speaks in.
 pub(crate) fn call_model_for<'a>(reg: &'a Registry, call: &'a str, lang: &str) -> &'a str {
     match reg.asr.get(call) {
-        Some(a) if !a.langs.is_empty() && !a.langs.iter().any(|l| l == lang) => models::best_whisper(reg),
+        Some(a) if !a.langs.is_empty() && !a.langs.iter().any(|l| l == lang) => {
+            models::best_whisper(reg)
+        }
         _ => call,
     }
 }
 
-pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts: &Opts) -> Result<Heard, String> {
-    let mut heard = Heard { secs: pieces.iter().map(|p| secs(p.samples.len())).sum(), ..Default::default() };
+pub fn transcribe(
+    reg: &Registry,
+    pieces: Vec<Segment>,
+    st: &mut LangState,
+    opts: &Opts,
+) -> Result<Heard, String> {
+    let mut heard = Heard {
+        secs: pieces.iter().map(|p| secs(p.samples.len())).sum(),
+        ..Default::default()
+    };
     if pieces.is_empty() {
         return Ok(heard);
     }
     let s = &reg.settings;
     let t0 = std::time::Instant::now();
-    let pre = opts.pre.filter(|_| pieces.len() == 1 && opts.forced.is_none() && !st.file);
+    let pre = opts
+        .pre
+        .filter(|_| pieces.len() == 1 && opts.forced.is_none() && !st.file);
     // cleaned audio is still needed to decode (unless the live text is used) or check the voice
     let need_clean = pre.is_none()
         || (s.asr_denoised && opts.live.is_none())
-        || (s.speaker_check && opts.speaker_key.is_some_and(|k| reg.speakers.contains_key(k)));
-    let den = if s.denoise && need_clean { models::denoiser(reg) } else { None };
+        || (s.speaker_check
+            && opts
+                .speaker_key
+                .is_some_and(|k| reg.speakers.contains_key(k)));
+    let den = if s.denoise && need_clean {
+        models::denoiser(reg)
+    } else {
+        None
+    };
     let clean: Vec<Vec<f32>> = pieces
         .iter()
         .map(|p| {
@@ -426,7 +477,11 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
     if let Some(f) = opts.forced {
         lid.iter_mut().for_each(|l| *l = Some(f.to_string()));
     } else if let Some(p) = pre {
-        let l = if st.file { p.lang.clone() } else { st.call_lang(reg, p.lang.as_deref(), p.scores.as_ref()) };
+        let l = if st.file {
+            p.lang.clone()
+        } else {
+            st.call_lang(reg, p.lang.as_deref(), p.scores.as_ref())
+        };
         sb_top.push(p.scores.as_ref().map(|s| s.top(3)).unwrap_or_default());
         if heard.secs >= LID_MIN_SECS {
             lid[0] = l;
@@ -436,14 +491,22 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
         }
     } else {
         // voice notes: the voice-note model (better at close languages); calls: tiny
-        let slid = if st.file { models::slid_for(reg, opts.asr)? } else { models::slid(reg)? };
+        let slid = if st.file {
+            models::slid_for(reg, opts.asr)?
+        } else {
+            models::slid(reg)?
+        };
         let slid = slid.lock().map_err(|_| "slid lock")?;
         for (i, c) in clean.iter().enumerate() {
             if secs(c.len()) >= LID_MIN_SECS {
                 let w = slid.detect(c).ok().filter(|l| !l.is_empty());
                 let sb = if st.file { None } else { sb_scores(c) };
                 sb_top.push(sb.as_ref().map(|s| s.top(3)).unwrap_or_default());
-                lid[i] = if st.file { w } else { st.call_lang(reg, w.as_deref(), sb.as_ref()) };
+                lid[i] = if st.file {
+                    w
+                } else {
+                    st.call_lang(reg, w.as_deref(), sb.as_ref())
+                };
             }
         }
         if lid.iter().all(Option::is_none) && heard.secs >= 0.6 {
@@ -453,7 +516,11 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
             let w = slid.detect(&all).ok().filter(|l| !l.is_empty());
             let sb = if st.file { None } else { sb_scores(&all) };
             sb_top.push(sb.as_ref().map(|s| s.top(3)).unwrap_or_default());
-            if let Some(l) = if st.file { w } else { st.call_lang(reg, w.as_deref(), sb.as_ref()) } {
+            if let Some(l) = if st.file {
+                w
+            } else {
+                st.call_lang(reg, w.as_deref(), sb.as_ref())
+            } {
                 if !l.is_empty() && reg.is_enabled(&l) {
                     lid.iter_mut().for_each(|x| *x = Some(l.clone()));
                     all_weak = true;
@@ -467,7 +534,14 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
     // the route of their nearest neighbour (a short "Добрый день" before Russian is
     // Russian, not the previous language).
     let routed: Vec<Route> = if let Some(f) = opts.forced {
-        vec![Route { lang: f.to_string(), installed: reg.is_enabled(f), decode: f.to_string() }; pieces.len()]
+        vec![
+            Route {
+                lang: f.to_string(),
+                installed: reg.is_enabled(f),
+                decode: f.to_string()
+            };
+            pieces.len()
+        ]
     } else {
         for (i, p) in pieces.iter().enumerate() {
             let d = secs(p.samples.len());
@@ -478,7 +552,11 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
         let mut own: Vec<Option<Route>> = vec![None; pieces.len()];
         for (i, p) in pieces.iter().enumerate() {
             if lid[i].is_some() {
-                let d = if all_weak { heard.secs } else { secs(p.samples.len()) };
+                let d = if all_weak {
+                    heard.secs
+                } else {
+                    secs(p.samples.len())
+                };
                 own[i] = Some(st.route(reg, lid[i].as_deref(), d));
             }
         }
@@ -490,7 +568,13 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
                 let next = (i + 1..pieces.len()).find(|&k| own[k].is_some());
                 let prev = (0..i).rev().find(|&k| own[k].is_some());
                 let pick = match (prev, next) {
-                    (Some(p), Some(n)) => if i - p < n - i { p } else { n },
+                    (Some(p), Some(n)) => {
+                        if i - p < n - i {
+                            p
+                        } else {
+                            n
+                        }
+                    }
                     (Some(p), None) => p,
                     (None, Some(n)) => n,
                     (None, None) => return Route::installed(&st.current),
@@ -503,8 +587,31 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
         heard.new_lang = st.discover(reg);
     }
     heard.lid = lid.clone();
-    heard.sb = sb_top.iter().filter(|t| !t.is_empty()).map(|t| t.iter().map(|(l, p)| format!("{l} {p:.2}")).collect::<Vec<_>>().join(", ")).collect();
-    heard.routes = routed.iter().map(|r| format!("{}{}/{}", r.lang, if r.installed { "" } else { "?" }, if r.decode.is_empty() { "auto" } else { &r.decode })).collect();
+    heard.sb = sb_top
+        .iter()
+        .filter(|t| !t.is_empty())
+        .map(|t| {
+            t.iter()
+                .map(|(l, p)| format!("{l} {p:.2}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .collect();
+    heard.routes = routed
+        .iter()
+        .map(|r| {
+            format!(
+                "{}{}/{}",
+                r.lang,
+                if r.installed { "" } else { "?" },
+                if r.decode.is_empty() {
+                    "auto"
+                } else {
+                    &r.decode
+                }
+            )
+        })
+        .collect();
     crate::diag::log(
         "speech",
         format!(
@@ -533,7 +640,8 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
         let model = call_model_for(reg, opts.asr, &routed[i].decode);
         // the live text first, without holding the recognizer: its stream needs the
         // recognizer to finish (holding it here kept the text from coming, 10 s per phrase)
-        let streaming = model == opts.asr && reg.asr.get(model).is_some_and(|a| a.kind == models::ONLINE);
+        let streaming =
+            model == opts.asr && reg.asr.get(model).is_some_and(|a| a.kind == models::ONLINE);
         let live = opts
             .live
             .filter(|_| i == 0 && j == pieces.len() && streaming)
@@ -545,10 +653,20 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
         let rec = models::recognizer(reg, model)?;
         let rec = rec.lock().map_err(|_| "recognizer lock")?;
         let src: Vec<&[f32]> = (i..j)
-            .map(|k| if s.asr_denoised { clean[k].as_slice() } else { pieces[k].samples.as_slice() })
+            .map(|k| {
+                if s.asr_denoised {
+                    clean[k].as_slice()
+                } else {
+                    pieces[k].samples.as_slice()
+                }
+            })
             .collect();
         let samples = concat(src.into_iter());
-        let Route { lang, installed, decode } = routed[i].clone();
+        let Route {
+            lang,
+            installed,
+            decode,
+        } = routed[i].clone();
         let mut text = match &live {
             Some(t) => t.clone(),
             None => decode_robust(&rec, &samples, &decode, 0)?,
@@ -559,7 +677,11 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
             // segments one by one and keep the longer result.
             let mut parts = Vec::new();
             for k in i..j {
-                let seg = if s.asr_denoised { &clean[k] } else { &pieces[k].samples };
+                let seg = if s.asr_denoised {
+                    &clean[k]
+                } else {
+                    &pieces[k].samples
+                };
                 parts.push(decode_robust(&rec, seg, &decode, 0)?.trim().to_string());
             }
             let alt = parts.join(" ").trim().to_string();
@@ -569,9 +691,13 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
         }
         if s.hallucination_filter && filter::is_hallucination(&text, d) {
             if !text.trim().is_empty() {
-                heard.dropped.push(format!("hallucination: {}", text.trim()));
+                heard
+                    .dropped
+                    .push(format!("hallucination: {}", text.trim()));
             }
-        } else if (s.echo_filter || opts.echo_always) && opts.echo.is_some_and(|e| filter::is_echo(&text, e)) {
+        } else if (s.echo_filter || opts.echo_always)
+            && opts.echo.is_some_and(|e| filter::is_echo(&text, e))
+        {
             heard.dropped.push(format!("echo: {}", text.trim()));
         } else {
             match heard.runs.last_mut() {
@@ -579,12 +705,24 @@ pub fn transcribe(reg: &Registry, pieces: Vec<Segment>, st: &mut LangState, opts
                     last.text.push(' ');
                     last.text.push_str(text.trim());
                 }
-                _ => heard.runs.push(Run { lang, installed, text: text.trim().to_string() }),
+                _ => heard.runs.push(Run {
+                    lang,
+                    installed,
+                    text: text.trim().to_string(),
+                }),
             }
         }
         i = j;
     }
-    crate::diag::log("speech", format!("→ {:?} dropped={:?} new_lang={:?}", heard.text(), heard.dropped, heard.new_lang));
+    crate::diag::log(
+        "speech",
+        format!(
+            "→ {:?} dropped={:?} new_lang={:?}",
+            heard.text(),
+            heard.dropped,
+            heard.new_lang
+        ),
+    );
     Ok(heard)
 }
 
@@ -610,14 +748,20 @@ fn split_breaths(pieces: Vec<Segment>, level: &[f32]) -> Vec<Segment> {
         // cut points: the middle of each quiet run, leaving pieces of at least 0.5 s
         let mut cuts = vec![0usize];
         let mut run = 0usize;
-        for (i, &d) in db.iter().enumerate().chain(std::iter::once((db.len(), &f32::MAX))) {
+        for (i, &d) in db
+            .iter()
+            .enumerate()
+            .chain(std::iter::once((db.len(), &f32::MAX)))
+        {
             if d < quiet {
                 run += 1;
                 continue;
             }
             if run >= need {
                 let mid = (i - run / 2) * FRAME;
-                if secs(mid - cuts.last().unwrap()) >= 0.5 && secs(p.samples.len().saturating_sub(mid)) >= 0.5 {
+                if secs(mid - cuts.last().unwrap()) >= 0.5
+                    && secs(p.samples.len().saturating_sub(mid)) >= 0.5
+                {
                     cuts.push(mid);
                 }
             }
@@ -625,7 +769,10 @@ fn split_breaths(pieces: Vec<Segment>, level: &[f32]) -> Vec<Segment> {
         }
         cuts.push(p.samples.len());
         for w in cuts.windows(2) {
-            out.push(Segment { start: p.start + w[0], samples: p.samples[w[0]..w[1]].to_vec() });
+            out.push(Segment {
+                start: p.start + w[0],
+                samples: p.samples[w[0]..w[1]].to_vec(),
+            });
         }
     }
     out
@@ -634,7 +781,10 @@ fn split_breaths(pieces: Vec<Segment>, level: &[f32]) -> Vec<Segment> {
 /// Voice notes: neighbouring segments that tiny's language identification puts in
 /// the same language form one chunk (one Whisper pass each, at most `CHUNK_SECS`); a
 /// segment too short to identify goes with its nearest identified neighbour.
-fn chunks(pieces: &[Segment], lid: &[Option<String>]) -> Vec<(std::ops::Range<usize>, Option<String>)> {
+fn chunks(
+    pieces: &[Segment],
+    lid: &[Option<String>],
+) -> Vec<(std::ops::Range<usize>, Option<String>)> {
     // silence between two segments, in samples (0 for the segment itself)
     let gap = |a: &Segment, b: &Segment| {
         let (x, y) = if a.start <= b.start { (a, b) } else { (b, a) };
@@ -691,14 +841,30 @@ fn words_of(text: &str, d: f32, filter_on: bool, dropped: &mut Vec<String>) -> O
 /// the rest, with its own language detection. A short chunk takes the language of its
 /// nearest decoded neighbour, and so does one Whisper heard as a language that is not
 /// learned while that neighbour's is.
-fn transcribe_chunks(reg: &Registry, pieces: Vec<Segment>, clean: Vec<Vec<f32>>, st: &mut LangState, opts: &Opts, mut heard: Heard) -> Result<Heard, String> {
+fn transcribe_chunks(
+    reg: &Registry,
+    pieces: Vec<Segment>,
+    clean: Vec<Vec<f32>>,
+    st: &mut LangState,
+    opts: &Opts,
+    mut heard: Heard,
+) -> Result<Heard, String> {
     let t0 = std::time::Instant::now();
     let s = &reg.settings;
     // only to group segments and route chunks: Whisper decides the language of what it decodes
     let mut lid: Vec<Option<String>> = {
         let slid = models::slid(reg)?;
         let slid = slid.lock().map_err(|_| "slid lock")?;
-        clean.iter().map(|c| if secs(c.len()) >= LID_MIN_SECS { slid.detect(c).ok().filter(|l| !l.is_empty()) } else { None }).collect()
+        clean
+            .iter()
+            .map(|c| {
+                if secs(c.len()) >= LID_MIN_SECS {
+                    slid.detect(c).ok().filter(|l| !l.is_empty())
+                } else {
+                    None
+                }
+            })
+            .collect()
     };
     let mut groups = chunks(&pieces, &lid);
     // tiny mixes up languages (Persian heard as Arabic, Portuguese, Turkish …): a chunk it
@@ -706,16 +872,29 @@ fn transcribe_chunks(reg: &Registry, pieces: Vec<Segment>, clean: Vec<Vec<f32>>,
     // installed; with none, the sender's language (when known) is taken instead
     let better = models::best_whisper(reg);
     let sender = st.sender.clone();
-    let judge = if better == registry::BUNDLED_ASR { "the sender's language" } else { better };
+    let judge = if better == registry::BUNDLED_ASR {
+        "the sender's language"
+    } else {
+        better
+    };
     let opinion = |a: &[f32]| -> Result<Option<String>, String> {
         if better == registry::BUNDLED_ASR {
             return Ok(sender.clone());
         }
         let slid = models::slid_for(reg, better)?;
-        let got = slid.lock().map_err(|_| "slid lock")?.detect(a).ok().filter(|x| !x.is_empty());
+        let got = slid
+            .lock()
+            .map_err(|_| "slid lock")?
+            .detect(a)
+            .ok()
+            .filter(|x| !x.is_empty());
         Ok(got)
     };
-    let main_id = if reg.asr.contains_key(opts.asr) { opts.asr } else { registry::BUNDLED_ASR };
+    let main_id = if reg.asr.contains_key(opts.asr) {
+        opts.asr
+    } else {
+        registry::BUNDLED_ASR
+    };
     let is_whisper = |id: &str| reg.asr.get(id).is_some_and(|a| a.kind == "whisper");
     // models for some languages only: the voice-note model when it is one (Parakeet),
     // then every one-language model installed (shenava-fa); the rest goes to Whisper
@@ -723,13 +902,25 @@ fn transcribe_chunks(reg: &Registry, pieces: Vec<Segment>, clean: Vec<Vec<f32>>,
     if !is_whisper(main_id) {
         own.push(main_id);
     }
-    own.extend(reg.asr.iter().filter(|(id, a)| a.kind == "nemo_ctc" && id.as_str() != main_id).map(|(id, _)| id.as_str()));
-    let own_for = |lang: &str| own.iter().copied().find(|id| reg.asr[*id].langs.iter().any(|x| x == lang));
+    own.extend(
+        reg.asr
+            .iter()
+            .filter(|(id, a)| a.kind == "nemo_ctc" && id.as_str() != main_id)
+            .map(|(id, _)| id.as_str()),
+    );
+    let own_for = |lang: &str| {
+        own.iter()
+            .copied()
+            .find(|id| reg.asr[*id].langs.iter().any(|x| x == lang))
+    };
     // a language that is not learned; and, with only tiny to tell, one that would go to
     // tiny's own transcript when the sender speaks a language with a model of its own
-    let sender_own = better == registry::BUNDLED_ASR && sender.as_deref().is_some_and(|l| own_for(l).is_some());
+    let sender_own =
+        better == registry::BUNDLED_ASR && sender.as_deref().is_some_and(|l| own_for(l).is_some());
     let doubtful = |l: &Option<String>| {
-        l.as_ref().is_some_and(|l| !reg.is_enabled(l) || (sender_own && Some(l) != sender.as_ref() && own_for(l).is_none()))
+        l.as_ref().is_some_and(|l| {
+            !reg.is_enabled(l) || (sender_own && Some(l) != sender.as_ref() && own_for(l).is_none())
+        })
     };
     if groups.iter().any(|(_, l)| doubtful(l)) {
         let mut changed = false;
@@ -739,7 +930,10 @@ fn transcribe_chunks(reg: &Registry, pieces: Vec<Segment>, clean: Vec<Vec<f32>>,
             }
             let again = opinion(&concat(r.clone().map(|k| clean[k].as_slice())))?;
             if let Some(x) = again.filter(|x| Some(x) != l.as_ref()) {
-                crate::diag::log("speech", format!("note: tiny heard {l:?} in parts {r:?}, {judge} says {x}"));
+                crate::diag::log(
+                    "speech",
+                    format!("note: tiny heard {l:?} in parts {r:?}, {judge} says {x}"),
+                );
                 for p in lid[r.clone()].iter_mut().filter(|p| p.is_some()) {
                     *p = Some(x.clone());
                 }
@@ -753,18 +947,35 @@ fn transcribe_chunks(reg: &Registry, pieces: Vec<Segment>, clean: Vec<Vec<f32>>,
     let whisper_id = if is_whisper(main_id) { main_id } else { better };
     let audio: Vec<Vec<f32>> = groups
         .iter()
-        .map(|(g, _)| concat(g.clone().map(|k| if s.asr_denoised { clean[k].as_slice() } else { pieces[k].samples.as_slice() })))
+        .map(|(g, _)| {
+            concat(g.clone().map(|k| {
+                if s.asr_denoised {
+                    clean[k].as_slice()
+                } else {
+                    pieces[k].samples.as_slice()
+                }
+            }))
+        })
         .collect();
     let mut used = vec![];
     // (language, words) per chunk; None = not decoded yet
     let mut out: Vec<Option<(String, Option<String>)>> = vec![None; groups.len()];
     // decoding in a language-only model; chunk by chunk: over longer audio (or chunks
     // joined with gaps) Parakeet stops early
-    let decode_own = |id: &str, a: &[f32], dropped: &mut Vec<String>| -> Result<Option<String>, String> {
-        let r = models::recognizer(reg, id)?;
-        let (text, _) = r.lock().map_err(|_| "recognizer lock")?.decode_lang(a, "")?;
-        Ok(words_of(&text, secs(a.len()), s.hallucination_filter, dropped))
-    };
+    let decode_own =
+        |id: &str, a: &[f32], dropped: &mut Vec<String>| -> Result<Option<String>, String> {
+            let r = models::recognizer(reg, id)?;
+            let (text, _) = r
+                .lock()
+                .map_err(|_| "recognizer lock")?
+                .decode_lang(a, "")?;
+            Ok(words_of(
+                &text,
+                secs(a.len()),
+                s.hallucination_filter,
+                dropped,
+            ))
+        };
     for i in 0..groups.len() {
         let mut lang = groups[i].1.clone().unwrap_or_else(|| st.current.clone());
         let Some(id) = own_for(&lang) else { continue };
@@ -773,7 +984,10 @@ fn transcribe_chunks(reg: &Registry, pieces: Vec<Segment>, clean: Vec<Vec<f32>>,
         if words.is_none() && secs(audio[i].len()) >= LID_MIN_SECS {
             // no words in its language: tiny may have been wrong (Persian taken for English)
             if let Some(x) = opinion(&audio[i])?.filter(|x| *x != lang) {
-                crate::diag::log("speech", format!("note: {id} found no words in chunk {i} ({lang}); {judge} says {x}"));
+                crate::diag::log(
+                    "speech",
+                    format!("note: {id} found no words in chunk {i} ({lang}); {judge} says {x}"),
+                );
                 match own_for(&x) {
                     Some(other) => {
                         words = decode_own(other, &audio[i], &mut heard.dropped)?;
@@ -791,7 +1005,10 @@ fn transcribe_chunks(reg: &Registry, pieces: Vec<Segment>, clean: Vec<Vec<f32>>,
         let wrec = models::recognizer(reg, whisper_id)?;
         let wguard = wrec.lock().map_err(|_| "recognizer lock")?;
         let rec: &models::Recognizer = &wguard;
-        let decode = |a: &[f32], lang: &str, dropped: &mut Vec<String>| -> Result<(String, Option<String>), String> {
+        let decode = |a: &[f32],
+                      lang: &str,
+                      dropped: &mut Vec<String>|
+         -> Result<(String, Option<String>), String> {
             let (mut text, got) = rec.decode_lang(a, lang)?;
             if !got.is_empty() && too_short(&text, secs(a.len()), &got) {
                 // Whisper may stop after the first sentence: split and keep the longer
@@ -800,7 +1017,10 @@ fn transcribe_chunks(reg: &Registry, pieces: Vec<Segment>, clean: Vec<Vec<f32>>,
                     text = again;
                 }
             }
-            Ok((got, words_of(&text, secs(a.len()), s.hallucination_filter, dropped)))
+            Ok((
+                got,
+                words_of(&text, secs(a.len()), s.hallucination_filter, dropped),
+            ))
         };
         let todo: Vec<usize> = (0..groups.len()).filter(|&i| out[i].is_none()).collect();
         for &i in &todo {
@@ -831,7 +1051,13 @@ fn transcribe_chunks(reg: &Registry, pieces: Vec<Segment>, clean: Vec<Vec<f32>>,
                 // a short chunk heard as a language that is not learned, between learned ones
                 Some((l, _)) if !reg.is_enabled(l) => d < FOREIGN_SECS,
                 // a very short one where Whisper disagrees with tiny and the neighbour
-                Some((l, _)) => d < SWITCH_SECS + 0.5 && groups[i].1.as_ref().is_some_and(|t| t != l && near.as_ref() == Some(t)),
+                Some((l, _)) => {
+                    d < SWITCH_SECS + 0.5
+                        && groups[i]
+                            .1
+                            .as_ref()
+                            .is_some_and(|t| t != l && near.as_ref() == Some(t))
+                }
             };
             if !redo {
                 continue;
@@ -844,7 +1070,9 @@ fn transcribe_chunks(reg: &Registry, pieces: Vec<Segment>, clean: Vec<Vec<f32>>,
                     }
                     None => out[i] = Some(decode(&audio[i], &l, &mut heard.dropped)?),
                 },
-                None if out[i].is_none() => out[i] = Some(decode(&audio[i], "", &mut heard.dropped)?),
+                None if out[i].is_none() => {
+                    out[i] = Some(decode(&audio[i], "", &mut heard.dropped)?)
+                }
                 None => {}
             }
         }
@@ -859,19 +1087,31 @@ fn transcribe_chunks(reg: &Registry, pieces: Vec<Segment>, clean: Vec<Vec<f32>>,
             unclear_before = true;
             continue;
         };
-        let lang = if lang.is_empty() { st.current.clone() } else { lang };
+        let lang = if lang.is_empty() {
+            st.current.clone()
+        } else {
+            lang
+        };
         if d >= LID_MIN_SECS && langs::can_hear(&lang) {
             st.note(&lang, d);
         }
         let installed = reg.is_enabled(&lang);
-        let text = if unclear_before { format!("[unclear] {words}") } else { words };
+        let text = if unclear_before {
+            format!("[unclear] {words}")
+        } else {
+            words
+        };
         unclear_before = false;
         match heard.runs.last_mut() {
             Some(last) if last.lang == lang && last.installed == installed => {
                 last.text.push(' ');
                 last.text.push_str(&text);
             }
-            _ => heard.runs.push(Run { lang: lang.clone(), installed, text }),
+            _ => heard.runs.push(Run {
+                lang: lang.clone(),
+                installed,
+                text,
+            }),
         }
         if installed {
             st.current = lang;
@@ -898,11 +1138,20 @@ fn transcribe_chunks(reg: &Registry, pieces: Vec<Segment>, clean: Vec<Vec<f32>>,
 /// Far less text than `d` seconds of speech hold. Normal speech is 10–15 characters
 /// per second (fewer for CJK scripts).
 fn too_short(text: &str, d: f32, lang: &str) -> bool {
-    let min_chars = if matches!(lang, "zh" | "ja" | "ko" | "yue") { 3.0 } else { 8.0 };
+    let min_chars = if matches!(lang, "zh" | "ja" | "ko" | "yue") {
+        3.0
+    } else {
+        8.0
+    };
     d >= 3.0 && (text.chars().count() as f32) < d * min_chars
 }
 
-fn decode_robust(rec: &models::Recognizer, samples: &[f32], lang: &str, depth: u32) -> Result<String, String> {
+fn decode_robust(
+    rec: &models::Recognizer,
+    samples: &[f32],
+    lang: &str,
+    depth: u32,
+) -> Result<String, String> {
     let text = rec.decode(samples, lang)?;
     if depth >= 2 || !too_short(&text, secs(samples.len()), lang) {
         return Ok(text);
@@ -911,7 +1160,11 @@ fn decode_robust(rec: &models::Recognizer, samples: &[f32], lang: &str, depth: u
     let a = decode_robust(rec, &samples[..cut], lang, depth + 1)?;
     let b = decode_robust(rec, &samples[cut..], lang, depth + 1)?;
     let joined = format!("{} {}", a.trim(), b.trim()).trim().to_string();
-    Ok(if joined.chars().count() > text.chars().count() { joined } else { text })
+    Ok(if joined.chars().count() > text.chars().count() {
+        joined
+    } else {
+        text
+    })
 }
 
 /// Start of the lowest-energy 50 ms window in `from..to`.
@@ -944,8 +1197,12 @@ pub fn transcribe_note_from(path: &std::path::Path, lang: Option<&str>) -> Resul
     let start = lang.map(str::to_string);
     let file = |p: &std::path::Path| transcribe_file_hint(p, start.as_deref());
     let heard = file(path)?;
-    let Some(l) = heard.new_lang.clone() else { return Ok(heard) };
-    let Some(notice) = crate::learn::auto_learn(&l) else { return Ok(heard) };
+    let Some(l) = heard.new_lang.clone() else {
+        return Ok(heard);
+    };
+    let Some(notice) = crate::learn::auto_learn(&l) else {
+        return Ok(heard);
+    };
     let mut again = file(path).unwrap_or(heard);
     again.new_lang = Some(l);
     again.notice = Some(notice);
@@ -953,7 +1210,11 @@ pub fn transcribe_note_from(path: &std::path::Path, lang: Option<&str>) -> Resul
 }
 
 /// Transcribe a whole audio file (voice note). `lang` forces one language.
-pub fn transcribe_file(path: &std::path::Path, lang: Option<&str>, asr: Option<&str>) -> Result<Heard, String> {
+pub fn transcribe_file(
+    path: &std::path::Path,
+    lang: Option<&str>,
+    asr: Option<&str>,
+) -> Result<Heard, String> {
     transcribe_file_with(path, lang, asr, None)
 }
 
@@ -961,7 +1222,12 @@ fn transcribe_file_hint(path: &std::path::Path, start: Option<&str>) -> Result<H
     transcribe_file_with(path, None, None, start)
 }
 
-fn transcribe_file_with(path: &std::path::Path, lang: Option<&str>, asr: Option<&str>, start: Option<&str>) -> Result<Heard, String> {
+fn transcribe_file_with(
+    path: &std::path::Path,
+    lang: Option<&str>,
+    asr: Option<&str>,
+    start: Option<&str>,
+) -> Result<Heard, String> {
     models::nice_thread();
     let reg = registry::current();
     let decoded = crate::audio::decode_file(path)?;
@@ -975,18 +1241,40 @@ fn transcribe_file_with(path: &std::path::Path, lang: Option<&str>, asr: Option<
     let mut pieces = models::segments(&reg, &samples, min_silence)?;
     if reg.settings.split_pauses && lang.is_none() {
         // breaths are found on the cleaned audio (noise fills them); pieces keep the original
-        let den = if reg.settings.denoise { models::denoiser(&reg) } else { None };
-        let cleaned = den.and_then(|d| d.lock().ok().and_then(|d| d.run(&samples).ok())).filter(|c| c.len() == samples.len());
+        let den = if reg.settings.denoise {
+            models::denoiser(&reg)
+        } else {
+            None
+        };
+        let cleaned = den
+            .and_then(|d| d.lock().ok().and_then(|d| d.run(&samples).ok()))
+            .filter(|c| c.len() == samples.len());
         pieces = split_breaths(pieces, cleaned.as_deref().unwrap_or(&samples));
     }
     if pieces.is_empty() {
-        return Ok(Heard { secs: 0.0, ..Default::default() });
+        return Ok(Heard {
+            secs: 0.0,
+            ..Default::default()
+        });
     }
     let start = start.filter(|l| reg.is_enabled(l));
     let mut st = LangState::for_file(start.unwrap_or(&reg.default_lang));
     st.sender = start.map(str::to_string);
     let asr = asr.unwrap_or(&reg.asr_file).to_string();
-    transcribe(&reg, pieces, &mut st, &Opts { asr: &asr, forced: lang, echo: None, speaker_key: None, echo_always: false, live: None, pre: None })
+    transcribe(
+        &reg,
+        pieces,
+        &mut st,
+        &Opts {
+            asr: &asr,
+            forced: lang,
+            echo: None,
+            speaker_key: None,
+            echo_always: false,
+            live: None,
+            pre: None,
+        },
+    )
 }
 
 /// Voice print of a recording, for the opt-in speaker check.
@@ -996,7 +1284,10 @@ pub fn voice_print(path: &std::path::Path) -> Result<Vec<f32>, String> {
     let pieces = models::segments(&reg, &samples, 0.5)?;
     let speech = concat(pieces.iter().map(|p| p.samples.as_slice()));
     if secs(speech.len()) < 3.0 {
-        return Err(format!("only {:.1}s of speech; need at least 3s", secs(speech.len())));
+        return Err(format!(
+            "only {:.1}s of speech; need at least 3s",
+            secs(speech.len())
+        ));
     }
     let spk = models::speaker(&reg)?;
     let v = spk.lock().map_err(|_| "speaker lock")?.embed(&speech)?;
@@ -1022,21 +1313,42 @@ mod tests {
         let mut st = LangState::new("en");
         // Fred's call: English heard as Tagalog/Chinese by tiny; SpeechBrain says English
         let en = sb(&[("en", 0.5), ("la", 0.3), ("tl", 0.05), ("ru", 0.02)]);
-        assert_eq!(st.call_lang(&reg, Some("tl"), Some(&en)).as_deref(), Some("en"));
-        assert_eq!(st.call_lang(&reg, Some("zh"), Some(&en)).as_deref(), Some("en"));
+        assert_eq!(
+            st.call_lang(&reg, Some("tl"), Some(&en)).as_deref(),
+            Some("en")
+        );
+        assert_eq!(
+            st.call_lang(&reg, Some("zh"), Some(&en)).as_deref(),
+            Some("en")
+        );
         // Russian phone audio: SpeechBrain's own best is Belarusian, but only learned ones count
         let ru = sb(&[("be", 0.6), ("ru", 0.3), ("en", 0.01)]);
-        assert_eq!(st.call_lang(&reg, Some("ru"), Some(&ru)).as_deref(), Some("ru"));
+        assert_eq!(
+            st.call_lang(&reg, Some("ru"), Some(&ru)).as_deref(),
+            Some("ru")
+        );
         // ...and Whisper saying "be" is not enough: be must beat the learned ones (it does here)
-        assert_eq!(st.call_lang(&reg, Some("be"), Some(&ru)).as_deref(), Some("be"));
+        assert_eq!(
+            st.call_lang(&reg, Some("be"), Some(&ru)).as_deref(),
+            Some("be")
+        );
         // a narrow lead does not switch away from the current language
         let close = sb(&[("ru", 0.35), ("en", 0.25)]);
-        assert_eq!(st.call_lang(&reg, None, Some(&close)).as_deref(), Some("en"));
+        assert_eq!(
+            st.call_lang(&reg, None, Some(&close)).as_deref(),
+            Some("en")
+        );
         st.current = "ru".into();
-        assert_eq!(st.call_lang(&reg, None, Some(&close)).as_deref(), Some("ru"));
+        assert_eq!(
+            st.call_lang(&reg, None, Some(&close)).as_deref(),
+            Some("ru")
+        );
         // a new language: Whisper names it and SpeechBrain rates it above the learned ones
         let es = sb(&[("es", 0.6), ("gl", 0.3), ("en", 0.02)]);
-        assert_eq!(st.call_lang(&reg, Some("es"), Some(&es)).as_deref(), Some("es"));
+        assert_eq!(
+            st.call_lang(&reg, Some("es"), Some(&es)).as_deref(),
+            Some("es")
+        );
         // Whisper alone (no model) as before
         assert_eq!(st.call_lang(&reg, Some("tl"), None).as_deref(), Some("tl"));
     }
@@ -1044,32 +1356,74 @@ mod tests {
     #[test]
     fn a_call_phrase_goes_to_a_model_of_its_language() {
         let mut reg = Registry::default();
-        reg.asr.insert("moonshine-tiny-en".into(), crate::registry::Asr { kind: "moonshine".into(), langs: vec!["en".into()], ..Default::default() });
-        reg.asr.insert("whisper-base".into(), crate::registry::Asr { kind: "whisper".into(), ..Default::default() });
+        reg.asr.insert(
+            "moonshine-tiny-en".into(),
+            crate::registry::Asr {
+                kind: "moonshine".into(),
+                langs: vec!["en".into()],
+                ..Default::default()
+            },
+        );
+        reg.asr.insert(
+            "whisper-base".into(),
+            crate::registry::Asr {
+                kind: "whisper".into(),
+                ..Default::default()
+            },
+        );
         // English to Moonshine; French, German, Spanish, Portuguese, Russian and an unknown
         // language to the best Whisper installed, never to the English-only model
-        assert_eq!(call_model_for(&reg, "moonshine-tiny-en", "en"), "moonshine-tiny-en");
+        assert_eq!(
+            call_model_for(&reg, "moonshine-tiny-en", "en"),
+            "moonshine-tiny-en"
+        );
         for l in ["fr", "de", "es", "pt", "ru", ""] {
-            assert_eq!(call_model_for(&reg, "moonshine-tiny-en", l), "whisper-base", "{l:?}");
+            assert_eq!(
+                call_model_for(&reg, "moonshine-tiny-en", l),
+                "whisper-base",
+                "{l:?}"
+            );
         }
         // a Whisper call model takes every language itself
         for l in ["en", "es", ""] {
-            assert_eq!(call_model_for(&reg, crate::registry::BUNDLED_ASR, l), crate::registry::BUNDLED_ASR);
+            assert_eq!(
+                call_model_for(&reg, crate::registry::BUNDLED_ASR, l),
+                crate::registry::BUNDLED_ASR
+            );
         }
     }
 
     fn reg(enabled: &[&str]) -> Registry {
-        Registry { enabled: enabled.iter().map(|s| s.to_string()).collect(), ..Default::default() }
+        Registry {
+            enabled: enabled.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn routing_hysteresis() {
         let r = reg(&["en", "ru"]);
         let mut st = LangState::new("en");
-        assert_eq!(st.route(&r, Some("ru"), 1.2), Route::installed("en"), "one short ru segment does not switch");
-        assert_eq!(st.route(&r, Some("ru"), 1.1), Route::installed("ru"), "second in a row switches");
-        assert_eq!(st.route(&r, None, 0.5), Route::installed("ru"), "short segments stay");
-        assert_eq!(st.route(&r, Some("en"), 2.0), Route::installed("en"), "long segment switches at once");
+        assert_eq!(
+            st.route(&r, Some("ru"), 1.2),
+            Route::installed("en"),
+            "one short ru segment does not switch"
+        );
+        assert_eq!(
+            st.route(&r, Some("ru"), 1.1),
+            Route::installed("ru"),
+            "second in a row switches"
+        );
+        assert_eq!(
+            st.route(&r, None, 0.5),
+            Route::installed("ru"),
+            "short segments stay"
+        );
+        assert_eq!(
+            st.route(&r, Some("en"), 2.0),
+            Route::installed("en"),
+            "long segment switches at once"
+        );
     }
 
     #[test]
@@ -1077,12 +1431,30 @@ mod tests {
         let r = reg(&["en"]);
         let mut st = LangState::new("en");
         // a short foreign segment is not forced into any language until there is evidence
-        assert_eq!(st.route(&r, Some("es"), 1.5), Route { lang: "es".into(), installed: false, decode: String::new() });
+        assert_eq!(
+            st.route(&r, Some("es"), 1.5),
+            Route {
+                lang: "es".into(),
+                installed: false,
+                decode: String::new()
+            }
+        );
         st.note("es", 2.0);
         st.note("es", 2.5);
-        assert_eq!(st.discover(&r), None, "two segments are not enough on a call");
+        assert_eq!(
+            st.discover(&r),
+            None,
+            "two segments are not enough on a call"
+        );
         st.note("es", 2.0);
-        assert_eq!(st.route(&r, Some("es"), 1.5), Route { lang: "es".into(), installed: false, decode: "es".into() });
+        assert_eq!(
+            st.route(&r, Some("es"), 1.5),
+            Route {
+                lang: "es".into(),
+                installed: false,
+                decode: "es".into()
+            }
+        );
         assert_eq!(st.discover(&r), Some("es".into()));
         assert_eq!(st.discover(&r), None, "reported once");
         // a long foreign segment is transcribed in that language right away
@@ -1106,7 +1478,11 @@ mod tests {
         r.ignored.push("es".into());
         assert_eq!(st.discover(&r), None, "ignored");
         r.ignored.clear();
-        assert_eq!(st.discover(&r), Some("es".into()), "a 4.5 s voice note is enough");
+        assert_eq!(
+            st.discover(&r),
+            Some("es".into()),
+            "a 4.5 s voice note is enough"
+        );
         r.settings.discovery = false;
         let mut st = LangState::for_file("en");
         st.note("fr", 9.0);
@@ -1115,21 +1491,42 @@ mod tests {
 
     #[test]
     fn breaths_split_long_segments() {
-        let tone = |n: usize| (0..n).map(|i| (i as f32 * 0.05).sin() * 0.5).collect::<Vec<f32>>();
+        let tone = |n: usize| {
+            (0..n)
+                .map(|i| (i as f32 * 0.05).sin() * 0.5)
+                .collect::<Vec<f32>>()
+        };
         // 4 s speech, 0.25 s breath, 3 s speech: one VAD segment, two pieces
         let mut x = tone(64_000);
         x.extend(vec![0.001f32; 4_000]);
         x.extend(tone(48_000));
-        let p = vec![Segment { start: 0, samples: x.clone() }];
+        let p = vec![Segment {
+            start: 0,
+            samples: x.clone(),
+        }];
         let out = split_breaths(p, &x);
         assert_eq!(out.len(), 2);
-        assert!((secs(out[0].samples.len()) - 4.12).abs() < 0.1, "{}", secs(out[0].samples.len()));
+        assert!(
+            (secs(out[0].samples.len()) - 4.12).abs() < 0.1,
+            "{}",
+            secs(out[0].samples.len())
+        );
         assert_eq!(out.iter().map(|s| s.samples.len()).sum::<usize>(), x.len());
         // a 0.1 s gap is not a breath
         let mut y = tone(64_000);
         y.extend(vec![0.001f32; 1_600]);
         y.extend(tone(48_000));
-        assert_eq!(split_breaths(vec![Segment { start: 0, samples: y.clone() }], &y).len(), 1);
+        assert_eq!(
+            split_breaths(
+                vec![Segment {
+                    start: 0,
+                    samples: y.clone()
+                }],
+                &y
+            )
+            .len(),
+            1
+        );
     }
 
     fn ranges(c: Vec<(std::ops::Range<usize>, Option<String>)>) -> Vec<std::ops::Range<usize>> {
@@ -1138,10 +1535,20 @@ mod tests {
 
     #[test]
     fn note_chunks_follow_language() {
-        let seg = |start: f32, dur: f32| Segment { start: (start * RATE) as usize, samples: vec![0.0; (dur * RATE) as usize] };
+        let seg = |start: f32, dur: f32| Segment {
+            start: (start * RATE) as usize,
+            samples: vec![0.0; (dur * RATE) as usize],
+        };
         let l = |x: &str| Some(x.to_string());
         // en, a short unidentified piece, de, de, short, es
-        let p = vec![seg(0.3, 6.9), seg(7.3, 0.5), seg(7.9, 2.8), seg(11.0, 1.1), seg(12.4, 0.6), seg(13.2, 2.0)];
+        let p = vec![
+            seg(0.3, 6.9),
+            seg(7.3, 0.5),
+            seg(7.9, 2.8),
+            seg(11.0, 1.1),
+            seg(12.4, 0.6),
+            seg(13.2, 2.0),
+        ];
         let lid = vec![l("en"), None, l("de"), l("de"), None, l("es")];
         assert_eq!(ranges(chunks(&p, &lid)), vec![0..2, 2..4, 4..6]);
         // one language: one chunk until the Whisper window is full
@@ -1151,29 +1558,67 @@ mod tests {
         assert_eq!(ranges(chunks(&p[..2], &[None, None])), vec![0..2]);
         // pieces cut at a breath touch: each keeps its own language
         let p = vec![seg(0.0, 4.0), seg(4.0, 3.0), seg(7.0, 2.0)];
-        assert_eq!(ranges(chunks(&p, &[l("en"), l("de"), l("en")])), vec![0..1, 1..2, 2..3]);
-        assert_eq!(chunks(&p, &[l("en"), l("de"), l("en")])[1].1.as_deref(), Some("de"));
+        assert_eq!(
+            ranges(chunks(&p, &[l("en"), l("de"), l("en")])),
+            vec![0..1, 1..2, 2..3]
+        );
+        assert_eq!(
+            chunks(&p, &[l("en"), l("de"), l("en")])[1].1.as_deref(),
+            Some("de")
+        );
     }
 
     #[test]
     fn heard_text_tags() {
         let h = Heard {
             runs: vec![
-                Run { lang: "ru".into(), installed: true, text: "Привет, я буду в восемь".into() },
-                Run { lang: "en".into(), installed: true, text: "see you at the meeting".into() },
-                Run { lang: "es".into(), installed: false, text: "hasta luego".into() },
+                Run {
+                    lang: "ru".into(),
+                    installed: true,
+                    text: "Привет, я буду в восемь".into(),
+                },
+                Run {
+                    lang: "en".into(),
+                    installed: true,
+                    text: "see you at the meeting".into(),
+                },
+                Run {
+                    lang: "es".into(),
+                    installed: false,
+                    text: "hasta luego".into(),
+                },
             ],
             ..Default::default()
         };
-        assert_eq!(h.text(), "[speech ru] Привет, я буду в восемь [en] see you at the meeting [es?] hasta luego");
+        assert_eq!(
+            h.text(),
+            "[speech ru] Привет, я буду в восемь [en] see you at the meeting [es?] hasta luego"
+        );
         assert_eq!(Heard::default().text(), "");
-        let note = Heard { secs: 17.6, parts: 5, model: "parakeet-v3+whisper-small".into(), ms: 3084, unclear_secs: 1.2, ..h.clone() };
+        let note = Heard {
+            secs: 17.6,
+            parts: 5,
+            model: "parakeet-v3+whisper-small".into(),
+            ms: 3084,
+            unclear_secs: 1.2,
+            ..h.clone()
+        };
         assert_eq!(
             note.voice_head(),
             "[voice message, 17.6s, 5 parts, en+es+ru, parakeet-v3+whisper-small 3.1s, 1.2s unclear] [speech ru] Привет, я буду в восемь [en] see you at the meeting [es?] hasta luego"
         );
-        let silent = Heard { secs: 2.0, parts: 1, model: "whisper-base".into(), ms: 400, unclear_secs: 2.0, ..Default::default() };
-        assert_eq!(silent.voice_head(), "[voice message, 2.0s, whisper-base 0.4s, 2.0s unclear: no words recognized]");
+        let silent = Heard {
+            secs: 2.0,
+            parts: 1,
+            model: "whisper-base".into(),
+            ms: 400,
+            unclear_secs: 2.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            silent.voice_head(),
+            "[voice message, 2.0s, whisper-base 0.4s, 2.0s unclear: no words recognized]"
+        );
         assert!(discovery_notice("es", Some("inbox/x.ogg")).contains("lang_install(lang=\"es\")"));
     }
 }

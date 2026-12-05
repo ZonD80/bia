@@ -84,7 +84,9 @@ impl Capture {
     /// The request about to be sent (the last one of a retried call wins).
     pub fn request(&mut self, url: &str, body: &Value) {
         self.url = url.into();
-        let list = ["messages", "input"].iter().find_map(|k| body.get(*k).and_then(|m| m.as_array()));
+        let list = ["messages", "input"]
+            .iter()
+            .find_map(|k| body.get(*k).and_then(|m| m.as_array()));
         let mut tail: Vec<Value> = list
             .map(|l| l[l.len().saturating_sub(REQUEST_TAIL)..].to_vec())
             .unwrap_or_default();
@@ -99,7 +101,9 @@ impl Capture {
                         None => vec![t.clone()],
                     })
                     .filter_map(|t| {
-                        t.pointer("/function/name").or_else(|| t.get("name")).cloned()
+                        t.pointer("/function/name")
+                            .or_else(|| t.get("name"))
+                            .cloned()
                     })
                     .collect()
             })
@@ -128,7 +132,8 @@ impl Capture {
     /// The response arrived (status and headers). A second call means a retry.
     pub fn response(&mut self, status: u16, headers: &ureq::http::HeaderMap) {
         if let Some(s) = self.status {
-            self.attempts.push(json!({"status": s, "headers": self.headers.take()}));
+            self.attempts
+                .push(json!({"status": s, "headers": self.headers.take()}));
         }
         self.status = Some(status);
         self.first_byte_ms = ms(self.started);
@@ -238,14 +243,24 @@ mod tests {
             append(&dir, &json!({"n": i}).to_string()).unwrap();
         }
         let text = std::fs::read_to_string(dir.join(FILE)).unwrap();
-        let ns: Vec<u64> = text.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["n"].as_u64().unwrap()).collect();
+        let ns: Vec<u64> = text
+            .lines()
+            .map(|l| {
+                serde_json::from_str::<Value>(l).unwrap()["n"]
+                    .as_u64()
+                    .unwrap()
+            })
+            .collect();
         assert_eq!(ns.len(), KEEP);
         assert_eq!(ns[0], 5);
         assert_eq!(*ns.last().unwrap(), (KEEP + 4) as u64);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(dir.join(FILE)).unwrap().permissions().mode();
+            let mode = std::fs::metadata(dir.join(FILE))
+                .unwrap()
+                .permissions()
+                .mode();
             assert_eq!(mode & 0o777, 0o600);
         }
 
@@ -256,7 +271,10 @@ mod tests {
             &json!({"model": "m", "messages": [{"role":"system","content":"s"}, {"role":"user","content":[{"type":"image_url","image_url":{"url": img}}]}], "tools": [{"type":"function","function":{"name":"say"}}]}),
         );
         assert_eq!(c.request["tools"], json!(["say"]));
-        assert!(c.request["tail"][1]["content"][0]["image_url"]["url"].as_str().unwrap().contains("omitted"));
+        assert!(c.request["tail"][1]["content"][0]["image_url"]["url"]
+            .as_str()
+            .unwrap()
+            .contains("omitted"));
         c.line("data: {\"choices\":[{\"finish_reason\":\"stop\"}]}");
         assert!(!c.saw_end);
         c.line("data: [DONE]");
@@ -304,7 +322,14 @@ data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"\"},\"finish_reas
         .unwrap();
         let r = crate::remote::Remote::from_config(&c).unwrap();
         let out = r
-            .generate("sys", &[], &[crate::tools::Msg::user("hello".into())], &mut |_, _| true, false, std::time::Duration::from_secs(10))
+            .generate(
+                "sys",
+                &[],
+                &[crate::tools::Msg::user("hello".into())],
+                &mut |_, _| true,
+                false,
+                std::time::Duration::from_secs(10),
+            )
             .unwrap();
         assert_eq!(out.stop, "stop");
         let text = std::fs::read_to_string(dir.join(FILE)).unwrap();

@@ -8,8 +8,12 @@ use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
 fn info(p: &Profile) -> Result<(u16, String)> {
-    let v: Value = serde_json::from_slice(&std::fs::read(p.path("daemon.json")).context("no daemon")?)?;
-    Ok((v["port"].as_u64().unwrap_or(0) as u16, v["token"].as_str().unwrap_or("").to_string()))
+    let v: Value =
+        serde_json::from_slice(&std::fs::read(p.path("daemon.json")).context("no daemon")?)?;
+    Ok((
+        v["port"].as_u64().unwrap_or(0) as u16,
+        v["token"].as_str().unwrap_or("").to_string(),
+    ))
 }
 
 fn raw(p: &Profile, mut req: Value, timeout: Duration) -> Result<Value> {
@@ -68,7 +72,10 @@ pub fn ensure(p: &Profile) -> Result<()> {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    bail!("the daemon did not start (see {})", p.path("daemon.log").display())
+    bail!(
+        "the daemon did not start (see {})",
+        p.path("daemon.log").display()
+    )
 }
 
 /// One request to the daemon (started if needed). `wait` requests block up to their timeout.

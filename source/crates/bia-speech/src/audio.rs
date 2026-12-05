@@ -12,7 +12,9 @@ pub fn i16_to_f32(pcm: &[i16]) -> Vec<f32> {
 }
 
 pub fn le_bytes_to_i16(pcm: &[u8]) -> Vec<i16> {
-    pcm.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect()
+    pcm.chunks_exact(2)
+        .map(|c| i16::from_le_bytes([c[0], c[1]]))
+        .collect()
 }
 
 /// Resample mono audio. 48 kHz → 16 kHz (call audio) averages each group of three,
@@ -22,7 +24,10 @@ pub fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
         return input.to_vec();
     }
     if from == to * 3 {
-        return input.chunks(3).map(|c| c.iter().sum::<f32>() / c.len() as f32).collect();
+        return input
+            .chunks(3)
+            .map(|c| c.iter().sum::<f32>() / c.len() as f32)
+            .collect();
     }
     let ratio = from as f64 / to as f64;
     let n = ((input.len() as f64) / ratio).floor() as usize;
@@ -77,7 +82,22 @@ pub fn encode_voice_note(samples: &[f32], rate: u32, out: &Path) -> Result<(), S
     let mut child = Command::new("ffmpeg")
         .args(["-nostdin", "-y", "-v", "error", "-f", "f32le", "-ar"])
         .arg(rate.to_string())
-        .args(["-ac", "1", "-i", "-", "-c:a", "libopus", "-b:a", "32k", "-application", "voip", "-ar", "48000", "-ac", "1"])
+        .args([
+            "-ac",
+            "1",
+            "-i",
+            "-",
+            "-c:a",
+            "libopus",
+            "-b:a",
+            "32k",
+            "-application",
+            "voip",
+            "-ar",
+            "48000",
+            "-ac",
+            "1",
+        ])
         .arg(out)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -122,7 +142,10 @@ fn levels(samples: &[f32], n: usize) -> Vec<f32> {
 
 /// Telegram voice waveform: 100 values of 5 bits, packed little-endian.
 pub fn telegram_waveform(samples: &[f32]) -> Vec<u8> {
-    let vals: Vec<u8> = levels(samples, 100).iter().map(|l| (l * 31.0).round() as u8).collect();
+    let vals: Vec<u8> = levels(samples, 100)
+        .iter()
+        .map(|l| (l * 31.0).round() as u8)
+        .collect();
     let mut out = vec![0u8; (vals.len() * 5).div_ceil(8)];
     for (i, v) in vals.iter().enumerate() {
         let bit = i * 5;
@@ -138,7 +161,10 @@ pub fn telegram_waveform(samples: &[f32]) -> Vec<u8> {
 
 /// WhatsApp voice waveform: 64 bytes, 0..=100.
 pub fn whatsapp_waveform(samples: &[f32]) -> Vec<u8> {
-    levels(samples, 64).iter().map(|l| (l * 100.0).round() as u8).collect()
+    levels(samples, 64)
+        .iter()
+        .map(|l| (l * 100.0).round() as u8)
+        .collect()
 }
 
 #[cfg(test)]
@@ -155,7 +181,9 @@ mod tests {
 
     #[test]
     fn waveforms() {
-        let x: Vec<f32> = (0..16000).map(|i| (i as f32 / 16000.0) * if i % 2 == 0 { 1.0 } else { -1.0 }).collect();
+        let x: Vec<f32> = (0..16000)
+            .map(|i| (i as f32 / 16000.0) * if i % 2 == 0 { 1.0 } else { -1.0 })
+            .collect();
         let tg = telegram_waveform(&x);
         assert_eq!(tg.len(), 63);
         // last value is loudest (31): bits 495..500 all set

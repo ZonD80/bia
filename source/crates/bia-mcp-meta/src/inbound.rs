@@ -60,18 +60,46 @@ pub fn log(msg: &str) {
 
 /// A message for the model on `<platform>:<chat>`.
 /// Returns what the chat's ignore rules made of it (an ignored one stays unread).
-pub fn inbound(identity: &str, chat: &str, id: &str, text: &str, issued: i64) -> bia_mcp::ignore::Verdict {
-    inbound_by(identity, chat, id, text, issued, &bia_mcp::members::From::default())
+pub fn inbound(
+    identity: &str,
+    chat: &str,
+    id: &str,
+    text: &str,
+    issued: i64,
+) -> bia_mcp::ignore::Verdict {
+    inbound_by(
+        identity,
+        chat,
+        id,
+        text,
+        issued,
+        &bia_mcp::members::From::default(),
+    )
 }
 
 /// [`inbound`] with who wrote it (their id) and whether the chat is a group.
-pub fn inbound_by(identity: &str, chat: &str, id: &str, text: &str, issued: i64, from: &bia_mcp::members::From) -> bia_mcp::ignore::Verdict {
+pub fn inbound_by(
+    identity: &str,
+    chat: &str,
+    id: &str,
+    text: &str,
+    issued: i64,
+    from: &bia_mcp::members::From,
+) -> bia_mcp::ignore::Verdict {
     let channel = platform().channel(chat);
     match ctx() {
         Some(c) => c.inbound_by(identity, &channel, id, text, issued, from),
         None => {
-            let issued = if issued > 0 { issued } else { state::now_secs() };
-            let verdict = if identity == "system" { bia_mcp::ignore::Verdict::Deliver } else { bia_mcp::ignore::check(&channel, text) };
+            let issued = if issued > 0 {
+                issued
+            } else {
+                state::now_secs()
+            };
+            let verdict = if identity == "system" {
+                bia_mcp::ignore::Verdict::Deliver
+            } else {
+                bia_mcp::ignore::check(&channel, text)
+            };
             let mut h = held().lock().unwrap();
             if h.len() < 500 {
                 h.push((identity.into(), channel, id.into(), text.into(), issued));
@@ -98,18 +126,30 @@ fn titles() -> &'static Mutex<HashMap<String, String>> {
 
 pub fn note_title(chat: &str, title: &str) {
     if !title.trim().is_empty() {
-        titles().lock().unwrap().insert(chat.to_string(), title.trim().to_string());
+        titles()
+            .lock()
+            .unwrap()
+            .insert(chat.to_string(), title.trim().to_string());
     }
 }
 
 pub fn title_of(chat: &str) -> String {
-    titles().lock().unwrap().get(chat).cloned().unwrap_or_default()
+    titles()
+        .lock()
+        .unwrap()
+        .get(chat)
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// `messenger:<chat>  Title`.
 pub fn format_chat(chat: &str, title: &str) -> String {
     let p = platform();
-    let title = if title.trim().is_empty() { title_of(chat) } else { title.trim().to_string() };
+    let title = if title.trim().is_empty() {
+        title_of(chat)
+    } else {
+        title.trim().to_string()
+    };
     if title.is_empty() || title == chat {
         p.channel(chat)
     } else {
@@ -152,7 +192,10 @@ const BAN_REPLY_GAP: Duration = Duration::from_secs(30);
 fn ban_reply(chat: &str, id: &str) {
     static LAST: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
     let due = {
-        let mut m = LAST.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
+        let mut m = LAST
+            .get_or_init(|| Mutex::new(HashMap::new()))
+            .lock()
+            .unwrap();
         let due = m.get(chat).is_none_or(|t| t.elapsed() >= BAN_REPLY_GAP);
         if due {
             m.insert(chat.to_string(), Instant::now());
@@ -164,7 +207,11 @@ fn ban_reply(chat: &str, id: &str) {
         mark_read(&chat, &id);
         if due {
             let h = helper::get();
-            let _ = h.call("send", json!({"chat": chat, "text": "I've banned you"}), helper::NORMAL);
+            let _ = h.call(
+                "send",
+                json!({"chat": chat, "text": "I've banned you"}),
+                helper::NORMAL,
+            );
         }
     });
 }
@@ -185,23 +232,29 @@ pub fn mark_read_ids(chat: &str, ids: &[String]) {
         return;
     }
     let (chat, ids) = (chat.to_string(), ids.to_vec());
-    let _ = std::thread::Builder::new().name("meta-read".into()).spawn(move || {
-        for id in &ids {
-            mark_read(&chat, id);
-        }
-    });
+    let _ = std::thread::Builder::new()
+        .name("meta-read".into())
+        .spawn(move || {
+            for id in &ids {
+                mark_read(&chat, id);
+            }
+        });
 }
 
 /// Inbound messages to the model, in order per chat.
 fn lanes() -> &'static bia_mcp::lanes::Lanes {
-    static L: std::sync::LazyLock<bia_mcp::lanes::Lanes> = std::sync::LazyLock::new(Default::default);
+    static L: std::sync::LazyLock<bia_mcp::lanes::Lanes> =
+        std::sync::LazyLock::new(Default::default);
     &L
 }
 
 /// Ids delivered lately (Meta sometimes repeats a message, e.g. live and in the catch-up).
 fn seen(id: &str) -> bool {
     static S: OnceLock<Mutex<(HashSet<String>, VecDeque<String>)>> = OnceLock::new();
-    let mut g = S.get_or_init(|| Mutex::new((HashSet::new(), VecDeque::new()))).lock().unwrap();
+    let mut g = S
+        .get_or_init(|| Mutex::new((HashSet::new(), VecDeque::new())))
+        .lock()
+        .unwrap();
     if !g.0.insert(id.to_string()) {
         return true;
     }
@@ -238,16 +291,18 @@ pub fn on_event(ev: Value) {
                 Platform::Instagram => "Sign in to https://www.instagram.com again in Chrome (chrome MCP), then call instagram_login.".to_string(),
                 Platform::Max => "Log in again with max_login and scan the QR.".to_string(),
             };
-            console(&format!("[{} logged out: {}] {again}", p.name(), s(&ev, "reason")));
+            console(&format!(
+                "[{} logged out: {}] {again}",
+                p.name(),
+                s(&ev, "reason")
+            ));
         }
         "logged_in" => logged_in(&ev),
         "call" => crate::calls::changed(&ev),
-        "qr" => {
-            match crate::qr_win::show(s(&ev, "link")) {
-                Ok(()) => {}
-                Err(e) => log(&format!("{} QR window: {e}", p.name())),
-            }
-        }
+        "qr" => match crate::qr_win::show(s(&ev, "link")) {
+            Ok(()) => {}
+            Err(e) => log(&format!("{} QR window: {e}", p.name())),
+        },
         "status" => {
             let st = s(&ev, "state");
             let err = s(&ev, "error");
@@ -278,7 +333,11 @@ fn logged_in(ev: &Value) {
         }
     });
     if !was_in {
-        console(&format!("[{} logged in as {name}, id {id}] Messages arrive on {}:<chat>.", p.name(), p.name()));
+        console(&format!(
+            "[{} logged in as {name}, id {id}] Messages arrive on {}:<chat>.",
+            p.name(),
+            p.name()
+        ));
     }
 }
 
@@ -290,7 +349,11 @@ fn backlog(ev: &Value) {
         bump_last_seen(state::now_secs());
         return;
     }
-    let mut msgs: Vec<Value> = ev.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut msgs: Vec<Value> = ev
+        .get("messages")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     msgs.sort_by_key(|m| i(m, "ts"));
     for m in &msgs {
         if i(m, "ts") > cfg.last_seen {
@@ -323,77 +386,132 @@ fn deliver(ev: &Value, live: bool) {
     }
     let turn = lanes().reserve(&chat);
     let ev = ev.clone();
-    let _ = std::thread::Builder::new().name("meta-in".into()).spawn(move || {
-        let mut turn = turn;
-        // not read here: the agent marks it read when the model gets it (`read`), so a
-        // message waiting in bia's queue, or in an ignored chat, stays unread
-        let mut parts: Vec<String> = Vec::new();
-        if let Some(r) = ev.get("reply").filter(|r| r.is_object()) {
-            let from = if b(r, "me") { "you".to_string() } else { label(s(r, "sender"), s(r, "sender_name")) };
-            parts.push(bia_mcp::share::reply_text(s(r, "id"), &from, s(r, "text"), ""));
-        }
-        // who the message tags: ["you", "Ann (123)"] from the bridge
-        let tagged: Vec<String> = ev.get("mentions").and_then(|m| m.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
-        if let Some(m) = bia_mcp::share::mentions_text(&tagged) {
-            parts.push(m);
-        }
-        // a forward: what the sender wrote with it (MAX), then who wrote the text first
-        if let Some(f) = ev.get("forward").filter(|f| f.is_object()) {
-            let comment = s(&ev, "comment").trim().to_string();
-            if !comment.is_empty() {
-                parts.push(comment);
+    let _ = std::thread::Builder::new()
+        .name("meta-in".into())
+        .spawn(move || {
+            let mut turn = turn;
+            // not read here: the agent marks it read when the model gets it (`read`), so a
+            // message waiting in bia's queue, or in an ignored chat, stays unread
+            let mut parts: Vec<String> = Vec::new();
+            if let Some(r) = ev.get("reply").filter(|r| r.is_object()) {
+                let from = if b(r, "me") {
+                    "you".to_string()
+                } else {
+                    label(s(r, "sender"), s(r, "sender_name"))
+                };
+                parts.push(bia_mcp::share::reply_text(
+                    s(r, "id"),
+                    &from,
+                    s(r, "text"),
+                    "",
+                ));
             }
-            let from = if b(f, "me") { "you".to_string() } else { s(f, "from").to_string() };
-            parts.push(bia_mcp::share::forward_text(&from, i(f, "ts"), b(f, "many")));
-        }
-        let text = s(&ev, "text").trim().to_string();
-        if !text.is_empty() {
-            parts.push(text);
-        }
-        for n in ev.get("notes").and_then(Value::as_array).cloned().unwrap_or_default() {
-            if let Some(n) = n.as_str() {
-                parts.push(n.to_string());
+            // who the message tags: ["you", "Ann (123)"] from the bridge
+            let tagged: Vec<String> = ev
+                .get("mentions")
+                .and_then(|m| m.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(m) = bia_mcp::share::mentions_text(&tagged) {
+                parts.push(m);
             }
-        }
-        if let Some(l) = ev.get("location").filter(|l| l.is_object()) {
-            let (lat, lon) = (l.get("lat").and_then(Value::as_f64), l.get("lon").and_then(Value::as_f64));
-            if let (Some(lat), Some(lon)) = (lat, lon) {
-                parts.push(bia_mcp::share::location_text(lat, lon, s(l, "name"), "", None, None, ""));
-            }
-        }
-        let mut voice: Option<PathBuf> = None;
-        for a in ev.get("attachments").and_then(Value::as_array).cloned().unwrap_or_default() {
-            match save_attachment(&chat, &id, &a) {
-                Ok((rel, abs, kind)) => {
-                    if matches!(kind.as_str(), "voice" | "audio") && voice.is_none() {
-                        voice = Some(abs);
-                    }
-                    let what = match kind.as_str() {
-                        "image" | "gif" | "sticker" | "video" | "document" => String::new(),
-                        k => format!("[{k}] "),
-                    };
-                    parts.push(format!("{what}file: {rel}"));
+            // a forward: what the sender wrote with it (MAX), then who wrote the text first
+            if let Some(f) = ev.get("forward").filter(|f| f.is_object()) {
+                let comment = s(&ev, "comment").trim().to_string();
+                if !comment.is_empty() {
+                    parts.push(comment);
                 }
-                Err(e) => parts.push(e),
+                let from = if b(f, "me") {
+                    "you".to_string()
+                } else {
+                    s(f, "from").to_string()
+                };
+                parts.push(bia_mcp::share::forward_text(
+                    &from,
+                    i(f, "ts"),
+                    b(f, "many"),
+                ));
             }
-        }
-        if parts.is_empty() {
-            return;
-        }
-        let mut body = parts.join("\n");
-        turn.wait_blocking();
-        if let Some(abs) = voice {
-            let lang = bia_speech::contacts::lang_for(&platform().channel(&chat));
-            let heard = bia_speech::transcribe_note_from(&abs, lang.as_deref());
-            body = with_transcript(heard, &body);
-        }
-        let from = bia_mcp::members::From::new(if sender.is_empty() { String::new() } else { platform().channel(&sender) }, b(&ev, "group"));
-        if from.group && bia_mcp::members::tracker().due(&platform().channel(&chat)) {
-            send_members(&chat);
-        }
-        inbound_by(&who, &chat, &id, &body, ts, &from);
-        bump_last_seen(ts);
-    });
+            let text = s(&ev, "text").trim().to_string();
+            if !text.is_empty() {
+                parts.push(text);
+            }
+            for n in ev
+                .get("notes")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+            {
+                if let Some(n) = n.as_str() {
+                    parts.push(n.to_string());
+                }
+            }
+            if let Some(l) = ev.get("location").filter(|l| l.is_object()) {
+                let (lat, lon) = (
+                    l.get("lat").and_then(Value::as_f64),
+                    l.get("lon").and_then(Value::as_f64),
+                );
+                if let (Some(lat), Some(lon)) = (lat, lon) {
+                    parts.push(bia_mcp::share::location_text(
+                        lat,
+                        lon,
+                        s(l, "name"),
+                        "",
+                        None,
+                        None,
+                        "",
+                    ));
+                }
+            }
+            let mut voice: Option<PathBuf> = None;
+            for a in ev
+                .get("attachments")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+            {
+                match save_attachment(&chat, &id, &a) {
+                    Ok((rel, abs, kind)) => {
+                        if matches!(kind.as_str(), "voice" | "audio") && voice.is_none() {
+                            voice = Some(abs);
+                        }
+                        let what = match kind.as_str() {
+                            "image" | "gif" | "sticker" | "video" | "document" => String::new(),
+                            k => format!("[{k}] "),
+                        };
+                        parts.push(format!("{what}file: {rel}"));
+                    }
+                    Err(e) => parts.push(e),
+                }
+            }
+            if parts.is_empty() {
+                return;
+            }
+            let mut body = parts.join("\n");
+            turn.wait_blocking();
+            if let Some(abs) = voice {
+                let lang = bia_speech::contacts::lang_for(&platform().channel(&chat));
+                let heard = bia_speech::transcribe_note_from(&abs, lang.as_deref());
+                body = with_transcript(heard, &body);
+            }
+            let from = bia_mcp::members::From::new(
+                if sender.is_empty() {
+                    String::new()
+                } else {
+                    platform().channel(&sender)
+                },
+                b(&ev, "group"),
+            );
+            if from.group && bia_mcp::members::tracker().due(&platform().channel(&chat)) {
+                send_members(&chat);
+            }
+            inbound_by(&who, &chat, &id, &body, ts, &from);
+            bump_last_seen(ts);
+        });
 }
 
 /// Tell the agent who is in a group: the helper lists the members it knows (bia left out).
@@ -412,16 +530,28 @@ fn send_members(chat: &str) {
         .map(|a| {
             a.iter()
                 .filter(|m| !s(m, "id").is_empty())
-                .map(|m| bia_mcp::members::Member { id: p.channel(s(m, "id")), name: s(m, "name").to_string() })
+                .map(|m| bia_mcp::members::Member {
+                    id: p.channel(s(m, "id")),
+                    name: s(m, "name").to_string(),
+                })
                 .collect()
         })
         .unwrap_or_default();
     let count = res.get("count").and_then(Value::as_u64).unwrap_or(0) as usize;
     let me = state::load_cfg(p).id;
-    let me = if me.is_empty() { String::new() } else { p.channel(&me) };
+    let me = if me.is_empty() {
+        String::new()
+    } else {
+        p.channel(&me)
+    };
     // the platform's count includes bia
-    let count = if me.is_empty() { count } else { count.saturating_sub(1) };
-    let snap = bia_mcp::members::Snapshot::new(&p.channel(chat), s(&res, "title"), members, &me, count);
+    let count = if me.is_empty() {
+        count
+    } else {
+        count.saturating_sub(1)
+    };
+    let snap =
+        bia_mcp::members::Snapshot::new(&p.channel(chat), s(&res, "title"), members, &me, count);
     if let Some(c) = ctx() {
         c.members(&snap);
     }
@@ -440,11 +570,19 @@ fn member(ev: &Value) {
         bia_mcp::members::tracker().forget(&channel);
         return;
     }
-    let by = if s(ev, "by").is_empty() { String::new() } else { p.channel(s(ev, "by")) };
+    let by = if s(ev, "by").is_empty() {
+        String::new()
+    } else {
+        p.channel(s(ev, "by"))
+    };
     let who = p.channel(id);
     let ch = match s(ev, "op") {
-        "join" => bia_mcp::members::Change::join(&channel, s(ev, "title"), &who, s(ev, "name"), &by),
-        "leave" => bia_mcp::members::Change::leave(&channel, s(ev, "title"), &who, s(ev, "name"), &by),
+        "join" => {
+            bia_mcp::members::Change::join(&channel, s(ev, "title"), &who, s(ev, "name"), &by)
+        }
+        "leave" => {
+            bia_mcp::members::Change::leave(&channel, s(ev, "title"), &who, s(ev, "name"), &by)
+        }
         _ => return,
     };
     if let Some(c) = ctx() {
@@ -520,8 +658,20 @@ fn save_attachment(chat: &str, id: &str, a: &Value) -> Result<(String, PathBuf, 
     }
     let p = platform();
     let dir = state::inbox_dir(p).join(state::safe_name(chat));
-    let short: String = id.chars().filter(|c| c.is_ascii_alphanumeric()).rev().take(12).collect::<String>().chars().rev().collect();
-    let name = format!("{}-{short}.{}", state::stamp(), ext_for(s(a, "mime"), s(a, "name"), &kind));
+    let short: String = id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .rev()
+        .take(12)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
+    let name = format!(
+        "{}-{short}.{}",
+        state::stamp(),
+        ext_for(s(a, "mime"), s(a, "name"), &kind)
+    );
     let dest = dir.join(&name);
     match helper::get().call("download", json!({"ref": r, "path": dest}), LONG) {
         Ok(res) => {
@@ -534,16 +684,26 @@ fn save_attachment(chat: &str, id: &str, a: &Value) -> Result<(String, PathBuf, 
                 if dest.extension().and_then(|e| e.to_str()) != Some(want.as_str()) {
                     let fixed = dest.with_extension(&want);
                     if std::fs::rename(&dest, &fixed).is_ok() {
-                        name = fixed.file_name().and_then(|n| n.to_str()).unwrap_or(&name).to_string();
+                        name = fixed
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or(&name)
+                            .to_string();
                         dest = fixed;
                     }
                 }
             }
-            Ok((format!("inbox/{}/{}/{name}", p.name(), state::safe_name(chat)), dest, kind))
+            Ok((
+                format!("inbox/{}/{}/{name}", p.name(), state::safe_name(chat)),
+                dest,
+                kind,
+            ))
         }
         Err(e) => {
             log(&format!("{} media {chat}: {e}", p.name()));
-            Err(format!("[{what} not received: {e}; ask them to send it again if you need it]"))
+            Err(format!(
+                "[{what} not received: {e}; ask them to send it again if you need it]"
+            ))
         }
     }
 }
@@ -561,8 +721,18 @@ fn edited(ev: &Value) {
     }
     let sent = i(ev, "sent_ts");
     let edited = i(ev, "ts").max(1);
-    let text = bia_mcp::share::edit_text(id, (sent > 0).then_some(sent), edited, (!old.is_empty()).then_some(old), new);
-    let who = if sender.is_empty() { "someone".to_string() } else { label(sender, s(ev, "sender_name")) };
+    let text = bia_mcp::share::edit_text(
+        id,
+        (sent > 0).then_some(sent),
+        edited,
+        (!old.is_empty()).then_some(old),
+        new,
+    );
+    let who = if sender.is_empty() {
+        "someone".to_string()
+    } else {
+        label(sender, s(ev, "sender_name"))
+    };
     inbound(&who, chat, id, &text, edited);
 }
 
@@ -581,9 +751,17 @@ fn reacted(ev: &Value) {
         return;
     }
     let emoji = s(ev, "emoji").trim();
-    let body = if emoji.is_empty() { "[reaction] removed".to_string() } else { format!("[reaction] {emoji}") };
+    let body = if emoji.is_empty() {
+        "[reaction] removed".to_string()
+    } else {
+        format!("[reaction] {emoji}")
+    };
     // MAX does not always say who reacted in a group
-    let who = if sender.is_empty() { "someone".to_string() } else { label(sender, s(ev, "sender_name")) };
+    let who = if sender.is_empty() {
+        "someone".to_string()
+    } else {
+        label(sender, s(ev, "sender_name"))
+    };
     // the envelope id is the message reacted to (what react/delete need)
     inbound(&who, chat, id, &body, 0);
 }

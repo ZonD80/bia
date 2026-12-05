@@ -37,7 +37,10 @@ pub struct Rich {
 pub fn rich(md: &str) -> Rich {
     let mut s = RichSink::default();
     render(md.trim(), &mut s);
-    let mut r = Rich { text: s.text, spans: s.spans };
+    let mut r = Rich {
+        text: s.text,
+        spans: s.spans,
+    };
     // Telegram trims trailing whitespace; keep every span inside what is left
     let keep = r.text.trim_end().len();
     r.text.truncate(keep);
@@ -66,9 +69,20 @@ pub fn plain(md: &str) -> String {
     // insert from the end so earlier offsets stay valid
     links.sort_by(|a, b| b.0.cmp(&a.0));
     for (end16, url) in links {
-        let Some(at) = byte_at_utf16(&r.text, end16) else { continue };
-        let start16 = r.spans.iter().find(|sp| sp.offset + sp.len == end16 && matches!(&sp.style, Style::Link(u) if *u == url)).map(|sp| sp.offset);
-        let shown = start16.and_then(|st| byte_at_utf16(&r.text, st)).map(|st| &r.text[st..at]).unwrap_or("");
+        let Some(at) = byte_at_utf16(&r.text, end16) else {
+            continue;
+        };
+        let start16 = r
+            .spans
+            .iter()
+            .find(|sp| {
+                sp.offset + sp.len == end16 && matches!(&sp.style, Style::Link(u) if *u == url)
+            })
+            .map(|sp| sp.offset);
+        let shown = start16
+            .and_then(|st| byte_at_utf16(&r.text, st))
+            .map(|st| &r.text[st..at])
+            .unwrap_or("");
         if shown.trim() != url.trim() {
             out.insert_str(at, &format!(" ({url})"));
         }
@@ -125,7 +139,11 @@ impl Sink for RichSink {
     fn close(&mut self, _: &Style) {
         if let Some((style, offset)) = self.open.pop() {
             if self.at > offset {
-                self.spans.push(Span { style, offset, len: self.at - offset });
+                self.spans.push(Span {
+                    style,
+                    offset,
+                    len: self.at - offset,
+                });
             }
         }
     }
@@ -258,7 +276,9 @@ fn render<S: Sink>(md: &str, s: &mut S) {
                 if k > 0 {
                     s.text("\n");
                 }
-                let q = q.trim_start()[1..].strip_prefix(' ').unwrap_or(&q.trim_start()[1..]);
+                let q = q.trim_start()[1..]
+                    .strip_prefix(' ')
+                    .unwrap_or(&q.trim_start()[1..]);
                 inline(&q.chars().collect::<Vec<_>>(), s);
             }
             s.close(&Style::Quote);
@@ -285,7 +305,8 @@ fn render<S: Sink>(md: &str, s: &mut S) {
 // ---- inline ----
 
 fn alnum_at(c: &[char], i: Option<usize>) -> bool {
-    i.and_then(|i| c.get(i)).is_some_and(|x| x.is_alphanumeric())
+    i.and_then(|i| c.get(i))
+        .is_some_and(|x| x.is_alphanumeric())
 }
 
 fn space_at(c: &[char], i: usize) -> bool {
@@ -340,7 +361,12 @@ fn link_at(c: &[char], i: usize) -> Option<(usize, String, usize)> {
     }
     let end = (close + 2..c.len()).find(|&k| c[k] == ')')?;
     let raw: String = c[close + 2..end].iter().collect();
-    let url = raw.split_whitespace().next().unwrap_or("").trim_matches(['<', '>']).to_string();
+    let url = raw
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .trim_matches(['<', '>'])
+        .to_string();
     let ok = url.contains("://") || url.starts_with("mailto:") || url.starts_with("tel:");
     (ok && close > i + 1).then_some((close, url, end))
 }
@@ -387,11 +413,19 @@ fn inline<S: Sink>(c: &[char], s: &mut S) {
                 continue;
             }
         }
-        let styled = [('*', 2, Style::Bold), ('_', 2, Style::Bold), ('~', 2, Style::Strike), ('*', 1, Style::Italic), ('_', 1, Style::Italic)]
-            .into_iter()
-            .find_map(|(d, n, st)| {
-                (ch == d && opener_ok(c, i, d, n)).then(|| closer(c, i + n, d, n).map(|j| (n, j, st))).flatten()
-            });
+        let styled = [
+            ('*', 2, Style::Bold),
+            ('_', 2, Style::Bold),
+            ('~', 2, Style::Strike),
+            ('*', 1, Style::Italic),
+            ('_', 1, Style::Italic),
+        ]
+        .into_iter()
+        .find_map(|(d, n, st)| {
+            (ch == d && opener_ok(c, i, d, n))
+                .then(|| closer(c, i + n, d, n).map(|j| (n, j, st)))
+                .flatten()
+        });
         if let Some((n, j, st)) = styled {
             flush(&mut lit, s);
             s.open(&st);
@@ -429,10 +463,16 @@ mod tests {
         assert_eq!(r.text, "Hi there, see a_b and docs");
         assert_eq!(
             r.spans,
-            vec![sp(Style::Bold, 0, 2), sp(Style::Italic, 3, 5), sp(Style::Code, 14, 3), sp(Style::Link("https://x.io/p".into()), 22, 4)]
+            vec![
+                sp(Style::Bold, 0, 2),
+                sp(Style::Italic, 3, 5),
+                sp(Style::Code, 14, 3),
+                sp(Style::Link("https://x.io/p".into()), 22, 4)
+            ]
         );
         // nesting, strike, headings, lists, quotes, code blocks
-        let r = rich("# Plan\n- **one *two***\n* ~~old~~\n> said\n> twice\n```rust\nlet x = 1;\n```");
+        let r =
+            rich("# Plan\n- **one *two***\n* ~~old~~\n> said\n> twice\n```rust\nlet x = 1;\n```");
         assert_eq!(r.text, "Plan\n• one two\n• old\nsaid\ntwice\nlet x = 1;");
         assert!(r.spans.contains(&sp(Style::Bold, 0, 4)));
         assert!(r.spans.contains(&sp(Style::Bold, 7, 7)));
@@ -444,7 +484,15 @@ mod tests {
 
     #[test]
     fn leaves_plain_text_alone() {
-        for t in ["file_name and my_var_2", "2 * 3 * 4", "price: 5*", "a ** b", "under_score_", "[not a link](just words)", "C:\\path\\to"] {
+        for t in [
+            "file_name and my_var_2",
+            "2 * 3 * 4",
+            "price: 5*",
+            "a ** b",
+            "under_score_",
+            "[not a link](just words)",
+            "C:\\path\\to",
+        ] {
             let r = rich(t);
             assert_eq!(r.text, t, "{t}");
             assert!(r.spans.is_empty(), "{t}: {:?}", r.spans);
@@ -452,15 +500,26 @@ mod tests {
         assert_eq!(rich(r"\*not italic\*").text, "*not italic*");
         let r = rich("***both***");
         assert_eq!(r.text, "both");
-        assert!(r.spans.contains(&sp(Style::Bold, 0, 4)) && r.spans.contains(&sp(Style::Italic, 0, 4)), "{:?}", r.spans);
+        assert!(
+            r.spans.contains(&sp(Style::Bold, 0, 4)) && r.spans.contains(&sp(Style::Italic, 0, 4)),
+            "{:?}",
+            r.spans
+        );
     }
 
     #[test]
     fn bold_around_code() {
         let r = rich("**Квота (через API, `drive/v3/about`):**");
         assert_eq!(r.text, "Квота (через API, drive/v3/about):");
-        assert!(r.spans.contains(&sp(Style::Bold, 0, 34)) && r.spans.contains(&sp(Style::Code, 18, 14)), "{:?}", r.spans);
-        assert_eq!(to_whatsapp("**Квота (`drive/v3/about`):**"), "*Квота (`drive/v3/about`):*");
+        assert!(
+            r.spans.contains(&sp(Style::Bold, 0, 34)) && r.spans.contains(&sp(Style::Code, 18, 14)),
+            "{:?}",
+            r.spans
+        );
+        assert_eq!(
+            to_whatsapp("**Квота (`drive/v3/about`):**"),
+            "*Квота (`drive/v3/about`):*"
+        );
     }
 
     #[test]
@@ -472,9 +531,15 @@ mod tests {
 
     #[test]
     fn whatsapp() {
-        assert_eq!(to_whatsapp("**Hi** _there_ ~~x~~ `c`"), "*Hi* _there_ ~x~ `c`");
+        assert_eq!(
+            to_whatsapp("**Hi** _there_ ~~x~~ `c`"),
+            "*Hi* _there_ ~x~ `c`"
+        );
         assert_eq!(to_whatsapp("## Title\n- a\n- b"), "*Title*\n• a\n• b");
-        assert_eq!(to_whatsapp("[docs](https://x.io) and [https://y.io](https://y.io)"), "docs (https://x.io) and https://y.io");
+        assert_eq!(
+            to_whatsapp("[docs](https://x.io) and [https://y.io](https://y.io)"),
+            "docs (https://x.io) and https://y.io"
+        );
         assert_eq!(to_whatsapp("> one\n> two"), "> one\n> two");
         assert_eq!(to_whatsapp("```\ncode *x*\n```"), "```\ncode *x*\n```");
         assert_eq!(to_whatsapp("file_name stays"), "file_name stays");

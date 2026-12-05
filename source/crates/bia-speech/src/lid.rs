@@ -26,21 +26,25 @@ pub const FILE: &str = "voxlingua107-ecapa.int8.onnx";
 /// for Hebrew: `he` here;
 /// `jw` = Javanese as in Whisper).
 pub const LABELS: [&str; 107] = [
-    "ab", "af", "am", "ar", "as", "az", "ba", "be", "bg", "bn", "bo", "br", "bs", "ca", "ceb", "cs", "cy", "da", "de", "el",
-    "en", "eo", "es", "et", "eu", "fa", "fi", "fo", "fr", "gl", "gn", "gu", "gv", "ha", "haw", "hi", "hr", "ht", "hu", "hy",
-    "ia", "id", "is", "it", "he", "ja", "jw", "ka", "kk", "km", "kn", "ko", "la", "lb", "ln", "lo", "lt", "lv", "mg", "mi",
-    "mk", "ml", "mn", "mr", "ms", "mt", "my", "ne", "nl", "nn", "no", "oc", "pa", "pl", "ps", "pt", "ro", "ru", "sa", "sco",
-    "sd", "si", "sk", "sl", "sn", "so", "sq", "sr", "su", "sv", "sw", "ta", "te", "tg", "th", "tk", "tl", "tr", "tt", "uk",
-    "ur", "uz", "vi", "war", "yi", "yo", "zh",
+    "ab", "af", "am", "ar", "as", "az", "ba", "be", "bg", "bn", "bo", "br", "bs", "ca", "ceb",
+    "cs", "cy", "da", "de", "el", "en", "eo", "es", "et", "eu", "fa", "fi", "fo", "fr", "gl", "gn",
+    "gu", "gv", "ha", "haw", "hi", "hr", "ht", "hu", "hy", "ia", "id", "is", "it", "he", "ja",
+    "jw", "ka", "kk", "km", "kn", "ko", "la", "lb", "ln", "lo", "lt", "lv", "mg", "mi", "mk", "ml",
+    "mn", "mr", "ms", "mt", "my", "ne", "nl", "nn", "no", "oc", "pa", "pl", "ps", "pt", "ro", "ru",
+    "sa", "sco", "sd", "si", "sk", "sl", "sn", "so", "sq", "sr", "su", "sv", "sw", "ta", "te",
+    "tg", "th", "tk", "tl", "tr", "tt", "uk", "ur", "uz", "vi", "war", "yi", "yo", "zh",
 ];
 
 pub fn model_path() -> Option<PathBuf> {
     if let Ok(p) = std::env::var("BIA_LID_MODEL") {
         return Some(PathBuf::from(p)).filter(|p| p.is_file());
     }
-    [crate::paths::bundled().join("lid").join(FILE), crate::paths::models().join("lid").join(FILE)]
-        .into_iter()
-        .find(|p| p.is_file())
+    [
+        crate::paths::bundled().join("lid").join(FILE),
+        crate::paths::models().join("lid").join(FILE),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())
 }
 
 fn session() -> Result<&'static Mutex<Session>, String> {
@@ -73,13 +77,20 @@ pub struct Scores(pub Vec<f32>);
 
 impl Scores {
     pub fn of(&self, lang: &str) -> f32 {
-        LABELS.iter().position(|l| *l == lang).map_or(0.0, |i| self.0[i])
+        LABELS
+            .iter()
+            .position(|l| *l == lang)
+            .map_or(0.0, |i| self.0[i])
     }
 
     /// The likeliest of `cands` (codes the model does not know are skipped) and its share
     /// of their probability.
     pub fn best_of<'a>(&self, cands: impl IntoIterator<Item = &'a str>) -> Option<(String, f32)> {
-        let mut v: Vec<(&str, f32)> = cands.into_iter().filter(|c| LABELS.contains(c)).map(|c| (c, self.of(c))).collect();
+        let mut v: Vec<(&str, f32)> = cands
+            .into_iter()
+            .filter(|c| LABELS.contains(c))
+            .map(|c| (c, self.of(c)))
+            .collect();
         v.sort_by(|a, b| a.0.cmp(b.0));
         v.dedup_by(|a, b| a.0 == b.0);
         let total: f32 = v.iter().map(|x| x.1).sum();
@@ -89,10 +100,16 @@ impl Scores {
 
     /// The top `n` languages, for logs.
     pub fn top(&self, n: usize) -> Vec<(String, f32)> {
-        let mut v: Vec<(String, f32)> = LABELS.iter().map(|l| l.to_string()).zip(self.0.iter().copied()).collect();
+        let mut v: Vec<(String, f32)> = LABELS
+            .iter()
+            .map(|l| l.to_string())
+            .zip(self.0.iter().copied())
+            .collect();
         v.sort_by(|a, b| b.1.total_cmp(&a.1));
         v.truncate(n);
-        v.into_iter().map(|(l, p)| (l, (p * 100.0).round() / 100.0)).collect()
+        v.into_iter()
+            .map(|(l, p)| (l, (p * 100.0).round() / 100.0))
+            .collect()
     }
 }
 
@@ -102,9 +119,12 @@ pub fn scores(samples: &[f32]) -> Result<Scores, String> {
     }
     let s = session()?;
     let mut s = s.lock().map_err(|_| "lid lock")?;
-    let input = Tensor::from_array(([1usize, samples.len()], samples.to_vec())).map_err(|e| e.to_string())?;
+    let input = Tensor::from_array(([1usize, samples.len()], samples.to_vec()))
+        .map_err(|e| e.to_string())?;
     let out = s.run(ort::inputs![input]).map_err(|e| e.to_string())?;
-    let (_, logp) = out[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+    let (_, logp) = out[0]
+        .try_extract_tensor::<f32>()
+        .map_err(|e| e.to_string())?;
     if logp.len() != LABELS.len() {
         return Err(format!("language model gave {} classes", logp.len()));
     }
@@ -134,7 +154,10 @@ mod tests {
     /// BIA_LID_WAV=<recording> BIA_LID_EXPECT=<lang>.
     #[test]
     fn identifies_a_recording() {
-        let (Ok(wav), Ok(expect)) = (std::env::var("BIA_LID_WAV"), std::env::var("BIA_LID_EXPECT")) else {
+        let (Ok(wav), Ok(expect)) = (
+            std::env::var("BIA_LID_WAV"),
+            std::env::var("BIA_LID_EXPECT"),
+        ) else {
             eprintln!("skipped: set BIA_ONNXRUNTIME, BIA_LID_MODEL, BIA_LID_WAV, BIA_LID_EXPECT");
             return;
         };
@@ -144,7 +167,12 @@ mod tests {
         // and sherpa (whisper-tiny, which loads the same library) in the process too
         if std::env::var("BIA_SPEECH_DIR").is_ok() {
             let reg = crate::registry::current();
-            let w = crate::models::slid(&reg).unwrap().lock().unwrap().detect(&pcm).unwrap();
+            let w = crate::models::slid(&reg)
+                .unwrap()
+                .lock()
+                .unwrap()
+                .detect(&pcm)
+                .unwrap();
             eprintln!("whisper-tiny: {w}");
         }
         let s = scores(&pcm).unwrap();

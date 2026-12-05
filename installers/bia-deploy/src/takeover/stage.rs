@@ -28,24 +28,49 @@ pub fn boot_files(image: &Path, arch: &str) -> Result<BootFiles> {
     r.read_exact_at_pos(&mut esp)?;
     let fs = FileSystem::new(io::Cursor::new(esp), FsOptions::new()).context("image ESP")?;
     let read = |p: &str| -> Result<Vec<u8>> {
-        let mut f = fs.root_dir().open_file(p).with_context(|| format!("the image has no {p}"))?;
+        let mut f = fs
+            .root_dir()
+            .open_file(p)
+            .with_context(|| format!("the image has no {p}"))?;
         let mut v = vec![];
         f.read_to_end(&mut v)?;
         Ok(v)
     };
     let (shim, grub, mm) = match arch {
-        "arm64" => ("EFI/BOOT/BOOTAA64.EFI", "EFI/BOOT/grubaa64.efi", "EFI/BOOT/mmaa64.efi"),
-        _ => ("EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/grubx64.efi", "EFI/BOOT/mmx64.efi"),
+        "arm64" => (
+            "EFI/BOOT/BOOTAA64.EFI",
+            "EFI/BOOT/grubaa64.efi",
+            "EFI/BOOT/mmaa64.efi",
+        ),
+        _ => (
+            "EFI/BOOT/BOOTX64.EFI",
+            "EFI/BOOT/grubx64.efi",
+            "EFI/BOOT/mmx64.efi",
+        ),
     };
-    let rescue = read("bia-rescue/rescue.cpio.gz").context("this bia image has no rescue image, so it cannot take over")?;
+    let rescue = read("bia-rescue/rescue.cpio.gz")
+        .context("this bia image has no rescue image, so it cannot take over")?;
     let mut efi = vec![
-        (if arch == "arm64" { "shimaa64.efi" } else { "shimx64.efi" }.to_string(), read(shim)?),
+        (
+            if arch == "arm64" {
+                "shimaa64.efi"
+            } else {
+                "shimx64.efi"
+            }
+            .to_string(),
+            read(shim)?,
+        ),
         (grub.rsplit('/').next().unwrap().to_string(), read(grub)?),
     ];
     if let Ok(m) = read(mm) {
         efi.push((mm.rsplit('/').next().unwrap().to_string(), m));
     }
-    Ok(BootFiles { kernel: read("vmlinuz-lts")?, initramfs: read("initramfs-lts")?, rescue, efi })
+    Ok(BootFiles {
+        kernel: read("vmlinuz-lts")?,
+        initramfs: read("initramfs-lts")?,
+        rescue,
+        efi,
+    })
 }
 
 /// A newc (SVR4, no CRC) cpio archive, as the kernel unpacks initramfs.
@@ -56,12 +81,16 @@ pub struct Cpio {
 
 impl Cpio {
     pub fn new() -> Self {
-        Cpio { buf: vec![], ino: 1 }
+        Cpio {
+            buf: vec![],
+            ino: 1,
+        }
     }
 
     fn entry(&mut self, name: &str, mode: u32, data: &[u8]) {
         let namez = format!("{name}\0");
-        let hdr = format!(
+        let hdr =
+            format!(
             "070701{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}",
             self.ino, mode, 0, 0, 1, 0, data.len(), 0, 0, 0, 0, namez.len(), 0
         );
@@ -129,13 +158,28 @@ pub struct ImageOnDisk<'a> {
 pub fn stream_url_ok(url: &str) -> bool {
     (url.starts_with("https://") || url.starts_with("http://"))
         && url.len() < 2000
-        && url.chars().all(|c| c.is_ascii_alphanumeric() || ":/._-~%?=&+@,".contains(c))
+        && url
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || ":/._-~%?=&+@,".contains(c))
 }
 
 /// `/bia-takeover/info`, sourced by the rescue (only hex, digits, a plain path and a single-quoted URL in it).
-pub fn info(disk_ptuuid: &str, disk_size: u64, raw_size: u64, raw_sha256: &str, xz_sha256: &str, arch: &str, img: Option<ImageOnDisk>, stream: Option<&str>) -> Result<String> {
+pub fn info(
+    disk_ptuuid: &str,
+    disk_size: u64,
+    raw_size: u64,
+    raw_sha256: &str,
+    xz_sha256: &str,
+    arch: &str,
+    img: Option<ImageOnDisk>,
+    stream: Option<&str>,
+) -> Result<String> {
     let hex = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
-    if !hex(disk_ptuuid) || !hex(raw_sha256) || !hex(xz_sha256) || !matches!(arch, "x86_64" | "arm64") {
+    if !hex(disk_ptuuid)
+        || !hex(raw_sha256)
+        || !hex(xz_sha256)
+        || !matches!(arch, "x86_64" | "arm64")
+    {
         bail!("takeover info: unexpected value");
     }
     let mut s = format!(
@@ -146,10 +190,18 @@ pub fn info(disk_ptuuid: &str, disk_size: u64, raw_size: u64, raw_sha256: &str, 
     );
     if let Some(i) = img {
         let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '.' | '-' | '@');
-        if !hex(i.fs_uuid) || !i.path.starts_with('/') || !i.path.chars().all(plain) || i.path.contains("..") {
+        if !hex(i.fs_uuid)
+            || !i.path.starts_with('/')
+            || !i.path.chars().all(plain)
+            || i.path.contains("..")
+        {
             bail!("takeover info: the staging path {:?} has characters the rescue does not take; pass --staging", i.path);
         }
-        s.push_str(&format!("IMG_FS_UUID={}\nIMG_PATH={}\n", i.fs_uuid.to_ascii_lowercase(), i.path));
+        s.push_str(&format!(
+            "IMG_FS_UUID={}\nIMG_PATH={}\n",
+            i.fs_uuid.to_ascii_lowercase(),
+            i.path
+        ));
     }
     if let Some(u) = stream {
         if !stream_url_ok(u) {
@@ -168,7 +220,11 @@ pub fn info(disk_ptuuid: &str, disk_size: u64, raw_size: u64, raw_sha256: &str, 
 pub fn grub_entry(rel: &str, id: &str, image_initrd: bool) -> String {
     // Without its initrds the kernel would only panic; then start the old system again
     // (the one-shot entry is used up) instead of hanging. panic=30 covers a later failure.
-    let image = if image_initrd { format!(" newc:bia-takeover/bia.img.xz:($bia_tk){rel}/bia.img.xz") } else { String::new() };
+    let image = if image_initrd {
+        format!(" newc:bia-takeover/bia.img.xz:($bia_tk){rel}/bia.img.xz")
+    } else {
+        String::new()
+    };
     format!(
         r#"if serial --unit=0 --speed=115200; then terminal_output --append serial; fi
 search --no-floppy --set=bia_tk --file {rel}/{id}
@@ -189,7 +245,10 @@ menuentry "bia takeover" --id bia-takeover {{
 /// grub.cfg next to shim on the old ESP: boot the takeover entry right away. `image_initrd`: false when the
 /// rescue streams the image instead (too little memory to hold it).
 pub fn grub_cfg_uefi(rel: &str, id: &str, image_initrd: bool) -> String {
-    format!("set timeout=1\nset default=bia-takeover\n{}", grub_entry(rel, id, image_initrd))
+    format!(
+        "set timeout=1\nset default=bia-takeover\n{}",
+        grub_entry(rel, id, image_initrd)
+    )
 }
 
 /// Prepended to a Debian GRUB's own `EFI/debian/grub.cfg` on the old ESP: Debian's signed
@@ -205,7 +264,8 @@ pub fn grub_hook(id_on_esp: &str) -> String {
 pub fn write_file(path: &Path, data: &[u8]) -> Result<()> {
     let tmp = path.with_extension("tmp-bia");
     {
-        let mut f = std::fs::File::create(&tmp).with_context(|| format!("create {}", tmp.display()))?;
+        let mut f =
+            std::fs::File::create(&tmp).with_context(|| format!("create {}", tmp.display()))?;
         f.write_all(data)?;
         f.sync_all()?;
     }
@@ -235,9 +295,17 @@ mod tests {
         let mut seen = vec![];
         loop {
             assert_eq!(&b[i..i + 6], b"070701");
-            let field = |n: usize| usize::from_str_radix(std::str::from_utf8(&b[i + 6 + n * 8..i + 14 + n * 8]).unwrap(), 16).unwrap();
+            let field = |n: usize| {
+                usize::from_str_radix(
+                    std::str::from_utf8(&b[i + 6 + n * 8..i + 14 + n * 8]).unwrap(),
+                    16,
+                )
+                .unwrap()
+            };
             let (size, nlen) = (field(6), field(11));
-            let name = std::str::from_utf8(&b[i + 110..i + 110 + nlen - 1]).unwrap().to_string();
+            let name = std::str::from_utf8(&b[i + 110..i + 110 + nlen - 1])
+                .unwrap()
+                .to_string();
             let mut j = i + 110 + nlen;
             j = (j + 3) & !3;
             let data = b[j..j + size].to_vec();
@@ -248,7 +316,10 @@ mod tests {
             seen.push((name, data));
             i = j;
         }
-        assert_eq!(seen[1], ("bia-takeover/info".to_string(), b"DISK_SIZE=1\n".to_vec()));
+        assert_eq!(
+            seen[1],
+            ("bia-takeover/info".to_string(), b"DISK_SIZE=1\n".to_vec())
+        );
         assert_eq!(seen[2].1, b"abc");
     }
 
@@ -258,22 +329,91 @@ mod tests {
         assert!(e.contains("--file /@/bia-takeover/takeover-ab12.id"));
         assert!(e.contains("newc:bia-takeover/bia.img.xz:($bia_tk)/@/bia-takeover/bia.img.xz"));
         assert!(e.contains("rdinit=/bia-rescue/init bia.takeover=1 panic=30"));
-        assert!(e.contains("then\n    boot\n  fi") && e.contains("reboot\n}"), "never boots without its initrds");
+        assert!(
+            e.contains("then\n    boot\n  fi") && e.contains("reboot\n}"),
+            "never boots without its initrds"
+        );
         assert!(e.starts_with("set timeout=1\nset default=bia-takeover\n"));
-        let i = info("1a2b3c4d-0000-1111-2222-333344445555", 10, 5, "ab", "cd", "x86_64", None, None).unwrap();
-        assert!(i.contains("DISK_PTUUID=1a2b3c4d-0000-1111-2222-333344445555\n") && !i.contains("IMG_"));
+        let i = info(
+            "1a2b3c4d-0000-1111-2222-333344445555",
+            10,
+            5,
+            "ab",
+            "cd",
+            "x86_64",
+            None,
+            None,
+        )
+        .unwrap();
+        assert!(
+            i.contains("DISK_PTUUID=1a2b3c4d-0000-1111-2222-333344445555\n") && !i.contains("IMG_")
+        );
         assert!(info("$(rm -rf /)", 1, 1, "ab", "cd", "x86_64", None, None).is_err());
         let u = "https://github.com/zond80/bia/releases/download/v2.5.7/bia-x86_64.img.xz";
-        assert!(info("ab", 1, 1, "ab", "cd", "x86_64", None, Some(u)).unwrap().ends_with(&format!("IMG_URL='{u}'\n")));
-        assert!(info("ab", 1, 1, "ab", "cd", "x86_64", None, Some("https://x/a'; rm -rf /")).is_err());
-        assert!(info("ab", 1, 1, "ab", "cd", "x86_64", None, Some("file:///etc/passwd")).is_err());
-        let b = info("ab", 1, 1, "ab", "cd", "x86_64", Some(ImageOnDisk { fs_uuid: "0e4b-ff", path: "/bia-takeover/bia.img.xz" }), None).unwrap();
+        assert!(info("ab", 1, 1, "ab", "cd", "x86_64", None, Some(u))
+            .unwrap()
+            .ends_with(&format!("IMG_URL='{u}'\n")));
+        assert!(info(
+            "ab",
+            1,
+            1,
+            "ab",
+            "cd",
+            "x86_64",
+            None,
+            Some("https://x/a'; rm -rf /")
+        )
+        .is_err());
+        assert!(info(
+            "ab",
+            1,
+            1,
+            "ab",
+            "cd",
+            "x86_64",
+            None,
+            Some("file:///etc/passwd")
+        )
+        .is_err());
+        let b = info(
+            "ab",
+            1,
+            1,
+            "ab",
+            "cd",
+            "x86_64",
+            Some(ImageOnDisk {
+                fs_uuid: "0e4b-ff",
+                path: "/bia-takeover/bia.img.xz",
+            }),
+            None,
+        )
+        .unwrap();
         assert!(b.contains("IMG_FS_UUID=0e4b-ff\nIMG_PATH=/bia-takeover/bia.img.xz\n"));
-        assert!(info("ab", 1, 1, "ab", "cd", "x86_64", Some(ImageOnDisk { fs_uuid: "0e", path: "/a b;x" }), None).is_err());
+        assert!(info(
+            "ab",
+            1,
+            1,
+            "ab",
+            "cd",
+            "x86_64",
+            Some(ImageOnDisk {
+                fs_uuid: "0e",
+                path: "/a b;x"
+            }),
+            None
+        )
+        .is_err());
         let streamed = grub_cfg_uefi("/bia-takeover", "t.id", false);
-        assert!(!streamed.contains("newc:") && streamed.contains("seed.cpio; then"), "the streamed image is no initrd");
+        assert!(
+            !streamed.contains("newc:") && streamed.contains("seed.cpio; then"),
+            "the streamed image is no initrd"
+        );
         let bios = grub_entry("/bia-takeover", "t.id", false);
-        assert!(!bios.contains("newc:") && bios.contains("seed.cpio; then"), "{bios}");
+        assert!(
+            !bios.contains("newc:") && bios.contains("seed.cpio; then"),
+            "{bios}"
+        );
         assert!(grub_hook("t.id").contains("configfile ($bia_hook)/EFI/bia-takeover/grub.cfg"));
     }
 }

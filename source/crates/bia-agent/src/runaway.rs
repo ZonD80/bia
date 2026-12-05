@@ -59,7 +59,9 @@ impl Stream {
         self.over += 1;
         (self.over >= HOLD).then(|| {
             let tail = &self.buf[self.buf.len() - 300..];
-            String::from_utf8_lossy(tail).trim_start_matches('\u{fffd}').to_string()
+            String::from_utf8_lossy(tail)
+                .trim_start_matches('\u{fffd}')
+                .to_string()
         })
     }
 }
@@ -100,7 +102,11 @@ impl Guard {
         if self.tripped.is_some() {
             return false;
         }
-        let s = if thought { &mut self.thought } else { &mut self.text };
+        let s = if thought {
+            &mut self.thought
+        } else {
+            &mut self.text
+        };
         self.tripped = s.push(piece);
         self.tripped.is_none()
     }
@@ -116,14 +122,25 @@ impl Guard {
 pub fn fake_call(text: &str, known: &[String]) -> Option<String> {
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let line = line.trim_start_matches(['`', '*', '-', '>', ' ']);
-        for tag in ["<invoke", "<tool_call", "<function_call", "<parameter name="] {
+        for tag in [
+            "<invoke",
+            "<tool_call",
+            "<function_call",
+            "<parameter name=",
+        ] {
             if line.contains(tag) {
                 return Some(tag.trim_start_matches('<').to_string());
             }
         }
-        let name: String = line.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        let name: String = line
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
         let rest = line[name.len()..].trim_start();
-        if !name.is_empty() && (rest.starts_with('|') || rest.starts_with('(')) && known.iter().any(|k| *k == name) {
+        if !name.is_empty()
+            && (rest.starts_with('|') || rest.starts_with('('))
+            && known.iter().any(|k| *k == name)
+        {
             return Some(name);
         }
     }
@@ -144,7 +161,14 @@ pub const RETRIES: u32 = 2;
 
 /// What the model reads after its reply was cut.
 pub fn notice(tail: &str) -> String {
-    let tail: String = tail.chars().rev().take(200).collect::<Vec<_>>().into_iter().rev().collect();
+    let tail: String = tail
+        .chars()
+        .rev()
+        .take(200)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
     format!(
         "your last reply was stopped: it kept repeating itself (it ended with: {:?}). \
          Do not repeat it. Call tools only as real tool calls, never as <invoke>/<parameter> \
@@ -274,11 +298,30 @@ mod tests {
 
     #[test]
     fn calls_written_as_text() {
-        let known: Vec<String> = ["say", "discover", "bash"].iter().map(|s| s.to_string()).collect();
-        assert_eq!(fake_call("say|web|answered=[b731eaf330007,b732474b0000c]", &known).as_deref(), Some("say"));
-        assert_eq!(fake_call("I will reply.\nsay(channel=\"web\", message=\"hi\")", &known).as_deref(), Some("say"));
-        assert_eq!(fake_call("<invoke name=\"say\">", &known).as_deref(), Some("invoke"));
-        assert_eq!(fake_call("`bash(command=\"ls\")`", &known).as_deref(), Some("bash"));
+        let known: Vec<String> = ["say", "discover", "bash"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(
+            fake_call("say|web|answered=[b731eaf330007,b732474b0000c]", &known).as_deref(),
+            Some("say")
+        );
+        assert_eq!(
+            fake_call(
+                "I will reply.\nsay(channel=\"web\", message=\"hi\")",
+                &known
+            )
+            .as_deref(),
+            Some("say")
+        );
+        assert_eq!(
+            fake_call("<invoke name=\"say\">", &known).as_deref(),
+            Some("invoke")
+        );
+        assert_eq!(
+            fake_call("`bash(command=\"ls\")`", &known).as_deref(),
+            Some("bash")
+        );
         // ordinary notes stay notes
         assert!(fake_call("(no action — already closed)", &known).is_none());
         assert!(fake_call("The say tool sends messages; bash runs commands.", &known).is_none());

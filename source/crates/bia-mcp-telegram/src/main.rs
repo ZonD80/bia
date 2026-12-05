@@ -18,9 +18,7 @@ fn parse_i64(v: &serde_json::Value) -> Result<i64, String> {
         if s.is_empty() {
             return Err("empty message id".into());
         }
-        return s
-            .parse::<i64>()
-            .map_err(|_| format!("bad message id: {s}"));
+        return s.parse::<i64>().map_err(|_| format!("bad message id: {s}"));
     }
     if let Some(n) = v.as_i64() {
         return Ok(n);

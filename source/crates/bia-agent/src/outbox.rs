@@ -511,7 +511,8 @@ impl Outbox {
     /// A send that could not even be queued (its MCP did not start): wakes the model, as
     /// a failed send does.
     pub fn report_failed(&self, line: &str) {
-        self.con.writeln(&self.con.c(crate::console::RED, &format!("  {line}")));
+        self.con
+            .writeln(&self.con.c(crate::console::RED, &format!("  {line}")));
         self.con.push_inbound(notice(line));
     }
 

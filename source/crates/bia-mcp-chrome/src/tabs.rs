@@ -57,7 +57,10 @@ pub fn close_pages(dt: &DevTools, args: Value) -> Result<String, String> {
 
 /// The ids once each: numbers or numeric strings, and a lone `pageId` as in devtools' own tool.
 fn page_ids(args: &Value) -> Result<Vec<u64>, String> {
-    let v = args.get("pageIds").or_else(|| args.get("pageId")).unwrap_or(&Value::Null);
+    let v = args
+        .get("pageIds")
+        .or_else(|| args.get("pageId"))
+        .unwrap_or(&Value::Null);
     let one = [v.clone()];
     let items = v.as_array().map(Vec::as_slice).unwrap_or(&one);
     let mut ids = vec![];
@@ -81,11 +84,17 @@ pub fn opened_hint(open: usize) -> String {
     if open < 2 {
         return String::new();
     }
-    format!("\n{open} tabs are open. Close the ones not needed: chrome_list_pages, chrome_close_pages")
+    format!(
+        "\n{open} tabs are open. Close the ones not needed: chrome_list_pages, chrome_close_pages"
+    )
 }
 
 fn after_open(text: &str) -> String {
-    let others: Vec<u64> = pages(text).into_iter().filter(|p| !p.1).map(|p| p.0).collect();
+    let others: Vec<u64> = pages(text)
+        .into_iter()
+        .filter(|p| !p.1)
+        .map(|p| p.0)
+        .collect();
     note(&others, "other ")
 }
 
@@ -94,7 +103,11 @@ fn after_failure(err: &str, list: &str) -> String {
     if all.is_empty() {
         return err.to_string();
     }
-    format!("{err}\nThe new tab may still be open.\n{}{}", list.trim_end(), note(&all, ""))
+    format!(
+        "{err}\nThe new tab may still be open.\n{}{}",
+        list.trim_end(),
+        note(&all, "")
+    )
 }
 
 fn note(ids: &[u64], what: &str) -> String {
@@ -117,13 +130,16 @@ fn pages(text: &str) -> Vec<(u64, bool)> {
         if line.starts_with("## ") {
             break;
         }
-        let Some((id, rest)) = line.split_once(": ") else { continue };
+        let Some((id, rest)) = line.split_once(": ") else {
+            continue;
+        };
         let Ok(id) = id.parse::<u64>() else { continue };
         if out.iter().any(|p| p.0 == id) {
             continue;
         }
         // an isolated page's label follows the mark; a title cannot end the line (the URL does)
-        let selected = rest.ends_with(" [selected]") || rest.contains(" [selected] isolatedContext=");
+        let selected =
+            rest.ends_with(" [selected]") || rest.contains(" [selected] isolatedContext=");
         out.push((id, selected));
     }
     out
@@ -139,13 +155,19 @@ mod tests {
     fn lists_the_other_tabs() {
         assert_eq!(pages(LIST), [(1, false), (2, false), (4, true)]);
         let n = after_open(LIST);
-        assert!(n.contains("2 other tabs are still open: pageId 1, 2."), "{n}");
+        assert!(
+            n.contains("2 other tabs are still open: pageId 1, 2."),
+            "{n}"
+        );
         assert!(n.contains("chrome_close_pages"));
     }
 
     #[test]
     fn isolated_page_is_selected() {
-        assert_eq!(pages("## Pages\n3: a (https://a/) [selected] isolatedContext=t"), [(3, true)]);
+        assert_eq!(
+            pages("## Pages\n3: a (https://a/) [selected] isolatedContext=t"),
+            [(3, true)]
+        );
     }
 
     #[test]

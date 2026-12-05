@@ -2,10 +2,10 @@
 //! root a live console terminal, a root shell, a file manager, human tasks and certificate admin.
 //! Bootstrap without a client cert (public CA download, first root cert, PKCS#12 pickup).
 use crate::bus::Bus;
+use crate::tlspipe::SharedTls;
 use base64::Engine;
 use bia_pki::{CertProblem, ClientId, Pki};
 use rustls::ServerConnection;
-use crate::tlspipe::SharedTls;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
@@ -59,7 +59,11 @@ fn with_icon(page: String, rev: &str) -> String {
         &format!("<link rel=\"icon\" href=\"/icon-192.png?v={rev}\" type=\"image/png\">"),
         1,
     )
-    .replacen("href=\"/apple-touch-icon.png\"", &format!("href=\"/apple-touch-icon.png?v={rev}\""), 1)
+    .replacen(
+        "href=\"/apple-touch-icon.png\"",
+        &format!("href=\"/apple-touch-icon.png?v={rev}\""),
+        1,
+    )
 }
 
 /// The web app manifest under this bia's name (the home-screen label) and with its own icon.
@@ -82,7 +86,10 @@ fn manifest_named(name: Option<&str>, icon_rev: &str) -> String {
 }
 
 fn html_text(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 const GUI: &str = include_str!("../web/gui.html");
 const DISPLAY: &str = include_str!("../web/display.html");
@@ -228,7 +235,6 @@ fn abs_path(p: &str) -> Option<PathBuf> {
     Some(out)
 }
 
-
 fn write_bind_error(files: &Path, msg: &str) {
     let dir = files.join("state");
     let _ = std::fs::create_dir_all(&dir);
@@ -246,9 +252,12 @@ fn write_bind_error(files: &Path, msg: &str) {
 
 /// AGENTS.md with this bia's address (as the agent dialled it), version and CA fingerprint.
 fn agents_md(host: Option<&str>, port: u16, ca_sha256: &str) -> String {
-    let host = host
-        .map(str::trim)
-        .filter(|h| !h.is_empty() && h.len() <= 255 && h.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)));
+    let host = host.map(str::trim).filter(|h| {
+        !h.is_empty()
+            && h.len() <= 255
+            && h.chars()
+                .all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c))
+    });
     let address = match host {
         Some(h) => format!("https://{h}"),
         None if port == 443 => "https://<this address>".to_string(),
@@ -297,7 +306,12 @@ fn is_public(method: &str, path: &str) -> bool {
             | "/v1/bridge",
         ) => true,
         // bia-bridge builds for agents that have no certificate yet
-        ("GET", p) if p.strip_prefix("/bridge/").is_some_and(|n| crate::bridge::file(n).is_some()) => true,
+        ("GET", p)
+            if p.strip_prefix("/bridge/")
+                .is_some_and(|n| crate::bridge::file(n).is_some()) =>
+        {
+            true
+        }
         // First-time root cert only when none is active yet (see serve_bootstrap_root).
         ("POST", "/v1/pki/bootstrap/root") => true,
         ("GET", p)
@@ -307,7 +321,12 @@ fn is_public(method: &str, path: &str) -> bool {
             true
         }
         // a bia deploy app redeeming the one-time key grant of a link bia sent (bia_mcp::apps)
-        ("POST", p) if p.strip_prefix("/v1/pki/link/").is_some_and(bia_mcp::apps::valid_token) => true,
+        ("POST", p)
+            if p.strip_prefix("/v1/pki/link/")
+                .is_some_and(bia_mcp::apps::valid_token) =>
+        {
+            true
+        }
         // Certificate requests from peers without a cert: file one, then poll / collect by UUID.
         ("POST", "/v1/pki/requests") => true,
         ("GET", p) => request_route(p).is_some_and(|(_, action)| matches!(action, "" | "cert")),
@@ -359,7 +378,8 @@ impl Web {
         let ips = lan_ips();
         let _ = pki.ensure_server_sans(&ips);
         // bia's own certificate must load: it is the fallback for every address
-        pki.server_config().map_err(|e| format!("tls config: {e:#}"))?;
+        pki.server_config()
+            .map_err(|e| format!("tls config: {e:#}"))?;
 
         let (listener, port, mut warn) = match TcpListener::bind(("0.0.0.0", preferred)) {
             Ok(l) => (l, preferred, None),
@@ -459,7 +479,9 @@ impl Web {
                 std::thread::sleep(Duration::from_secs(60));
                 loop {
                     for ip in w.pki.prune_server_ips(w.port, &lan_ips()) {
-                        w.con.log(&format!("  web: {ip} left the server certificate (another bia lives there)"));
+                        w.con.log(&format!(
+                            "  web: {ip} left the server certificate (another bia lives there)"
+                        ));
                     }
                     std::thread::sleep(Duration::from_secs(6 * 3600));
                 }
@@ -517,7 +539,8 @@ impl Web {
                 url = p.url
             ),
         };
-        self.con.log(&format!("  peer {} at {}: {}", p.name, p.url, p.status));
+        self.con
+            .log(&format!("  peer {} at {}: {}", p.name, p.url, p.status));
         self.con.push_inbound(crate::bus::Inbound {
             identity: crate::bus::ID_SYSTEM.into(),
             channel: crate::bus::CH_WEB.into(),
@@ -538,7 +561,9 @@ impl Web {
     /// TLS settings for a connection from `peer` that arrived on `local`.
     fn tls_for_conn(&self, local: IpAddr, peer: IpAddr) -> Option<Arc<rustls::ServerConfig>> {
         let mut c = self.tls.lock().unwrap();
-        if c.built.is_none_or(|b| b.elapsed() > Duration::from_secs(60)) {
+        if c.built
+            .is_none_or(|b| b.elapsed() > Duration::from_secs(60))
+        {
             let wanted = self.acme_wanted();
             *c = TlsCache {
                 built: Some(Instant::now()),
@@ -546,7 +571,9 @@ impl Web {
                 have: wanted
                     .iter()
                     .filter_map(|n| match n {
-                        crate::acme::Name::Ip(i) if crate::acme::load(&self.files, n).is_some() => Some(*i),
+                        crate::acme::Name::Ip(i) if crate::acme::load(&self.files, n).is_some() => {
+                            Some(*i)
+                        }
                         _ => None,
                     })
                     .collect(),
@@ -574,13 +601,20 @@ impl Web {
             })
             .collect();
         let ip_key = ip.and_then(|i| crate::acme::load(&self.files, &crate::acme::Name::Ip(i)));
-        let pick = crate::acme::Pick { hosts, ip: ip_key, own };
+        let pick = crate::acme::Pick {
+            hosts,
+            ip: ip_key,
+            own,
+        };
         self.pki.server_config_with(Arc::new(pick)).ok()
     }
 
     /// Public addresses on this machine's interfaces.
     fn public_ips(&self) -> Vec<IpAddr> {
-        lan_ips().into_iter().filter(crate::acme::is_public).collect()
+        lan_ips()
+            .into_iter()
+            .filter(crate::acme::is_public)
+            .collect()
     }
 
     /// Every name that should have a publicly trusted certificate.
@@ -608,7 +642,10 @@ impl Web {
             }
         }
         for (n, e) in &pass.tell {
-            self.con.log(&format!("  web: no Let's Encrypt certificate for {}: {e}", n.shown()));
+            self.con.log(&format!(
+                "  web: no Let's Encrypt certificate for {}: {e}",
+                n.shown()
+            ));
             self.con.push_inbound(crate::bus::Inbound {
                 identity: crate::bus::ID_SYSTEM.into(),
                 channel: crate::bus::CH_WEB.into(),
@@ -672,11 +709,13 @@ impl Web {
                 self.http80.store(true, Ordering::SeqCst);
                 self.http_error.lock().unwrap().clear();
                 let w = self.clone();
-                let _ = std::thread::Builder::new().name("web-http".into()).spawn(move || {
-                    for stream in l.incoming().flatten() {
-                        http_redirect(stream, &w);
-                    }
-                });
+                let _ = std::thread::Builder::new()
+                    .name("web-http".into())
+                    .spawn(move || {
+                        for stream in l.incoming().flatten() {
+                            http_redirect(stream, &w);
+                        }
+                    });
                 Ok(())
             }
             Err(e) => {
@@ -749,8 +788,16 @@ impl Web {
         // root's hostnames with a working certificate first: no warning there
         let mut out: Vec<String> = crate::acme::hostnames(&self.files)
             .into_iter()
-            .filter(|h| crate::acme::load(&self.files, &crate::acme::Name::Host(h.clone())).is_some())
-            .map(|h| if self.port == 443 { format!("https://{h}") } else { format!("https://{h}:{}", self.port) })
+            .filter(|h| {
+                crate::acme::load(&self.files, &crate::acme::Name::Host(h.clone())).is_some()
+            })
+            .map(|h| {
+                if self.port == 443 {
+                    format!("https://{h}")
+                } else {
+                    format!("https://{h}:{}", self.port)
+                }
+            })
             .collect();
         out.extend(crate::listen::https_origins(self.port));
         out
@@ -868,15 +915,33 @@ impl Web {
         // ---- the web bus: anyone's live session; sign-in happens inside ----
         if req.method == "GET" && req.path == "/ws" {
             let Some(links) = crate::link::links() else {
-                respond(&mut stream, 503, "text/plain", b"the web bus is not running", None);
+                respond(
+                    &mut stream,
+                    503,
+                    "text/plain",
+                    b"the web bus is not running",
+                    None,
+                );
                 return;
             };
             if links.admit(&peer).is_err() {
-                respond(&mut stream, 429, "text/plain", b"too many connections; try later", None);
+                respond(
+                    &mut stream,
+                    429,
+                    "text/plain",
+                    b"too many connections; try later",
+                    None,
+                );
                 return;
             }
             let Some(key) = req.header("sec-websocket-key") else {
-                respond(&mut stream, 400, "text/plain", b"not a websocket request", None);
+                respond(
+                    &mut stream,
+                    400,
+                    "text/plain",
+                    b"not a websocket request",
+                    None,
+                );
                 return;
             };
             let _ = stream.write_all(ws_accept(key).as_bytes());
@@ -889,62 +954,130 @@ impl Web {
         // a page signs in with the key it keeps and gets the session cookie
         if req.method == "GET" && req.path == "/v1/auth/challenge" {
             let ca = self.ca_sha256();
-            respond_json(&mut stream, json!({"nonce": crate::session::nonce(), "ca_sha256": ca}));
+            respond_json(
+                &mut stream,
+                json!({"nonce": crate::session::nonce(), "ca_sha256": ca}),
+            );
             return;
         }
         if req.method == "POST" && req.path == "/v1/auth/signin" {
             let mut body = vec![0u8; (req.content_length() as usize).min(64 * 1024)];
             let _ = reader.read_exact(&mut body);
-            if !crate::session::same_origin(req.header("origin"), req.header("host"), "POST", false) {
+            if !crate::session::same_origin(req.header("origin"), req.header("host"), "POST", false)
+            {
                 respond(&mut stream, 403, "text/plain", b"wrong origin", None);
                 return;
             }
             let auth = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
             let nonce = auth["nonce"].as_str().unwrap_or("").to_string();
             if !crate::session::take_nonce(&nonce) {
-                respond(&mut stream, 401, "text/plain", b"unknown or used nonce: GET /v1/auth/challenge first", None);
+                respond(
+                    &mut stream,
+                    401,
+                    "text/plain",
+                    b"unknown or used nonce: GET /v1/auth/challenge first",
+                    None,
+                );
                 return;
             }
             // cookies are for browsers; another bia or bia-bridge signs each request
             match crate::link::verify_auth(&self.pki, &auth, &nonce, &[], &peer) {
-                Ok(id) if id.role == "agent" => respond(&mut stream, 403, "text/plain", b"agents sign each request (Authorization: Bia)", None),
+                Ok(id) if id.role == "agent" => respond(
+                    &mut stream,
+                    403,
+                    "text/plain",
+                    b"agents sign each request (Authorization: Bia)",
+                    None,
+                ),
                 Ok(id) => {
                     let me = json!({"identity": id.identity, "root": id.trust == "root", "serial": id.serial_hint, "not_after": id.not_after});
                     let token = crate::session::start(&id);
-                    respond(&mut stream, 200, "application/json", me.to_string().as_bytes(), Some(&crate::session::set_cookie(&token)));
+                    respond(
+                        &mut stream,
+                        200,
+                        "application/json",
+                        me.to_string().as_bytes(),
+                        Some(&crate::session::set_cookie(&token)),
+                    );
                 }
-                Err(kind) => respond(&mut stream, 401, "text/plain", format!("sign-in refused ({kind})").as_bytes(), None),
+                Err(kind) => respond(
+                    &mut stream,
+                    401,
+                    "text/plain",
+                    format!("sign-in refused ({kind})").as_bytes(),
+                    None,
+                ),
             }
             return;
         }
         if req.method == "POST" && req.path == "/v1/auth/logout" {
-            if let Some(t) = req.header("cookie").and_then(crate::session::from_cookie_header) {
+            if let Some(t) = req
+                .header("cookie")
+                .and_then(crate::session::from_cookie_header)
+            {
                 crate::session::end(t);
             }
-            respond(&mut stream, 204, "text/plain", b"", Some(&crate::session::clear_cookie()));
+            respond(
+                &mut stream,
+                204,
+                "text/plain",
+                b"",
+                Some(&crate::session::clear_cookie()),
+            );
             return;
         }
 
         // who sent this request: a signed header (scripts, bias, bia-bridge) or a session
-        let websocket = req.header("upgrade").is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
-        let (client, problem) = match req.header("authorization").filter(|h| h.starts_with("Bia ")) {
+        let websocket = req
+            .header("upgrade")
+            .is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
+        let (client, problem) = match req
+            .header("authorization")
+            .filter(|h| h.starts_with("Bia "))
+        {
             Some(h) => {
                 let now = std::time::SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map(|d| d.as_secs() as i64)
                     .unwrap_or(0);
-                match self.pki.verify_request(h, &req.method, &raw_target, &exporter, now, peer_ip) {
+                match self
+                    .pki
+                    .verify_request(h, &req.method, &raw_target, &exporter, now, peer_ip)
+                {
                     Ok(id) => (Some(id), None),
                     Err(p) => (None, Some(p)),
                 }
             }
-            None => match req.header("cookie").and_then(crate::session::from_cookie_header).and_then(crate::session::lookup) {
+            None => match req
+                .header("cookie")
+                .and_then(crate::session::from_cookie_header)
+                .and_then(crate::session::lookup)
+            {
                 Some(id) if self.pki.is_revoked(&id.serial_hint) => {
                     crate::session::end_serial(&id.serial_hint);
-                    (None, Some(bia_pki::CertProblem { kind: "revoked", identity: id.identity }))
+                    (
+                        None,
+                        Some(bia_pki::CertProblem {
+                            kind: "revoked",
+                            identity: id.identity,
+                        }),
+                    )
                 }
-                Some(id) if !crate::session::same_origin(req.header("origin"), req.header("host"), &req.method, websocket) => {
-                    (None, Some(bia_pki::CertProblem { kind: "origin", identity: id.identity }))
+                Some(id)
+                    if !crate::session::same_origin(
+                        req.header("origin"),
+                        req.header("host"),
+                        &req.method,
+                        websocket,
+                    ) =>
+                {
+                    (
+                        None,
+                        Some(bia_pki::CertProblem {
+                            kind: "origin",
+                            identity: id.identity,
+                        }),
+                    )
                 }
                 other => (other, None),
             },
@@ -983,7 +1116,11 @@ impl Web {
             // A human task link from before tasks lived in the app (/hitl/<id>) in a browser
             // without a session: the app signs in and opens it. A redirect keeps the link's
             // #enroll=… grant, which the server never sees.
-            if req.method == "GET" && req.header("accept").is_some_and(|a| a.contains("text/html")) {
+            if req.method == "GET"
+                && req
+                    .header("accept")
+                    .is_some_and(|a| a.contains("text/html"))
+            {
                 if let Some((task, extra)) = crate::hitl::split_path(&req.path) {
                     if extra.is_empty() {
                         redirect(&mut stream, &format!("/?task={task}"));
@@ -991,7 +1128,13 @@ impl Web {
                     }
                 }
             }
-            respond(&mut stream, 401, "text/plain; charset=utf-8", NO_CERT, Some("Link: </AGENTS.md>; rel=\"describedby\"; type=\"text/markdown\""));
+            respond(
+                &mut stream,
+                401,
+                "text/plain; charset=utf-8",
+                NO_CERT,
+                Some("Link: </AGENTS.md>; rel=\"describedby\"; type=\"text/markdown\""),
+            );
             return;
         };
         // root options (shell, console, screen, files, tasks, certificates) go by the
@@ -1010,7 +1153,13 @@ impl Web {
 
         // the peer link of bias before 1.9: they talk on /ws now
         if req.method == "GET" && req.path == "/ws/peer" {
-            respond(&mut stream, 410, "text/plain", b"this bia speaks the web bus protocol 2 on /ws; update to bia 1.9 or newer", None);
+            respond(
+                &mut stream,
+                410,
+                "text/plain",
+                b"this bia speaks the web bus protocol 2 on /ws; update to bia 1.9 or newer",
+                None,
+            );
             return;
         }
 
@@ -1097,7 +1246,14 @@ impl Web {
             respond(s, 200, ctype, body.as_bytes(), None)
         };
         match (req.method.as_str(), req.path.as_str()) {
-            ("GET", "/") => asset(stream, "text/html; charset=utf-8", &with_icon(titled(INDEX, self.pki.chosen_name().as_deref()), &crate::icon::rev())),
+            ("GET", "/") => asset(
+                stream,
+                "text/html; charset=utf-8",
+                &with_icon(
+                    titled(INDEX, self.pki.chosen_name().as_deref()),
+                    &crate::icon::rev(),
+                ),
+            ),
             ("GET", "/app.js") => asset(stream, "text/javascript; charset=utf-8", APP_JS),
             ("GET", "/term.js") => asset(stream, "text/javascript; charset=utf-8", TERM_JS),
             ("GET", "/emoji.js") => asset(stream, "text/javascript; charset=utf-8", EMOJI_JS),
@@ -1109,8 +1265,12 @@ impl Web {
             ("GET", "/i18n-en.js") => asset(stream, "text/javascript; charset=utf-8", I18N_EN_JS),
             ("GET", "/i18n-es.js") => asset(stream, "text/javascript; charset=utf-8", I18N_ES_JS),
             ("GET", "/i18n-ca.js") => asset(stream, "text/javascript; charset=utf-8", I18N_CA_JS),
-            ("GET", "/vendor/forge.min.js") => asset(stream, "text/javascript; charset=utf-8", FORGE_JS),
-            ("GET", "/vendor/markdown-it.min.js") => asset(stream, "text/javascript; charset=utf-8", MDIT_JS),
+            ("GET", "/vendor/forge.min.js") => {
+                asset(stream, "text/javascript; charset=utf-8", FORGE_JS)
+            }
+            ("GET", "/vendor/markdown-it.min.js") => {
+                asset(stream, "text/javascript; charset=utf-8", MDIT_JS)
+            }
             ("GET", "/app.css") => asset(stream, "text/css; charset=utf-8", APP_CSS),
             ("GET", "/icon.svg") => asset(stream, "image/svg+xml", ICON),
             // browsers that ask for it unprompted: bia's own picture when it chose one
@@ -1126,24 +1286,43 @@ impl Web {
                 };
                 let own = crate::icon::png(&p[1..]);
                 // the address carries the icon's rev (?v=…) when it matters, so never a stale copy
-                respond(stream, 200, "image/png", own.as_deref().unwrap_or(built_in), Some("Cache-Control: no-cache"))
+                respond(
+                    stream,
+                    200,
+                    "image/png",
+                    own.as_deref().unwrap_or(built_in),
+                    Some("Cache-Control: no-cache"),
+                )
             }
-            ("GET", "/manifest.webmanifest") => asset(stream, "application/manifest+json", &manifest_named(self.pki.chosen_name().as_deref(), &crate::icon::rev())),
+            ("GET", "/manifest.webmanifest") => asset(
+                stream,
+                "application/manifest+json",
+                &manifest_named(self.pki.chosen_name().as_deref(), &crate::icon::rev()),
+            ),
             ("GET", "/sw.js") => asset(stream, "text/javascript; charset=utf-8", SW_JS),
             // signed by the CA: on an address whose TLS certificate cannot be checked, the
             // list (and through its sha256s, the files) still can
             ("GET", "/v1/bridge") => {
                 let body = serde_json::to_vec_pretty(&crate::bridge::list()).unwrap_or_default();
-                let sig = self.pki.sign_der(&body).map(|s| format!("Bia-Signature: {s}")).ok();
+                let sig = self
+                    .pki
+                    .sign_der(&body)
+                    .map(|s| format!("Bia-Signature: {s}"))
+                    .ok();
                 respond(stream, 200, "application/json", &body, sig.as_deref())
             }
-            ("GET", p) if p.starts_with("/bridge/") => match crate::bridge::file(&p["/bridge/".len()..]) {
-                Some(f) => {
-                    let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    send_file(stream, &f, &name, true, req.header("range"))
+            ("GET", p) if p.starts_with("/bridge/") => {
+                match crate::bridge::file(&p["/bridge/".len()..]) {
+                    Some(f) => {
+                        let name = f
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        send_file(stream, &f, &name, true, req.header("range"))
+                    }
+                    None => respond(stream, 404, "text/plain", b"no such bridge build", None),
                 }
-                None => respond(stream, 404, "text/plain", b"no such bridge build", None),
-            },
+            }
             ("GET", "/.well-known/bia.json") => respond_json(
                 stream,
                 crate::openapi::discovery(self.port, &self.ca_sha256()),
@@ -1189,14 +1368,22 @@ impl Web {
                         "requests": "/v1/pki/requests",
                     }),
                 ),
-                Err(e) => respond(stream, 500, "text/plain; charset=utf-8", format!("{e:#}").as_bytes(), None),
+                Err(e) => respond(
+                    stream,
+                    500,
+                    "text/plain; charset=utf-8",
+                    format!("{e:#}").as_bytes(),
+                    None,
+                ),
             },
             ("GET", p) if p.starts_with("/v1/pki/requests/") => match request_route(p) {
                 Some((id, "cert")) => self.request_collect(stream, id),
                 Some((id, _)) => self.request_status(stream, id),
                 None => respond(stream, 404, "text/plain", b"not found", None),
             },
-            ("POST", p) if p.starts_with("/v1/pki/link/") => self.serve_link_key(stream, p.trim_start_matches("/v1/pki/link/"), body, req),
+            ("POST", p) if p.starts_with("/v1/pki/link/") => {
+                self.serve_link_key(stream, p.trim_start_matches("/v1/pki/link/"), body, req)
+            }
             ("GET", p) => {
                 let token = p.trim_start_matches("/v1/pki/pickup/");
                 self.serve_pickup(stream, token);
@@ -1211,7 +1398,13 @@ impl Web {
         let json_body = || serde_json::from_slice::<Value>(body).unwrap_or(json!({}));
 
         if method == "GET" && (path == "/gui" || path == "/gui/") {
-            let page = with_icon(titled(if novnc_root().is_some() { DISPLAY } else { GUI }, self.pki.chosen_name().as_deref()), &crate::icon::rev());
+            let page = with_icon(
+                titled(
+                    if novnc_root().is_some() { DISPLAY } else { GUI },
+                    self.pki.chosen_name().as_deref(),
+                ),
+                &crate::icon::rev(),
+            );
             respond(
                 stream,
                 200,
@@ -1297,15 +1490,36 @@ impl Web {
             // another key for the same identity (a browser that imported a .biaconfig or .p12
             // makes its own); the caller's certificate stays valid
             ("POST", "/v1/pki/enroll") => {
-                let csr = json_body().get("csr").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let csr = json_body()
+                    .get("csr")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 match self.pki.enroll_csr(id, &csr) {
                     Ok((pem, meta)) => {
-                        self.con.log(&format!("  web: {} enrolled another key → {}", id.identity, meta.serial));
+                        self.con.log(&format!(
+                            "  web: {} enrolled another key → {}",
+                            id.identity, meta.serial
+                        ));
                         self.key_made(&meta, "browser key", &id.serial_hint, req);
-                        respond(stream, 200, "application/x-pem-file", pem.as_bytes(),
-                            Some(&format!("X-Bia-Serial: {}\r\nX-Bia-Not-After: {}", meta.serial, meta.not_after)));
+                        respond(
+                            stream,
+                            200,
+                            "application/x-pem-file",
+                            pem.as_bytes(),
+                            Some(&format!(
+                                "X-Bia-Serial: {}\r\nX-Bia-Not-After: {}",
+                                meta.serial, meta.not_after
+                            )),
+                        );
                     }
-                    Err(e) => respond(stream, 400, "text/plain; charset=utf-8", format!("{e:#}").as_bytes(), None),
+                    Err(e) => respond(
+                        stream,
+                        400,
+                        "text/plain; charset=utf-8",
+                        format!("{e:#}").as_bytes(),
+                        None,
+                    ),
                 }
             }
             ("GET", "/v1/peers") => {
@@ -1402,8 +1616,7 @@ impl Web {
                     Ok((token, meta)) => {
                         self.con.log(&format!(
                             "  web: {} issued a cert for {identity} ({})",
-                            id.identity,
-                            meta.serial
+                            id.identity, meta.serial
                         ));
                         respond_json(
                             stream,
@@ -1430,8 +1643,19 @@ impl Web {
                 // the page asks for what this bia was reached at; the file is only ever in this answer
                 match crate::pki::make_biaconfig(&self.pki, self.port, &v) {
                     Ok(m) => {
-                        self.con.log(&format!("  web: {} made a .biaconfig for {} ({})", id.identity, m.identity, m.serial));
-                        let name = format!("{}-{}.{}", m.identity.replace(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_', "-"), m.serial.chars().take(8).collect::<String>(), bia_pki::biaconfig::EXTENSION);
+                        self.con.log(&format!(
+                            "  web: {} made a .biaconfig for {} ({})",
+                            id.identity, m.identity, m.serial
+                        ));
+                        let name = format!(
+                            "{}-{}.{}",
+                            m.identity.replace(
+                                |c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_',
+                                "-"
+                            ),
+                            m.serial.chars().take(8).collect::<String>(),
+                            bia_pki::biaconfig::EXTENSION
+                        );
                         respond_json(
                             stream,
                             json!({
@@ -1477,7 +1701,10 @@ impl Web {
                     .and_then(|x| x.as_str())
                     .unwrap_or("")
                     .to_string();
-                let bind_ip = body.get("bind_ip").and_then(|x| x.as_bool()).unwrap_or(false);
+                let bind_ip = body
+                    .get("bind_ip")
+                    .and_then(|x| x.as_bool())
+                    .unwrap_or(false);
                 match self.decide_request_bound(
                     rid,
                     action == "approve",
@@ -1532,7 +1759,11 @@ impl Web {
             ("POST", "/v1/push/remove") => {
                 let ids: Vec<String> = json_body()["ids"]
                     .as_array()
-                    .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(String::from))
+                            .collect()
+                    })
                     .unwrap_or_default();
                 match crate::push::remove(&id.identity, &ids) {
                     Ok(n) => respond_json(stream, json!({"ok": true, "removed": n})),
@@ -1558,7 +1789,13 @@ impl Web {
                         });
                         respond_json(stream, json!({"ok": true}))
                     }
-                    None => respond(stream, 400, "text/plain; charset=utf-8", b"state: granted, denied, dismissed, off, stopped or removed", None),
+                    None => respond(
+                        stream,
+                        400,
+                        "text/plain; charset=utf-8",
+                        b"state: granted, denied, dismissed, off, stopped or removed",
+                        None,
+                    ),
                 }
             }
             ("POST", "/v1/push/test") => match crate::push::test(&id.identity) {
@@ -1625,10 +1862,19 @@ impl Web {
         if self.pki.is_peer_cert(id).is_some() {
             match self.pki.peer_renew(&id.identity, csr) {
                 Ok(pem) => {
-                    self.con.log(&format!("  web: renewed the certificate of {}", id.identity));
+                    self.con.log(&format!(
+                        "  web: renewed the certificate of {}",
+                        id.identity
+                    ));
                     respond(stream, 200, "application/x-pem-file", pem.as_bytes(), None);
                 }
-                Err(e) => respond(stream, 400, "text/plain; charset=utf-8", format!("{e:#}").as_bytes(), None),
+                Err(e) => respond(
+                    stream,
+                    400,
+                    "text/plain; charset=utf-8",
+                    format!("{e:#}").as_bytes(),
+                    None,
+                ),
             }
             return;
         }
@@ -1713,34 +1959,33 @@ impl Web {
             .get("grant")
             .filter(|g| g.is_object())
             .and_then(|g| serde_json::from_value::<bia_pki::Grant>(g.clone()).ok());
-        let r =
-            match self.pki.create_request_grant(
-                &s("identity"),
-                &s("role"),
-                &s("note"),
-                peer,
-                &s("csr"),
-                grant,
-            ) {
-                Ok(x) => x,
-                Err(e) => {
-                    let code = if format!("{e}").contains("too many")
-                        || format!("{e}").contains("already has")
-                    {
-                        429
-                    } else {
-                        400
-                    };
-                    respond(
-                        stream,
-                        code,
-                        "text/plain; charset=utf-8",
-                        format!("{e:#}").as_bytes(),
-                        None,
-                    );
-                    return;
-                }
-            };
+        let r = match self.pki.create_request_grant(
+            &s("identity"),
+            &s("role"),
+            &s("note"),
+            peer,
+            &s("csr"),
+            grant,
+        ) {
+            Ok(x) => x,
+            Err(e) => {
+                let code = if format!("{e}").contains("too many")
+                    || format!("{e}").contains("already has")
+                {
+                    429
+                } else {
+                    400
+                };
+                respond(
+                    stream,
+                    code,
+                    "text/plain; charset=utf-8",
+                    format!("{e:#}").as_bytes(),
+                    None,
+                );
+                return;
+            }
+        };
         self.announce_request(&r);
         let mut out = request_json(&r);
         out["poll"] = json!(format!("/v1/pki/requests/{}", r.id));
@@ -1856,7 +2101,11 @@ impl Web {
             r.source,
             r.identity,
             r.role,
-            if mutual.is_some() { " [mutual: a bia offering its certificate for us]" } else { "" },
+            if mutual.is_some() {
+                " [mutual: a bia offering its certificate for us]"
+            } else {
+                ""
+            },
             r.short(),
             r.short()
         ));
@@ -1891,7 +2140,11 @@ impl Web {
         if !bind_ip {
             return self.decide_request(id, approve, by, reason);
         }
-        let src = self.pki.find_request(id).map_err(|e| format!("{e:#}"))?.source;
+        let src = self
+            .pki
+            .find_request(id)
+            .map_err(|e| format!("{e:#}"))?
+            .source;
         let from = bia_pki::parse_ip(&src)
             .map(bia_pki::Cidr::single)
             .map_err(|e| format!("request source {src}: {e:#}"))?;
@@ -1939,17 +2192,37 @@ impl Web {
     /// identity the link was sent to. The key was made in the browser; nothing is made here.
     fn serve_link_key(&self, stream: &mut dyn Write, token: &str, body: &[u8], req: &Req) {
         let peer = req.peer.as_str();
-        let csr = serde_json::from_slice::<Value>(body).ok().and_then(|v| v["csr"].as_str().map(str::to_string));
+        let csr = serde_json::from_slice::<Value>(body)
+            .ok()
+            .and_then(|v| v["csr"].as_str().map(str::to_string));
         let Some(csr) = csr else {
-            respond(stream, 400, "text/plain; charset=utf-8", b"send {\"csr\": \"<PEM>\"}", None);
+            respond(
+                stream,
+                400,
+                "text/plain; charset=utf-8",
+                b"send {\"csr\": \"<PEM>\"}",
+                None,
+            );
             return;
         };
         if let Err(e) = bia_pki::check_csr(&csr) {
-            respond(stream, 400, "text/plain; charset=utf-8", format!("{e:#}").as_bytes(), None);
+            respond(
+                stream,
+                400,
+                "text/plain; charset=utf-8",
+                format!("{e:#}").as_bytes(),
+                None,
+            );
             return;
         }
         let Some(g) = bia_mcp::apps::take_token(&self.files, token) else {
-            respond(stream, 404, "text/plain; charset=utf-8", b"this link's key was already used or has lapsed: ask bia for a new link", None);
+            respond(
+                stream,
+                404,
+                "text/plain; charset=utf-8",
+                b"this link's key was already used or has lapsed: ask bia for a new link",
+                None,
+            );
             return;
         };
         match self.pki.issue_csr(&g.identity, "user", &g.trust, &csr) {
@@ -1959,10 +2232,25 @@ impl Web {
                     meta.identity, g.trust, meta.serial
                 ));
                 self.key_made(&meta, "link", "", req);
-                let extra = format!("X-Bia-Identity: {}\r\nX-Bia-Serial: {}\r\nX-Bia-Not-After: {}", meta.identity, meta.serial, meta.not_after);
-                respond(stream, 200, "application/x-pem-file", pem.as_bytes(), Some(&extra));
+                let extra = format!(
+                    "X-Bia-Identity: {}\r\nX-Bia-Serial: {}\r\nX-Bia-Not-After: {}",
+                    meta.identity, meta.serial, meta.not_after
+                );
+                respond(
+                    stream,
+                    200,
+                    "application/x-pem-file",
+                    pem.as_bytes(),
+                    Some(&extra),
+                );
             }
-            Err(e) => respond(stream, 500, "text/plain; charset=utf-8", format!("{e:#}").as_bytes(), None),
+            Err(e) => respond(
+                stream,
+                500,
+                "text/plain; charset=utf-8",
+                format!("{e:#}").as_bytes(),
+                None,
+            ),
         }
     }
 
@@ -1993,17 +2281,32 @@ impl Web {
         {
             let mut t = TRIES.lock().unwrap();
             if t.1.is_some_and(|until| Instant::now() < until) {
-                respond(stream, 429, "text/plain; charset=utf-8", b"too many wrong codes; wait a minute", None);
+                respond(
+                    stream,
+                    429,
+                    "text/plain; charset=utf-8",
+                    b"too many wrong codes; wait a minute",
+                    None,
+                );
                 return;
             }
-            let code = serde_json::from_slice::<Value>(body).ok().and_then(|v| v["code"].as_str().map(str::to_string)).unwrap_or_default();
+            let code = serde_json::from_slice::<Value>(body)
+                .ok()
+                .and_then(|v| v["code"].as_str().map(str::to_string))
+                .unwrap_or_default();
             if !self.pki.check_setup_code(&code) {
                 t.0 += 1;
                 if t.0 >= 5 {
                     t.1 = Some(Instant::now() + Duration::from_secs(60 << (t.0 - 5).min(6)));
                 }
                 self.con.log("  web: a wrong root setup code was tried");
-                respond(stream, 403, "text/plain; charset=utf-8", b"that is not the setup code shown on bia's screen", None);
+                respond(
+                    stream,
+                    403,
+                    "text/plain; charset=utf-8",
+                    b"that is not the setup code shown on bia's screen",
+                    None,
+                );
                 return;
             }
             *t = (0, None);
@@ -2721,7 +3024,10 @@ impl HttpRedirect {
     pub fn new(url: &str, keep_path: bool) -> Result<HttpRedirect, String> {
         let url = url.trim();
         if url.is_empty() || url == "default" {
-            return Ok(HttpRedirect { url: String::new(), keep_path: true });
+            return Ok(HttpRedirect {
+                url: String::new(),
+                keep_path: true,
+            });
         }
         let rest = url
             .strip_prefix("https://")
@@ -2731,19 +3037,26 @@ impl HttpRedirect {
         if host.is_empty() || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
             return Err("redirect: a full URL with a host, e.g. https://example.com/".into());
         }
-        Ok(HttpRedirect { url: url.to_string(), keep_path })
+        Ok(HttpRedirect {
+            url: url.to_string(),
+            keep_path,
+        })
     }
 
     fn save(&self, files: &Path) -> Result<(), String> {
         let path = Self::file(files);
         if self.url.is_empty() {
-            return bia_mcp::statefile::remove(&path).map_err(|e| format!("{}: {e}", path.display()));
+            return bia_mcp::statefile::remove(&path)
+                .map_err(|e| format!("{}: {e}", path.display()));
         }
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
         }
-        bia_mcp::statefile::write_json(&path, &serde_json::json!({"redirect": self.url, "keep_path": self.keep_path}))
-            .map_err(|e| format!("{}: {e}", path.display()))
+        bia_mcp::statefile::write_json(
+            &path,
+            &serde_json::json!({"redirect": self.url, "keep_path": self.keep_path}),
+        )
+        .map_err(|e| format!("{}: {e}", path.display()))
     }
 
     /// The Location for a request to `host` (as the browser sent it) and `path`.
@@ -2751,10 +3064,16 @@ impl HttpRedirect {
         if self.url.is_empty() {
             let host_only = host
                 .rsplit_once(':')
-                .filter(|(h, p)| !h.is_empty() && !h.contains(']') && p.chars().all(|c| c.is_ascii_digit()))
+                .filter(|(h, p)| {
+                    !h.is_empty() && !h.contains(']') && p.chars().all(|c| c.is_ascii_digit())
+                })
                 .map(|(h, _)| h.to_string())
                 .unwrap_or_else(|| host.to_string());
-            return if https_port == 443 { format!("https://{host_only}/") } else { format!("https://{host_only}:{https_port}/") };
+            return if https_port == 443 {
+                format!("https://{host_only}/")
+            } else {
+                format!("https://{host_only}:{https_port}/")
+            };
         }
         if self.keep_path && path.starts_with('/') && path != "/" {
             return format!("{}{path}", self.url.trim_end_matches('/'));
@@ -2764,10 +3083,22 @@ impl HttpRedirect {
 
     fn describe(&self, https_port: u16) -> String {
         if self.url.is_empty() {
-            let at = if https_port == 443 { String::new() } else { format!(":{https_port}") };
+            let at = if https_port == 443 {
+                String::new()
+            } else {
+                format!(":{https_port}")
+            };
             return format!("bia's own https://<address>{at}/ (default)");
         }
-        format!("{}{}", self.url, if self.keep_path { " (keeping the path)" } else { "" })
+        format!(
+            "{}{}",
+            self.url,
+            if self.keep_path {
+                " (keeping the path)"
+            } else {
+                ""
+            }
+        )
     }
 }
 
@@ -2781,7 +3112,11 @@ fn http_redirect(mut stream: TcpStream, web: &Web) {
     if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
         return;
     }
-    let path = request_line.split_whitespace().nth(1).unwrap_or("/").to_string();
+    let path = request_line
+        .split_whitespace()
+        .nth(1)
+        .unwrap_or("/")
+        .to_string();
     let mut host = String::from("localhost");
     loop {
         let mut l = String::new();
@@ -2805,7 +3140,11 @@ fn http_redirect(mut stream: TcpStream, web: &Web) {
         }
         return;
     }
-    let loc = web.http_redirect.lock().unwrap().location(&host, &path, web.port);
+    let loc = web
+        .http_redirect
+        .lock()
+        .unwrap()
+        .location(&host, &path, web.port);
     respond(
         &mut stream,
         301,
@@ -2879,7 +3218,6 @@ fn vnc_bridge(mut browser: SharedTls, mut browser_r: BufReader<SharedTls>) {
     let _ = vnc.shutdown(std::net::Shutdown::Both);
     let _ = pump.join();
 }
-
 
 /// HTTP/1.1 chunked transfer body.
 struct Chunked<'a> {
@@ -3135,29 +3473,63 @@ fn send_file(stream: &mut dyn Write, p: &Path, name: &str, attachment: bool, ran
 /// and deletes it once logged in): root's app shows them in a popup, as the screen does in
 /// a window. A file older than two minutes is a leftover (the QRs rotate every ~20–30 s).
 const QR_BUSES: [(&str, &str, &str); 3] = [
-    ("telegram", "Telegram", "Scan it in the Telegram app of that account: Settings › Devices › Link Desktop Device."),
-    ("whatsapp", "WhatsApp", "Scan it in WhatsApp on the phone: Settings › Linked devices › Link a device."),
-    ("max", "MAX", "Scan it in the MAX app on a phone already logged in."),
+    (
+        "telegram",
+        "Telegram",
+        "Scan it in the Telegram app of that account: Settings › Devices › Link Desktop Device.",
+    ),
+    (
+        "whatsapp",
+        "WhatsApp",
+        "Scan it in WhatsApp on the phone: Settings › Linked devices › Link a device.",
+    ),
+    (
+        "max",
+        "MAX",
+        "Scan it in the MAX app on a phone already logged in.",
+    ),
 ];
 
 fn qr_http(files: &std::path::Path, path: &str, stream: &mut dyn Write) {
     let fresh = |bus: &str| {
         let p = files.join(bus).join("qr.png");
         let m = std::fs::metadata(&p).ok()?.modified().ok()?;
-        let age = std::time::SystemTime::now().duration_since(m).unwrap_or_default();
-        (age < std::time::Duration::from_secs(120)).then(|| (p, m.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)))
+        let age = std::time::SystemTime::now()
+            .duration_since(m)
+            .unwrap_or_default();
+        (age < std::time::Duration::from_secs(120)).then(|| {
+            (
+                p,
+                m.duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0),
+            )
+        })
     };
     if path == "/v1/qr" {
         let list: Vec<Value> = QR_BUSES
             .iter()
-            .filter_map(|(bus, title, hint)| fresh(bus).map(|(_, v)| json!({"bus": bus, "title": title, "hint": hint, "v": v})))
+            .filter_map(|(bus, title, hint)| {
+                fresh(bus).map(|(_, v)| json!({"bus": bus, "title": title, "hint": hint, "v": v}))
+            })
             .collect();
         return respond_json(stream, json!({ "qr": list }));
     }
     let bus = path.trim_start_matches("/v1/qr/").trim_end_matches(".png");
-    match QR_BUSES.iter().find(|(b, _, _)| *b == bus).and_then(|(b, _, _)| fresh(b)).and_then(|(p, _)| std::fs::read(p).ok()) {
+    match QR_BUSES
+        .iter()
+        .find(|(b, _, _)| *b == bus)
+        .and_then(|(b, _, _)| fresh(b))
+        .and_then(|(p, _)| std::fs::read(p).ok())
+    {
         Some(png) => respond(stream, 200, "image/png", &png, None),
-        None => respond(stream, 404, "text/plain; charset=utf-8", b"no QR is shown", None),
+        None => respond(
+            stream,
+            404,
+            "text/plain; charset=utf-8",
+            b"no QR is shown",
+            None,
+        ),
     }
 }
 
@@ -3395,14 +3767,25 @@ mod qr_tests {
         let old = dir.join("whatsapp/qr.png");
         std::fs::write(&old, b"old").unwrap();
         let past = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
-        std::fs::File::options().write(true).open(&old).unwrap().set_modified(past).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(past)
+            .unwrap();
         let mut out = Vec::new();
         qr_http(&dir, "/v1/qr", &mut out);
         let text = String::from_utf8_lossy(&out);
-        assert!(text.contains("\"bus\":\"telegram\"") && !text.contains("whatsapp"), "a leftover QR is not shown: {text}");
+        assert!(
+            text.contains("\"bus\":\"telegram\"") && !text.contains("whatsapp"),
+            "a leftover QR is not shown: {text}"
+        );
         let mut png = Vec::new();
         qr_http(&dir, "/v1/qr/telegram.png", &mut png);
-        assert!(String::from_utf8_lossy(&png).starts_with("HTTP/1.1 200") && png.ends_with(b"\x89PNG fake"));
+        assert!(
+            String::from_utf8_lossy(&png).starts_with("HTTP/1.1 200")
+                && png.ends_with(b"\x89PNG fake")
+        );
         let mut gone = Vec::new();
         qr_http(&dir, "/v1/qr/whatsapp.png", &mut gone);
         assert!(String::from_utf8_lossy(&gone).starts_with("HTTP/1.1 404"));
@@ -3417,10 +3800,15 @@ mod title_tests {
     #[test]
     fn pages_and_manifest_carry_the_name() {
         assert!(titled(INDEX, Some("Fred")).contains("<title>Fred · bia</title>"));
-        assert!(titled(DISPLAY, Some("<Ann>")).contains("<title>&lt;Ann&gt; · bia · display</title>"));
+        assert!(
+            titled(DISPLAY, Some("<Ann>")).contains("<title>&lt;Ann&gt; · bia · display</title>")
+        );
         assert_eq!(titled(INDEX, None), INDEX);
         let m: Value = serde_json::from_str(&manifest_named(Some("Фред"), "")).unwrap();
-        assert_eq!((m["name"].as_str(), m["short_name"].as_str()), (Some("Фред · bia"), Some("Фред")));
+        assert_eq!(
+            (m["name"].as_str(), m["short_name"].as_str()),
+            (Some("Фред · bia"), Some("Фред"))
+        );
         assert_eq!(m["start_url"], "/");
         assert_eq!(manifest_named(None, ""), MANIFEST);
         // its own icon: both sizes at addresses that change with the picture, the name kept
@@ -3430,7 +3818,10 @@ mod title_tests {
         assert_eq!(m["icons"][1]["src"], "/icon-512.png?v=abc123");
         assert_eq!(m["icons"].as_array().unwrap().len(), 2);
         let page = with_icon(INDEX.to_string(), "abc123");
-        assert!(page.contains(r#"<link rel="icon" href="/icon-192.png?v=abc123" type="image/png">"#) && !page.contains("/icon.svg"));
+        assert!(
+            page.contains(r#"<link rel="icon" href="/icon-192.png?v=abc123" type="image/png">"#)
+                && !page.contains("/icon.svg")
+        );
         assert!(page.contains(r#"href="/apple-touch-icon.png?v=abc123""#));
         assert_eq!(with_icon(INDEX.to_string(), ""), INDEX);
     }
@@ -3444,7 +3835,10 @@ mod agents_md_tests {
     fn agents_find_their_page_without_a_certificate() {
         assert!(is_public("GET", "/AGENTS.md") && is_public("GET", "/agents.md"));
         let t = agents_md(Some("bia.example.org:8443"), 8443, "ab12");
-        assert!(t.contains("bia-bridge connect https://bia.example.org:8443 --identity"), "{t}");
+        assert!(
+            t.contains("bia-bridge connect https://bia.example.org:8443 --identity"),
+            "{t}"
+        );
         assert!(t.contains("`ab12`") && t.contains(env!("CARGO_PKG_VERSION")));
         assert!(!t.contains("{{"), "every placeholder filled");
         // only bia-bridge: no raw protocol for agents to hand-roll
@@ -3465,14 +3859,23 @@ mod http_redirect_tests {
     fn default_goes_to_bias_own_https_address() {
         let r = HttpRedirect::default();
         assert_eq!(r.location("10.0.0.5", "/x", 443), "https://10.0.0.5/");
-        assert_eq!(r.location("10.0.0.5:80", "/", 8443), "https://10.0.0.5:8443/");
-        assert_eq!(r.location("[fd00::5]", "/", 8443), "https://[fd00::5]:8443/");
+        assert_eq!(
+            r.location("10.0.0.5:80", "/", 8443),
+            "https://10.0.0.5:8443/"
+        );
+        assert_eq!(
+            r.location("[fd00::5]", "/", 8443),
+            "https://[fd00::5]:8443/"
+        );
     }
 
     #[test]
     fn another_url_with_or_without_the_path() {
         let r = HttpRedirect::new("https://example.com/", true).unwrap();
-        assert_eq!(r.location("10.0.0.5", "/blog?a=1", 8443), "https://example.com/blog?a=1");
+        assert_eq!(
+            r.location("10.0.0.5", "/blog?a=1", 8443),
+            "https://example.com/blog?a=1"
+        );
         assert_eq!(r.location("10.0.0.5", "/", 8443), "https://example.com/");
         let r = HttpRedirect::new("http://127.0.0.1:3000/app", false).unwrap();
         assert_eq!(r.location("h", "/blog", 443), "http://127.0.0.1:3000/app");
@@ -3483,7 +3886,13 @@ mod http_redirect_tests {
         assert!(HttpRedirect::new("example.com", true).is_err());
         assert!(HttpRedirect::new("https:///x", true).is_err());
         assert!(HttpRedirect::new("https://a b/", true).is_err());
-        assert_eq!(HttpRedirect::new("", false).unwrap(), HttpRedirect { url: String::new(), keep_path: true });
+        assert_eq!(
+            HttpRedirect::new("", false).unwrap(),
+            HttpRedirect {
+                url: String::new(),
+                keep_path: true
+            }
+        );
         assert_eq!(HttpRedirect::new("default", false).unwrap().url, "");
     }
 

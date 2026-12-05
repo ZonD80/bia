@@ -57,7 +57,9 @@ pub fn update_cfg(p: Platform, f: impl FnOnce(&mut Cfg)) {
 }
 
 fn bans_path(p: Platform) -> PathBuf {
-    files_dir().join("state").join(format!("{}-bans.json", p.name()))
+    files_dir()
+        .join("state")
+        .join(format!("{}-bans.json", p.name()))
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -75,9 +77,14 @@ pub fn bans(p: Platform) -> BTreeSet<String> {
 /// Ban or unban; true when it changed.
 pub fn set_ban(p: Platform, chat: &str, on: bool) -> Result<bool, String> {
     let mut chats = bans(p);
-    let changed = if on { chats.insert(chat.to_string()) } else { chats.remove(chat) };
+    let changed = if on {
+        chats.insert(chat.to_string())
+    } else {
+        chats.remove(chat)
+    };
     if changed {
-        bia_mcp::statefile::write_json(&bans_path(p), &BanFile { chats }).map_err(|e| e.to_string())?;
+        bia_mcp::statefile::write_json(&bans_path(p), &BanFile { chats })
+            .map_err(|e| e.to_string())?;
     }
     Ok(changed)
 }
@@ -92,7 +99,13 @@ pub fn now_secs() -> i64 {
 /// File-name safe version of a chat id.
 pub fn safe_name(key: &str) -> String {
     key.chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect()
 }
 
@@ -109,7 +122,12 @@ pub fn stamp() -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let mo = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + u64::from(mo <= 2);
-    format!("{y:04}{mo:02}{d:02}-{:02}{:02}{:02}", tod / 3600, (tod % 3600) / 60, tod % 60)
+    format!(
+        "{y:04}{mo:02}{d:02}-{:02}{:02}{:02}",
+        tod / 3600,
+        (tod % 3600) / 60,
+        tod % 60
+    )
 }
 
 #[cfg(test)]

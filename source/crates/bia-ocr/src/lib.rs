@@ -53,7 +53,11 @@ pub fn chrome_locales() -> Vec<String> {
     if let Some(list) = read_json(&Path::new(CHROME_PROFILE).join("Default/Preferences"))
         .and_then(|v| v["intl"]["accept_languages"].as_str().map(str::to_string))
     {
-        out.extend(list.split(',').map(|l| l.trim().to_string()).filter(|l| !l.is_empty()));
+        out.extend(
+            list.split(',')
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty()),
+        );
     }
     out
 }
@@ -78,9 +82,10 @@ pub fn script(locale: &str) -> Option<&'static str> {
         "el" => "el",
         "ta" => "ta",
         "te" => "te",
-        "af" | "az" | "bs" | "ca" | "cs" | "cy" | "da" | "de" | "es" | "et" | "eu" | "fi" | "fil" | "fr" | "ga" | "gl"
-        | "hr" | "hu" | "id" | "is" | "it" | "lt" | "lv" | "ms" | "mt" | "nl" | "no" | "nb" | "nn" | "pl" | "pt" | "ro"
-        | "sk" | "sl" | "sq" | "sr" | "sv" | "sw" | "tl" | "tr" | "uz" | "vi" | "zu" | "la" | "oc" => "latin",
+        "af" | "az" | "bs" | "ca" | "cs" | "cy" | "da" | "de" | "es" | "et" | "eu" | "fi"
+        | "fil" | "fr" | "ga" | "gl" | "hr" | "hu" | "id" | "is" | "it" | "lt" | "lv" | "ms"
+        | "mt" | "nl" | "no" | "nb" | "nn" | "pl" | "pt" | "ro" | "sk" | "sl" | "sq" | "sr"
+        | "sv" | "sw" | "tl" | "tr" | "uz" | "vi" | "zu" | "la" | "oc" => "latin",
         _ => return None,
     })
 }
@@ -94,7 +99,10 @@ pub fn scripts_for(locales: &[String]) -> Vec<&'static str> {
             out.push(s);
         }
     }
-    if !out.iter().any(|s| ["en", "latin", "eslav", "ch"].contains(s)) {
+    if !out
+        .iter()
+        .any(|s| ["en", "latin", "eslav", "ch"].contains(s))
+    {
         out.truncate(2);
         out.push("en");
     }
@@ -105,7 +113,12 @@ pub fn scripts_for(locales: &[String]) -> Vec<&'static str> {
 /// `scripts` (their models must be in place: `ensure`). Lines top to bottom.
 pub fn read(png: &Path, area: Option<Rect>, scripts: &[&str]) -> Result<Vec<Line>, String> {
     let img = engine::Rgb::decode(png)?;
-    let area = area.unwrap_or(Rect { x: 0, y: 0, w: img.w, h: img.h });
+    let area = area.unwrap_or(Rect {
+        x: 0,
+        y: 0,
+        w: img.w,
+        h: img.h,
+    });
     engine::read(&img, area, scripts)
 }
 
@@ -115,7 +128,11 @@ pub fn read(png: &Path, area: Option<Rect>, scripts: &[&str]) -> Result<Vec<Line
 pub fn words(png: &Path, area: Option<Rect>) -> Result<String, String> {
     let (scripts, note) = ensure(&scripts_for(&chrome_locales()))?;
     let lines = read(png, area, &scripts)?;
-    let mut out = if lines.is_empty() { "(no text found)".to_string() } else { describe(&lines) };
+    let mut out = if lines.is_empty() {
+        "(no text found)".to_string()
+    } else {
+        describe(&lines)
+    };
     if let Some(n) = note {
         out += &format!("\n({n})");
     }
@@ -128,15 +145,27 @@ pub fn describe(lines: &[Line]) -> String {
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut last: Option<&Word> = None;
     for l in lines {
-        let words = l.words.iter().map(|w| format!("{} ({},{})", w.text, w.x, w.y)).collect::<Vec<_>>().join("  ");
+        let words = l
+            .words
+            .iter()
+            .map(|w| format!("{} ({},{})", w.text, w.x, w.y))
+            .collect::<Vec<_>>()
+            .join("  ");
         let first = &l.words[0];
         match (rows.last_mut(), last) {
-            (Some(row), Some(p)) if (first.y - p.y).abs() < p.h.min(first.h) / 2 && first.x > p.x => row.push(words),
+            (Some(row), Some(p))
+                if (first.y - p.y).abs() < p.h.min(first.h) / 2 && first.x > p.x =>
+            {
+                row.push(words)
+            }
             _ => rows.push(vec![words]),
         }
         last = l.words.last();
     }
-    rows.iter().map(|r| r.join("   ")).collect::<Vec<_>>().join("\n")
+    rows.iter()
+        .map(|r| r.join("   "))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Where `label` (one or more words) is written: (line, center x, center y) of each
@@ -168,7 +197,9 @@ pub fn find(lines: &[Line], label: &str) -> Vec<(usize, i32, i32)> {
 
 fn norm(s: &str) -> String {
     s.chars()
-        .filter(|c| !c.is_whitespace() && !matches!(c, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}'))
+        .filter(|c| {
+            !c.is_whitespace() && !matches!(c, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}')
+        })
         .flat_map(char::to_lowercase)
         .collect()
 }
@@ -179,7 +210,16 @@ mod tests {
 
     fn line(words: &[(&str, i32, i32, i32)]) -> Line {
         Line {
-            words: words.iter().map(|&(t, x, y, w)| Word { text: t.into(), x, y, w, h: 14 }).collect(),
+            words: words
+                .iter()
+                .map(|&(t, x, y, w)| Word {
+                    text: t.into(),
+                    x,
+                    y,
+                    w,
+                    h: 14,
+                })
+                .collect(),
             score: 1.0,
         }
     }
@@ -201,12 +241,21 @@ mod tests {
 
     #[test]
     fn labels_are_found_across_words() {
-        let lines = [line(&[("Upload", 40, 20, 50), ("2", 70, 20, 8)]), line(&[("Laai", 200, 60, 30), ("op", 230, 60, 16)])];
+        let lines = [
+            line(&[("Upload", 40, 20, 50), ("2", 70, 20, 8)]),
+            line(&[("Laai", 200, 60, 30), ("op", 230, 60, 16)]),
+        ];
         assert_eq!(find(&lines, "upload"), [(0, 40, 20)]);
         assert_eq!(find(&lines, "Laai op"), [(1, 211, 60)]);
         assert_eq!(norm("ອັບ\u{200b}ໂຫຼດ"), norm("ອັບໂຫຼດ"));
-        assert_eq!(describe(&lines), "Upload (40,20)  2 (70,20)\nLaai (200,60)  op (230,60)");
-        let buttons = [line(&[("Cancel", 600, 258, 50)]), line(&[("Upload", 690, 259, 50)])];
+        assert_eq!(
+            describe(&lines),
+            "Upload (40,20)  2 (70,20)\nLaai (200,60)  op (230,60)"
+        );
+        let buttons = [
+            line(&[("Cancel", 600, 258, 50)]),
+            line(&[("Upload", 690, 259, 50)]),
+        ];
         assert_eq!(describe(&buttons), "Cancel (600,258)   Upload (690,259)");
     }
 }

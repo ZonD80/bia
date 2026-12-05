@@ -98,7 +98,13 @@ pub fn generate_password() -> Result<String> {
 fn derive(password: &str, salt: &[u8], iterations: u32) -> aead::LessSafeKey {
     let mut key = [0u8; 32];
     let n = NonZeroU32::new(iterations).unwrap_or(NonZeroU32::MIN);
-    pbkdf2::derive(pbkdf2::PBKDF2_HMAC_SHA256, n, salt, password.as_bytes(), &mut key);
+    pbkdf2::derive(
+        pbkdf2::PBKDF2_HMAC_SHA256,
+        n,
+        salt,
+        password.as_bytes(),
+        &mut key,
+    );
     let unbound = aead::UnboundKey::new(&aead::AES_256_GCM, &key).expect("a 32-byte key");
     aead::LessSafeKey::new(unbound)
 }
@@ -109,17 +115,37 @@ pub fn details(c: &BiaConfig) -> Result<Details> {
         bail!("this .biaconfig names no address");
     }
     // an address becomes a URL in the apps: nothing here may change where that URL goes
-    if let Some(bad) = c.addresses.iter().find(|a| a.chars().any(|ch| ch.is_whitespace() && !a.trim().is_empty() || "/\\@?#%".contains(ch))) {
+    if let Some(bad) = c.addresses.iter().find(|a| {
+        a.chars()
+            .any(|ch| ch.is_whitespace() && !a.trim().is_empty() || "/\\@?#%".contains(ch))
+    }) {
         bail!("this .biaconfig has a bad address: {bad:?}");
     }
-    let ca_ders = crate::pem_to_cert_ders(&c.ca).context("this .biaconfig's certificate authority")?;
-    let ca = ca_ders.first().ok_or_else(|| anyhow!("this .biaconfig has no certificate authority"))?;
-    x509_parser::parse_x509_certificate(ca.as_ref()).map_err(|_| anyhow!("this .biaconfig's certificate authority cannot be read"))?;
+    let ca_ders =
+        crate::pem_to_cert_ders(&c.ca).context("this .biaconfig's certificate authority")?;
+    let ca = ca_ders
+        .first()
+        .ok_or_else(|| anyhow!("this .biaconfig has no certificate authority"))?;
+    x509_parser::parse_x509_certificate(ca.as_ref())
+        .map_err(|_| anyhow!("this .biaconfig's certificate authority cannot be read"))?;
     let (_, certs) = p12::parse(&c.p12, P12_PASSWORD).context("this .biaconfig's certificate")?;
-    let leaf = certs.first().ok_or_else(|| anyhow!("this .biaconfig has no certificate"))?;
-    let (_, cert) = x509_parser::parse_x509_certificate(leaf).map_err(|_| anyhow!("this .biaconfig's certificate cannot be read"))?;
-    let identity = cert.subject().iter_common_name().next().and_then(|n| n.as_str().ok()).map(crate::identity_from_cn).unwrap_or_default();
-    Ok(Details { identity, serial: cert.raw_serial_as_string().replace(':', ""), not_after: cert.validity().not_after.timestamp() })
+    let leaf = certs
+        .first()
+        .ok_or_else(|| anyhow!("this .biaconfig has no certificate"))?;
+    let (_, cert) = x509_parser::parse_x509_certificate(leaf)
+        .map_err(|_| anyhow!("this .biaconfig's certificate cannot be read"))?;
+    let identity = cert
+        .subject()
+        .iter_common_name()
+        .next()
+        .and_then(|n| n.as_str().ok())
+        .map(crate::identity_from_cn)
+        .unwrap_or_default();
+    Ok(Details {
+        identity,
+        serial: cert.raw_serial_as_string().replace(':', ""),
+        not_after: cert.validity().not_after.timestamp(),
+    })
 }
 
 /// The file for `config`, encrypted with `password`.
@@ -133,8 +159,12 @@ pub fn seal(config: &BiaConfig, password: &str) -> Result<Vec<u8>> {
     rng.fill(&mut salt).map_err(|_| anyhow!("no randomness"))?;
     rng.fill(&mut nonce).map_err(|_| anyhow!("no randomness"))?;
     let key = derive(password, &salt, ITERATIONS);
-    key.seal_in_place_append_tag(aead::Nonce::assume_unique_for_key(nonce), aead::Aad::from(FORMAT), &mut plain)
-        .map_err(|_| anyhow!("could not encrypt"))?;
+    key.seal_in_place_append_tag(
+        aead::Nonce::assume_unique_for_key(nonce),
+        aead::Aad::from(FORMAT),
+        &mut plain,
+    )
+    .map_err(|_| anyhow!("could not encrypt"))?;
     let envelope = json!({
         "v": VERSION, "fmt": FORMAT, "alg": ALG, "kdf": KDF, "iter": ITERATIONS,
         "salt": STANDARD.encode(salt), "nonce": STANDARD.encode(nonce), "data": STANDARD.encode(&plain),
@@ -144,8 +174,14 @@ pub fn seal(config: &BiaConfig, password: &str) -> Result<Vec<u8>> {
 
 /// The file for a key kept in a folder as `bia-root.p12` and `ca.crt`, how the deploy tools keep
 /// them. Whoever opens it holds that same certificate.
-pub fn seal_folder(dir: &std::path::Path, address: &str, name: &str, password: &str) -> Result<Vec<u8>> {
-    let read = |f: &str| std::fs::read(dir.join(f)).with_context(|| format!("{}", dir.join(f).display()));
+pub fn seal_folder(
+    dir: &std::path::Path,
+    address: &str,
+    name: &str,
+    password: &str,
+) -> Result<Vec<u8>> {
+    let read =
+        |f: &str| std::fs::read(dir.join(f)).with_context(|| format!("{}", dir.join(f).display()));
     let config = BiaConfig {
         name: name.to_string(),
         addresses: vec![address.to_string()],
@@ -157,7 +193,16 @@ pub fn seal_folder(dir: &std::path::Path, address: &str, name: &str, password: &
 
 /// A file name for what reaches `address`, safe on every system.
 pub fn file_name(address: &str) -> String {
-    let safe: String = address.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '-' }).collect();
+    let safe: String = address
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
     format!("bia-{safe}.{EXTENSION}")
 }
 
@@ -170,7 +215,8 @@ pub fn open(bytes: &[u8], password: &str) -> Result<BiaConfig> {
     if bytes.len() > MAX_FILE {
         bail!("this is too big to be a .biaconfig");
     }
-    let v: Value = serde_json::from_slice(bytes).map_err(|_| anyhow!("this is not a .biaconfig file"))?;
+    let v: Value =
+        serde_json::from_slice(bytes).map_err(|_| anyhow!("this is not a .biaconfig file"))?;
     if v["fmt"] != FORMAT {
         bail!("this is not a .biaconfig file");
     }
@@ -181,18 +227,30 @@ pub fn open(bytes: &[u8], password: &str) -> Result<BiaConfig> {
     if !(MIN_ITERATIONS..=MAX_ITERATIONS).contains(&iterations) {
         bail!("this .biaconfig is damaged");
     }
-    let field = |k: &str| v[k].as_str().and_then(|s| STANDARD.decode(s).ok()).ok_or_else(|| anyhow!("this .biaconfig is damaged"));
+    let field = |k: &str| {
+        v[k].as_str()
+            .and_then(|s| STANDARD.decode(s).ok())
+            .ok_or_else(|| anyhow!("this .biaconfig is damaged"))
+    };
     let (salt, nonce, mut data) = (field("salt")?, field("nonce")?, field("data")?);
-    let nonce: [u8; aead::NONCE_LEN] = nonce.try_into().map_err(|_| anyhow!("this .biaconfig is damaged"))?;
+    let nonce: [u8; aead::NONCE_LEN] = nonce
+        .try_into()
+        .map_err(|_| anyhow!("this .biaconfig is damaged"))?;
     let key = derive(password, &salt, iterations as u32);
     let plain = key
-        .open_in_place(aead::Nonce::assume_unique_for_key(nonce), aead::Aad::from(FORMAT), &mut data)
+        .open_in_place(
+            aead::Nonce::assume_unique_for_key(nonce),
+            aead::Aad::from(FORMAT),
+            &mut data,
+        )
         .map_err(|_| anyhow!("wrong password, or the file is damaged"))?;
-    let inner: Value = serde_json::from_slice(plain).map_err(|_| anyhow!("this .biaconfig is damaged"))?;
+    let inner: Value =
+        serde_json::from_slice(plain).map_err(|_| anyhow!("this .biaconfig is damaged"))?;
     if inner["kind"] != "bia" {
         bail!("this .biaconfig was made by a newer bia: update this app");
     }
-    let config: BiaConfig = serde_json::from_value(inner["bia"].clone()).map_err(|_| anyhow!("this .biaconfig is damaged"))?;
+    let config: BiaConfig = serde_json::from_value(inner["bia"].clone())
+        .map_err(|_| anyhow!("this .biaconfig is damaged"))?;
     details(&config)?;
     Ok(config)
 }
@@ -204,13 +262,22 @@ mod tests {
 
     fn sample() -> BiaConfig {
         crate::install_crypto_provider();
-        let dir = std::env::temp_dir().join(format!("bia-config-{}-{:?}", std::process::id(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!(
+            "bia-config-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         let pki = Pki::load_or_create(&dir).unwrap();
         let (p12, _) = pki.issue("root", "user", "root").unwrap();
         let ca = pki.ca_pem().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
-        BiaConfig { name: "Fred".into(), addresses: vec!["bia.example.com:8443".into(), "10.0.0.5".into()], ca, p12 }
+        BiaConfig {
+            name: "Fred".into(),
+            addresses: vec!["bia.example.com:8443".into(), "10.0.0.5".into()],
+            ca,
+            p12,
+        }
     }
 
     #[test]
@@ -220,8 +287,16 @@ mod tests {
         assert!(is_biaconfig(&file));
         assert_eq!(open(&file, "correct horse battery").unwrap(), c);
         let text = String::from_utf8(file.clone()).unwrap();
-        for hidden in ["bia.example.com", "Fred", "BEGIN CERTIFICATE", &STANDARD.encode(&c.p12)[..40]] {
-            assert!(!text.contains(hidden), "{hidden} is readable without the password");
+        for hidden in [
+            "bia.example.com",
+            "Fred",
+            "BEGIN CERTIFICATE",
+            &STANDARD.encode(&c.p12)[..40],
+        ] {
+            assert!(
+                !text.contains(hidden),
+                "{hidden} is readable without the password"
+            );
         }
         let d = details(&c).unwrap();
         assert_eq!(d.identity, "root");
@@ -232,7 +307,10 @@ mod tests {
     fn the_wrong_password_and_a_changed_file_are_refused() {
         let c = sample();
         let file = seal(&c, "correct horse battery").unwrap();
-        assert!(open(&file, "wrong horse battery").unwrap_err().to_string().contains("wrong password"));
+        assert!(open(&file, "wrong horse battery")
+            .unwrap_err()
+            .to_string()
+            .contains("wrong password"));
         let mut v: Value = serde_json::from_slice(&file).unwrap();
         let mut data = STANDARD.decode(v["data"].as_str().unwrap()).unwrap();
         data[10] ^= 1;
@@ -245,7 +323,10 @@ mod tests {
     fn a_weak_password_cannot_make_one_and_there_is_no_default() {
         let c = sample();
         for weak in ["", "short", "123456789"] {
-            assert!(seal(&c, weak).unwrap_err().to_string().contains("at least"), "{weak:?}");
+            assert!(
+                seal(&c, weak).unwrap_err().to_string().contains("at least"),
+                "{weak:?}"
+            );
         }
     }
 
@@ -261,9 +342,18 @@ mod tests {
         }
         let mut v: Value = serde_json::from_slice(&file).unwrap();
         v["v"] = json!(2);
-        assert!(open(&serde_json::to_vec(&v).unwrap(), "x").unwrap_err().to_string().contains("newer"));
-        assert!(open(b"not json", "x").unwrap_err().to_string().contains("not a .biaconfig"));
-        assert!(open(br#"{"fmt":"hopperconf"}"#, "x").unwrap_err().to_string().contains("not a .biaconfig"));
+        assert!(open(&serde_json::to_vec(&v).unwrap(), "x")
+            .unwrap_err()
+            .to_string()
+            .contains("newer"));
+        assert!(open(b"not json", "x")
+            .unwrap_err()
+            .to_string()
+            .contains("not a .biaconfig"));
+        assert!(open(br#"{"fmt":"hopperconf"}"#, "x")
+            .unwrap_err()
+            .to_string()
+            .contains("not a .biaconfig"));
         assert!(!is_biaconfig(b"{}"));
     }
 
@@ -271,11 +361,26 @@ mod tests {
     fn it_will_not_wrap_something_that_would_not_work() {
         let mut c = sample();
         c.addresses = vec![" ".into()];
-        assert!(seal(&c, "correct horse battery").unwrap_err().to_string().contains("no address"));
-        for bad in ["evil.example/path", "user@evil.example", "a.example?x", "a b.example", "a.example#x"] {
+        assert!(seal(&c, "correct horse battery")
+            .unwrap_err()
+            .to_string()
+            .contains("no address"));
+        for bad in [
+            "evil.example/path",
+            "user@evil.example",
+            "a.example?x",
+            "a b.example",
+            "a.example#x",
+        ] {
             let mut c = sample();
             c.addresses = vec![bad.into()];
-            assert!(seal(&c, "correct horse battery").unwrap_err().to_string().contains("bad address"), "{bad}");
+            assert!(
+                seal(&c, "correct horse battery")
+                    .unwrap_err()
+                    .to_string()
+                    .contains("bad address"),
+                "{bad}"
+            );
         }
         let mut c = sample();
         c.p12 = b"nonsense".to_vec();
@@ -292,11 +397,18 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("ca.crt"), &c.ca).unwrap();
         std::fs::write(dir.join("bia-root.p12"), &c.p12).unwrap();
-        let file = seal_folder(&dir, "[2001:db8::1]:8443", "Fred", "correct horse battery").unwrap();
+        let file =
+            seal_folder(&dir, "[2001:db8::1]:8443", "Fred", "correct horse battery").unwrap();
         let back = open(&file, "correct horse battery").unwrap();
-        assert_eq!((back.p12, back.ca, back.name), (c.p12, c.ca, "Fred".to_string()));
+        assert_eq!(
+            (back.p12, back.ca, back.name),
+            (c.p12, c.ca, "Fred".to_string())
+        );
         assert_eq!(back.addresses, vec!["[2001:db8::1]:8443".to_string()]);
-        assert_eq!(file_name("[2001:db8::1]:8443"), "bia--2001-db8--1--8443.biaconfig");
+        assert_eq!(
+            file_name("[2001:db8::1]:8443"),
+            "bia--2001-db8--1--8443.biaconfig"
+        );
         assert!(seal_folder(&dir.join("nothing"), "a", "", "correct horse battery").is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }

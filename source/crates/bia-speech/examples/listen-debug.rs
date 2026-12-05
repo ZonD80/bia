@@ -27,12 +27,19 @@ fn main() {
                 "utterance ends by {at:.2}s ({secs:.2}s speech), transcribed in {} ms: {}{}",
                 t.elapsed().as_millis(),
                 heard.text(),
-                heard.new_lang.map(|l| format!("  [new language: {l}]")).unwrap_or_default()
+                heard
+                    .new_lang
+                    .map(|l| format!("  [new language: {l}]"))
+                    .unwrap_or_default()
             );
             for d in heard.dropped {
                 println!("    dropped: {d}");
             }
         }
     }
-    println!("total wall {} ms for {:.1}s audio", t0.elapsed().as_millis(), x.len() as f32 / 16000.0);
+    println!(
+        "total wall {} ms for {:.1}s audio",
+        t0.elapsed().as_millis(),
+        x.len() as f32 / 16000.0
+    );
 }

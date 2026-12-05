@@ -249,12 +249,22 @@ impl Store {
     /// A broken file is kept aside and the last good copy used (bia_mcp::statefile); the
     /// agent tells bia from repairs.log. A missing schedules file comes back from its copy too.
     pub fn load(path: &Path) -> Store {
-        let items = bia_mcp::statefile::read_restoring::<File>(path).map(|f| f.items).unwrap_or_default();
-        Store { path: path.to_path_buf(), items }
+        let items = bia_mcp::statefile::read_restoring::<File>(path)
+            .map(|f| f.items)
+            .unwrap_or_default();
+        Store {
+            path: path.to_path_buf(),
+            items,
+        }
     }
 
     fn save(&self) -> Result<()> {
-        bia_mcp::statefile::write_json(&self.path, &File { items: self.items.clone() })?;
+        bia_mcp::statefile::write_json(
+            &self.path,
+            &File {
+                items: self.items.clone(),
+            },
+        )?;
         unsafe { libc::sync() };
         Ok(())
     }
@@ -819,7 +829,9 @@ const MATCH_CAP: usize = 8 * 1024 * 1024;
 const LOG_KEEP: Duration = Duration::from_secs(14 * 86400);
 
 fn prune_logs(dir: &Path) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     let now = SystemTime::now();
     for e in rd.flatten() {
         let old = e
@@ -1167,12 +1179,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("schedules.json");
-        let new = |title| NewItem { title, body: "", at: "in 10m", kind: "reminder", repeat: "daily", cron: "", command: "", user: "", pattern: "" };
+        let new = |title| NewItem {
+            title,
+            body: "",
+            at: "in 10m",
+            kind: "reminder",
+            repeat: "daily",
+            cron: "",
+            command: "",
+            user: "",
+            pattern: "",
+        };
         let mut st = Store::load(&path);
         st.create(&new("one")).unwrap();
         st.create(&new("two")).unwrap();
         // what happened on Fred (2026-11-11): Chrome Preferences, valid JSON, over the schedules
-        std::fs::write(&path, br#"{"NewTabPage":{"PrevNavigationTime":"1"},"profile":{"exit_type":"Normal"}}"#).unwrap();
+        std::fs::write(
+            &path,
+            br#"{"NewTabPage":{"PrevNavigationTime":"1"},"profile":{"exit_type":"Normal"}}"#,
+        )
+        .unwrap();
         assert_eq!(Store::load(&path).items.len(), 2);
         std::fs::remove_file(&path).unwrap();
         assert_eq!(Store::load(&path).items.len(), 2);
@@ -1218,12 +1244,21 @@ mod tests {
         // 2026-10-24 21:00 CEST (19:00Z); clocks go back on 2026-10-25
         let at = clock::parse_rfc3339("2026-10-24T19:00:00Z").unwrap();
         let next = Repeat::Daily.next_in(at, &madrid);
-        assert_eq!(clock::rfc3339_in(next, madrid(next)), "2026-10-25T21:00:00+01:00");
+        assert_eq!(
+            clock::rfc3339_in(next, madrid(next)),
+            "2026-10-25T21:00:00+01:00"
+        );
         let week = Repeat::Weekly.next_in(at, &madrid);
-        assert_eq!(clock::rfc3339_in(week, madrid(week)), "2026-10-31T21:00:00+01:00");
+        assert_eq!(
+            clock::rfc3339_in(week, madrid(week)),
+            "2026-10-31T21:00:00+01:00"
+        );
         // saturday → weekdays → monday 21:00 local
         let wd = Repeat::Weekdays.next_in(at, &madrid);
-        assert_eq!(clock::rfc3339_in(wd, madrid(wd)), "2026-10-26T21:00:00+01:00");
+        assert_eq!(
+            clock::rfc3339_in(wd, madrid(wd)),
+            "2026-10-26T21:00:00+01:00"
+        );
         assert_eq!(Repeat::Hourly.next_in(at, &madrid), at + 3600);
     }
 

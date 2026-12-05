@@ -26,7 +26,10 @@ pub(crate) fn link() -> Result<(String, String), String> {
         .map_err(|_| "the phone is not linked: files/phone/link.json is missing (the bia app on this phone writes it when it starts)".to_string())?;
     let v: Value = serde_json::from_str(&s).map_err(|e| format!("link.json: {e}"))?;
     let url = v["url"].as_str().unwrap_or("");
-    let host = url.trim_start_matches("http://").trim_end_matches('/').to_string();
+    let host = url
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .to_string();
     let token = v["token"].as_str().unwrap_or("").to_string();
     if host.is_empty() || token.is_empty() {
         return Err("link.json has no url/token".into());
@@ -37,7 +40,9 @@ pub(crate) fn link() -> Result<(String, String), String> {
 /// One HTTP/1.1 request to the bia app (plain, loopback only).
 fn api(method: &str, path: &str, body: Option<&Value>, timeout: Duration) -> Result<Value, String> {
     let (host, token) = link()?;
-    let mut s = TcpStream::connect(&host).map_err(|e| format!("the bia app's phone service does not answer ({e}); is the bia app running?"))?;
+    let mut s = TcpStream::connect(&host).map_err(|e| {
+        format!("the bia app's phone service does not answer ({e}); is the bia app running?")
+    })?;
     s.set_read_timeout(Some(timeout)).ok();
     let b = body.map(|b| b.to_string()).unwrap_or_default();
     let req = format!(
@@ -46,10 +51,15 @@ fn api(method: &str, path: &str, body: Option<&Value>, timeout: Duration) -> Res
     );
     s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
-    s.read_to_end(&mut out).map_err(|e| format!("reading the answer: {e}"))?;
+    s.read_to_end(&mut out)
+        .map_err(|e| format!("reading the answer: {e}"))?;
     let text = String::from_utf8_lossy(&out);
     let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
-    let code: u16 = head.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
+    let code: u16 = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(0);
     let v: Value = serde_json::from_str(body).unwrap_or(json!({"raw": body}));
     if code != 200 {
         return Err(format!("phone: {}", v["error"].as_str().unwrap_or(body)));
@@ -66,8 +76,16 @@ fn chat_id(raw: &str) -> String {
     }
     let plus = t.starts_with('+') || t.starts_with("00");
     let digits: String = t.chars().filter(|c| c.is_ascii_digit()).collect();
-    let digits = if t.starts_with("00") { digits[2..].to_string() } else { digits };
-    if plus { format!("+{digits}") } else { digits }
+    let digits = if t.starts_with("00") {
+        digits[2..].to_string()
+    } else {
+        digits
+    };
+    if plus {
+        format!("+{digits}")
+    } else {
+        digits
+    }
 }
 
 // ---- local history (SMS has no server-side history for bia) ----
@@ -76,7 +94,11 @@ fn log_line(chat: &str, dir_: &str, id: &str, text: &str, at: i64) {
     let line = json!({"chat": chat, "dir": dir_, "id": id, "text": text, "at": at});
     let p = dir().join("history.jsonl");
     let _ = std::fs::create_dir_all(dir());
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(p)
+    {
         let _ = writeln!(f, "{line}");
     }
 }
@@ -93,12 +115,22 @@ fn history() -> Vec<Value> {
 fn sms_id() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    format!("b{t:x}{:x}{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed))
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    format!(
+        "b{t:x}{:x}{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 // ---- events → inbound ----
@@ -107,7 +139,11 @@ fn seq_path() -> PathBuf {
     dir().join("seq")
 }
 fn load_seq() -> Option<i64> {
-    std::fs::read_to_string(seq_path()).ok()?.trim().parse().ok()
+    std::fs::read_to_string(seq_path())
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
 }
 fn save_seq(n: i64) {
     let _ = std::fs::create_dir_all(dir());
@@ -123,7 +159,12 @@ fn poll(ctx: Ctx) {
         // first start: only what happens from now on (no flood of the phone's past)
         let after = match load_seq() {
             Some(n) => n,
-            None => match api("GET", "/events?after=0&wait=0", None, Duration::from_secs(10)) {
+            None => match api(
+                "GET",
+                "/events?after=0&wait=0",
+                None,
+                Duration::from_secs(10),
+            ) {
                 Ok(v) => {
                     let n = v["last"].as_i64().unwrap_or(0);
                     save_seq(n);
@@ -135,7 +176,12 @@ fn poll(ctx: Ctx) {
                 }
             },
         };
-        match api("GET", &format!("/events?after={after}&wait=25"), None, Duration::from_secs(40)) {
+        match api(
+            "GET",
+            &format!("/events?after={after}&wait=25"),
+            None,
+            Duration::from_secs(40),
+        ) {
             Ok(v) => {
                 if announced_down {
                     ctx.log("phone: the bia app's phone service answers again");
@@ -176,8 +222,18 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
             let text = e["text"].as_str().unwrap_or("");
             let id = format!("i{seq}");
             log_line(&chat, "in", &id, text, e["sent_at"].as_i64().unwrap_or(at));
-            let from = members::From { sender: format!("phone:{chat}"), ..Default::default() };
-            ctx.inbound_by(&chat, &format!("phone:{chat}"), &id, text, e["sent_at"].as_i64().unwrap_or(at), &from);
+            let from = members::From {
+                sender: format!("phone:{chat}"),
+                ..Default::default()
+            };
+            ctx.inbound_by(
+                &chat,
+                &format!("phone:{chat}"),
+                &id,
+                text,
+                e["sent_at"].as_i64().unwrap_or(at),
+                &from,
+            );
         }
         "mms" => {
             // text parts, then one "file: inbox/phone/<chat>/<name>" line per picture/audio/video
@@ -189,7 +245,10 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
             }
             for f in e["files"].as_array().cloned().unwrap_or_default() {
                 if let Some(p) = f.as_str() {
-                    parts.push(format!("file: {}", p.trim_start_matches("/home/bia/files/")));
+                    parts.push(format!(
+                        "file: {}",
+                        p.trim_start_matches("/home/bia/files/")
+                    ));
                 }
             }
             if parts.is_empty() {
@@ -199,7 +258,10 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
             let id = format!("i{seq}");
             let sent = e["sent_at"].as_i64().unwrap_or(at);
             log_line(&chat, "in", &id, &text, sent);
-            let from = members::From { sender: format!("phone:{chat}"), ..Default::default() };
+            let from = members::From {
+                sender: format!("phone:{chat}"),
+                ..Default::default()
+            };
             ctx.inbound_by(&chat, &format!("phone:{chat}"), &id, &text, sent, &from);
         }
         "sms_status" if e["state"] == "failed" => {
@@ -208,11 +270,19 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
                 "system",
                 &format!("phone:{to}"),
                 "",
-                &format!("[phone] the SMS {} to {to} was not sent: {}", e["id"].as_str().unwrap_or(""), e["error"].as_str().unwrap_or("")),
+                &format!(
+                    "[phone] the SMS {} to {to} was not sent: {}",
+                    e["id"].as_str().unwrap_or(""),
+                    e["error"].as_str().unwrap_or("")
+                ),
             );
         }
         "sms_status" if e["state"] == "delivered" => {
-            ctx.log(format!("phone: SMS {} delivered to {}", e["id"].as_str().unwrap_or(""), e["to"].as_str().unwrap_or("")));
+            ctx.log(format!(
+                "phone: SMS {} delivered to {}",
+                e["id"].as_str().unwrap_or(""),
+                e["to"].as_str().unwrap_or("")
+            ));
         }
         "call" => {
             let state = e["state"].as_str().unwrap_or("");
@@ -227,7 +297,10 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
                         Some(l) => format!("speech is loading for {l} (their language in the addressbook, else the default); "),
                         None => String::new(),
                     };
-                    let from = members::From { sender: format!("phone:{num}"), ..Default::default() };
+                    let from = members::From {
+                        sender: format!("phone:{num}"),
+                        ..Default::default()
+                    };
                     ctx.inbound_by(
                         &num,
                         &format!("phone:{num}"),
@@ -239,17 +312,34 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
                 }
                 "idle" if prev == "ringing" => {
                     call::ended();
-                    let num = if num.is_empty() { ringing_from.clone() } else { num };
-                    ctx.inbound("system", &format!("phone:{num}"), "", &format!("[missed call] from {num}"));
+                    let num = if num.is_empty() {
+                        ringing_from.clone()
+                    } else {
+                        num
+                    };
+                    ctx.inbound(
+                        "system",
+                        &format!("phone:{num}"),
+                        "",
+                        &format!("[missed call] from {num}"),
+                    );
                     ringing_from.clear();
                 }
                 "active" => {
-                    let num = if num.is_empty() { ringing_from.clone() } else { num };
+                    let num = if num.is_empty() {
+                        ringing_from.clone()
+                    } else {
+                        num
+                    };
                     ctx.log(format!("phone: call active {num}"));
                     if !num.is_empty() {
                         let greets = call::started(ctx, &num);
                         // as on the other buses: the agent paces its statuses by it
-                        let ready = if greets { "[call ready] your greeting is playing: wait for [you finished speaking]" } else { "[call ready]" };
+                        let ready = if greets {
+                            "[call ready] your greeting is playing: wait for [you finished speaking]"
+                        } else {
+                            "[call ready]"
+                        };
                         ctx.inbound("system", &format!("phone:{num}"), "", ready);
                         *active_from = num.clone();
                     }
@@ -259,7 +349,12 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
                     call::ended();
                     ringing_from.clear();
                     if !active_from.is_empty() {
-                        ctx.inbound("system", &format!("phone:{active_from}"), "", "[call ended]");
+                        ctx.inbound(
+                            "system",
+                            &format!("phone:{active_from}"),
+                            "",
+                            "[call ended]",
+                        );
                         active_from.clear();
                     }
                 }
@@ -307,7 +402,12 @@ fn status_text() -> ToolResult {
 }
 
 fn wifi_text(scan: bool) -> ToolResult {
-    let w = api("GET", if scan { "/wifi?scan=1" } else { "/wifi" }, None, Duration::from_secs(20))?;
+    let w = api(
+        "GET",
+        if scan { "/wifi?scan=1" } else { "/wifi" },
+        None,
+        Duration::from_secs(20),
+    )?;
     let mut out = match w["current"].as_str().filter(|s| !s.is_empty()) {
         Some(c) => format!("on Wi-Fi {c} ({})", w["ip"].as_str().unwrap_or("")),
         None if w["enabled"].as_bool() == Some(false) => "Wi-Fi is off".into(),
@@ -326,10 +426,18 @@ fn wifi_text(scan: bool) -> ToolResult {
             if n["current"].as_bool() == Some(true) {
                 tags.push("connected".into());
             }
-            out.push_str(&format!("\n  {} — {}/4, {}", n["ssid"].as_str().unwrap_or(""), n["level"], tags.join(", ")));
+            out.push_str(&format!(
+                "\n  {} — {}/4, {}",
+                n["ssid"].as_str().unwrap_or(""),
+                n["level"],
+                tags.join(", ")
+            ));
         }
     }
-    let saved: Vec<&str> = w["saved"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+    let saved: Vec<&str> = w["saved"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+        .unwrap_or_default();
     if !saved.is_empty() {
         out.push_str(&format!("\nsaved: {}", saved.join(", ")));
     }
@@ -338,13 +446,15 @@ fn wifi_text(scan: bool) -> ToolResult {
 
 /// The text a phone camera reads to join a Wi-Fi network (the de-facto WIFI: format).
 fn wifi_qr_text(ssid: &str, password: &str) -> String {
-    let esc = |s: &str| s.chars().fold(String::new(), |mut o, c| {
-        if matches!(c, '\\' | ';' | ',' | ':' | '"') {
-            o.push('\\');
-        }
-        o.push(c);
-        o
-    });
+    let esc = |s: &str| {
+        s.chars().fold(String::new(), |mut o, c| {
+            if matches!(c, '\\' | ';' | ',' | ':' | '"') {
+                o.push('\\');
+            }
+            o.push(c);
+            o
+        })
+    };
     if password.is_empty() {
         format!("WIFI:T:nopass;S:{};;", esc(ssid))
     } else {
@@ -355,11 +465,17 @@ fn wifi_qr_text(ssid: &str, password: &str) -> String {
 /// files/phone/hotspot-qr.png: scanning it joins the hotspot (any chat can carry it).
 fn hotspot_qr(ssid: &str, password: &str) -> Result<PathBuf, String> {
     use image::Luma;
-    let q = qrcode::QrCode::new(wifi_qr_text(ssid, password).as_bytes()).map_err(|e| format!("qr: {e}"))?;
-    let img = q.render::<Luma<u8>>().min_dimensions(480, 480).quiet_zone(true).build();
+    let q = qrcode::QrCode::new(wifi_qr_text(ssid, password).as_bytes())
+        .map_err(|e| format!("qr: {e}"))?;
+    let img = q
+        .render::<Luma<u8>>()
+        .min_dimensions(480, 480)
+        .quiet_zone(true)
+        .build();
     let _ = std::fs::create_dir_all(dir());
     let p = dir().join("hotspot-qr.png");
-    img.save(&p).map_err(|e| format!("write {}: {e}", p.display()))?;
+    img.save(&p)
+        .map_err(|e| format!("write {}: {e}", p.display()))?;
     Ok(p)
 }
 
@@ -368,8 +484,16 @@ fn hotspot_text(h: &Value) -> String {
     let pw = h["password"].as_str().unwrap_or("");
     let mut s = format!(
         "hotspot {}: name {ssid}, {}",
-        if h["on"].as_bool() == Some(true) { "on" } else { "off" },
-        if pw.is_empty() { "open (no password)".to_string() } else { format!("password {pw}") }
+        if h["on"].as_bool() == Some(true) {
+            "on"
+        } else {
+            "off"
+        },
+        if pw.is_empty() {
+            "open (no password)".to_string()
+        } else {
+            format!("password {pw}")
+        }
     );
     if h["on"].as_bool() == Some(true) {
         let n = h["clients"].as_array().map(|a| a.len()).unwrap_or(0);
@@ -664,7 +788,10 @@ fn main() {
             })
         });
     srv.run_with(|ctx| {
-        std::thread::Builder::new().name("phone-events".into()).spawn(move || poll(ctx)).ok();
+        std::thread::Builder::new()
+            .name("phone-events".into())
+            .spawn(move || poll(ctx))
+            .ok();
     });
 }
 
@@ -674,9 +801,15 @@ mod tests {
 
     #[test]
     fn wifi_qr() {
-        assert_eq!(wifi_qr_text("bia-test", "bia-pass-123"), "WIFI:T:WPA;S:bia-test;P:bia-pass-123;;");
+        assert_eq!(
+            wifi_qr_text("bia-test", "bia-pass-123"),
+            "WIFI:T:WPA;S:bia-test;P:bia-pass-123;;"
+        );
         assert_eq!(wifi_qr_text("a;b", ""), "WIFI:T:nopass;S:a\\;b;;");
-        assert_eq!(wifi_qr_text("x", "p:\\\""), "WIFI:T:WPA;S:x;P:p\\:\\\\\\\";;");
+        assert_eq!(
+            wifi_qr_text("x", "p:\\\""),
+            "WIFI:T:WPA;S:x;P:p\\:\\\\\\\";;"
+        );
     }
 
     #[test]

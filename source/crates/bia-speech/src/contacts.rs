@@ -28,10 +28,18 @@ fn with<T>(f: impl FnOnce(&Map) -> T) -> T {
         let read = |k: &str| {
             v.get(k)
                 .and_then(|o| o.as_object())
-                .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect())
+                .map(|o| {
+                    o.iter()
+                        .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+                        .collect()
+                })
                 .unwrap_or_default()
         };
-        *g = Some(Map { mtime, channels: read("channels"), identities: read("identities") });
+        *g = Some(Map {
+            mtime,
+            channels: read("channels"),
+            identities: read("identities"),
+        });
     }
     f(g.as_ref().expect("set"))
 }

@@ -29,7 +29,11 @@ impl LocalFiles {
             bail!("{}: unknown arch {:?}", path.display(), l.arch);
         }
         if !l.image.is_file() {
-            bail!("{}: missing {} (rebuild?)", path.display(), l.image.display());
+            bail!(
+                "{}: missing {} (rebuild?)",
+                path.display(),
+                l.image.display()
+            );
         }
         Ok(l)
     }

@@ -53,7 +53,11 @@ fn id_list(a: &Value, key: &str) -> Result<Vec<String>, String> {
 /// Paths under /home/bia/files (relative ones too).
 fn file_path(f: &str) -> Result<String, String> {
     let p = std::path::Path::new(f);
-    let abs = if p.is_absolute() { p.to_path_buf() } else { state::files_dir().join(f.trim_start_matches('/')) };
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        state::files_dir().join(f.trim_start_matches('/'))
+    };
     if !abs.is_file() {
         return Err(format!("file not found: {}", abs.display()));
     }
@@ -61,7 +65,11 @@ fn file_path(f: &str) -> Result<String, String> {
 }
 
 fn audio_ext(path: &str) -> bool {
-    let e = std::path::Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let e = std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     matches!(e.as_str(), "ogg" | "oga" | "opus")
 }
 
@@ -73,7 +81,11 @@ fn require_login() -> Result<(), String> {
     let c = state::load_cfg(platform());
     if !c.logged_in {
         let p = platform();
-        return Err(format!("not logged in to {}; call {}_login", p.title(), p.name()));
+        return Err(format!(
+            "not logged in to {}; call {}_login",
+            p.title(),
+            p.name()
+        ));
     }
     Ok(())
 }
@@ -104,7 +116,11 @@ fn login(a: &Value) -> ToolResult {
             c.last_seen = state::now_secs();
         }
     });
-    let who = if username.is_empty() { name.to_string() } else { format!("{name} (@{username})") };
+    let who = if username.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name} (@{username})")
+    };
     let extra = match p {
         Platform::Messenger => " Encrypted chats connect in the background (a new device appears in the account's settings as bia's).",
         _ => "",
@@ -113,14 +129,22 @@ fn login(a: &Value) -> ToolResult {
     let conn = match s(&res, "state") {
         "" | "ready" => String::new(),
         st => {
-            let why = if s(&res, "error").is_empty() { String::new() } else { format!(" ({})", s(&res, "error")) };
+            let why = if s(&res, "error").is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", s(&res, "error"))
+            };
             format!(
                 " The connection is not up yet: state {st}{why}. It retries by itself; check {n}_status in a minute. If it stays down, open https://www.instagram.com/direct/inbox/ in bia's Chrome (a security check may wait there), then call {n}_login again.",
                 n = p.name()
             )
         }
     };
-    Ok(format!("logged in to {} as {who}, id {id}. Messages arrive on {}:<chat>.{extra}{conn}", p.title(), p.name()))
+    Ok(format!(
+        "logged in to {} as {who}, id {id}. Messages arrive on {}:<chat>.{extra}{conn}",
+        p.title(),
+        p.name()
+    ))
 }
 
 fn status() -> ToolResult {
@@ -134,21 +158,42 @@ fn status() -> ToolResult {
     if p == Platform::Messenger && !s(&st, "e2ee").is_empty() {
         line.push_str(&format!("  encrypted_chats={}", s(&st, "e2ee")));
     }
-    let name = if s(&st, "name").is_empty() { cfg.name.clone() } else { s(&st, "name").to_string() };
+    let name = if s(&st, "name").is_empty() {
+        cfg.name.clone()
+    } else {
+        s(&st, "name").to_string()
+    };
     if !name.is_empty() {
         line.push_str(&format!("  account={name}"));
-        let user = if s(&st, "username").is_empty() { cfg.username.clone() } else { s(&st, "username").to_string() };
+        let user = if s(&st, "username").is_empty() {
+            cfg.username.clone()
+        } else {
+            s(&st, "username").to_string()
+        };
         if !user.is_empty() {
             line.push_str(&format!(" (@{user})"));
         }
-        line.push_str(&format!(" id {}", if s(&st, "id").is_empty() { &cfg.id } else { s(&st, "id") }));
+        line.push_str(&format!(
+            " id {}",
+            if s(&st, "id").is_empty() {
+                &cfg.id
+            } else {
+                s(&st, "id")
+            }
+        ));
     }
     if !s(&st, "error").is_empty() {
         line.push_str(&format!("  error: {}", s(&st, "error")));
     }
     let bans = state::bans(p);
     if !bans.is_empty() {
-        line.push_str(&format!("  banned={}", bans.iter().map(|b| p.channel(b)).collect::<Vec<_>>().join(",")));
+        line.push_str(&format!(
+            "  banned={}",
+            bans.iter()
+                .map(|b| p.channel(b))
+                .collect::<Vec<_>>()
+                .join(",")
+        ));
     }
     Ok(line)
 }
@@ -156,19 +201,38 @@ fn status() -> ToolResult {
 fn restore() -> ToolResult {
     let p = platform();
     if !state::load_cfg(p).logged_in {
-        return Ok(format!("{} not logged in; call {}_login", p.title(), p.name()));
+        return Ok(format!(
+            "{} not logged in; call {}_login",
+            p.title(),
+            p.name()
+        ));
     }
     let st = call("restore", json!({}), LONG)?;
     match s(&st, "state") {
         "ready" => Ok(format!("{} connected as {}", p.title(), s(&st, "name"))),
         "logged_out" => {
             state::update_cfg(p, |c| c.logged_in = false);
-            let why = if s(&st, "error").is_empty() { String::new() } else { format!(" ({})", s(&st, "error")) };
-            let again = if p == Platform::Max { "log in again with max_login and scan the QR".to_string() } else { format!("sign in again in Chrome and call {}_login", p.name()) };
+            let why = if s(&st, "error").is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", s(&st, "error"))
+            };
+            let again = if p == Platform::Max {
+                "log in again with max_login and scan the QR".to_string()
+            } else {
+                format!("sign in again in Chrome and call {}_login", p.name())
+            };
             Ok(format!("{} session ended{why}; {again}", p.title()))
         }
-        other => Ok(format!("{} starting ({other}{}); it keeps retrying in the background", p.title(),
-            if s(&st, "error").is_empty() { String::new() } else { format!(": {}", s(&st, "error")) })),
+        other => Ok(format!(
+            "{} starting ({other}{}); it keeps retrying in the background",
+            p.title(),
+            if s(&st, "error").is_empty() {
+                String::new()
+            } else {
+                format!(": {}", s(&st, "error"))
+            }
+        )),
     }
 }
 
@@ -187,7 +251,10 @@ fn logout() -> ToolResult {
     Ok(if p == Platform::Max {
         "logged out of MAX on this computer".to_string()
     } else {
-        format!("logged out of {} on this computer (the account stays signed in in Chrome)", p.title())
+        format!(
+            "logged out of {} on this computer (the account stays signed in in Chrome)",
+            p.title()
+        )
     })
 }
 
@@ -197,9 +264,17 @@ fn sent_line(res: &Value, chat: &str, what: &str) -> String {
     let ids: Vec<String> = res
         .get("ids")
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
-    format!("sent {what}message id {} → {}", ids.join(", "), format_chat(chat, &chat_title(chat)))
+    format!(
+        "sent {what}message id {} → {}",
+        ids.join(", "),
+        format_chat(chat, &chat_title(chat))
+    )
 }
 
 /// The model writes markdown: MAX formats it itself (PyMax turns it into MAX's own formatting);
@@ -226,7 +301,9 @@ fn send(ctx: &Ctx, a: &Value) -> ToolResult {
         let kind = if audio_ext(&path) { "voice" } else { "" };
         let mut entry = json!({"path": path, "kind": kind});
         if kind == "voice" {
-            if let Ok(x) = bia_speech::audio::decode_file(std::path::Path::new(entry["path"].as_str().unwrap_or(""))) {
+            if let Ok(x) = bia_speech::audio::decode_file(std::path::Path::new(
+                entry["path"].as_str().unwrap_or(""),
+            )) {
                 entry["seconds"] = json!(x.len() as f64 / 16_000.0);
             }
         }
@@ -240,7 +317,11 @@ fn send(ctx: &Ctx, a: &Value) -> ToolResult {
         params["reply_to"] = json!(r.trim());
     }
     let res = call("send", params, if files.is_empty() { NORMAL } else { LONG })?;
-    let what = if files.is_empty() { String::new() } else { format!("{} file(s), ", files.len()) };
+    let what = if files.is_empty() {
+        String::new()
+    } else {
+        format!("{} file(s), ", files.len())
+    };
     Ok(sent_line(&res, &chat, &what))
 }
 
@@ -249,7 +330,8 @@ fn send_voice(a: &Value) -> ToolResult {
     let p = platform();
     let chat = chat_arg(a)?;
     let text = arg_str(a, "text")?;
-    let lang = bia_speech::contacts::lang_or(arg_str_opt(a, "lang").unwrap_or(""), &p.channel(&chat));
+    let lang =
+        bia_speech::contacts::lang_or(arg_str_opt(a, "lang").unwrap_or(""), &p.channel(&chat));
     let out = bia_speech::paths::tmp().join(format!("voice-{}.ogg", bia_speech::paths::stamp()));
     let (secs, _) = bia_speech::tts::voice_note(text, &lang, &out)?;
     let res = call(
@@ -258,7 +340,11 @@ fn send_voice(a: &Value) -> ToolResult {
         LONG,
     );
     let _ = std::fs::remove_file(&out);
-    Ok(sent_line(&res?, &chat, &format!("voice message ({secs:.1}s), ")))
+    Ok(sent_line(
+        &res?,
+        &chat,
+        &format!("voice message ({secs:.1}s), "),
+    ))
 }
 
 fn edit(a: &Value) -> ToolResult {
@@ -266,7 +352,11 @@ fn edit(a: &Value) -> ToolResult {
     let chat = chat_arg(a)?;
     let id = arg_str(a, "message_id")?.trim().to_string();
     let text = outgoing(arg_str(a, "text")?);
-    call("edit", json!({"chat": chat, "id": id, "text": text}), NORMAL)?;
+    call(
+        "edit",
+        json!({"chat": chat, "id": id, "text": text}),
+        NORMAL,
+    )?;
     Ok(format!("edited message {id} → {}", format_chat(&chat, "")))
 }
 
@@ -275,11 +365,21 @@ fn react(a: &Value) -> ToolResult {
     let chat = chat_arg(a)?;
     let id = arg_str(a, "message_id")?.trim().to_string();
     let emoji = arg_str_opt(a, "emoji").unwrap_or("").trim().to_string();
-    call("react", json!({"chat": chat, "id": id, "emoji": emoji}), NORMAL)?;
+    call(
+        "react",
+        json!({"chat": chat, "id": id, "emoji": emoji}),
+        NORMAL,
+    )?;
     Ok(if emoji.is_empty() {
-        format!("removed reaction on message {id} → {}", format_chat(&chat, ""))
+        format!(
+            "removed reaction on message {id} → {}",
+            format_chat(&chat, "")
+        )
     } else {
-        format!("reacted {emoji} on message {id} → {}", format_chat(&chat, ""))
+        format!(
+            "reacted {emoji} on message {id} → {}",
+            format_chat(&chat, "")
+        )
     })
 }
 
@@ -288,19 +388,34 @@ fn react(a: &Value) -> ToolResult {
 /// Join button, after which the group arrives like any other chat.
 fn join_group(p: Platform, link: &str) -> ToolResult {
     let l = link.trim();
-    let bare = l.trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.");
+    let bare = l
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_start_matches("www.");
     let ok = match p {
         Platform::Instagram => bare.starts_with("ig.me/j/") || bare.starts_with("instagram.com/"),
-        _ => bare.starts_with("m.me/j/") || bare.starts_with("messenger.com/") || bare.starts_with("facebook.com/messages/"),
+        _ => {
+            bare.starts_with("m.me/j/")
+                || bare.starts_with("messenger.com/")
+                || bare.starts_with("facebook.com/messages/")
+        }
     };
     if !ok {
         return Err(format!(
             "{l:?} is not a {} group invite link ({})",
             p.title(),
-            if p == Platform::Instagram { "https://ig.me/j/…" } else { "https://m.me/j/…" }
+            if p == Platform::Instagram {
+                "https://ig.me/j/…"
+            } else {
+                "https://m.me/j/…"
+            }
         ));
     }
-    let url = if l.starts_with("http") { l.to_string() } else { format!("https://{bare}") };
+    let url = if l.starts_with("http") {
+        l.to_string()
+    } else {
+        format!("https://{bare}")
+    };
     Ok(format!(
         "{t} has no join-by-link call here; join it in bia's Chrome, which is signed in to the same {t} account: \
          chrome_new_page(url=\"{url}\"), press the Join button there (Join chat / Join group), then {n}_chats lists the group \
@@ -315,15 +430,34 @@ fn delete_messages(a: &Value) -> ToolResult {
     let chat = chat_arg(a)?;
     let ids = id_list(a, "message_ids")?;
     let everyone = arg_bool(a, "revoke", true);
-    let res = call("delete", json!({"chat": chat, "ids": ids, "everyone": everyone}), NORMAL)?;
-    let done = res.get("deleted").and_then(Value::as_array).map(|v| v.len()).unwrap_or(0);
+    let res = call(
+        "delete",
+        json!({"chat": chat, "ids": ids, "everyone": everyone}),
+        NORMAL,
+    )?;
+    let done = res
+        .get("deleted")
+        .and_then(Value::as_array)
+        .map(|v| v.len())
+        .unwrap_or(0);
     let failed: Vec<String> = res
         .get("failed")
         .and_then(Value::as_array)
-        .map(|v| v.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+        .map(|v| {
+            v.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
-    let side = if everyone { "for everyone" } else { "on this account" };
-    let mut out = format!("deleted {done} message(s) {side} → {}", format_chat(&chat, ""));
+    let side = if everyone {
+        "for everyone"
+    } else {
+        "on this account"
+    };
+    let mut out = format!(
+        "deleted {done} message(s) {side} → {}",
+        format_chat(&chat, "")
+    );
     if !failed.is_empty() {
         out.push_str(&format!("; not deleted: {}", failed.join("; ")));
     }
@@ -346,7 +480,11 @@ fn history_line(m: &Value) -> String {
         body = "(no text)".into();
     }
     let ts = m.get("ts").and_then(Value::as_i64).unwrap_or(0);
-    format!("{}  {}  [{who}]  {body}", s(m, "id"), bia_mcp::share::rfc3339(ts))
+    format!(
+        "{}  {}  [{who}]  {body}",
+        s(m, "id"),
+        bia_mcp::share::rfc3339(ts)
+    )
 }
 
 /// Newest first, each id once (local and server pages overlap).
@@ -370,14 +508,22 @@ fn history(a: &Value) -> ToolResult {
     let head = format_chat(&chat, "");
     // what bia saw while logged in (encrypted chats live only there), filled up from the
     // server when that is not a whole page (older messages, from before the login)
-    let local = call("recent", json!({"chat": chat, "limit": limit, "before": before}), QUICK)?
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
+    let local = call(
+        "recent",
+        json!({"chat": chat, "limit": limit, "before": before}),
+        QUICK,
+    )?
+    .as_array()
+    .cloned()
+    .unwrap_or_default();
     let mut note = String::new();
     let mut server = Vec::new();
     if local.len() < limit {
-        match call("history", json!({"chat": chat, "limit": limit, "before": before}), NORMAL) {
+        match call(
+            "history",
+            json!({"chat": chat, "limit": limit, "before": before}),
+            NORMAL,
+        ) {
             Ok(Value::Array(v)) => server = v,
             Ok(_) => {}
             Err(e) if e.contains("encrypted chats have no history") => {
@@ -393,7 +539,10 @@ fn history(a: &Value) -> ToolResult {
     let mut lines = vec![format!("{head}{note}")];
     lines.extend(rows.iter().map(history_line));
     if rows.len() == limit {
-        lines.push(format!("(more: before={})", s(rows.last().unwrap_or(&Value::Null), "id")));
+        lines.push(format!(
+            "(more: before={})",
+            s(rows.last().unwrap_or(&Value::Null), "id")
+        ));
     }
     Ok(lines.join("\n"))
 }
@@ -404,7 +553,11 @@ fn set_profile(a: &Value) -> ToolResult {
         return Err("pass bio (the name and photo are changed at https://www.facebook.com/me in bia's Chrome)".into());
     };
     call("set_profile", json!({"bio": bio}), NORMAL)?;
-    Ok(if bio.trim().is_empty() { "Facebook bio cleared".into() } else { format!("Facebook bio set to {:?}", bio.trim()) })
+    Ok(if bio.trim().is_empty() {
+        "Facebook bio cleared".into()
+    } else {
+        format!("Facebook bio set to {:?}", bio.trim())
+    })
 }
 
 // --- chats and people ---
@@ -414,7 +567,11 @@ fn chat_row(c: &Value) -> String {
     let title = s(c, "title");
     inbound::note_title(chat, title);
     let mut line = format_chat(chat, title);
-    if let Some(u) = c.get("username").and_then(Value::as_str).filter(|u| !u.is_empty()) {
+    if let Some(u) = c
+        .get("username")
+        .and_then(Value::as_str)
+        .filter(|u| !u.is_empty())
+    {
         line.push_str(&format!(" (@{u})"));
     }
     let mut flags = Vec::new();
@@ -427,7 +584,10 @@ fn chat_row(c: &Value) -> String {
     if c.get("request").and_then(Value::as_bool).unwrap_or(false) {
         flags.push("message request");
     }
-    if c.get("cannot_message").and_then(Value::as_bool).unwrap_or(false) {
+    if c.get("cannot_message")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
         flags.push("cannot be messaged");
     }
     if state::bans(platform()).contains(chat) {
@@ -436,7 +596,11 @@ fn chat_row(c: &Value) -> String {
     if !flags.is_empty() {
         line.push_str(&format!("  [{}]", flags.join(", ")));
     }
-    if let Some(about) = c.get("about").and_then(Value::as_str).filter(|x| !x.is_empty()) {
+    if let Some(about) = c
+        .get("about")
+        .and_then(Value::as_str)
+        .filter(|x| !x.is_empty())
+    {
         line.push_str(&format!("  — {about}"));
     }
     line
@@ -445,7 +609,11 @@ fn chat_row(c: &Value) -> String {
 fn chats(a: &Value) -> ToolResult {
     require_login()?;
     let limit = arg_u32_opt(a, "limit").unwrap_or(50).clamp(1, 500);
-    let rows = call("chats", json!({"limit": limit, "refresh": arg_bool(a, "refresh", false)}), NORMAL)?;
+    let rows = call(
+        "chats",
+        json!({"limit": limit, "refresh": arg_bool(a, "refresh", false)}),
+        NORMAL,
+    )?;
     let rows = rows.as_array().cloned().unwrap_or_default();
     if rows.is_empty() {
         return Ok("(no chats yet; they fill in as messages arrive and after a search)".into());
@@ -478,23 +646,47 @@ fn group_info(a: &Value) -> ToolResult {
     let r = call("group_info", json!({"chat": chat}), NORMAL)?;
     let title = s(&r, "title");
     inbound::note_title(&chat, title);
-    let mut lines = vec![format!("{} — {}", format_chat(&chat, title), if s(&r, "kind").is_empty() { "group" } else { s(&r, "kind") })];
+    let mut lines = vec![format!(
+        "{} — {}",
+        format_chat(&chat, title),
+        if s(&r, "kind").is_empty() {
+            "group"
+        } else {
+            s(&r, "kind")
+        }
+    )];
     if !s(&r, "description").trim().is_empty() {
         lines.push(format!("description: {}", s(&r, "description").trim()));
     }
-    for st in r.get("settings").and_then(Value::as_array).cloned().unwrap_or_default() {
+    for st in r
+        .get("settings")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+    {
         if let Some(t) = st.as_str() {
             lines.push(t.to_string());
         }
     }
     if let Some(n) = r.get("pending_requests").and_then(Value::as_i64) {
-        lines.push(format!("pending join requests: {n} ({}_join_requests)", platform().name()));
+        lines.push(format!(
+            "pending join requests: {n} ({}_join_requests)",
+            platform().name()
+        ));
     }
-    let members = r.get("members").and_then(Value::as_array).cloned().unwrap_or_default();
+    let members = r
+        .get("members")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     lines.push(format!("members ({}):", members.len()));
     for m in &members {
         let mut line = format!("  {}", inbound::label(s(m, "id"), s(m, "name")));
-        if let Some(u) = m.get("username").and_then(Value::as_str).filter(|u| !u.is_empty()) {
+        if let Some(u) = m
+            .get("username")
+            .and_then(Value::as_str)
+            .filter(|u| !u.is_empty())
+        {
             line.push_str(&format!(" @{u}"));
         }
         let role = s(m, "role");
@@ -510,7 +702,9 @@ fn group_info(a: &Value) -> ToolResult {
     }
     match r.get("you_admin").and_then(Value::as_bool) {
         Some(true) => lines.push("you are an admin".into()),
-        Some(false) => lines.push("you are not an admin here (you cannot change these settings)".into()),
+        Some(false) => {
+            lines.push("you are not an admin here (you cannot change these settings)".into())
+        }
         None => {}
     }
     if !s(&r, "note").is_empty() {
@@ -523,7 +717,9 @@ fn set_group_info(a: &Value) -> ToolResult {
     require_login()?;
     let p = platform();
     let chat = chat_arg(a)?;
-    let title = arg_str_opt(a, "title").map(str::trim).filter(|t| !t.is_empty());
+    let title = arg_str_opt(a, "title")
+        .map(str::trim)
+        .filter(|t| !t.is_empty());
     let description = arg_str_opt(a, "description");
     let photo = arg_str_opt(a, "photo").filter(|x| !x.trim().is_empty());
     if title.is_none() && description.is_none() && photo.is_none() {
@@ -537,21 +733,49 @@ fn set_group_info(a: &Value) -> ToolResult {
     }
     if let Some(d) = description {
         if p == Platform::Instagram {
-            return Err(format!("Instagram groups have no description{}", if done.is_empty() { String::new() } else { format!(" (already set: {})", done.join(", ")) }));
+            return Err(format!(
+                "Instagram groups have no description{}",
+                if done.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (already set: {})", done.join(", "))
+                }
+            ));
         }
-        call("group_settings", json!({"chat": chat, "description": d}), NORMAL).map_err(|e| {
-            if done.is_empty() { e } else { format!("{e} (already set: {})", done.join(", ")) }
+        call(
+            "group_settings",
+            json!({"chat": chat, "description": d}),
+            NORMAL,
+        )
+        .map_err(|e| {
+            if done.is_empty() {
+                e
+            } else {
+                format!("{e} (already set: {})", done.join(", "))
+            }
         })?;
-        done.push(if d.trim().is_empty() { "description cleared".into() } else { "description".into() });
+        done.push(if d.trim().is_empty() {
+            "description cleared".into()
+        } else {
+            "description".into()
+        });
     }
     if let Some(ph) = photo {
         let path = file_path(ph)?;
         call("group_photo", json!({"chat": chat, "path": path}), LONG).map_err(|e| {
-            if done.is_empty() { e } else { format!("{e} (already set: {})", done.join(", ")) }
+            if done.is_empty() {
+                e
+            } else {
+                format!("{e} (already set: {})", done.join(", "))
+            }
         })?;
         done.push("photo".into());
     }
-    Ok(format!("{}: set {}", format_chat(&chat, ""), done.join(", ")))
+    Ok(format!(
+        "{}: set {}",
+        format_chat(&chat, ""),
+        done.join(", ")
+    ))
 }
 
 fn set_admin(a: &Value) -> ToolResult {
@@ -559,15 +783,34 @@ fn set_admin(a: &Value) -> ToolResult {
     let chat = chat_arg(a)?;
     let member = arg_str(a, "member")?;
     let admin = arg_bool(a, "admin", true);
-    call("set_admin", json!({"chat": chat, "member": member, "admin": admin}), NORMAL)?;
-    Ok(format!("{member} {} {}", if admin { "is now an admin of" } else { "is no longer an admin of" }, format_chat(&chat, "")))
+    call(
+        "set_admin",
+        json!({"chat": chat, "member": member, "admin": admin}),
+        NORMAL,
+    )?;
+    Ok(format!(
+        "{member} {} {}",
+        if admin {
+            "is now an admin of"
+        } else {
+            "is no longer an admin of"
+        },
+        format_chat(&chat, "")
+    ))
 }
 
 fn group_permissions(a: &Value) -> ToolResult {
     require_login()?;
     let chat = chat_arg(a)?;
     let mut params = json!({"chat": chat});
-    for k in ["only_admins_send", "only_admins_edit_info", "only_admins_add", "join_approval", "all_can_pin", "only_admins_call"] {
+    for k in [
+        "only_admins_send",
+        "only_admins_edit_info",
+        "only_admins_add",
+        "join_approval",
+        "all_can_pin",
+        "only_admins_call",
+    ] {
         if let Some(v) = a.get(k).and_then(Value::as_bool) {
             params[k] = json!(v);
         }
@@ -576,21 +819,44 @@ fn group_permissions(a: &Value) -> ToolResult {
         params["disappearing_seconds"] = json!(v);
     }
     let r = call("group_settings", params, NORMAL)?;
-    let done: Vec<String> = r.get("done").and_then(Value::as_array).map(|v| v.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    let done: Vec<String> = r
+        .get("done")
+        .and_then(Value::as_array)
+        .map(|v| {
+            v.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
     Ok(format!("{}: {}", format_chat(&chat, ""), done.join("; ")))
 }
 
 fn join_requests(a: &Value) -> ToolResult {
     require_login()?;
     let chat = chat_arg(a)?;
-    let rows = call("join_requests", json!({"chat": chat}), NORMAL)?.as_array().cloned().unwrap_or_default();
+    let rows = call("join_requests", json!({"chat": chat}), NORMAL)?
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     if rows.is_empty() {
-        return Ok(format!("no pending join requests in {}", format_chat(&chat, "")));
+        return Ok(format!(
+            "no pending join requests in {}",
+            format_chat(&chat, "")
+        ));
     }
-    let mut lines = vec![format!("{} join request(s) in {} (answer with {}_answer_join_request):", rows.len(), format_chat(&chat, ""), platform().name())];
+    let mut lines = vec![format!(
+        "{} join request(s) in {} (answer with {}_answer_join_request):",
+        rows.len(),
+        format_chat(&chat, ""),
+        platform().name()
+    )];
     for r in &rows {
         let ts = r.get("ts").and_then(Value::as_i64).unwrap_or(0);
-        lines.push(format!("{} asked {}", inbound::label(s(r, "id"), s(r, "name")), bia_mcp::share::rfc3339(ts)));
+        lines.push(format!(
+            "{} asked {}",
+            inbound::label(s(r, "id"), s(r, "name")),
+            bia_mcp::share::rfc3339(ts)
+        ));
     }
     Ok(lines.join("\n"))
 }
@@ -601,10 +867,18 @@ fn create_group(a: &Value) -> ToolResult {
     require_login()?;
     let title = arg_str(a, "title")?;
     let members = arg_str_list(a, "members");
-    let r = call("create_group", json!({"title": title, "members": members}), NORMAL)?;
+    let r = call(
+        "create_group",
+        json!({"title": title, "members": members}),
+        NORMAL,
+    )?;
     let chat = s(&r, "chat");
     inbound::note_title(chat, title);
-    let mut out = format!("created group {} with {} member(s)", format_chat(chat, title), members.len());
+    let mut out = format!(
+        "created group {} with {} member(s)",
+        format_chat(chat, title),
+        members.len()
+    );
     if !s(&r, "warning").is_empty() {
         out.push_str(&format!("; {}", s(&r, "warning")));
     }
@@ -618,11 +892,19 @@ fn add_members(a: &Value) -> ToolResult {
     if members.is_empty() {
         return Err("members required".into());
     }
-    let r = call("add_members", json!({"chat": chat, "members": members}), NORMAL)?;
+    let r = call(
+        "add_members",
+        json!({"chat": chat, "members": members}),
+        NORMAL,
+    )?;
     let failed: Vec<String> = r
         .get("failed")
         .and_then(Value::as_array)
-        .map(|v| v.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+        .map(|v| {
+            v.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
     let mut out = format!("added {} to {}", members.join(", "), format_chat(&chat, ""));
     if !failed.is_empty() {
@@ -652,7 +934,11 @@ fn ban(a: &Value, on: bool) -> ToolResult {
 fn typing(a: &Value) -> ToolResult {
     if state::load_cfg(platform()).logged_in && helper::get().running() {
         let chat = chat_arg(a)?;
-        let _ = call("typing", json!({"chat": chat, "on": arg_bool(a, "on", true)}), QUICK);
+        let _ = call(
+            "typing",
+            json!({"chat": chat, "on": arg_bool(a, "on", true)}),
+            QUICK,
+        );
     }
     Ok(String::new())
 }
@@ -988,7 +1274,10 @@ fn max_next_step(res: &Value) -> ToolResult {
 
 /// By QR unless a phone number is given.
 fn max_login(a: &Value) -> ToolResult {
-    if let Some(phone) = arg_str_opt(a, "phone").map(str::trim).filter(|x| !x.is_empty()) {
+    if let Some(phone) = arg_str_opt(a, "phone")
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+    {
         return max_next_step(&call("login", json!({"phone": phone}), NORMAL)?);
     }
     let res = call("login_qr", json!({}), NORMAL)?;
@@ -1022,15 +1311,29 @@ fn max_set_profile(a: &Value) -> ToolResult {
 fn max_send_location(a: &Value) -> ToolResult {
     require_login()?;
     let chat = chat_arg(a)?;
-    let coord = |k: &str| a.get(k).and_then(Value::as_f64).ok_or(format!("{k} required, in decimal degrees"));
+    let coord = |k: &str| {
+        a.get(k)
+            .and_then(Value::as_f64)
+            .ok_or(format!("{k} required, in decimal degrees"))
+    };
     let (lat, lon) = (coord("latitude")?, coord("longitude")?);
     let name = arg_str_opt(a, "name").unwrap_or("").trim();
     let address = arg_str_opt(a, "address").unwrap_or("").trim();
-    let place: Vec<&str> = [name, address].into_iter().filter(|x| !x.is_empty()).collect();
+    let place: Vec<&str> = [name, address]
+        .into_iter()
+        .filter(|x| !x.is_empty())
+        .collect();
     let map = format!("https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{lon}");
-    let text = if place.is_empty() { format!("{lat}, {lon}\n{map}") } else { format!("{}\n{lat}, {lon}\n{map}", place.join(", ")) };
+    let text = if place.is_empty() {
+        format!("{lat}, {lon}\n{map}")
+    } else {
+        format!("{}\n{lat}, {lon}\n{map}", place.join(", "))
+    };
     let res = call("send", json!({"chat": chat, "text": text}), NORMAL)?;
-    Ok(format!("{} (as a map link: this client cannot send a MAX location pin)", sent_line(&res, &chat, "location, ")))
+    Ok(format!(
+        "{} (as a map link: this client cannot send a MAX location pin)",
+        sent_line(&res, &chat, "location, ")
+    ))
 }
 
 fn max_tools(server: Server) -> Server {
@@ -1180,12 +1483,14 @@ fn max_tools(server: Server) -> Server {
 
 /// While an account is logged in, keep its helper running and connected.
 fn supervise(p: Platform) {
-    let _ = std::thread::Builder::new().name("meta-supervisor".into()).spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(30));
-        if state::load_cfg(p).logged_in && !helper::get().running() {
-            let _ = call("restore", json!({}), LONG);
-        }
-    });
+    let _ = std::thread::Builder::new()
+        .name("meta-supervisor".into())
+        .spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(30));
+            if state::load_cfg(p).logged_in && !helper::get().running() {
+                let _ = call("restore", json!({}), LONG);
+            }
+        });
 }
 
 #[cfg(test)]
@@ -1194,23 +1499,44 @@ mod tests {
 
     #[test]
     fn ids_and_rows() {
-        assert_eq!(id_list(&json!({"m": ["a", 7]}), "m").unwrap(), vec!["a", "7"]);
+        assert_eq!(
+            id_list(&json!({"m": ["a", 7]}), "m").unwrap(),
+            vec!["a", "7"]
+        );
         assert_eq!(id_list(&json!({"m": "x"}), "m").unwrap(), vec!["x"]);
         assert!(id_list(&json!({"m": []}), "m").is_err());
         // the platform is set once per process; tests share whichever came first
         inbound::set_platform(Platform::Instagram);
         let pn = platform().name();
-        let row = chat_row(&json!({"chat": "17", "title": "Ann", "username": "ann", "group": false, "request": true}));
+        let row = chat_row(
+            &json!({"chat": "17", "title": "Ann", "username": "ann", "group": false, "request": true}),
+        );
         assert_eq!(row, format!("{pn}:17  Ann (@ann)  [message request]"));
         let res = json!({"ids": ["m1", "m2"]});
-        assert_eq!(sent_line(&res, "17", "2 file(s), "), format!("sent 2 file(s), message id m1, m2 → {pn}:17  Ann"));
-        let line = history_line(&json!({"id": "m1", "ts": 0, "sender": "5", "sender_name": "Bo", "text": "hi\nthere"}));
+        assert_eq!(
+            sent_line(&res, "17", "2 file(s), "),
+            format!("sent 2 file(s), message id m1, m2 → {pn}:17  Ann")
+        );
+        let line = history_line(
+            &json!({"id": "m1", "ts": 0, "sender": "5", "sender_name": "Bo", "text": "hi\nthere"}),
+        );
         assert_eq!(line, "m1  1970-01-01T00:00:00Z  [Bo (5)]  hi there");
         // local encrypted messages and older server ones: one list, newest first, no repeats
         let local = vec![json!({"id": "e2", "ts": 20}), json!({"id": "c1", "ts": 10})];
         let server = vec![json!({"id": "c1", "ts": 10}), json!({"id": "c0", "ts": 5})];
-        let ids: Vec<String> = merge_history(local, server, 10).iter().map(|m| s(m, "id").to_string()).collect();
+        let ids: Vec<String> = merge_history(local, server, 10)
+            .iter()
+            .map(|m| s(m, "id").to_string())
+            .collect();
         assert_eq!(ids, ["e2", "c1", "c0"]);
-        assert_eq!(merge_history(vec![json!({"id": "a", "ts": 1}), json!({"id": "b", "ts": 2})], vec![], 1).len(), 1);
+        assert_eq!(
+            merge_history(
+                vec![json!({"id": "a", "ts": 1}), json!({"id": "b", "ts": 2})],
+                vec![],
+                1
+            )
+            .len(),
+            1
+        );
     }
 }

@@ -18,7 +18,12 @@ pub fn rescue(ctx: &Ctx, disk: Option<&str>) -> Result<String, String> {
     } else {
         ctx.log("rescue: pushing this OS onto BIADISK");
     }
-    stage(ctx, &args, "rescue staged; rebooting into the rescue image", "rescue failed")
+    stage(
+        ctx,
+        &args,
+        "rescue staged; rebooting into the rescue image",
+        "rescue failed",
+    )
 }
 
 /// Check and repair this root offline: the rescue image runs e2fsck -f -y on it while
@@ -28,7 +33,12 @@ pub fn fsck(ctx: &Ctx) -> Result<String, String> {
         return Err("an update is waiting to be unfolded; reboot to finish it first".into());
     }
     ctx.log("fsck: checking this root offline in the rescue image");
-    stage(ctx, &["fsck".to_string()], "disk check staged; rebooting into the rescue image", "the disk check could not be staged")
+    stage(
+        ctx,
+        &["fsck".to_string()],
+        "disk check staged; rebooting into the rescue image",
+        "the disk check could not be staged",
+    )
 }
 
 /// Run bia-update with `args` (it reboots on success); its log lines go to the console.

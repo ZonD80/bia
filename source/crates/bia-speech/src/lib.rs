@@ -30,7 +30,9 @@ pub mod store;
 pub mod tts;
 
 pub use listen::{Listener, Utterance};
-pub use pipeline::{discovery_notice, transcribe_file, transcribe_note, transcribe_note_from, Heard};
+pub use pipeline::{
+    discovery_notice, transcribe_file, transcribe_note, transcribe_note_from, Heard,
+};
 
 /// One line for status tools.
 pub fn status() -> String {
@@ -84,17 +86,26 @@ pub fn call_langs(channel: &str, lang: Option<&str>) -> Vec<String> {
         .map(str::to_string)
         .or_else(|| contacts::lang_for(channel))
         .or_else(|| Some(reg.default_lang.clone()));
-    pick.and_then(|l| langs::parse(&l)).map(|l| vec![l.code]).filter(|v| !v[0].is_empty()).unwrap_or_default()
+    pick.and_then(|l| langs::parse(&l))
+        .map(|l| vec![l.code])
+        .filter(|v| !v[0].is_empty())
+        .unwrap_or_default()
 }
 
 /// A language bia fixes for a call: one it can hear and speak. Its code (es-MX → es).
 pub fn check_call_lang(lang: &str) -> Result<String, String> {
     let l = langs::parse(lang).ok_or_else(|| format!("unknown language {lang:?}"))?;
     if !langs::can_hear(&l.code) {
-        return Err(format!("{} can not be heard in a call: no speech model knows it", l.code));
+        return Err(format!(
+            "{} can not be heard in a call: no speech model knows it",
+            l.code
+        ));
     }
     if registry::current().voice_for(&l).is_none() {
-        return Err(format!("no voice speaks {} yet: lang_install(lang=\"{}\") first", l.code, l.code));
+        return Err(format!(
+            "no voice speaks {} yet: lang_install(lang=\"{}\") first",
+            l.code, l.code
+        ));
     }
     Ok(l.code)
 }
@@ -107,10 +118,16 @@ pub fn prepare_call(channel: &str, lang: Option<&str>, greeting: &str) -> f64 {
     let t = std::time::Instant::now();
     let langs = call_langs(channel, lang);
     warm_call(&langs, false);
-    let speak_in = langs.first().cloned().unwrap_or_else(|| contacts::lang_or("", channel));
+    let speak_in = langs
+        .first()
+        .cloned()
+        .unwrap_or_else(|| contacts::lang_or("", channel));
     let _ = tts::warm_phrase(greeting, &speak_in);
     let secs = t.elapsed().as_secs_f64();
-    diag::log("call", format!("{channel}: ready for the call in {secs:.1}s (speech models + greeting voice)"));
+    diag::log(
+        "call",
+        format!("{channel}: ready for the call in {secs:.1}s (speech models + greeting voice)"),
+    );
     secs
 }
 

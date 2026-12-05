@@ -292,9 +292,19 @@ fn endpoint_ok(endpoint: &str) -> bool {
 /// granted (push works, or only while the tab is open), denied (the browser's prompt was
 /// rejected), dismissed (the web app's "Not now"), off (turned off in Settings).
 /// → the system message for the model, so it can acknowledge it. None: unknown state.
-pub fn permission_note(identity: &str, state: &str, push: bool, error: &str, user_agent: &str) -> Option<String> {
+pub fn permission_note(
+    identity: &str,
+    state: &str,
+    push: bool,
+    error: &str,
+    user_agent: &str,
+) -> Option<String> {
     let device = device_of(user_agent);
-    let who = if identity.is_empty() { "the web user".to_string() } else { identity.to_string() };
+    let who = if identity.is_empty() {
+        "the web user".to_string()
+    } else {
+        identity.to_string()
+    };
     let body = match state {
         "granted" if push => format!(
             "{who} turned on notifications for the web app on {device}: your messages now reach them as push notifications, also when no bia tab is open."
@@ -477,7 +487,9 @@ impl Note {
 /// What this bia is called in a notification: the name root gave it, else "bia". Read each
 /// time, since the name can change while this runs.
 pub fn who() -> String {
-    PUSH.get().and_then(|p| name_in(p.dir.parent()?.parent()?)).unwrap_or_else(|| "bia".into())
+    PUSH.get()
+        .and_then(|p| name_in(p.dir.parent()?.parent()?))
+        .unwrap_or_else(|| "bia".into())
 }
 
 /// `<state>/self.json`'s name, under the rules bia_pki::Pki::chosen_name keeps.
@@ -761,14 +773,31 @@ mod permission_tests {
     #[test]
     fn each_decision_becomes_a_note() {
         let on = permission_note("root", "granted", true, "", UA).unwrap();
-        assert!(on.starts_with("[notifications] root turned on notifications") && on.contains("Acknowledge"), "{on}");
+        assert!(
+            on.starts_with("[notifications] root turned on notifications")
+                && on.contains("Acknowledge"),
+            "{on}"
+        );
         let tab = permission_note("root", "granted", false, "no Web Push", UA).unwrap();
-        assert!(tab.contains("only while a bia tab is open") && tab.contains("(no Web Push)"), "{tab}");
-        assert!(permission_note("root", "denied", false, "", UA).unwrap().contains("blocked notifications"));
-        assert!(permission_note("root", "dismissed", false, "", UA).unwrap().contains("Not now"));
-        assert!(permission_note("root", "off", false, "", UA).unwrap().contains("turned off"));
-        assert!(permission_note("root", "stopped", false, "", UA).unwrap().contains("stopped notifications in this browser"));
-        assert!(permission_note("root", "removed", false, "", UA).unwrap().contains("removed another of their browsers"));
+        assert!(
+            tab.contains("only while a bia tab is open") && tab.contains("(no Web Push)"),
+            "{tab}"
+        );
+        assert!(permission_note("root", "denied", false, "", UA)
+            .unwrap()
+            .contains("blocked notifications"));
+        assert!(permission_note("root", "dismissed", false, "", UA)
+            .unwrap()
+            .contains("Not now"));
+        assert!(permission_note("root", "off", false, "", UA)
+            .unwrap()
+            .contains("turned off"));
+        assert!(permission_note("root", "stopped", false, "", UA)
+            .unwrap()
+            .contains("stopped notifications in this browser"));
+        assert!(permission_note("root", "removed", false, "", UA)
+            .unwrap()
+            .contains("removed another of their browsers"));
         assert!(permission_note("root", "maybe", false, "", UA).is_none());
     }
 }

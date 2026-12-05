@@ -64,24 +64,61 @@ pub fn issue(ctx: &Ctx, args: Value) -> Result<String, String> {
 
 /// `addr`, split into what its certificate must name and how it is dialled with this port.
 fn address_of(addr: &str, port: u16) -> Result<(String, String), String> {
-    let a = addr.trim().trim_start_matches("https://").trim_end_matches('/');
+    let a = addr
+        .trim()
+        .trim_start_matches("https://")
+        .trim_end_matches('/');
     if a.is_empty() || a.contains(char::is_whitespace) || a.contains('/') || a.contains('@') {
-        return Err(format!("{addr:?} is not an address: a host name or IP, with :port if it is not this bia's"));
+        return Err(format!(
+            "{addr:?} is not an address: a host name or IP, with :port if it is not this bia's"
+        ));
     }
     if let Ok(ip) = a.parse::<std::net::IpAddr>() {
         let host = ip.to_string();
-        let shown = if ip.is_ipv6() { format!("[{host}]") } else { host.clone() };
-        return Ok((host, if port == 443 { shown } else { format!("{shown}:{port}") }));
+        let shown = if ip.is_ipv6() {
+            format!("[{host}]")
+        } else {
+            host.clone()
+        };
+        return Ok((
+            host,
+            if port == 443 {
+                shown
+            } else {
+                format!("{shown}:{port}")
+            },
+        ));
     }
     if let Some(rest) = a.strip_prefix('[') {
-        let (h, tail) = rest.split_once(']').ok_or_else(|| format!("{addr:?} is not an address"))?;
-        h.parse::<std::net::Ipv6Addr>().map_err(|_| format!("{addr:?} is not an address"))?;
-        return Ok((h.to_string(), if tail.is_empty() { if port == 443 { format!("[{h}]") } else { format!("[{h}]:{port}") } } else { a.to_string() }));
+        let (h, tail) = rest
+            .split_once(']')
+            .ok_or_else(|| format!("{addr:?} is not an address"))?;
+        h.parse::<std::net::Ipv6Addr>()
+            .map_err(|_| format!("{addr:?} is not an address"))?;
+        return Ok((
+            h.to_string(),
+            if tail.is_empty() {
+                if port == 443 {
+                    format!("[{h}]")
+                } else {
+                    format!("[{h}]:{port}")
+                }
+            } else {
+                a.to_string()
+            },
+        ));
     }
     match a.rsplit_once(':') {
         Some((h, p)) if p.parse::<u16>().is_ok() => Ok((h.to_string(), a.to_string())),
         Some(_) => Err(format!("{addr:?} is not an address")),
-        None => Ok((a.to_string(), if port == 443 { a.to_string() } else { format!("{a}:{port}") })),
+        None => Ok((
+            a.to_string(),
+            if port == 443 {
+                a.to_string()
+            } else {
+                format!("{a}:{port}")
+            },
+        )),
     }
 }
 
@@ -103,11 +140,26 @@ pub struct MadeConfig {
 /// checked first: a refused request leaves no certificate and no new server name behind.
 pub fn make_biaconfig(pki: &Pki, port: u16, args: &Value) -> Result<MadeConfig, String> {
     use bia_pki::biaconfig::{self as file, BiaConfig};
-    let identity = args.get("identity").and_then(Value::as_str).unwrap_or("").trim().to_string();
-    if identity.is_empty() || identity.len() > 64 || !identity.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '@' | ':')) {
+    let identity = args
+        .get("identity")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if identity.is_empty()
+        || identity.len() > 64
+        || !identity
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '@' | ':'))
+    {
         return Err("identity: letters, digits, - _ . @ :".into());
     }
-    let text = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty());
+    let text = |k: &str| {
+        args.get(k)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+    };
     let role = match text("role") {
         Some("agent") => "agent",
         _ => "user",
@@ -128,7 +180,16 @@ pub fn make_biaconfig(pki: &Pki, port: u16, args: &Value) -> Result<MadeConfig, 
 
     // what was asked for first; then what the certificate already names, then this machine's own
     let (mut names, mut ips) = pki.server_extra();
-    let mut dial: Vec<String> = args.get("addresses").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
+    let mut dial: Vec<String> = args
+        .get("addresses")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
     if let Some(one) = text("address") {
         dial.insert(0, one.to_string());
     }
@@ -159,22 +220,31 @@ pub fn make_biaconfig(pki: &Pki, port: u16, args: &Value) -> Result<MadeConfig, 
         }
         for o in crate::listen::https_origins(port) {
             if let Ok((_, a)) = address_of(&o, port) {
-                if !addresses.contains(&a) && !a.starts_with("127.") && !a.starts_with("localhost") {
+                if !addresses.contains(&a) && !a.starts_with("127.") && !a.starts_with("localhost")
+                {
                     addresses.push(a);
                 }
             }
         }
     }
     if addresses.is_empty() {
-        return Err("this machine has no address yet: pass address, how the other side reaches it".into());
+        return Err(
+            "this machine has no address yet: pass address, how the other side reaches it".into(),
+        );
     }
     if added {
-        pki.set_server_extra(&names, &ips).map_err(|e| format!("{e:#}"))?;
+        pki.set_server_extra(&names, &ips)
+            .map_err(|e| format!("{e:#}"))?;
     }
-    let (p12, meta) = pki.issue_from(&identity, role, trust, &from).map_err(|e| format!("issue: {e:#}"))?;
+    let (p12, meta) = pki
+        .issue_from(&identity, role, trust, &from)
+        .map_err(|e| format!("issue: {e:#}"))?;
     let config = BiaConfig {
         // the app lists it under this bia's own name unless told otherwise
-        name: text("name").map(str::to_string).or_else(|| pki.chosen_name()).unwrap_or_default(),
+        name: text("name")
+            .map(str::to_string)
+            .or_else(|| pki.chosen_name())
+            .unwrap_or_default(),
         addresses: addresses.clone(),
         ca: pki.ca_pem().map_err(|e| format!("{e:#}"))?,
         p12,
@@ -187,7 +257,17 @@ pub fn make_biaconfig(pki: &Pki, port: u16, args: &Value) -> Result<MadeConfig, 
             return Err(format!("{e:#}"));
         }
     };
-    Ok(MadeConfig { sealed, password, generated, addresses, added, serial: meta.serial, identity: meta.identity, role: meta.role, trust: meta.trust })
+    Ok(MadeConfig {
+        sealed,
+        password,
+        generated,
+        addresses,
+        added,
+        serial: meta.serial,
+        identity: meta.identity,
+        role: meta.role,
+        trust: meta.trust,
+    })
 }
 
 /// The tool: the same file, kept in files/biaconfig for say(files=…).
@@ -197,15 +277,30 @@ pub fn biaconfig(ctx: &Ctx, args: Value) -> Result<String, String> {
     let m = make_biaconfig(&pki, web_port(), &args)?;
     let dir = files_dir().join("biaconfig");
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let safe: String = m.identity.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
+    let safe: String = m
+        .identity
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
     let tail: String = m.serial.chars().take(8).collect();
     let path = dir.join(format!("{safe}-{tail}.{}", file::EXTENSION));
     std::fs::write(&path, &m.sealed).map_err(|e| format!("{}: {e}", path.display()))?;
     // the password in a file of its own: it travels as an attachment and never through the model
-    let hide = args.get("hide_password").and_then(Value::as_bool).unwrap_or(false) && m.generated;
+    let hide = args
+        .get("hide_password")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        && m.generated;
     let pw_path = dir.join(format!("{safe}-{tail}-password.txt"));
     if hide {
-        std::fs::write(&pw_path, format!("{}\n", m.password)).map_err(|e| format!("{}: {e}", pw_path.display()))?;
+        std::fs::write(&pw_path, format!("{}\n", m.password))
+            .map_err(|e| format!("{}: {e}", pw_path.display()))?;
     }
     for p in [&path, &pw_path] {
         if !p.exists() {
@@ -219,7 +314,10 @@ pub fn biaconfig(ctx: &Ctx, args: Value) -> Result<String, String> {
             let _ = std::os::unix::fs::chown(p, Some(owner.uid()), Some(owner.gid()));
         }
     }
-    ctx.log(format!("issued {} cert for {} in a .biaconfig (role={} trust={})", m.serial, m.identity, m.role, m.trust));
+    ctx.log(format!(
+        "issued {} cert for {} in a .biaconfig (role={} trust={})",
+        m.serial, m.identity, m.role, m.trust
+    ));
     if hide {
         return Ok(format!(
             "{}, serial {}, for {}: {} Its password is in {} — do not read that file, so the password never passes through you. Send the two files as attachments in TWO separate messages, file first (say(files=[…]) each), to {} in their own chat. They open bia's address in a browser and drop the .biaconfig on the sign-in page, then type the password. When they say they saved both, delete both messages for everyone (delete_messages) and delete both files here. web_pki_revoke(serial) ends this key at any time.",
@@ -231,7 +329,11 @@ pub fn biaconfig(ctx: &Ctx, args: Value) -> Result<String, String> {
             m.identity,
         ));
     }
-    let password_line = if m.generated { format!("password {}", m.password) } else { "the password you were given".to_string() };
+    let password_line = if m.generated {
+        format!("password {}", m.password)
+    } else {
+        "the password you were given".to_string()
+    };
     Ok(format!(
         "{}, serial {}, for {}: {} Encrypted with {password_line}. Send the file with say(files=[…]) and tell the password another way, never in the same chat: whoever has both is {} on this machine. web_pki_revoke(serial) ends it at any time. Delete the file once it has arrived. It is opened by dropping it on bia's sign-in page in a browser, or kept in the bia deploy app ({}).",
         path.display(),
@@ -260,7 +362,11 @@ pub fn list(_: &Ctx, _: Value) -> Result<String, String> {
         let origin = match (m.via.as_str(), m.parent.is_empty()) {
             ("", _) => String::new(),
             (via, true) => format!("  [{via}: {}]", m.device),
-            (via, false) => format!("  [{via} from {}: {}]", m.parent.chars().take(8).collect::<String>(), m.device),
+            (via, false) => format!(
+                "  [{via} from {}: {}]",
+                m.parent.chars().take(8).collect::<String>(),
+                m.device
+            ),
         };
         lines.push(format!(
             "{}  {}  role={}  trust={}{}{}{}{}",
@@ -287,13 +393,20 @@ pub fn revoke(ctx: &Ctx, args: Value) -> Result<String, String> {
     if pki.revoke(&serial).map_err(|e| format!("{e:#}"))? {
         let cut = crate::session::revoked(&serial);
         ctx.log(format!("revoked client cert {serial}"));
-        let closed = if cut > 0 { format!(" and closed {cut} open connection(s) signed in with it") } else { String::new() };
+        let closed = if cut > 0 {
+            format!(" and closed {cut} open connection(s) signed in with it")
+        } else {
+            String::new()
+        };
         // browsers that imported this certificate's file made keys of their own: they still work
         let kids = pki.children(&serial);
         if kids.is_empty() {
             return Ok(format!("revoked {serial}{closed}"));
         }
-        let list: Vec<String> = kids.iter().map(|k| format!("{} ({})", k.serial, k.device)).collect();
+        let list: Vec<String> = kids
+            .iter()
+            .map(|k| format!("{} ({})", k.serial, k.device))
+            .collect();
         Ok(format!(
             "revoked {serial}{closed}. Browser keys made with it still work: {}. If the person wanted all of this access gone, revoke those too; if they only meant the file, leave them.",
             list.join(", ")
@@ -346,7 +459,11 @@ pub fn decide(ctx: &Ctx, args: Value, approve: bool) -> Result<String, String> {
     let reason = bia_mcp::arg_str_opt(&args, "reason")
         .or_else(|| bia_mcp::arg_str_opt(&args, "message"))
         .unwrap_or_default();
-    let bind_ip = approve && args.get("bind_ip").and_then(|x| x.as_bool()).unwrap_or(false);
+    let bind_ip = approve
+        && args
+            .get("bind_ip")
+            .and_then(|x| x.as_bool())
+            .unwrap_or(false);
     let pki = Pki::load_or_create(&files_dir()).map_err(|e| format!("pki: {e:#}"))?;
     let from = if bind_ip {
         let src = pki.find_request(&id).map_err(|e| format!("{e:#}"))?.source;
@@ -385,7 +502,10 @@ pub fn decide(ctx: &Ctx, args: Value, approve: bool) -> Result<String, String> {
 /// `args[key]`: a list (or one comma-separated string) of addresses / CIDR networks.
 fn cidrs(args: &Value, key: &str) -> Result<Vec<bia_pki::Cidr>, String> {
     let items: Vec<String> = match args.get(key) {
-        Some(Value::Array(a)) => a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect(),
+        Some(Value::Array(a)) => a
+            .iter()
+            .filter_map(|x| x.as_str().map(str::to_string))
+            .collect(),
         Some(Value::String(s)) => s.split(',').map(str::to_string).collect(),
         _ => vec![],
     };
@@ -405,7 +525,12 @@ pub fn peer_add(ctx: &Ctx, args: Value) -> Result<String, String> {
     let p = pki
         .peer_connect(&url, pin, my_url, web_port(), note)
         .map_err(|e| format!("{e:#}"))?;
-    ctx.log(format!("asked {} at {} for mutual trust (request {})", p.name, p.url, &p.request[..8.min(p.request.len())]));
+    ctx.log(format!(
+        "asked {} at {} for mutual trust (request {})",
+        p.name,
+        p.url,
+        &p.request[..8.min(p.request.len())]
+    ));
     Ok(format!(
         "Asked {name} at {url} (CA {ca}). It already holds a certificate from this bia; once its root approves, this bia gets its certificate too, the link opens by itself and a [peer {name}] notice arrives. Pending until then (its request lives 3 days).",
         name = p.name,
@@ -434,8 +559,13 @@ pub fn peer_list_text() -> Result<String, String> {
             let d = l.describe(&p.name);
             let waiting = d["waiting"].as_u64().unwrap_or(0);
             // the timeout the live link runs on (both ends' settings), else this end's own
-            let idle = match (d["idle_link_secs"].as_u64(), d["idle_secs"].as_u64().unwrap_or(0)) {
-                (Some(0), mine) if mine > 0 => "; kept up while idle (the other end asks so, or runs an older bia)".to_string(),
+            let idle = match (
+                d["idle_link_secs"].as_u64(),
+                d["idle_secs"].as_u64().unwrap_or(0),
+            ) {
+                (Some(0), mine) if mine > 0 => {
+                    "; kept up while idle (the other end asks so, or runs an older bia)".to_string()
+                }
                 (Some(0), _) | (None, 0) => "; kept up while idle".to_string(),
                 (Some(s), _) | (None, s) => format!("; closes after {s} s idle"),
             };
@@ -444,9 +574,16 @@ pub fn peer_list_text() -> Result<String, String> {
                 d["state"].as_str().unwrap_or(""),
                 p.name,
                 idle,
-                if waiting > 0 { format!("; {waiting} change(s) of yours waiting to go") } else { String::new() }
+                if waiting > 0 {
+                    format!("; {waiting} change(s) of yours waiting to go")
+                } else {
+                    String::new()
+                }
             ));
-            if let Some(e) = d["last_error"].as_str().filter(|e| !e.is_empty() && d["online"] != true) {
+            if let Some(e) = d["last_error"]
+                .as_str()
+                .filter(|e| !e.is_empty() && d["online"] != true)
+            {
                 out.push(format!("  last try: {e}"));
             }
             for t in d["transfers"].as_array().into_iter().flatten() {

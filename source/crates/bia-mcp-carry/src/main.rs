@@ -19,7 +19,9 @@ fn console_line(s: &str) {
 }
 
 fn watch_code(path: &str) {
-    let Ok(f) = std::fs::File::open(path) else { return };
+    let Ok(f) = std::fs::File::open(path) else {
+        return;
+    };
     let mut lines = BufReader::new(f);
     loop {
         let mut line = String::new();
@@ -56,11 +58,17 @@ fn land_terminals() -> Vec<String> {
 }
 
 fn port_arg(args: &serde_json::Value) -> u16 {
-    arg_u32_opt(args, "port").and_then(|n| u16::try_from(n).ok()).filter(|n| *n != 0).unwrap_or(fly::TCP_PORT)
+    arg_u32_opt(args, "port")
+        .and_then(|n| u16::try_from(n).ok())
+        .filter(|n| *n != 0)
+        .unwrap_or(fly::TCP_PORT)
 }
 
 fn timeout_arg(args: &serde_json::Value, default: u64) -> Duration {
-    let secs = arg_u32_opt(args, "timeout_secs").map(|n| n as u64).filter(|n| *n > 0).unwrap_or(default);
+    let secs = arg_u32_opt(args, "timeout_secs")
+        .map(|n| n as u64)
+        .filter(|n| *n > 0)
+        .unwrap_or(default);
     Duration::from_secs(secs.min(7200))
 }
 
@@ -83,7 +91,9 @@ fn main() {
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Docker on its own (crate::docker): a kept export put back by hand, or exported for a test.
-    if args.first().map(String::as_str) == Some("--docker-import") || args.first().map(String::as_str) == Some("--docker-export") {
+    if args.first().map(String::as_str) == Some("--docker-import")
+        || args.first().map(String::as_str) == Some("--docker-export")
+    {
         let Some(dir) = args.get(1) else {
             console_line("--docker-import / --docker-export needs a folder");
             std::process::exit(2);
@@ -92,7 +102,14 @@ fn main() {
         let ctx = bia_mcp::Ctx::console();
         if args[0] == "--docker-export" {
             match docker::export(&ctx, dir) {
-                Ok(Some(e)) => console_line(&format!("docker: exported {} containers, {} images, {} volumes ({} bytes) into {}", e.containers, e.images, e.volumes, e.bytes, dir.display())),
+                Ok(Some(e)) => console_line(&format!(
+                    "docker: exported {} containers, {} images, {} volumes ({} bytes) into {}",
+                    e.containers,
+                    e.images,
+                    e.volumes,
+                    e.bytes,
+                    dir.display()
+                )),
                 Ok(None) => console_line("docker: nothing to export"),
                 Err(e) => {
                     console_line(&format!("docker: {e}"));
@@ -135,10 +152,18 @@ fn main() {
     // fold; it refuses with this list unless asked to include them. $2: who starts it again.
     if args.first().map(String::as_str) == Some("--check-backups") {
         let (again, include) = match args.get(1).map(String::as_str) {
-            Some("console") => ("type /update again".to_string(), "type /update backups".to_string()),
-            _ => ("call carry_update again".to_string(), "call carry_update with include_backups=true".to_string()),
+            Some("console") => (
+                "type /update again".to_string(),
+                "type /update backups".to_string(),
+            ),
+            _ => (
+                "call carry_update again".to_string(),
+                "call carry_update with include_backups=true".to_string(),
+            ),
         };
-        if let Err(e) = archive::refuse_old_backups_as(std::path::Path::new("/"), None, &again, &include) {
+        if let Err(e) =
+            archive::refuse_old_backups_as(std::path::Path::new("/"), None, &again, &include)
+        {
             println!("{e}");
             std::process::exit(1);
         }

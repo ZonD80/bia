@@ -84,7 +84,9 @@ fn replace_all(hay: &[u8], needle: &[u8], with: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let p = e.path();
         match e.file_type() {
@@ -165,7 +167,9 @@ fn rewrite(path: &Path, data: &[u8]) -> Result<()> {
 fn scrub(files: &Path, needles: &[String]) -> Result<Vec<String>> {
     let mut changed = vec![];
     for p in other_stores(files) {
-        let Ok(mut data) = std::fs::read(&p) else { continue };
+        let Ok(mut data) = std::fs::read(&p) else {
+            continue;
+        };
         let mut hit = false;
         for n in needles {
             let escaped = json_form(n);
@@ -207,7 +211,10 @@ fn is_cut_call(name: &str, args: &Value) -> bool {
 /// The ids of messages holding any needle: journal first, then rows only the live context has.
 /// memory_cut's own calls do not count: their arguments are what was searched for.
 fn holders(state: &Path, history: &[Msg], needles: &[String], skip: &str) -> Vec<(String, String)> {
-    let finders: Vec<_> = needles.iter().map(|n| memchr::memmem::Finder::new(n.as_bytes())).collect();
+    let finders: Vec<_> = needles
+        .iter()
+        .map(|n| memchr::memmem::Finder::new(n.as_bytes()))
+        .collect();
     let has = |t: &str| finders.iter().any(|f| f.find(t.as_bytes()).is_some());
     let mut out: Vec<(String, String)> = vec![];
     let mut add = |id: &str, label: String| {
@@ -228,7 +235,12 @@ fn holders(state: &Path, history: &[Msg], needles: &[String], skip: &str) -> Vec
             }
         }
         if texts.iter().any(|t| has(t)) {
-            add(&m.id, format!("{} {}", role_str(&m.role), m.name).trim().to_string());
+            add(
+                &m.id,
+                format!("{} {}", role_str(&m.role), m.name)
+                    .trim()
+                    .to_string(),
+            );
         }
     }
     out
@@ -257,7 +269,10 @@ pub fn find(files: &Path, history: &[Msg], fragment: &str) -> Result<String> {
     if rows.is_empty() && in_files.is_empty() {
         return Ok("nothing holds it".into());
     }
-    let mut lines: Vec<String> = rows.iter().map(|(id, what)| format!("{id} {what}")).collect();
+    let mut lines: Vec<String> = rows
+        .iter()
+        .map(|(id, what)| format!("{id} {what}"))
+        .collect();
     if !in_files.is_empty() {
         lines.push(format!("also in files: {}", in_files.join(", ")));
     }
@@ -280,10 +295,16 @@ impl Report {
             self.id, self.what
         );
         if !self.files.is_empty() {
-            s.push_str(&format!(" Also erased its lines in: {}.", self.files.join(", ")));
+            s.push_str(&format!(
+                " Also erased its lines in: {}.",
+                self.files.join(", ")
+            ));
         }
         if !self.also.is_empty() {
-            s.push_str(&format!(" The same lines are still in {}: cut each of them too.", self.also.join(", ")));
+            s.push_str(&format!(
+                " The same lines are still in {}: cut each of them too.",
+                self.also.join(", ")
+            ));
         }
         s.push_str(&format!(" Not touched: lines under {MIN_LINE} characters in those files, chat platforms, backups and files outside the history. Whatever reached a cloud model or a chat stays out there: if this was a secret, replace it."));
         s
@@ -306,7 +327,11 @@ pub fn cut_message(files: &Path, history: &mut [Msg], id: &str) -> Result<Report
             if v["id"].as_str() == Some(id) {
                 let role = v["role"].as_str().unwrap_or("").to_string();
                 let content = v["content"].as_str().unwrap_or("").to_string();
-                what = Some(format!("{role} {}", v["name"].as_str().unwrap_or("")).trim().to_string());
+                what = Some(
+                    format!("{role} {}", v["name"].as_str().unwrap_or(""))
+                        .trim()
+                        .to_string(),
+                );
                 let stone = tombstone(&role, &content);
                 if stone != content {
                     in_journal = true;
@@ -337,7 +362,9 @@ pub fn cut_message(files: &Path, history: &mut [Msg], id: &str) -> Result<Report
             m.content = stone;
         }
     }
-    let Some(what) = what else { bail!("no message {id} (ids look like m_123; find=<fragment> lists them)") };
+    let Some(what) = what else {
+        bail!("no message {id} (ids look like m_123; find=<fragment> lists them)")
+    };
     if !in_journal && !in_live {
         bail!("{id} is already cut");
     }
@@ -355,8 +382,16 @@ pub fn cut_message(files: &Path, history: &mut [Msg], id: &str) -> Result<Report
             changed.push(name);
         }
     }
-    let also = holders(&state, history, &needles, id).into_iter().map(|(i, _)| i).collect();
-    Ok(Report { id: id.to_string(), what, files: changed, also })
+    let also = holders(&state, history, &needles, id)
+        .into_iter()
+        .map(|(i, _)| i)
+        .collect();
+    Ok(Report {
+        id: id.to_string(),
+        what,
+        files: changed,
+        also,
+    })
 }
 
 #[cfg(test)]
@@ -383,7 +418,9 @@ mod tests {
     }
 
     fn row(d: &Path, id: &str) -> String {
-        memory::Store::open(&d.join("state")).journal_by_ids(&[id.to_string()])[0].content.clone()
+        memory::Store::open(&d.join("state")).journal_by_ids(&[id.to_string()])[0]
+            .content
+            .clone()
     }
 
     fn user(id: &str, content: &str) -> Msg {
@@ -403,9 +440,14 @@ mod tests {
         assert_eq!(live[0].content, head);
         assert_eq!(row(&d, "m_1"), head);
         assert_eq!(row(&d, "m_2"), "fine", "other rows stay as they were");
-        assert_eq!(memory::issued_of(&row(&d, "m_1")).as_deref(), Some("2026-11-01T22:23:59Z"));
+        assert_eq!(
+            memory::issued_of(&row(&d, "m_1")).as_deref(),
+            Some("2026-11-01T22:23:59Z")
+        );
         assert!(!r.text().contains(KEY));
-        assert!(!std::fs::read_to_string(d.join("state/journal.jsonl")).unwrap().contains(KEY));
+        assert!(!std::fs::read_to_string(d.join("state/journal.jsonl"))
+            .unwrap()
+            .contains(KEY));
     }
 
     #[test]
@@ -427,7 +469,9 @@ mod tests {
         assert_eq!(live[0].tool_calls[0].id, "c1");
         assert_eq!(live[0].tool_calls[0].name, "bash");
         assert_eq!(live[0].tool_calls[0].args, json!({}));
-        assert!(!std::fs::read_to_string(d.join("logs/jobs/00aa.log")).unwrap().contains(KEY));
+        assert!(!std::fs::read_to_string(d.join("logs/jobs/00aa.log"))
+            .unwrap()
+            .contains(KEY));
     }
 
     #[test]
@@ -452,17 +496,32 @@ mod tests {
         assert!(!s.contains(KEY), "{s}");
         assert!(s.contains("### tool bash\nok\n"), "short lines stay: {s}");
         assert_eq!(std::fs::metadata(&session).unwrap().mode() & 0o777, 0o640);
-        assert!(!std::fs::read_to_string(d.join("state/reflections.jsonl")).unwrap().contains(KEY));
-        assert_eq!(std::fs::metadata(&clean).unwrap().modified().unwrap(), before, "untouched");
-        assert!(r.files.contains(&"sessions/session-1.md".to_string()), "{:?}", r.files);
-        let left: Vec<_> = std::fs::read_dir(d.join("sessions")).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert!(!std::fs::read_to_string(d.join("state/reflections.jsonl"))
+            .unwrap()
+            .contains(KEY));
+        assert_eq!(
+            std::fs::metadata(&clean).unwrap().modified().unwrap(),
+            before,
+            "untouched"
+        );
+        assert!(
+            r.files.contains(&"sessions/session-1.md".to_string()),
+            "{:?}",
+            r.files
+        );
+        let left: Vec<_> = std::fs::read_dir(d.join("sessions"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
         assert_eq!(left.len(), 1, "no temp files: {left:?}");
     }
 
     #[test]
     fn a_job_result_takes_its_log_along() {
         let d = setup("job");
-        let msg = format!("system|job:00cc|2026-11-01T22:23:59Z|2026-11-01T22:24:00Z|m9|ok\r\n{KEY}");
+        let msg =
+            format!("system|job:00cc|2026-11-01T22:23:59Z|2026-11-01T22:24:00Z|m9|ok\r\n{KEY}");
         journal(&d, &[("m_1", "user", &msg)]);
         let log = d.join("logs/jobs/00cc.log");
         std::fs::write(&log, format!("$ cat f\n\x1b[0m{}\x1b[0m\n", &KEY[..10])).unwrap();
@@ -482,7 +541,14 @@ mod tests {
     #[test]
     fn reports_the_other_messages_holding_the_same_lines() {
         let d = setup("also");
-        journal(&d, &[("m_1", "tool", KEY), ("m_2", "tool", KEY), ("m_3", "tool", "other text of some length")]);
+        journal(
+            &d,
+            &[
+                ("m_1", "tool", KEY),
+                ("m_2", "tool", KEY),
+                ("m_3", "tool", "other text of some length"),
+            ],
+        );
         let r = cut_message(&d, &mut [], "m_1").unwrap();
         assert_eq!(r.also, vec!["m_2".to_string()]);
         assert_eq!(row(&d, "m_2"), KEY, "one message at a time");
@@ -515,9 +581,15 @@ mod tests {
     fn unknown_and_repeated_ids_are_refused() {
         let d = setup("again");
         journal(&d, &[("m_1", "tool", "something to erase here")]);
-        assert!(cut_message(&d, &mut [], "m_404").unwrap_err().to_string().contains("no message"));
+        assert!(cut_message(&d, &mut [], "m_404")
+            .unwrap_err()
+            .to_string()
+            .contains("no message"));
         cut_message(&d, &mut [], "m_1").unwrap();
-        assert!(cut_message(&d, &mut [], "m_1").unwrap_err().to_string().contains("already cut"));
+        assert!(cut_message(&d, &mut [], "m_1")
+            .unwrap_err()
+            .to_string()
+            .contains("already cut"));
     }
 
     #[test]
@@ -542,10 +614,18 @@ mod tests {
         zero(old);
 
         for f in [&path, &bak] {
-            assert!(!std::fs::read_to_string(f).unwrap().contains(KEY), "{}", f.display());
+            assert!(
+                !std::fs::read_to_string(f).unwrap().contains(KEY),
+                "{}",
+                f.display()
+            );
         }
         for f in [&a, &b] {
-            assert!(std::fs::read(f).unwrap().iter().all(|x| *x == 0), "{}", f.display());
+            assert!(
+                std::fs::read(f).unwrap().iter().all(|x| *x == 0),
+                "{}",
+                f.display()
+            );
         }
         let (_, h, note) = crate::state::load(&path).unwrap();
         assert!(note.is_none());
@@ -562,6 +642,10 @@ mod tests {
         std::fs::hard_link(&p, &hard).unwrap();
         rewrite(&p, b"new").unwrap();
         assert_eq!(std::fs::read(&p).unwrap(), b"new");
-        assert_eq!(std::fs::read(&hard).unwrap(), vec![0u8; KEY.len()], "old bytes gone");
+        assert_eq!(
+            std::fs::read(&hard).unwrap(),
+            vec![0u8; KEY.len()],
+            "old bytes gone"
+        );
     }
 }

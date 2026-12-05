@@ -264,12 +264,14 @@ fn on_terminate(files: PathBuf) {
         libc::signal(libc::SIGTERM, on_sigterm as *const () as libc::sighandler_t);
     }
     let rfd = fds[0];
-    let _ = std::thread::Builder::new().name("web-sigterm".into()).spawn(move || {
-        let mut b = 0u8;
-        let n = unsafe { libc::read(rfd, &mut b as *mut u8 as *mut libc::c_void, 1) };
-        if n == 1 {
-            link::shutdown_all(&link::shutdown_reason(&files), tools::moving_to());
-            std::process::exit(0);
-        }
-    });
+    let _ = std::thread::Builder::new()
+        .name("web-sigterm".into())
+        .spawn(move || {
+            let mut b = 0u8;
+            let n = unsafe { libc::read(rfd, &mut b as *mut u8 as *mut libc::c_void, 1) };
+            if n == 1 {
+                link::shutdown_all(&link::shutdown_reason(&files), tools::moving_to());
+                std::process::exit(0);
+            }
+        });
 }

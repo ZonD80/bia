@@ -91,13 +91,21 @@ fn with_rules<T>(f: impl FnOnce(&Cache) -> T) -> T {
     let stamp = std::fs::metadata(path()).and_then(|m| m.modified()).ok();
     let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if g.as_ref().is_none_or(|c| c.stamp != stamp) {
-        let rules = if stamp.is_some() { load() } else { Rules::default() };
+        let rules = if stamp.is_some() {
+            load()
+        } else {
+            Rules::default()
+        };
         let wake = rules
             .chats
             .iter()
             .map(|(ch, r)| {
                 // a bad pattern is skipped here; chat_ignore refuses it before it is saved
-                let res = r.wake.iter().filter_map(|p| compile(p).ok().map(|re| (p.clone(), re))).collect();
+                let res = r
+                    .wake
+                    .iter()
+                    .filter_map(|p| compile(p).ok().map(|re| (p.clone(), re)))
+                    .collect();
                 (ch.clone(), res)
             })
             .collect();
@@ -119,11 +127,16 @@ pub fn check(channel: &str, text: &str) -> Verdict {
         if !c.rules.chats.contains_key(channel) {
             return Verdict::Deliver;
         }
-        static REPLY: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| Regex::new(REPLY_TO_YOU).unwrap());
+        static REPLY: std::sync::LazyLock<Regex> =
+            std::sync::LazyLock::new(|| Regex::new(REPLY_TO_YOU).unwrap());
         if REPLY.is_match(text) {
             return Verdict::Woke("a reply to you".into());
         }
-        match c.wake.get(channel).and_then(|res| res.iter().find(|(_, re)| re.is_match(text))) {
+        match c
+            .wake
+            .get(channel)
+            .and_then(|res| res.iter().find(|(_, re)| re.is_match(text)))
+        {
             Some((p, _)) => Verdict::Woke(format!("wake pattern {p}")),
             None => Verdict::Ignored,
         }
@@ -140,22 +153,44 @@ mod tests {
         std::env::set_var("BIA_FILES", &dir);
         assert_eq!(check("telegram:-1001", "hi"), Verdict::Deliver);
         let mut r = Rules::default();
-        r.chats.insert("telegram:-1001".into(), Rule { since: 1, wake: vec![r"\bfred\b".into(), "@fred_bot".into()], ..Default::default() });
+        r.chats.insert(
+            "telegram:-1001".into(),
+            Rule {
+                since: 1,
+                wake: vec![r"\bfred\b".into(), "@fred_bot".into()],
+                ..Default::default()
+            },
+        );
         save(&r).unwrap();
         assert!(ignoring("telegram:-1001") && !ignoring("telegram:5"));
         assert_eq!(check("telegram:-1001", "price is up"), Verdict::Ignored);
         assert!(!check("telegram:-1001", "price is up").read());
         // in a voice transcript, any case
-        assert_eq!(check("telegram:-1001", "[voice message, 3.1s, en] [speech en] Hey FRED, what do you think?"), Verdict::Woke(r"wake pattern \bfred\b".into()));
-        assert_eq!(check("telegram:-1001", "[reply to 77 from you: \"ok\"]\nreally?"), Verdict::Woke("a reply to you".into()));
-        assert_eq!(check("telegram:-1001", "[reply to 77 from Anna: \"ok\"]\nreally?"), Verdict::Ignored);
+        assert_eq!(
+            check(
+                "telegram:-1001",
+                "[voice message, 3.1s, en] [speech en] Hey FRED, what do you think?"
+            ),
+            Verdict::Woke(r"wake pattern \bfred\b".into())
+        );
+        assert_eq!(
+            check("telegram:-1001", "[reply to 77 from you: \"ok\"]\nreally?"),
+            Verdict::Woke("a reply to you".into())
+        );
+        assert_eq!(
+            check("telegram:-1001", "[reply to 77 from Anna: \"ok\"]\nreally?"),
+            Verdict::Ignored
+        );
         assert_eq!(check("telegram:5", "anything"), Verdict::Deliver);
         assert!(compile("(unclosed").is_err());
         // the rules file changing is seen at once
         r.chats.clear();
         std::thread::sleep(std::time::Duration::from_millis(20));
         save(&r).unwrap();
-        let _ = std::fs::OpenOptions::new().append(true).open(path()).map(|f| f.set_modified(SystemTime::now() + std::time::Duration::from_secs(1)));
+        let _ = std::fs::OpenOptions::new()
+            .append(true)
+            .open(path())
+            .map(|f| f.set_modified(SystemTime::now() + std::time::Duration::from_secs(1)));
         assert_eq!(check("telegram:-1001", "price is up"), Verdict::Deliver);
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -216,7 +216,14 @@ impl Task {
                 let first = Day { y, m, d: 1 };
                 (first, first.add(crate::clock::days_in_month(y, m) as i64))
             }
-            Task::Year(y) => (Day { y, m: 1, d: 1 }, Day { y: y + 1, m: 1, d: 1 }),
+            Task::Year(y) => (
+                Day { y, m: 1, d: 1 },
+                Day {
+                    y: y + 1,
+                    m: 1,
+                    d: 1,
+                },
+            ),
         }
     }
 
@@ -284,7 +291,11 @@ impl Gen {
     fn create(root: &Path, id: u32, start_day: Day) -> Result<Gen> {
         let dir = root.join(format!("gen-{id}"));
         std::fs::create_dir_all(&dir)?;
-        let meta = GenMeta { id, start_day: start_day.to_string(), created_at: crate::clock::rfc3339_now() };
+        let meta = GenMeta {
+            id,
+            start_day: start_day.to_string(),
+            created_at: crate::clock::rfc3339_now(),
+        };
         write_atomic(&dir.join("meta.json"), &serde_json::to_vec_pretty(&meta)?)?;
         Ok(Gen { dir, meta })
     }
@@ -306,7 +317,10 @@ impl Gen {
     }
 
     fn save_categories(&self, c: &BTreeMap<String, Category>) -> Result<()> {
-        write_atomic(&self.dir.join("categories.json"), &serde_json::to_vec_pretty(c)?)
+        write_atomic(
+            &self.dir.join("categories.json"),
+            &serde_json::to_vec_pretty(c)?,
+        )
     }
 
     /// Periods with nothing to reflect (no messages): never asked again.
@@ -322,7 +336,11 @@ impl Gen {
 
     /// Periods (`level:period`) that have an overview.
     fn done(&self) -> BTreeSet<String> {
-        self.nodes().into_iter().filter(|n| n.overview).map(|n| format!("{}:{}", n.level, n.period)).collect()
+        self.nodes()
+            .into_iter()
+            .filter(|n| n.overview)
+            .map(|n| format!("{}:{}", n.level, n.period))
+            .collect()
     }
 }
 
@@ -343,7 +361,10 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { enabled: true, fixed_time: None }
+        Settings {
+            enabled: true,
+            fixed_time: None,
+        }
     }
 }
 
@@ -548,7 +569,11 @@ impl Dream {
     /// A page of the journal digest: about a quarter of the context (characters).
     fn page_chars(&self) -> usize {
         let t = self.ctx_total.load(Ordering::SeqCst);
-        if t == 0 { 24_000 } else { t.clamp(8_000, 200_000) }
+        if t == 0 {
+            24_000
+        } else {
+            t.clamp(8_000, 200_000)
+        }
     }
 
     #[cfg(test)]
@@ -599,13 +624,19 @@ fn owner_times(state_dir: &Path, since: u64) -> Vec<u64> {
             continue;
         }
         let mut f = m.content.splitn(6, '|');
-        let (Some(identity), Some(channel), Some(issued)) = (f.next(), f.next(), f.next()) else { continue };
-        let Some(t) = crate::clock::parse_rfc3339(issued) else { continue };
+        let (Some(identity), Some(channel), Some(issued)) = (f.next(), f.next(), f.next()) else {
+            continue;
+        };
+        let Some(t) = crate::clock::parse_rfc3339(issued) else {
+            continue;
+        };
         if t < since || identity == crate::tools::ID_SYSTEM {
             continue;
         }
         let root = identity == crate::tools::ID_ROOT
-            || ab.find_for(identity, channel).is_some_and(|c| c.trust == "root");
+            || ab
+                .find_for(identity, channel)
+                .is_some_and(|c| c.trust == "root");
         if root {
             out.push(t);
         }
@@ -668,12 +699,24 @@ fn quiet_window(times: &[u64], today: Day) -> Window {
             times.iter().all(|&t| {
                 Day::of(t) != **d || {
                     let m = local_minute(t);
-                    !Window { start, end, ..Default::default() }.contains_from(start, m)
+                    !Window {
+                        start,
+                        end,
+                        ..Default::default()
+                    }
+                    .contains_from(start, m)
                 }
             })
         })
         .count() as u32;
-    Window { start, end, days: n, quiet_days, fallback: false, computed: today.to_string() }
+    Window {
+        start,
+        end,
+        days: n,
+        quiet_days,
+        fallback: false,
+        computed: today.to_string(),
+    }
 }
 
 impl Dream {
@@ -682,7 +725,10 @@ impl Dream {
         let fresh = st.window.as_ref().is_some_and(|w| w.computed == today);
         if !fresh {
             let since = now().saturating_sub(WINDOW_DAYS * 86400);
-            st.window = Some(quiet_window(&owner_times(&self.state_dir, since), Day::of(now())));
+            st.window = Some(quiet_window(
+                &owner_times(&self.state_dir, since),
+                Day::of(now()),
+            ));
         }
         let mut w = st.window.clone().unwrap_or_default();
         if let Some(f) = st.settings.fixed_time.as_deref().and_then(parse_hhmm) {
@@ -695,7 +741,11 @@ impl Dream {
 
     /// When tonight's dream starts (minutes since midnight).
     fn dream_minute(st: &State, w: &Window) -> u32 {
-        st.settings.fixed_time.as_deref().and_then(parse_hhmm).unwrap_or_else(|| w.middle())
+        st.settings
+            .fixed_time
+            .as_deref()
+            .and_then(parse_hhmm)
+            .unwrap_or_else(|| w.middle())
     }
 }
 
@@ -731,12 +781,26 @@ fn digest(state_dir: &Path, from: u64, to: u64) -> Vec<Row> {
             let body = m.content.splitn(6, '|').nth(5).unwrap_or(&m.content);
             in_dream = channel == CH_DREAM;
             // counts of ignored messages are not what happened (what was restored is)
-            let ignored_note = channel == crate::ignored::CH_IGNORED && body.starts_with(crate::ignored::NOTE_HEAD);
-            if t < from || t >= to || in_dream || ignored_note || crate::memory::is_stub(&m.name, &m.content) {
+            let ignored_note = channel == crate::ignored::CH_IGNORED
+                && body.starts_with(crate::ignored::NOTE_HEAD);
+            if t < from
+                || t >= to
+                || in_dream
+                || ignored_note
+                || crate::memory::is_stub(&m.name, &m.content)
+            {
                 continue;
             }
             let when = crate::clock::format_hms(t, crate::clock::offset_east_at(t));
-            out.push(Row { id: m.id.clone(), line: format!("[{} {} {identity}@{channel}] {}", m.id, &when[..5], cut(body, 4000, &m.id)) });
+            out.push(Row {
+                id: m.id.clone(),
+                line: format!(
+                    "[{} {} {identity}@{channel}] {}",
+                    m.id,
+                    &when[..5],
+                    cut(body, 4000, &m.id)
+                ),
+            });
             continue;
         }
         if t < from || t >= to {
@@ -746,14 +810,25 @@ fn digest(state_dir: &Path, from: u64, to: u64) -> Vec<Row> {
             "assistant" => {
                 let text = m.content.trim();
                 if !text.is_empty() && !in_dream {
-                    out.push(Row { id: m.id.clone(), line: format!("[{} bia] {}", m.id, cut(text, 4000, &m.id)) });
+                    out.push(Row {
+                        id: m.id.clone(),
+                        line: format!("[{} bia] {}", m.id, cut(text, 4000, &m.id)),
+                    });
                 }
             }
             "tool" => {
                 if DREAM_TOOLS.contains(&m.name.as_str()) {
                     continue;
                 }
-                out.push(Row { id: m.id.clone(), line: format!("[{} → {}] {}", m.id, m.name, cut(m.content.trim(), 500, &m.id)) });
+                out.push(Row {
+                    id: m.id.clone(),
+                    line: format!(
+                        "[{} → {}] {}",
+                        m.id,
+                        m.name,
+                        cut(m.content.trim(), 500, &m.id)
+                    ),
+                });
             }
             _ => {}
         }
@@ -780,13 +855,30 @@ fn cut(s: &str, max: usize, id: &str) -> String {
 
 /// Keys, tokens and passwords that look like ones are masked before memory keeps text.
 pub fn redact(s: &str) -> String {
-    const PREFIXES: &[&str] = &["sk-or-v1-", "sk-ant-", "sk-proj-", "sk-", "xai-", "ghp_", "gho_", "github_pat_", "AKIA", "AIza", "xoxb-", "xoxp-", "glpat-"];
+    const PREFIXES: &[&str] = &[
+        "sk-or-v1-",
+        "sk-ant-",
+        "sk-proj-",
+        "sk-",
+        "xai-",
+        "ghp_",
+        "gho_",
+        "github_pat_",
+        "AKIA",
+        "AIza",
+        "xoxb-",
+        "xoxp-",
+        "glpat-",
+    ];
     let mut out = String::with_capacity(s.len());
     let b = s.as_bytes();
     let mut i = 0;
     let tokenish = |c: u8| c.is_ascii_alphanumeric() || c == b'-' || c == b'_' || c == b'.';
     while i < b.len() {
-        if let Some(p) = PREFIXES.iter().find(|p| s[i..].starts_with(**p) && (i == 0 || !tokenish(b[i - 1]))) {
+        if let Some(p) = PREFIXES
+            .iter()
+            .find(|p| s[i..].starts_with(**p) && (i == 0 || !tokenish(b[i - 1])))
+        {
             let mut j = i + p.len();
             while j < b.len() && tokenish(b[j]) {
                 j += 1;
@@ -800,7 +892,11 @@ pub fn redact(s: &str) -> String {
         }
         if s[i..].starts_with("-----BEGIN") && s[i..].contains("PRIVATE KEY-----") {
             if let Some(e) = s[i..].find("-----END") {
-                let end = s[i + e..].find("-----\n").map(|k| i + e + k + 5).unwrap_or(b.len()).min(b.len());
+                let end = s[i + e..]
+                    .find("-----\n")
+                    .map(|k| i + e + k + 5)
+                    .unwrap_or(b.len())
+                    .min(b.len());
                 out.push_str("[private key redacted]");
                 i = end;
                 continue;
@@ -853,7 +949,9 @@ impl Dream {
     fn next_task(&self, g: &Gen, upto: Day) -> Option<Task> {
         let done = g.done();
         let empty = g.empty();
-        let has = |t: &Task| done.contains(&format!("{}:{}", t.level(), t.period())) || empty.contains(&t.key());
+        let has = |t: &Task| {
+            done.contains(&format!("{}:{}", t.level(), t.period())) || empty.contains(&t.key())
+        };
         let first = g.start_day();
         // the journal's first day: a rebuild starts there, not at an empty gen start
         let mut d = first;
@@ -887,7 +985,13 @@ impl Dream {
                 break;
             }
             let (a, b) = t.days();
-            if !has(&t) && done.iter().any(|k| k.strip_prefix("day:").and_then(Day::parse).is_some_and(|d| d >= a && d < b)) {
+            if !has(&t)
+                && done.iter().any(|k| {
+                    k.strip_prefix("day:")
+                        .and_then(Day::parse)
+                        .is_some_and(|d| d >= a && d < b)
+                })
+            {
                 return Some(t);
             }
             if m == 12 {
@@ -899,9 +1003,18 @@ impl Dream {
         }
         // years that ended
         let mut y = first.y;
-        while (Day { y: y + 1, m: 1, d: 1 }) <= upto {
+        while (Day {
+            y: y + 1,
+            m: 1,
+            d: 1,
+        }) <= upto
+        {
             let t = Task::Year(y);
-            if !has(&t) && done.iter().any(|k| k.starts_with(&format!("month:{y:04}-"))) {
+            if !has(&t)
+                && done
+                    .iter()
+                    .any(|k| k.starts_with(&format!("month:{y:04}-")))
+            {
                 return Some(t);
             }
             y += 1;
@@ -940,7 +1053,10 @@ Long work is paused now and then: for this task nobody needs a status, so do not
         let notes_s = if notes.is_empty() {
             String::new()
         } else {
-            format!("\nThe context filled up before; your notes so far:\n- {}\n", notes.join("\n- "))
+            format!(
+                "\nThe context filled up before; your notes so far:\n- {}\n",
+                notes.join("\n- ")
+            )
         };
         let report = if rebuild {
             "This is a rebuild of all memory: nothing for root in the morning.".to_string()
@@ -1003,7 +1119,6 @@ People may write meanwhile: answer them as usual, then continue here. Do not cha
             ),
         }
     }
-
 }
 
 fn one_line(s: &str, max: usize) -> String {
@@ -1018,23 +1133,25 @@ fn one_line(s: &str, max: usize) -> String {
 // ---------------------------------------------------------------- the scheduler
 
 pub fn start(d: Arc<Dream>, con: Arc<Console>) {
-    let _ = std::thread::Builder::new().name("dream".into()).spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(20));
-        if let Some(text) = d.tick() {
-            con.push_inbound(
-                Inbound {
-                    identity: crate::tools::ID_SYSTEM.into(),
-                    channel: CH_DREAM.into(),
-                    issued: crate::clock::now(),
-                    id: String::new(),
-                    text,
-                    sender: String::new(),
-                    group: false,
-                }
-                .ensure_id(),
-            );
-        }
-    });
+    let _ = std::thread::Builder::new()
+        .name("dream".into())
+        .spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(20));
+            if let Some(text) = d.tick() {
+                con.push_inbound(
+                    Inbound {
+                        identity: crate::tools::ID_SYSTEM.into(),
+                        channel: CH_DREAM.into(),
+                        issued: crate::clock::now(),
+                        id: String::new(),
+                        text,
+                        sender: String::new(),
+                        group: false,
+                    }
+                    .ensure_id(),
+                );
+            }
+        });
 }
 
 impl Dream {
@@ -1060,7 +1177,11 @@ impl Dream {
         // the open task stalled (the model went idle without task_done): remind it, then close it
         if let Some(o) = st.open.clone() {
             let task = Task::parse(&o.key)?;
-            let stall = if task.chore() { CHORE_STALL_SECS } else { STALL_SECS };
+            let stall = if task.chore() {
+                CHORE_STALL_SECS
+            } else {
+                STALL_SECS
+            };
             if t.saturating_sub(o.posted_at.max(o.touched)) < stall || quiet_for < 120 {
                 return None;
             }
@@ -1071,7 +1192,10 @@ impl Dream {
                 }
                 st.open = None;
                 self.save(&st);
-                *self.finished.lock().unwrap() = Some(Finished { key: task.key(), note: "closed: no progress".into() });
+                *self.finished.lock().unwrap() = Some(Finished {
+                    key: task.key(),
+                    note: "closed: no progress".into(),
+                });
                 return None;
             }
             let rebuild = st.rebuild.as_ref().is_some_and(|r| r.gen == o.gen);
@@ -1117,7 +1241,10 @@ impl Dream {
 
         // the morning: the model tells root what it noted for them at night, if anything
         if let Some(rep) = st.report.clone() {
-            let due = (self.last_root.load(Ordering::SeqCst) > rep.night_end) || (rep.day == today.to_string() && minute >= rep.due_min && minute < rep.due_min + 180);
+            let due = (self.last_root.load(Ordering::SeqCst) > rep.night_end)
+                || (rep.day == today.to_string()
+                    && minute >= rep.due_min
+                    && minute < rep.due_min + 180);
             if !rep.posted && due {
                 let day = Day::parse(&rep.day).unwrap_or(today);
                 let g = self.gen(st.current_gen)?;
@@ -1142,14 +1269,25 @@ impl Dream {
                 Some(task) => return Some(self.post(&mut st, &g, task, false, morning)),
                 None if st.updates_done != morning => {
                     st.updates_done = morning.clone();
-                    return Some(self.post(&mut st, &g, Task::Updates(Day::parse(&morning).unwrap_or(today)), false, morning));
+                    return Some(self.post(
+                        &mut st,
+                        &g,
+                        Task::Updates(Day::parse(&morning).unwrap_or(today)),
+                        false,
+                        morning,
+                    ));
                 }
                 None => {
                     st.night = None;
                     st.night_now = false;
                     st.night_done = morning.clone();
                     st.spine = true;
-                    st.report = Some(Report { day: morning, night_end: t, due_min: w.end, posted: false });
+                    st.report = Some(Report {
+                        day: morning,
+                        night_end: t,
+                        due_min: w.end,
+                        posted: false,
+                    });
                     self.save(&st);
                     return None;
                 }
@@ -1181,7 +1319,13 @@ impl Dream {
             None if st.updates_done != morning.to_string() => {
                 st.night = Some(morning.to_string());
                 st.updates_done = morning.to_string();
-                Some(self.post(&mut st, &g, Task::Updates(morning), false, morning.to_string()))
+                Some(self.post(
+                    &mut st,
+                    &g,
+                    Task::Updates(morning),
+                    false,
+                    morning.to_string(),
+                ))
             }
             None => {
                 st.night_done = morning.to_string();
@@ -1191,7 +1335,14 @@ impl Dream {
         }
     }
 
-    fn post(&self, st: &mut State, g: &Gen, task: Task, rebuild: bool, report_day: String) -> String {
+    fn post(
+        &self,
+        st: &mut State,
+        g: &Gen,
+        task: Task,
+        rebuild: bool,
+        report_day: String,
+    ) -> String {
         st.open = Some(Open {
             key: task.key(),
             gen: g.meta.id,
@@ -1241,9 +1392,19 @@ impl Dream {
 fn spine(g: &Gen, t: u64, max_chars: usize) -> Vec<String> {
     let today = Day::of(t);
     let nodes = g.nodes();
-    let over = |level: &str, period: &str| nodes.iter().rev().find(|n| n.overview && n.level == level && n.period == period).cloned();
+    let over = |level: &str, period: &str| {
+        nodes
+            .iter()
+            .rev()
+            .find(|n| n.overview && n.level == level && n.period == period)
+            .cloned()
+    };
     let mut out = vec![];
-    let month_first = Day { y: today.y, m: today.m, d: 1 };
+    let month_first = Day {
+        y: today.y,
+        m: today.m,
+        d: 1,
+    };
     let last_month = month_first.add(-1);
     if let Some(n) = over("month", &format!("{:04}-{:02}", last_month.y, last_month.m)) {
         out.push(n);
@@ -1305,18 +1466,40 @@ fn spine(g: &Gen, t: u64, max_chars: usize) -> Vec<String> {
 /// a block like any other since: each generation's current facts become one `facts` block on
 /// its newest reflected day, and the file is kept as facts.json.migrated.
 fn migrate_facts(root: &Path) {
-    let Ok(rd) = std::fs::read_dir(root) else { return };
+    let Ok(rd) = std::fs::read_dir(root) else {
+        return;
+    };
     for e in rd.flatten() {
         let dir = e.path();
         let file = dir.join("facts.json");
-        let Some(id) = e.file_name().to_str().and_then(|n| n.strip_prefix("gen-")).and_then(|n| n.parse().ok()) else { continue };
+        let Some(id) = e
+            .file_name()
+            .to_str()
+            .and_then(|n| n.strip_prefix("gen-"))
+            .and_then(|n| n.parse().ok())
+        else {
+            continue;
+        };
         if !file.is_file() {
             continue;
         }
-        let Some(g) = Gen::open(root, id) else { continue };
-        let facts: Vec<Value> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let current: Vec<&Value> = facts.iter().filter(|f| f["status"].as_str() == Some("current")).collect();
-        let day = g.nodes().into_iter().filter(|n| n.overview && n.level == "day").map(|n| n.period).max();
+        let Some(g) = Gen::open(root, id) else {
+            continue;
+        };
+        let facts: Vec<Value> = std::fs::read(&file)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        let current: Vec<&Value> = facts
+            .iter()
+            .filter(|f| f["status"].as_str() == Some("current"))
+            .collect();
+        let day = g
+            .nodes()
+            .into_iter()
+            .filter(|n| n.overview && n.level == "day")
+            .map(|n| n.period)
+            .max();
         if let (false, Some(day)) = (current.is_empty(), day.as_deref().and_then(Day::parse)) {
             let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
             for f in &current {
@@ -1324,12 +1507,23 @@ fn migrate_facts(root: &Path) {
                 let text = f["text"].as_str().unwrap_or("").trim();
                 by.entry(f["topic"].as_str().unwrap_or("other").to_string())
                     .or_default()
-                    .push(if since.is_empty() { text.to_string() } else { format!("{text} (since {since})") });
+                    .push(if since.is_empty() {
+                        text.to_string()
+                    } else {
+                        format!("{text} (since {since})")
+                    });
             }
-            let text: String = by.iter().map(|(t, v)| format!("{t}: {}\n", v.join("; "))).collect();
+            let text: String = by
+                .iter()
+                .map(|(t, v)| format!("{t}: {}\n", v.join("; ")))
+                .collect();
             let task = Task::Day(day);
             let (t_start, t_end) = task.span();
-            let sources = current.iter().flat_map(|f| f["sources"].as_array().cloned().unwrap_or_default()).filter_map(|v| v.as_str().map(String::from)).collect();
+            let sources = current
+                .iter()
+                .flat_map(|f| f["sources"].as_array().cloned().unwrap_or_default())
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect();
             let _ = g.add_node(&Node {
                 id: format!("n_facts_{}", day.to_string().replace('-', "")),
                 level: "day".into(),
@@ -1343,7 +1537,10 @@ fn migrate_facts(root: &Path) {
                 created_at: crate::clock::rfc3339_now(),
             });
             let mut cats = g.categories();
-            cats.entry("facts".into()).or_insert_with(|| Category { meaning: "what is true now: people, accounts, rules, preferences, promises".into(), merged_into: None });
+            cats.entry("facts".into()).or_insert_with(|| Category {
+                meaning: "what is true now: people, accounts, rules, preferences, promises".into(),
+                merged_into: None,
+            });
             let _ = g.save_categories(&cats);
         }
         let _ = std::fs::rename(&file, dir.join("facts.json.migrated"));
@@ -1371,7 +1568,10 @@ fn auto_overview(g: &Gen, task: &Task) -> Result<()> {
 }
 
 pub fn tool(d: &Dream, name: &str, args: &Value) -> Option<Result<String>> {
-    if matches!(name, "journal_day" | "reflect_note" | "reflect_write" | "category_merge") {
+    if matches!(
+        name,
+        "journal_day" | "reflect_note" | "reflect_write" | "category_merge"
+    ) {
         d.touch();
     }
     Some(match name {
@@ -1393,15 +1593,24 @@ fn s<'a>(a: &'a Value, k: &str) -> &'a str {
 fn list(a: &Value, k: &str) -> Vec<String> {
     a.get(k)
         .and_then(|v| v.as_array())
-        .map(|x| x.iter().filter_map(|v| v.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect())
+        .map(|x| {
+            x.iter()
+                .filter_map(|v| v.as_str().map(|s| s.trim().to_string()))
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
         .unwrap_or_default()
 }
 
 impl Dream {
     fn open_or_err(&self) -> Result<(Open, Gen, Task)> {
         let st = self.st.lock().unwrap();
-        let o = st.open.clone().ok_or_else(|| anyhow!("no dream task is open (this tool works only inside a [dream task …])"))?;
-        let g = self.gen(o.gen).ok_or_else(|| anyhow!("memory generation {} is missing", o.gen))?;
+        let o = st.open.clone().ok_or_else(|| {
+            anyhow!("no dream task is open (this tool works only inside a [dream task …])")
+        })?;
+        let g = self
+            .gen(o.gen)
+            .ok_or_else(|| anyhow!("memory generation {} is missing", o.gen))?;
         let t = Task::parse(&o.key).ok_or_else(|| anyhow!("bad task {}", o.key))?;
         Ok((o, g, t))
     }
@@ -1424,7 +1633,13 @@ impl Dream {
         let Some(&(i, j)) = pg.get(n - 1) else {
             bail!("day {day} has {} page(s)", pg.len());
         };
-        let mut out = format!("day {day} ({}), page {n} of {}, messages {} – {}:\n", tz_label(), pg.len(), rows[i].id, rows[j - 1].id);
+        let mut out = format!(
+            "day {day} ({}), page {n} of {}, messages {} – {}:\n",
+            tz_label(),
+            pg.len(),
+            rows[i].id,
+            rows[j - 1].id
+        );
         for r in &rows[i..j] {
             out.push_str(&r.line);
             out.push('\n');
@@ -1435,14 +1650,16 @@ impl Dream {
         Ok(out)
     }
 
-
     fn t_note(&self, a: &Value) -> Result<String> {
         let text = redact(s(a, "text"));
         if text.is_empty() {
             bail!("text is required");
         }
         let mut st = self.st.lock().unwrap();
-        let o = st.open.as_mut().ok_or_else(|| anyhow!("no dream task is open"))?;
+        let o = st
+            .open
+            .as_mut()
+            .ok_or_else(|| anyhow!("no dream task is open"))?;
         o.notes.push(one_line(&text, 2000));
         self.save(&st);
         Ok("noted (kept if the context fills up and this task is posted again)".into())
@@ -1471,7 +1688,13 @@ impl Dream {
             if meaning.is_empty() {
                 bail!("{cat} is a new category: pass meaning (one line: what it keeps), or use one of: {}", cats.keys().cloned().collect::<Vec<_>>().join(", "));
             }
-            cats.insert(cat.clone(), Category { meaning: meaning.to_string(), merged_into: None });
+            cats.insert(
+                cat.clone(),
+                Category {
+                    meaning: meaning.to_string(),
+                    merged_into: None,
+                },
+            );
             g.save_categories(&cats)?;
         }
         let overview = a.get("overview").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -1487,7 +1710,10 @@ impl Dream {
             self.save(&st);
             id
         };
-        let sources: Vec<String> = list(a, "sources").into_iter().filter(|x| x.starts_with("m_") || x.starts_with("n_") || x.starts_with("r_")).collect();
+        let sources: Vec<String> = list(a, "sources")
+            .into_iter()
+            .filter(|x| x.starts_with("m_") || x.starts_with("n_") || x.starts_with("r_"))
+            .collect();
         g.add_node(&Node {
             id: id.clone(),
             level: task.level().into(),
@@ -1501,7 +1727,12 @@ impl Dream {
             created_at: crate::clock::rfc3339_now(),
         })?;
         let _ = o;
-        Ok(format!("saved {id} ({} {}, {cat}{})", task.level(), task.period(), if overview { ", overview" } else { "" }))
+        Ok(format!(
+            "saved {id} ({} {}, {cat}{})",
+            task.level(),
+            task.period(),
+            if overview { ", overview" } else { "" }
+        ))
     }
 
     fn t_merge(&self, a: &Value) -> Result<String> {
@@ -1524,7 +1755,9 @@ impl Dream {
             c.merged_into = Some(into.clone());
         }
         g.save_categories(&cats)?;
-        Ok(format!("{from} is now kept as {into} (older blocks keep their label and point there)"))
+        Ok(format!(
+            "{from} is now kept as {into} (older blocks keep their label and point there)"
+        ))
     }
 
     fn t_done(&self, a: &Value) -> Result<String> {
@@ -1552,7 +1785,11 @@ impl Dream {
         drop(st);
         *self.finished.lock().unwrap() = Some(Finished {
             key: task.key(),
-            note: if note.is_empty() { String::new() } else { note.clone() },
+            note: if note.is_empty() {
+                String::new()
+            } else {
+                note.clone()
+            },
         });
         Ok(format!("{} done", task.key()))
     }
@@ -1565,7 +1802,10 @@ impl Dream {
                 let mut st = self.st.lock().unwrap();
                 st.settings.enabled = s(a, "action") == "on";
                 self.save(&st);
-                Ok(format!("dreaming {}", if st.settings.enabled { "on" } else { "off" }))
+                Ok(format!(
+                    "dreaming {}",
+                    if st.settings.enabled { "on" } else { "off" }
+                ))
             }
             "time" => {
                 let v = s(a, "time");
@@ -1608,13 +1848,20 @@ impl Dream {
             )
         });
         if let Some(o) = &st.open {
-            out.push(format!("working on: {} (since {})", o.key, crate::clock::rfc3339_unix(o.posted_at)));
+            out.push(format!(
+                "working on: {} (since {})",
+                o.key,
+                crate::clock::rfc3339_unix(o.posted_at)
+            ));
         }
         if let Some(n) = &st.night {
             out.push(format!("night running (morning {n})"));
         }
         if let Some(r) = &st.rebuild {
-            let left = self.gen(r.gen).map(|g| self.remaining(&g, Day::of(now()))).unwrap_or(0);
+            let left = self
+                .gen(r.gen)
+                .map(|g| self.remaining(&g, Day::of(now())))
+                .unwrap_or(0);
             out.push(format!(
                 "memory rebuild: generation {}, {} of {} days done{}",
                 r.gen,
@@ -1625,8 +1872,16 @@ impl Dream {
         }
         if let Some(g) = self.gen(st.current_gen) {
             let nodes = g.nodes();
-            let days = nodes.iter().filter(|n| n.overview && n.level == "day").count();
-            out.push(format!("memory: generation {}, {days} day(s) reflected since {}, {} categories", g.meta.id, g.meta.start_day, g.categories().len()));
+            let days = nodes
+                .iter()
+                .filter(|n| n.overview && n.level == "day")
+                .count();
+            out.push(format!(
+                "memory: generation {}, {days} day(s) reflected since {}, {} categories",
+                g.meta.id,
+                g.meta.start_day,
+                g.categories().len()
+            ));
         }
         out.join("\n")
     }
@@ -1635,7 +1890,10 @@ impl Dream {
 
     fn first_journal_day(&self) -> Option<Day> {
         let st = crate::memory::Store::open(&self.state_dir);
-        st.journal_all().iter().find_map(|m| crate::memory::issued_unix(&m.content)).map(Day::of)
+        st.journal_all()
+            .iter()
+            .find_map(|m| crate::memory::issued_unix(&m.content))
+            .map(Day::of)
     }
 
     fn t_rebuild(&self, a: &Value) -> Result<String> {
@@ -1645,18 +1903,28 @@ impl Dream {
             "status" => Ok(self.status()),
             "pause" | "resume" => {
                 let mut st = self.st.lock().unwrap();
-                let r = st.rebuild.as_mut().ok_or_else(|| anyhow!("no rebuild is running"))?;
+                let r = st
+                    .rebuild
+                    .as_mut()
+                    .ok_or_else(|| anyhow!("no rebuild is running"))?;
                 r.paused = s(a, "action") == "pause";
                 let p = r.paused;
                 self.save(&st);
-                Ok(if p { "rebuild paused" } else { "rebuild goes on" }.into())
+                Ok(if p {
+                    "rebuild paused"
+                } else {
+                    "rebuild goes on"
+                }
+                .into())
             }
             "rollback" => {
                 let mut st = self.st.lock().unwrap();
                 if st.rebuild.is_some() {
                     bail!("a rebuild is running: pause it, or let it finish first");
                 }
-                let prev = st.previous_gen.ok_or_else(|| anyhow!("there is no earlier generation to go back to"))?;
+                let prev = st
+                    .previous_gen
+                    .ok_or_else(|| anyhow!("there is no earlier generation to go back to"))?;
                 st.previous_gen = Some(st.current_gen);
                 st.current_gen = prev;
                 st.spine = true;
@@ -1668,7 +1936,9 @@ impl Dream {
     }
 
     fn rebuild_estimate(&self) -> Result<String> {
-        let first = self.first_journal_day().ok_or_else(|| anyhow!("the journal is empty: nothing to rebuild"))?;
+        let first = self
+            .first_journal_day()
+            .ok_or_else(|| anyhow!("the journal is empty: nothing to rebuild"))?;
         let today = Day::of(now());
         let (mut days, mut chars) = (0usize, 0usize);
         let mut d = first;
@@ -1705,14 +1975,26 @@ Tell root these numbers (and what they cost with your brain) and start it only a
         if st.rebuild.is_some() {
             bail!("a rebuild is already running (status, pause, resume)");
         }
-        if st.estimate_at == 0 || self.last_root.load(Ordering::SeqCst) <= st.estimate_at || !self.turn_root.load(Ordering::SeqCst) {
+        if st.estimate_at == 0
+            || self.last_root.load(Ordering::SeqCst) <= st.estimate_at
+            || !self.turn_root.load(Ordering::SeqCst)
+        {
             bail!("root has to agree first: show them memory_rebuild(action=\"estimate\") and start it after their yes");
         }
-        let first = self.first_journal_day().ok_or_else(|| anyhow!("the journal is empty"))?;
-        let id = (1..).find(|i| !self.root.join(format!("gen-{i}")).exists()).unwrap_or(st.current_gen + 1);
+        let first = self
+            .first_journal_day()
+            .ok_or_else(|| anyhow!("the journal is empty"))?;
+        let id = (1..)
+            .find(|i| !self.root.join(format!("gen-{i}")).exists())
+            .unwrap_or(st.current_gen + 1);
         let g = Gen::create(&self.root, id, first)?;
         let total = self.remaining(&g, Day::of(now()));
-        st.rebuild = Some(Rebuild { gen: id, paused: false, started_at: crate::clock::rfc3339_now(), total });
+        st.rebuild = Some(Rebuild {
+            gen: id,
+            paused: false,
+            started_at: crate::clock::rfc3339_now(),
+            total,
+        });
         st.night = None;
         self.save(&st);
         Ok(format!("rebuild started: generation {id} from {first}, {total} day(s); tasks follow as [dream task …] messages"))
@@ -1732,10 +2014,20 @@ fn fmt_tokens(n: usize) -> String {
 // ---------------------------------------------------------------- the calendar in memory_list / memory_get
 
 /// Calendar reflections overlapping [from, to] for memory_list (overviews first).
-pub fn list_nodes(state_dir: &Path, from: Option<u64>, to: Option<u64>, category: Option<&str>) -> Vec<String> {
+pub fn list_nodes(
+    state_dir: &Path,
+    from: Option<u64>,
+    to: Option<u64>,
+    category: Option<&str>,
+) -> Vec<String> {
     let root = state_dir.join("memory");
-    let st: State = std::fs::read(root.join("dream.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    let Some(g) = Gen::open(&root, st.current_gen) else { return vec![] };
+    let st: State = std::fs::read(root.join("dream.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let Some(g) = Gen::open(&root, st.current_gen) else {
+        return vec![];
+    };
     let mut nodes: Vec<Node> = g
         .nodes()
         .into_iter()
@@ -1745,13 +2037,26 @@ pub fn list_nodes(state_dir: &Path, from: Option<u64>, to: Option<u64>, category
     nodes.sort_by(|a, b| a.t_start.cmp(&b.t_start).then(b.overview.cmp(&a.overview)));
     nodes
         .into_iter()
-        .map(|n| format!("{}  {} {}  {}{}\n  {}", n.id, n.level, n.period, n.category, if n.overview { " (overview)" } else { "" }, one_line(&n.text, 180)))
+        .map(|n| {
+            format!(
+                "{}  {} {}  {}{}\n  {}",
+                n.id,
+                n.level,
+                n.period,
+                n.category,
+                if n.overview { " (overview)" } else { "" },
+                one_line(&n.text, 180)
+            )
+        })
         .collect()
 }
 
 pub fn get_node(state_dir: &Path, id: &str) -> Option<String> {
     let root = state_dir.join("memory");
-    let st: State = std::fs::read(root.join("dream.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let st: State = std::fs::read(root.join("dream.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
     let mut gens: Vec<u32> = vec![st.current_gen];
     gens.extend(st.previous_gen);
     for gid in gens {
@@ -1770,8 +2075,16 @@ pub fn get_node(state_dir: &Path, id: &str) -> Option<String> {
                     n.period,
                     n.category,
                     if n.overview { ", overview" } else { "" },
-                    if n.sources.is_empty() { "-".into() } else { n.sources.join(", ") },
-                    if siblings.is_empty() { "-".into() } else { siblings.join(", ") },
+                    if n.sources.is_empty() {
+                        "-".into()
+                    } else {
+                        n.sources.join(", ")
+                    },
+                    if siblings.is_empty() {
+                        "-".into()
+                    } else {
+                        siblings.join(", ")
+                    },
                     n.text
                 ));
             }
@@ -1783,8 +2096,13 @@ pub fn get_node(state_dir: &Path, id: &str) -> Option<String> {
 /// Categories with their meaning and use (memory_categories).
 pub fn categories_text(state_dir: &Path) -> String {
     let root = state_dir.join("memory");
-    let st: State = std::fs::read(root.join("dream.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    let Some(g) = Gen::open(&root, st.current_gen) else { return String::new() };
+    let st: State = std::fs::read(root.join("dream.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let Some(g) = Gen::open(&root, st.current_gen) else {
+        return String::new();
+    };
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for n in g.nodes() {
         *counts.entry(n.category).or_default() += 1;
@@ -1793,7 +2111,11 @@ pub fn categories_text(state_dir: &Path) -> String {
         .into_iter()
         .map(|(name, c)| match c.merged_into {
             Some(into) => format!("{name} → kept as {into}"),
-            None => format!("{name}  {}  — {}", counts.get(&name).copied().unwrap_or(0), c.meaning),
+            None => format!(
+                "{name}  {}  — {}",
+                counts.get(&name).copied().unwrap_or(0),
+                c.meaning
+            ),
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -1810,7 +2132,10 @@ fn read_jsonl<T: serde::de::DeserializeOwned>(p: &Path) -> Vec<T> {
 }
 
 fn append_jsonl<T: Serialize>(p: &Path, v: &T) -> Result<()> {
-    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(p)?;
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(p)?;
     writeln!(f, "{}", serde_json::to_string(v)?)?;
     f.sync_all()?;
     Ok(())
@@ -1830,10 +2155,19 @@ mod tests {
         let d = Day::parse("2026-10-28").unwrap();
         assert_eq!(d.add(4).to_string(), "2026-11-01");
         assert_eq!(d.monday().to_string(), "2026-10-26");
-        assert_eq!(Day::parse("2026-11-01").unwrap().monday().to_string(), "2026-10-26");
+        assert_eq!(
+            Day::parse("2026-11-01").unwrap().monday().to_string(),
+            "2026-10-26"
+        );
         assert_eq!(Day::parse("2026-02-30"), None);
-        assert_eq!(Task::parse("month:2026-10").unwrap().days().1.to_string(), "2026-11-01");
-        assert_eq!(Task::parse("week:2026-10-26").unwrap().key(), "week:2026-10-26");
+        assert_eq!(
+            Task::parse("month:2026-10").unwrap().days().1.to_string(),
+            "2026-11-01"
+        );
+        assert_eq!(
+            Task::parse("week:2026-10-26").unwrap().key(),
+            "week:2026-10-26"
+        );
         assert_eq!(Task::Year(2026).days().1.to_string(), "2027-01-01");
     }
 
@@ -1851,7 +2185,10 @@ mod tests {
         let w = quiet_window(&times, Day::parse("2026-10-11").unwrap());
         assert!(!w.fallback);
         // the first message is at 07:15 and the last at 20:45: quiet from 21:00 to 07:15
-        assert_eq!((hhmm(w.start), hhmm(w.end)), ("21:00".into(), "07:15".into()));
+        assert_eq!(
+            (hhmm(w.start), hhmm(w.end)),
+            ("21:00".into(), "07:15".into())
+        );
         assert_eq!(hhmm(w.middle()), "02:07");
         assert!(w.contains_from(w.middle(), 3 * 60));
         assert!(!w.contains_from(w.middle(), 12 * 60));
@@ -1865,10 +2202,17 @@ mod tests {
     fn secrets_are_masked() {
         let r = redact("key sk-or-v1-0123456789abcdef0123456789abcdef and ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345 ok");
         assert!(!r.contains("0123456789abcdef0123"), "{r}");
-        assert!(r.contains("sk-or-v1-[redacted]") && r.contains("ghp_[redacted]") && r.ends_with(" ok"));
+        assert!(
+            r.contains("sk-or-v1-[redacted]") && r.contains("ghp_[redacted]") && r.ends_with(" ok")
+        );
         assert_eq!(redact("the sk-word is fine"), "the sk-word is fine");
-        let k = redact("x\n-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\ny");
-        assert!(k.contains("[private key redacted]") && !k.contains("abc"), "{k}");
+        let k = redact(
+            "x\n-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\ny",
+        );
+        assert!(
+            k.contains("[private key redacted]") && !k.contains("abc"),
+            "{k}"
+        );
         assert_eq!(redact("привет"), "привет");
     }
 
@@ -1882,7 +2226,12 @@ mod tests {
 
     #[test]
     fn pages_split_rows() {
-        let rows: Vec<Row> = (0..10).map(|i| Row { id: format!("m_{i}"), line: "x".repeat(99) }).collect();
+        let rows: Vec<Row> = (0..10)
+            .map(|i| Row {
+                id: format!("m_{i}"),
+                line: "x".repeat(99),
+            })
+            .collect();
         assert_eq!(pages(&rows, 300), vec![(0, 3), (3, 6), (6, 9), (9, 10)]);
         assert_eq!(pages(&rows, 100_000), vec![(0, 10)]);
     }
@@ -1901,11 +2250,20 @@ mod tests {
         for h in 0..n {
             let id = st.next_msg_id();
             let issued = crate::clock::rfc3339_unix(d0 + 3600 * (h + 8));
-            st.journal(&id, "user", "", &format!("root|console|{issued}|{issued}|b{h}|hello {h}"), "").unwrap();
+            st.journal(
+                &id,
+                "user",
+                "",
+                &format!("root|console|{issued}|{issued}|b{h}|hello {h}"),
+                "",
+            )
+            .unwrap();
             let id = st.next_msg_id();
-            st.journal(&id, "assistant", "", &format!("answer {h}"), "").unwrap();
+            st.journal(&id, "assistant", "", &format!("answer {h}"), "")
+                .unwrap();
             let id = st.next_msg_id();
-            st.journal(&id, "tool", "bash", &"out".repeat(1000), "c1").unwrap();
+            st.journal(&id, "tool", "bash", &"out".repeat(1000), "c1")
+                .unwrap();
         }
     }
 
@@ -1918,13 +2276,38 @@ mod tests {
         let g = Gen::create(&d.root, 2, Day::parse("2026-10-01").unwrap()).unwrap();
         let upto = Day::parse("2026-11-03").unwrap();
         // days with messages first (the empty 2nd is skipped and remembered)
-        assert_eq!(d.next_task(&g, upto), Some(Task::Day(Day::parse("2026-10-01").unwrap())));
-        let rows = digest(&d.state_dir, Day::parse("2026-10-01").unwrap().start(), Day::parse("2026-10-02").unwrap().start());
+        assert_eq!(
+            d.next_task(&g, upto),
+            Some(Task::Day(Day::parse("2026-10-01").unwrap()))
+        );
+        let rows = digest(
+            &d.state_dir,
+            Day::parse("2026-10-01").unwrap().start(),
+            Day::parse("2026-10-02").unwrap().start(),
+        );
         assert_eq!(rows.len(), 9);
-        assert!(rows[2].line.contains("memory_messages(ids=[\"m_3\"], full=true)"), "{}", rows[2].line);
+        assert!(
+            rows[2]
+                .line
+                .contains("memory_messages(ids=[\"m_3\"], full=true)"),
+            "{}",
+            rows[2].line
+        );
         let write = |t: &Task| {
             let (a, b) = t.span();
-            g.add_node(&Node { id: format!("n_{}", t.key()), level: t.level().into(), period: t.period(), t_start: a, t_end: b, category: "summary".into(), overview: true, text: t.key(), sources: vec![], created_at: String::new() }).unwrap();
+            g.add_node(&Node {
+                id: format!("n_{}", t.key()),
+                level: t.level().into(),
+                period: t.period(),
+                t_start: a,
+                t_end: b,
+                category: "summary".into(),
+                overview: true,
+                text: t.key(),
+                sources: vec![],
+                created_at: String::new(),
+            })
+            .unwrap();
         };
         let mut seen = vec![];
         while let Some(t) = d.next_task(&g, upto) {
@@ -1932,7 +2315,15 @@ mod tests {
             write(&t);
             assert!(seen.len() < 20, "{seen:?}");
         }
-        assert_eq!(seen, ["day:2026-10-01", "day:2026-10-03", "week:2026-09-28", "month:2026-10"]);
+        assert_eq!(
+            seen,
+            [
+                "day:2026-10-01",
+                "day:2026-10-03",
+                "week:2026-09-28",
+                "month:2026-10"
+            ]
+        );
         assert!(g.empty().contains("day:2026-10-02"));
         let _ = std::fs::remove_dir_all(&files);
     }
@@ -1942,18 +2333,34 @@ mod tests {
         let files = tmp("tools");
         journal(&files, "2026-10-01", 1);
         let d = Dream::open(&files);
-        assert!(d.t_write(&json!({"text": "x", "category": "summary"})).is_err());
+        assert!(d
+            .t_write(&json!({"text": "x", "category": "summary"}))
+            .is_err());
         {
             let mut st = d.st.lock().unwrap();
             let g = d.gen(st.current_gen).unwrap();
-            let _ = d.post(&mut st, &g, Task::Day(Day::parse("2026-10-01").unwrap()), false, "2026-10-02".into());
+            let _ = d.post(
+                &mut st,
+                &g,
+                Task::Day(Day::parse("2026-10-01").unwrap()),
+                false,
+                "2026-10-02".into(),
+            );
         }
         // a new category needs its meaning
-        assert!(d.t_write(&json!({"text": "x", "category": "garden"})).is_err());
+        assert!(d
+            .t_write(&json!({"text": "x", "category": "garden"}))
+            .is_err());
         assert!(d.t_done(&json!({})).is_err(), "no overview yet");
         d.t_write(&json!({"text": "the day", "category": "summary", "meaning": "the period in short", "overview": true, "sources": ["m_1"]})).unwrap();
-        assert!(super::tool(&d, "facts_update", &json!({})).is_none(), "no separate facts store");
-        assert!(d.t_done(&json!({"note": "ok"})).unwrap().contains("day:2026-10-01 done"));
+        assert!(
+            super::tool(&d, "facts_update", &json!({})).is_none(),
+            "no separate facts store"
+        );
+        assert!(d
+            .t_done(&json!({"note": "ok"}))
+            .unwrap()
+            .contains("day:2026-10-01 done"));
         assert_eq!(d.take_finished().unwrap().key, "day:2026-10-01");
         assert!(d.open_task().is_none());
         let _ = std::fs::remove_dir_all(&files);
@@ -1995,16 +2402,35 @@ mod tests {
             assert!(seen.len() < 10, "{seen:?}");
         };
         assert_eq!(seen[0], "day:2026-10-01");
-        assert!(text.contains(&format!("[dream task updates:{today}]")) && text.contains("mcp_update()") && text.contains("what root told you"), "{text}");
+        assert!(
+            text.contains(&format!("[dream task updates:{today}]"))
+                && text.contains("mcp_update()")
+                && text.contains("what root told you"),
+            "{text}"
+        );
         // no memory, no overview needed
-        assert!(d.t_write(&json!({"text": "x", "category": "summary"})).is_err());
-        assert!(d.t_done(&json!({"note": "asked root"})).unwrap().contains("updates:"));
+        assert!(d
+            .t_write(&json!({"text": "x", "category": "summary"}))
+            .is_err());
+        assert!(d
+            .t_done(&json!({"note": "asked root"}))
+            .unwrap()
+            .contains("updates:"));
         assert!(d.tick().is_none(), "the night ends");
         // the night is over; the morning asks the model to tell root whatever it noted
-        d.st.lock().unwrap().report.as_mut().expect("a morning is due").night_end -= 10;
+        d.st.lock()
+            .unwrap()
+            .report
+            .as_mut()
+            .expect("a morning is due")
+            .night_end -= 10;
         d.note_human(true);
         let morning = d.tick().expect("the morning task");
-        assert!(morning.starts_with(&format!("[dream task morning:{today}]")) && morning.contains("If there is nothing, tell nobody"), "{morning}");
+        assert!(
+            morning.starts_with(&format!("[dream task morning:{today}]"))
+                && morning.contains("If there is nothing, tell nobody"),
+            "{morning}"
+        );
         assert!(d.st.lock().unwrap().night.is_none());
         let _ = std::fs::remove_dir_all(&files);
     }
@@ -2027,14 +2453,20 @@ mod tests {
         for _ in 0..STALL_NUDGES {
             age(&d);
             let r = d.tick().expect("a reminder");
-            assert!(r.starts_with("[dream task day:2026-10-01] is still open"), "{r}");
+            assert!(
+                r.starts_with("[dream task day:2026-10-01] is still open"),
+                "{r}"
+            );
         }
         age(&d);
         assert!(d.tick().is_none());
         assert!(d.open_task().is_none(), "closed");
         assert_eq!(d.take_finished().unwrap().key, "day:2026-10-01");
         let g = d.gen(1).unwrap();
-        assert!(g.nodes().iter().any(|n| n.overview && n.period == "2026-10-01"));
+        assert!(g
+            .nodes()
+            .iter()
+            .any(|n| n.overview && n.period == "2026-10-01"));
         let _ = std::fs::remove_dir_all(&files);
     }
 
@@ -2044,16 +2476,40 @@ mod tests {
         let root = files.join("state/memory");
         let g = Gen::create(&root, 1, Day::parse("2026-10-01").unwrap()).unwrap();
         let (a, b) = Task::Day(Day::parse("2026-10-02").unwrap()).span();
-        g.add_node(&Node { id: "n_1".into(), level: "day".into(), period: "2026-10-02".into(), t_start: a, t_end: b, category: "summary".into(), overview: true, text: "the day".into(), sources: vec![], created_at: String::new() }).unwrap();
+        g.add_node(&Node {
+            id: "n_1".into(),
+            level: "day".into(),
+            period: "2026-10-02".into(),
+            t_start: a,
+            t_end: b,
+            category: "summary".into(),
+            overview: true,
+            text: "the day".into(),
+            sources: vec![],
+            created_at: String::new(),
+        })
+        .unwrap();
         std::fs::write(g.dir.join("facts.json"), serde_json::to_vec(&json!([
             {"id": "f_1", "topic": "gym", "text": "gym on Tuesday", "since": "2026-10-01", "status": "replaced"},
             {"id": "f_2", "topic": "gym", "text": "gym on Thursday", "since": "2026-10-02", "status": "current", "sources": ["m_7"]},
             {"id": "f_3", "topic": "dentist", "text": "Dr. Ruiz", "since": "", "status": "current"}
         ])).unwrap()).unwrap();
         let _d = Dream::open(&files);
-        let block = g.nodes().into_iter().find(|n| n.category == "facts").expect("a facts block");
+        let block = g
+            .nodes()
+            .into_iter()
+            .find(|n| n.category == "facts")
+            .expect("a facts block");
         assert_eq!(block.period, "2026-10-02");
-        assert!(block.text.contains("gym: gym on Thursday (since 2026-10-02)") && block.text.contains("dentist: Dr. Ruiz") && !block.text.contains("Tuesday"), "{}", block.text);
+        assert!(
+            block
+                .text
+                .contains("gym: gym on Thursday (since 2026-10-02)")
+                && block.text.contains("dentist: Dr. Ruiz")
+                && !block.text.contains("Tuesday"),
+            "{}",
+            block.text
+        );
         assert_eq!(block.sources, ["m_7"]);
         assert!(g.categories().contains_key("facts"));
         assert!(!g.dir.join("facts.json").exists() && g.dir.join("facts.json.migrated").exists());
@@ -2074,7 +2530,10 @@ mod tests {
         d.st.lock().unwrap().estimate_at -= 2;
         d.note_human(true);
         assert!(d.rebuild_start().unwrap().contains("rebuild started"));
-        assert!(d.t_rebuild(&json!({"action": "rollback"})).is_err(), "rollback while running");
+        assert!(
+            d.t_rebuild(&json!({"action": "rollback"})).is_err(),
+            "rollback while running"
+        );
         let _ = std::fs::remove_dir_all(&files);
     }
 }

@@ -20,13 +20,21 @@ pub fn dir() -> Option<PathBuf> {
 fn platform(file: &str) -> Option<String> {
     let p = file.strip_prefix("bia-bridge-")?;
     let p = p.strip_suffix(".exe").unwrap_or(p);
-    (!p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then(|| p.to_string())
+    (!p.is_empty()
+        && p.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+    .then(|| p.to_string())
 }
 
 static SUMS: Mutex<Option<HashMap<PathBuf, (u64, u64, String)>>> = Mutex::new(None);
 
 fn sha256(p: &std::path::Path, m: &std::fs::Metadata) -> Option<String> {
-    let mtime = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let mtime = m
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
     let mut g = SUMS.lock().unwrap();
     let cache = g.get_or_insert_with(HashMap::new);
     if let Some((t, n, s)) = cache.get(p) {
@@ -45,7 +53,12 @@ fn sha256(p: &std::path::Path, m: &std::fs::Metadata) -> Option<String> {
         }
         ctx.update(&buf[..n]);
     }
-    let s: String = ctx.finish().as_ref().iter().map(|b| format!("{b:02x}")).collect();
+    let s: String = ctx
+        .finish()
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     cache.insert(p.to_path_buf(), (mtime, m.len(), s.clone()));
     Some(s)
 }
@@ -64,7 +77,9 @@ pub fn list() -> Value {
         names.sort();
         for n in names {
             let p = d.join(&n);
-            let Ok(m) = std::fs::metadata(&p) else { continue };
+            let Ok(m) = std::fs::metadata(&p) else {
+                continue;
+            };
             if !m.is_file() {
                 continue;
             }
@@ -101,10 +116,23 @@ mod tests {
 
     #[test]
     fn names() {
-        assert_eq!(platform("bia-bridge-linux-arm64").as_deref(), Some("linux-arm64"));
-        assert_eq!(platform("bia-bridge-windows-x86_64.exe").as_deref(), Some("windows-x86_64"));
+        assert_eq!(
+            platform("bia-bridge-linux-arm64").as_deref(),
+            Some("linux-arm64")
+        );
+        assert_eq!(
+            platform("bia-bridge-windows-x86_64.exe").as_deref(),
+            Some("windows-x86_64")
+        );
         assert_eq!(platform("bia-bridge-macos").as_deref(), Some("macos"));
-        assert!(platform("bia-bridge-macos.notarized").is_none() && platform("bia-bridge-macos.unsigned").is_none());
-        assert!(platform("README.md").is_none() && platform("bia-bridge-").is_none() && platform("bia-bridge-../x").is_none());
+        assert!(
+            platform("bia-bridge-macos.notarized").is_none()
+                && platform("bia-bridge-macos.unsigned").is_none()
+        );
+        assert!(
+            platform("README.md").is_none()
+                && platform("bia-bridge-").is_none()
+                && platform("bia-bridge-../x").is_none()
+        );
     }
 }

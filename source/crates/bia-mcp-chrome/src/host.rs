@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex};
 use crate::frame;
 
 pub fn sock_path() -> PathBuf {
-    std::env::var_os("BIA_CHROME_SOCK").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/run/bia/chrome.sock"))
+    std::env::var_os("BIA_CHROME_SOCK")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/run/bia/chrome.sock"))
 }
 
 pub fn run() -> io::Result<()> {
@@ -43,7 +45,10 @@ pub fn run() -> io::Result<()> {
                 // Too big for Chrome: answer the caller instead of dropping the port.
                 Err(e) if e.kind() == ErrorKind::InvalidData => {
                     if let Some(id) = v.get("id") {
-                        let _ = frame::write_frame(&mut *sock_err.lock().unwrap(), &json!({"id": id, "error": format!("native host: {e}")}));
+                        let _ = frame::write_frame(
+                            &mut *sock_err.lock().unwrap(),
+                            &json!({"id": id, "error": format!("native host: {e}")}),
+                        );
                     }
                 }
                 Err(_) => break,

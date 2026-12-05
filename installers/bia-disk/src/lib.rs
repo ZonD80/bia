@@ -32,7 +32,14 @@ pub struct Layout {
 /// `0123abcd-…` as blkid prints a GPT GUID.
 pub fn guid_text(g: u128) -> String {
     let h = format!("{g:032x}");
-    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[0..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..32]
+    )
 }
 
 /// macOS `/dev/rdisk*` (and some other char devices) report 0 from `seek(End)`.
@@ -141,7 +148,11 @@ where
         root_start: p_root.first_lba * 512,
         root_len: (p_root.last_lba - p_root.first_lba + 1) * 512,
         disk_guid: disk.guid().as_u128(),
-        part_guids: [p_boot.part_guid.as_u128(), p_bios.part_guid.as_u128(), p_root.part_guid.as_u128()],
+        part_guids: [
+            p_boot.part_guid.as_u128(),
+            p_bios.part_guid.as_u128(),
+            p_root.part_guid.as_u128(),
+        ],
     };
     disk.write().context("write GPT")?;
     Ok(layout)
@@ -158,13 +169,22 @@ const BLOCKLIST_OFF: usize = 512 - 12;
 /// boot.img into the MBR (pointing at core.img, drive check off, protective MBR
 /// partition table kept) and core.img into the BIOS boot partition with its blocklist
 /// pointing at the sectors after its first. `dev` must allow whole-sector writes.
-pub fn embed_bios_grub<D: Read + Write + Seek>(dev: &mut D, layout: &Layout, boot_img: &[u8], core_img: &[u8]) -> Result<()> {
+pub fn embed_bios_grub<D: Read + Write + Seek>(
+    dev: &mut D,
+    layout: &Layout,
+    boot_img: &[u8],
+    core_img: &[u8],
+) -> Result<()> {
     if boot_img.len() < 512 {
         anyhow::bail!("boot.img is {} bytes", boot_img.len());
     }
     let core_sectors = core_img.len().div_ceil(512);
     if core_sectors < 2 || (core_sectors as u64) * 512 > layout.bios_len {
-        anyhow::bail!("core.img ({} bytes) does not fit the {} byte BIOS boot partition", core_img.len(), layout.bios_len);
+        anyhow::bail!(
+            "core.img ({} bytes) does not fit the {} byte BIOS boot partition",
+            core_img.len(),
+            layout.bios_len
+        );
     }
     let core_lba = layout.bios_start / 512;
     let mut boot = boot_img[..512].to_vec();
@@ -177,7 +197,10 @@ pub fn embed_bios_grub<D: Read + Write + Seek>(dev: &mut D, layout: &Layout, boo
     core.resize(core_sectors * 512, 0);
     let listed = u16::from_le_bytes([core[BLOCKLIST_OFF + 8], core[BLOCKLIST_OFF + 9]]) as usize;
     if listed != core_sectors - 1 {
-        anyhow::bail!("core.img blocklist lists {listed} sectors; the file has {} after the first", core_sectors - 1);
+        anyhow::bail!(
+            "core.img blocklist lists {listed} sectors; the file has {} after the first",
+            core_sectors - 1
+        );
     }
     core[BLOCKLIST_OFF..BLOCKLIST_OFF + 8].copy_from_slice(&(core_lba + 1).to_le_bytes());
 
@@ -216,13 +239,35 @@ mod bios_tests {
         embed_bios_grub(&mut disk, &layout, &boot, &core).unwrap();
         let d = disk.get_ref();
         let lba = layout.bios_start / 512;
-        assert_eq!(u64::from_le_bytes(d[KERNEL_SECTOR_OFF..KERNEL_SECTOR_OFF + 8].try_into().unwrap()), lba);
+        assert_eq!(
+            u64::from_le_bytes(
+                d[KERNEL_SECTOR_OFF..KERNEL_SECTOR_OFF + 8]
+                    .try_into()
+                    .unwrap()
+            ),
+            lba
+        );
         assert_eq!(&d[DRIVE_CHECK_OFF..DRIVE_CHECK_OFF + 2], &[0x90, 0x90]);
-        assert_eq!(&d[446..510], &pmbr_table[..], "protective MBR partition entry kept");
+        assert_eq!(
+            &d[446..510],
+            &pmbr_table[..],
+            "protective MBR partition entry kept"
+        );
         assert_eq!(&d[510..512], &[0x55, 0xAA]);
         let s = layout.bios_start as usize;
-        assert_eq!(u64::from_le_bytes(d[s + BLOCKLIST_OFF..s + BLOCKLIST_OFF + 8].try_into().unwrap()), lba + 1);
-        assert_eq!(d[s + 512], 0x11, "rest of core.img follows its first sector");
+        assert_eq!(
+            u64::from_le_bytes(
+                d[s + BLOCKLIST_OFF..s + BLOCKLIST_OFF + 8]
+                    .try_into()
+                    .unwrap()
+            ),
+            lba + 1
+        );
+        assert_eq!(
+            d[s + 512],
+            0x11,
+            "rest of core.img follows its first sector"
+        );
         // the GPT is untouched
         assert_eq!(&d[512..520], b"EFI PART");
         // a blocklist that does not match the file is refused

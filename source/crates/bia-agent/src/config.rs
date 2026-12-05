@@ -186,7 +186,10 @@ const SHIPPED_PROMPTS: &[&str] = &[
 
 fn sha256_hex(s: &str) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(s.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 #[cfg(test)]
@@ -209,15 +212,38 @@ mod prompt_tests {
     #[test]
     fn shipped_bia_toml_uses_the_built_in_prompt() {
         let shipped = include_str!("../../../flash/bia.toml");
-        assert_eq!(load_toml(shipped).agent.system_prompt, DEFAULT_SYSTEM_PROMPT);
+        assert_eq!(
+            load_toml(shipped).agent.system_prompt,
+            DEFAULT_SYSTEM_PROMPT
+        );
     }
 
     #[test]
     fn tool_rounds_default_to_100_and_the_old_stock_32_counts_as_default() {
-        assert_eq!(load_toml(include_str!("../../../flash/bia.toml")).agent.max_tool_rounds, 100);
-        assert_eq!(load_toml("[agent]\nmax_tool_rounds = 32\n").agent.max_tool_rounds, 100);
-        assert_eq!(load_toml("[agent]\nmax_tool_rounds = 40\n").agent.max_tool_rounds, 40);
-        assert_eq!(load_toml("[agent]\nshow_thinking = false\n").agent.max_tool_rounds, 100);
+        assert_eq!(
+            load_toml(include_str!("../../../flash/bia.toml"))
+                .agent
+                .max_tool_rounds,
+            100
+        );
+        assert_eq!(
+            load_toml("[agent]\nmax_tool_rounds = 32\n")
+                .agent
+                .max_tool_rounds,
+            100
+        );
+        assert_eq!(
+            load_toml("[agent]\nmax_tool_rounds = 40\n")
+                .agent
+                .max_tool_rounds,
+            40
+        );
+        assert_eq!(
+            load_toml("[agent]\nshow_thinking = false\n")
+                .agent
+                .max_tool_rounds,
+            100
+        );
     }
 
     #[test]

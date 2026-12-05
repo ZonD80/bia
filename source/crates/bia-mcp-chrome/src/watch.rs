@@ -78,7 +78,12 @@ impl Watcher {
             }
             for (id, page) in &pages {
                 if !known.contains_key(id) {
-                    self.notify("opened", &page.title, &page.url, &tabs::opened_hint(pages.len()));
+                    self.notify(
+                        "opened",
+                        &page.title,
+                        &page.url,
+                        &tabs::opened_hint(pages.len()),
+                    );
                 }
             }
             for (id, page) in &known {
@@ -120,8 +125,16 @@ fn page_entries(list: &Value) -> HashMap<String, Page> {
         let Some(id) = t.get("id").and_then(|v| v.as_str()) else {
             continue;
         };
-        let title = t.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let url = t.get("url").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let title = t
+            .get("title")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let url = t
+            .get("url")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
         if url.starts_with("devtools://") || url.starts_with("chrome-devtools://") {
             continue;
         }
@@ -139,8 +152,8 @@ pub fn json_list() -> Result<Value, String> {
 /// connection open despite `Connection: close`, so the body is read by Content-Length).
 fn http_get(port: u16, path: &str) -> Result<String, String> {
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
-    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(400))
-        .map_err(|e| e.to_string())?;
+    let mut stream =
+        TcpStream::connect_timeout(&addr, Duration::from_millis(400)).map_err(|e| e.to_string())?;
     stream
         .set_read_timeout(Some(Duration::from_secs(2)))
         .map_err(|e| e.to_string())?;

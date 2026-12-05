@@ -58,7 +58,11 @@ struct Ask {
 
 impl Ask {
     fn new(interactive: bool) -> Ask {
-        let tty = if interactive { fs::File::open("/dev/tty").ok().map(BufReader::new) } else { None };
+        let tty = if interactive {
+            fs::File::open("/dev/tty").ok().map(BufReader::new)
+        } else {
+            None
+        };
         Ask { tty }
     }
 
@@ -67,7 +71,9 @@ impl Ask {
     }
 
     fn line(&mut self, q: &str, default: &str) -> Result<String> {
-        let Some(t) = self.tty.as_mut() else { return Ok(default.to_string()) };
+        let Some(t) = self.tty.as_mut() else {
+            return Ok(default.to_string());
+        };
         if default.is_empty() {
             eprint!("{q}: ");
         } else {
@@ -100,13 +106,19 @@ impl Ask {
             let s = s.trim_end_matches(['\n', '\r']).to_string();
             if lines.is_empty() {
                 if let Some(p) = s.strip_prefix('@') {
-                    return fs::read_to_string(p.trim()).with_context(|| format!("read {}", p.trim()));
+                    return fs::read_to_string(p.trim())
+                        .with_context(|| format!("read {}", p.trim()));
                 }
                 if s.trim() == "e" {
-                    let tmp = std::env::temp_dir().join(format!("bia-setup-{}.md", std::process::id()));
+                    let tmp =
+                        std::env::temp_dir().join(format!("bia-setup-{}.md", std::process::id()));
                     fs::write(&tmp, "")?;
                     let ed = std::env::var("EDITOR").unwrap_or_else(|_| "nano".into());
-                    Command::new("sh").arg("-c").arg(format!("{ed} \"$0\" </dev/tty >/dev/tty", ed = ed)).arg(&tmp).status()?;
+                    Command::new("sh")
+                        .arg("-c")
+                        .arg(format!("{ed} \"$0\" </dev/tty >/dev/tty", ed = ed))
+                        .arg(&tmp)
+                        .status()?;
                     let t = fs::read_to_string(&tmp).unwrap_or_default();
                     let _ = fs::remove_file(&tmp);
                     return Ok(t.trim().to_string());
@@ -122,20 +134,39 @@ impl Ask {
 }
 
 fn run_cmd(cmd: &str, args: &[&str]) -> Result<String> {
-    let out = Command::new(cmd).args(args).output().with_context(|| format!("run {cmd}"))?;
+    let out = Command::new(cmd)
+        .args(args)
+        .output()
+        .with_context(|| format!("run {cmd}"))?;
     if !out.status.success() {
-        bail!("{cmd} {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
+        bail!(
+            "{cmd} {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 fn have(cmd: &str) -> bool {
-    Command::new("sh").arg("-c").arg(format!("command -v {cmd} >/dev/null 2>&1")).status().is_ok_and(|s| s.success())
+    Command::new("sh")
+        .arg("-c")
+        .arg(format!("command -v {cmd} >/dev/null 2>&1"))
+        .status()
+        .is_ok_and(|s| s.success())
 }
 
 fn version_tuple(v: &str) -> (u32, u32, u32) {
-    let mut it = v.trim_start_matches('v').split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).map(|s| s.parse().unwrap_or(0));
-    (it.next().unwrap_or(0), it.next().unwrap_or(0), it.next().unwrap_or(0))
+    let mut it = v
+        .trim_start_matches('v')
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.parse().unwrap_or(0));
+    (
+        it.next().unwrap_or(0),
+        it.next().unwrap_or(0),
+        it.next().unwrap_or(0),
+    )
 }
 
 /// Files every bia root holds (builders/rootfs.sh). Taking over a bia would erase its agent,
@@ -143,7 +174,10 @@ fn version_tuple(v: &str) -> (u32, u32, u32) {
 const BIA_MARKERS: [&str; 2] = ["etc/bia-release", "etc/bia-shipped"];
 
 fn bia_marker(root: &Path) -> Option<PathBuf> {
-    BIA_MARKERS.iter().map(|m| root.join(m)).find(|p| p.exists())
+    BIA_MARKERS
+        .iter()
+        .map(|m| root.join(m))
+        .find(|p| p.exists())
 }
 
 /// One `--events` line: `{"event": name, ...}` on stdout (the text stays on stderr).
@@ -180,7 +214,11 @@ pub fn land_secret() -> String {
     let mut b = [0u8; 28];
     getrandom::getrandom(&mut b).expect("random");
     let s: String = b.iter().map(|x| A[(*x as usize) % 32] as char).collect();
-    s.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).to_string()).collect::<Vec<_>>().join("-")
+    s.as_bytes()
+        .chunks(4)
+        .map(|c| String::from_utf8_lossy(c).to_string())
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
 /// One line of the summary: field, value, where it came from.
@@ -207,12 +245,19 @@ fn detect() -> Result<Machine> {
     let uefi = Path::new("/sys/firmware/efi").is_dir();
     let secure_boot = fs::read_dir("/sys/firmware/efi/efivars")
         .ok()
-        .and_then(|d| d.flatten().find(|e| e.file_name().to_string_lossy().starts_with("SecureBoot-")))
+        .and_then(|d| {
+            d.flatten()
+                .find(|e| e.file_name().to_string_lossy().starts_with("SecureBoot-"))
+        })
         .and_then(|e| fs::read(e.path()).ok())
         .is_some_and(|b| b.last() == Some(&1));
     let ram = fs::read_to_string("/proc/meminfo")
         .ok()
-        .and_then(|m| m.lines().find(|l| l.starts_with("MemTotal:")).and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok()))
+        .and_then(|m| {
+            m.lines()
+                .find(|l| l.starts_with("MemTotal:"))
+                .and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
+        })
         .unwrap_or(0)
         * 1024;
     // the disk holding / (through partitions, LVM, crypt, RAID)
@@ -221,30 +266,62 @@ fn detect() -> Result<Machine> {
     let (mut disk, mut disk_note) = (None, String::new());
     if !src.is_empty() {
         let tree = run_cmd("lsblk", &["-nrs", "-o", "NAME,TYPE", &src]).unwrap_or_default();
-        let disks: Vec<&str> = tree.lines().filter_map(|l| l.split_once(' ').filter(|(_, t)| *t == "disk").map(|(n, _)| n)).collect();
-        let odd: Vec<&str> = tree.lines().filter_map(|l| l.split_once(' ').map(|(_, t)| t)).filter(|t| t.starts_with("raid") || *t == "crypt").collect();
+        let disks: Vec<&str> = tree
+            .lines()
+            .filter_map(|l| {
+                l.split_once(' ')
+                    .filter(|(_, t)| *t == "disk")
+                    .map(|(n, _)| n)
+            })
+            .collect();
+        let odd: Vec<&str> = tree
+            .lines()
+            .filter_map(|l| l.split_once(' ').map(|(_, t)| t))
+            .filter(|t| t.starts_with("raid") || *t == "crypt")
+            .collect();
         let mut uniq = disks.clone();
         uniq.sort();
         uniq.dedup();
         if uniq.len() == 1 && odd.is_empty() {
             disk = Some(format!("/dev/{}", uniq[0]));
         } else {
-            disk_note = format!("/ is on {src} over {} ({}); name the disk with --disk", uniq.join(", "), odd.join(", "));
+            disk_note = format!(
+                "/ is on {src} over {} ({}); name the disk with --disk",
+                uniq.join(", "),
+                odd.join(", ")
+            );
         }
     }
-    let display = fs::read_dir("/dev/dri").ok().is_some_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("card")));
-    Ok(Machine { arch, uefi, secure_boot, ram, disk, disk_note, display })
+    let display = fs::read_dir("/dev/dri").ok().is_some_and(|d| {
+        d.flatten()
+            .any(|e| e.file_name().to_string_lossy().starts_with("card"))
+    });
+    Ok(Machine {
+        arch,
+        uefi,
+        secure_boot,
+        ram,
+        disk,
+        disk_note,
+        display,
+    })
 }
 
 /// The live network for the rescue (net::rescue_lines), with each interface's kernel driver.
 fn rescue_network() -> Result<String> {
-    let j = |args: &[&str]| -> Result<Value> { Ok(serde_json::from_str(&run_cmd("ip", args)?).unwrap_or(Value::Array(vec![]))) };
+    let j = |args: &[&str]| -> Result<Value> {
+        Ok(serde_json::from_str(&run_cmd("ip", args)?).unwrap_or(Value::Array(vec![])))
+    };
     let addr = j(&["-j", "addr", "show"])?;
     let r4 = j(&["-j", "route", "show", "default"])?;
     let r6 = j(&["-j", "-6", "route", "show", "default"]).unwrap_or(Value::Array(vec![]));
-    let mut dns = fs::read_to_string("/run/systemd/resolve/resolv.conf").map(|t| net::parse_resolv(&t)).unwrap_or_default();
+    let mut dns = fs::read_to_string("/run/systemd/resolve/resolv.conf")
+        .map(|t| net::parse_resolv(&t))
+        .unwrap_or_default();
     if dns.is_empty() {
-        dns = fs::read_to_string("/etc/resolv.conf").map(|t| net::parse_resolv(&t)).unwrap_or_default();
+        dns = fs::read_to_string("/etc/resolv.conf")
+            .map(|t| net::parse_resolv(&t))
+            .unwrap_or_default();
     }
     if dns.is_empty() {
         dns = vec!["1.1.1.1".into(), "8.8.8.8".into()]; // the rescue only needs to find the release host
@@ -253,7 +330,12 @@ fn rescue_network() -> Result<String> {
     for l in addr.as_array().map(Vec::as_slice).unwrap_or(&[]) {
         if let Some(n) = l["ifname"].as_str() {
             if let Ok(t) = fs::read_link(format!("/sys/class/net/{n}/device/driver")) {
-                drivers.insert(n.to_string(), t.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default());
+                drivers.insert(
+                    n.to_string(),
+                    t.file_name()
+                        .map(|f| f.to_string_lossy().to_string())
+                        .unwrap_or_default(),
+                );
             }
         }
     }
@@ -261,14 +343,20 @@ fn rescue_network() -> Result<String> {
 }
 
 fn capture_network() -> Result<(Vec<net::Iface>, Vec<String>)> {
-    let j = |args: &[&str]| -> Result<Value> { Ok(serde_json::from_str(&run_cmd("ip", args)?).unwrap_or(Value::Array(vec![]))) };
+    let j = |args: &[&str]| -> Result<Value> {
+        Ok(serde_json::from_str(&run_cmd("ip", args)?).unwrap_or(Value::Array(vec![])))
+    };
     let link = j(&["-j", "-d", "link", "show"])?;
     let addr = j(&["-j", "addr", "show"])?;
     let r4 = j(&["-j", "route", "show", "default"])?;
     let r6 = j(&["-j", "-6", "route", "show", "default"]).unwrap_or(Value::Array(vec![]));
-    let mut dns = fs::read_to_string("/run/systemd/resolve/resolv.conf").map(|t| net::parse_resolv(&t)).unwrap_or_default();
+    let mut dns = fs::read_to_string("/run/systemd/resolve/resolv.conf")
+        .map(|t| net::parse_resolv(&t))
+        .unwrap_or_default();
     if dns.is_empty() {
-        dns = fs::read_to_string("/etc/resolv.conf").map(|t| net::parse_resolv(&t)).unwrap_or_default();
+        dns = fs::read_to_string("/etc/resolv.conf")
+            .map(|t| net::parse_resolv(&t))
+            .unwrap_or_default();
     }
     net::capture(&link, &addr, &r4, &r6, &dns)
 }
@@ -286,19 +374,35 @@ struct Staging {
 fn staging_dir(need: u64, explicit: Option<&Path>, bios: bool) -> Result<Staging> {
     let cands: Vec<PathBuf> = match explicit {
         Some(p) => vec![p.to_path_buf()],
-        None => vec![PathBuf::from("/boot/bia-takeover"), PathBuf::from("/bia-takeover")],
+        None => vec![
+            PathBuf::from("/boot/bia-takeover"),
+            PathBuf::from("/bia-takeover"),
+        ],
     };
     let mut why = vec![];
     for dir in cands {
         let parent = dir.parent().unwrap_or(Path::new("/"));
-        let info = run_cmd("findmnt", &["-no", "TARGET,FSROOT,FSTYPE,SOURCE", "-T", &parent.to_string_lossy()]).unwrap_or_default();
+        let info = run_cmd(
+            "findmnt",
+            &[
+                "-no",
+                "TARGET,FSROOT,FSTYPE,SOURCE",
+                "-T",
+                &parent.to_string_lossy(),
+            ],
+        )
+        .unwrap_or_default();
         let f: Vec<&str> = info.split_whitespace().collect();
-        let [target, fsroot, fstype, source] = f[..] else { continue };
+        let [target, fsroot, fstype, source] = f[..] else {
+            continue;
+        };
         if explicit.is_none() && parent == Path::new("/boot") && target != "/boot" {
             continue; // /boot is not its own filesystem; / comes next
         }
         if !matches!(fstype, "ext2" | "ext3" | "ext4" | "xfs" | "btrfs" | "vfat") {
-            why.push(format!("{target} is {fstype}, which the boot loader may not read"));
+            why.push(format!(
+                "{target} is {fstype}, which the boot loader may not read"
+            ));
             continue;
         }
         let dev = source.split('[').next().unwrap_or(source);
@@ -319,16 +423,27 @@ fn staging_dir(need: u64, explicit: Option<&Path>, bios: bool) -> Result<Staging
             .and_then(|o| o.lines().nth(1).and_then(|l| l.trim().parse::<u64>().ok()))
             .unwrap_or(0);
         if free < need {
-            why.push(format!("{target} has {} free, {} needed", mib(free), mib(need)));
+            why.push(format!(
+                "{target} has {} free, {} needed",
+                mib(free),
+                mib(need)
+            ));
             continue;
         }
-        let under = dir.strip_prefix(target).map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+        let under = dir
+            .strip_prefix(target)
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
         let fsroot = fsroot.trim_end_matches('/');
         let rel = format!("{fsroot}/{}", under.trim_start_matches('/'));
-        let fs_uuid = run_cmd("findmnt", &["-no", "UUID", "-T", &parent.to_string_lossy()]).unwrap_or_default();
+        let fs_uuid = run_cmd("findmnt", &["-no", "UUID", "-T", &parent.to_string_lossy()])
+            .unwrap_or_default();
         return Ok(Staging { dir, rel, fs_uuid });
     }
-    bail!("no place for the takeover files ({}); free some space or pass --staging", why.join("; "))
+    bail!(
+        "no place for the takeover files ({}); free some space or pass --staging",
+        why.join("; ")
+    )
 }
 
 fn esp_mount() -> Result<PathBuf> {
@@ -364,7 +479,10 @@ fn takeover(a: Args) -> Result<()> {
     }
     let cfg: Config = m.config()?;
     if a.dump_config && !cfg!(target_os = "linux") {
-        println!("{}", serde_json::to_string_pretty(&config::masked(&m.value, a.show_secrets))?);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&config::masked(&m.value, a.show_secrets))?
+        );
         return Ok(());
     }
     if !cfg!(target_os = "linux") {
@@ -384,7 +502,11 @@ fn takeover(a: Args) -> Result<()> {
     }
     let mut ask = Ask::new(!a.yes && !a.dump_config);
     let mut rows: Vec<Row> = vec![];
-    let src = |k: &str, dflt: &str| m.source_of(k).map(str::to_string).unwrap_or_else(|| dflt.to_string());
+    let src = |k: &str, dflt: &str| {
+        m.source_of(k)
+            .map(str::to_string)
+            .unwrap_or_else(|| dflt.to_string())
+    };
 
     // ---- detection ----
     let mach = detect()?;
@@ -392,9 +514,17 @@ fn takeover(a: Args) -> Result<()> {
         "== this machine: {}, {}{}, {} RAM{}",
         mach.arch,
         if mach.uefi { "UEFI" } else { "legacy BIOS" },
-        if mach.secure_boot { " with Secure Boot" } else { "" },
+        if mach.secure_boot {
+            " with Secure Boot"
+        } else {
+            ""
+        },
         mib(mach.ram),
-        if mach.display { "" } else { ", no display device (bia uses a virtual screen; web → display still works)" }
+        if mach.display {
+            ""
+        } else {
+            ", no display device (bia uses a virtual screen; web → display still works)"
+        }
     );
     if !mach.uefi && mach.arch == "arm64" {
         bail!("arm64 without UEFI is not supported");
@@ -405,23 +535,38 @@ fn takeover(a: Args) -> Result<()> {
     let land = match &cfg.land {
         None | Some(Value::Bool(false)) => None,
         Some(Value::Bool(true)) => Some(String::new()),
-        Some(Value::Object(o)) => Some(o.get("secret").and_then(Value::as_str).unwrap_or("").to_string()),
+        Some(Value::Object(o)) => Some(
+            o.get("secret")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+        ),
         Some(v) => bail!("land must be true or {{\"secret\": \"…\"}}, not {v}"),
     };
     let land = match land {
         Some(given) => {
             let given = if given.trim().is_empty() && ask.interactive() {
-                ask.line("Land secret you made beforehand (Enter: make a new one here)", "")?
+                ask.line(
+                    "Land secret you made beforehand (Enter: make a new one here)",
+                    "",
+                )?
             } else {
                 given
             };
-            let norm: String = given.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+            let norm: String = given
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .collect();
             if !given.trim().is_empty() && norm.len() < MIN_LAND_SECRET {
                 bail!("the land secret needs at least {MIN_LAND_SECRET} letters and digits (make one with `bia-deploy land-secret` or carry_new_land_secret)");
             }
             rows.push(Row(
                 "land secret".into(),
-                if given.trim().is_empty() { "made here, shown before the reboot".into() } else { "given (kept through updates until an agent lands)".into() },
+                if given.trim().is_empty() {
+                    "made here, shown before the reboot".into()
+                } else {
+                    "given (kept through updates until an agent lands)".into()
+                },
                 src("land", "asked"),
             ));
             Some(given)
@@ -466,16 +611,46 @@ fn takeover(a: Args) -> Result<()> {
         }
         .resolve()?;
         if fc.model.as_deref().unwrap_or("").is_empty() && ask.interactive() {
-            fmm.model = ask.line(&format!("Model ({} ids; `bia-deploy models` lists them)", fmm.provider), &fmm.model)?;
+            fmm.model = ask.line(
+                &format!(
+                    "Model ({} ids; `bia-deploy models` lists them)",
+                    fmm.provider
+                ),
+                &fmm.model,
+            )?;
         }
-        rows.push(Row("fmm".into(), format!("{} {} key {}", fmm.provider, fmm.model, config::mask(&fmm.api_key)), src("fmm", "asked")));
+        rows.push(Row(
+            "fmm".into(),
+            format!(
+                "{} {} key {}",
+                fmm.provider,
+                fmm.model,
+                config::mask(&fmm.api_key)
+            ),
+            src("fmm", "asked"),
+        ));
 
         let lang_in = match &cfg.lang {
             Some(l) => l.clone(),
-            None => ask.line("Owner's language (code or name)", &crate::lang::host_default())?,
+            None => ask.line(
+                "Owner's language (code or name)",
+                &crate::lang::host_default(),
+            )?,
         };
-        let lang = crate::lang::find(&lang_in).with_context(|| format!("unknown language {lang_in:?} (see bia-deploy langs)"))?;
-        rows.push(Row("lang".into(), format!("{} ({})", lang.name, lang.code), src("lang", if ask.interactive() { "asked" } else { "default: this system's locale" })));
+        let lang = crate::lang::find(&lang_in)
+            .with_context(|| format!("unknown language {lang_in:?} (see bia-deploy langs)"))?;
+        rows.push(Row(
+            "lang".into(),
+            format!("{} ({})", lang.name, lang.code),
+            src(
+                "lang",
+                if ask.interactive() {
+                    "asked"
+                } else {
+                    "default: this system's locale"
+                },
+            ),
+        ));
 
         let sc = cfg.persona.clone().unwrap_or_default();
         let name_in = match &sc.name {
@@ -485,8 +660,12 @@ fn takeover(a: Args) -> Result<()> {
         let gender_in = match &sc.gender {
             Some(g) => g.clone(),
             None if ask.interactive() => loop {
-                let g = ask.line("bia's gender: male, female or neutral (empty: bia asks)", "")?;
-                if g.is_empty() || crate::lang::GENDERS.contains(&g.trim().to_lowercase().as_str()) {
+                let g = ask.line(
+                    "bia's gender: male, female or neutral (empty: bia asks)",
+                    "",
+                )?;
+                if g.is_empty() || crate::lang::GENDERS.contains(&g.trim().to_lowercase().as_str())
+                {
                     break g;
                 }
                 say!("  male, female or neutral");
@@ -502,7 +681,14 @@ fn takeover(a: Args) -> Result<()> {
                 ("", g) => format!("{g}; name: bia asks"),
                 (n, g) => format!("{n}, {g}"),
             },
-            src("self", if ask.interactive() { "asked" } else { "default: bia asks" }),
+            src(
+                "self",
+                if ask.interactive() {
+                    "asked"
+                } else {
+                    "default: bia asks"
+                },
+            ),
         ));
 
         let setup = match &cfg.setup {
@@ -514,8 +700,19 @@ fn takeover(a: Args) -> Result<()> {
         };
         rows.push(Row(
             "setup".into(),
-            if setup.is_empty() { "(none)".into() } else { first_lines(&setup, 2) },
-            src("setup", if ask.interactive() { "asked" } else { "default: empty" }),
+            if setup.is_empty() {
+                "(none)".into()
+            } else {
+                first_lines(&setup, 2)
+            },
+            src(
+                "setup",
+                if ask.interactive() {
+                    "asked"
+                } else {
+                    "default: empty"
+                },
+            ),
         ));
 
         let pki = cfg.pki.clone().unwrap_or_default();
@@ -527,16 +724,44 @@ fn takeover(a: Args) -> Result<()> {
             None => bia_pki::RootSeed::Generate,
             Some(v) => bail!("pki.root must be \"generate\" or {{\"csr\": \"<PEM>\"}}, not {v}"),
         };
-        let root_from: Vec<bia_pki::Cidr> = pki.root_from.clone().unwrap_or_default().iter().map(|c| bia_pki::Cidr::parse(c)).collect::<Result<_>>()?;
+        let root_from: Vec<bia_pki::Cidr> = pki
+            .root_from
+            .clone()
+            .unwrap_or_default()
+            .iter()
+            .map(|c| bia_pki::Cidr::parse(c))
+            .collect::<Result<_>>()?;
         rows.push(Row(
             "root certificate".into(),
             match &root {
-                bia_pki::RootSeed::Generate => "made here, downloaded from the gate page".to_string(),
-                bia_pki::RootSeed::Csr(_) => "your CSR, signed here (your key never leaves you)".to_string(),
-            } + &if root_from.is_empty() { String::new() } else { format!("; only from {}", root_from.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", ")) },
+                bia_pki::RootSeed::Generate => {
+                    "made here, downloaded from the gate page".to_string()
+                }
+                bia_pki::RootSeed::Csr(_) => {
+                    "your CSR, signed here (your key never leaves you)".to_string()
+                }
+            } + &if root_from.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "; only from {}",
+                    root_from
+                        .iter()
+                        .map(|c| c.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            },
             src("pki", "default"),
         ));
-        Some(AgentPlan { fmm, lang: lang.code, persona, setup, root, root_from })
+        Some(AgentPlan {
+            fmm,
+            lang: lang.code,
+            persona,
+            setup,
+            root,
+            root_from,
+        })
     } else {
         for k in ["fmm", "setup", "pki"] {
             if m.source_of(k).is_some() {
@@ -549,7 +774,10 @@ fn takeover(a: Args) -> Result<()> {
     // network
     let (ifaces, net_src) = match &cfg.network {
         Some(Value::Object(o)) => {
-            let list: Vec<net::Iface> = serde_json::from_value(o.get("interfaces").cloned().unwrap_or(Value::Array(vec![]))).context("network.interfaces")?;
+            let list: Vec<net::Iface> = serde_json::from_value(
+                o.get("interfaces").cloned().unwrap_or(Value::Array(vec![])),
+            )
+            .context("network.interfaces")?;
             for i in &list {
                 i.validate()?;
             }
@@ -558,7 +786,10 @@ fn takeover(a: Args) -> Result<()> {
             }
             (list, src("network", "config"))
         }
-        Some(Value::String(s)) if s == "auto" => (capture_network()?.0, format!("detected ({})", src("network", "auto"))),
+        Some(Value::String(s)) if s == "auto" => (
+            capture_network()?.0,
+            format!("detected ({})", src("network", "auto")),
+        ),
         None => {
             let (l, w) = capture_network()?;
             for w in w {
@@ -577,7 +808,7 @@ fn takeover(a: Args) -> Result<()> {
     let mut agent_name = None;
     if let Some(_a) = &agent {
         let pki = cfg.pki.clone().unwrap_or_default();
-                for i in &ifaces {
+        for i in &ifaces {
             for a in &i.addresses {
                 if let Ok(ip) = a.split('/').next().unwrap_or("").parse() {
                     ips.push(ip);
@@ -603,7 +834,11 @@ fn takeover(a: Args) -> Result<()> {
         ips.dedup();
         rows.push(Row(
             "server certificate".into(),
-            format!("bia, localhost{}{}", names.iter().map(|n| format!(", {n}")).collect::<String>(), ips.iter().map(|i| format!(", {i}")).collect::<String>()),
+            format!(
+                "bia, localhost{}{}",
+                names.iter().map(|n| format!(", {n}")).collect::<String>(),
+                ips.iter().map(|i| format!(", {i}")).collect::<String>()
+            ),
             src("pki", "detected"),
         ));
         agent_name = pki.agent_name.clone().filter(|n| !n.trim().is_empty());
@@ -613,46 +848,110 @@ fn takeover(a: Args) -> Result<()> {
     let disk = match (&cfg.disk, &mach.disk) {
         (Some(d), _) => d.clone(),
         (None, Some(d)) => d.clone(),
-        (None, None) => bail!("{}", if mach.disk_note.is_empty() { "cannot tell which disk holds / ; name it with --disk".to_string() } else { mach.disk_note.clone() }),
+        (None, None) => bail!(
+            "{}",
+            if mach.disk_note.is_empty() {
+                "cannot tell which disk holds / ; name it with --disk".to_string()
+            } else {
+                mach.disk_note.clone()
+            }
+        ),
     };
-    let disk_size: u64 = run_cmd("blockdev", &["--getsize64", &disk])?.parse().context("disk size")?;
-    let ptuuid = run_cmd("blkid", &["-p", "-s", "PTUUID", "-o", "value", &disk]).unwrap_or_default().to_ascii_lowercase();
+    let disk_size: u64 = run_cmd("blockdev", &["--getsize64", &disk])?
+        .parse()
+        .context("disk size")?;
+    let ptuuid = run_cmd("blkid", &["-p", "-s", "PTUUID", "-o", "value", &disk])
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     if ptuuid.is_empty() {
         bail!("{disk} has no partition table id; cannot find it again after the reboot");
     }
     let model = run_cmd("lsblk", &["-dno", "MODEL", &disk]).unwrap_or_default();
-    rows.push(Row("disk".into(), format!("{disk} {} {}", mib(disk_size), model.trim()), src("disk", "detected (holds /)")));
+    rows.push(Row(
+        "disk".into(),
+        format!("{disk} {} {}", mib(disk_size), model.trim()),
+        src("disk", "detected (holds /)"),
+    ));
 
     // ---- release and every check, before anything changes ----
     let mut image_url = None;
     let (image_path, raw_size, raw_sha, xz_size, xz_sha, version) = match &a.os_image {
         Some(p) => {
             let raw = crate::image::raw_size(p)?;
-            (Some(p.clone()), raw, String::new(), fs::metadata(p)?.len(), String::new(), "local image".to_string())
+            (
+                Some(p.clone()),
+                raw,
+                String::new(),
+                fs::metadata(p)?.len(),
+                String::new(),
+                "local image".to_string(),
+            )
         }
         None => {
             let tag = cfg.os.clone().unwrap_or_else(|| "latest".into());
             if tag.starts_with("https://") {
                 std::env::set_var("BIA_RELEASE_URL", &tag);
             }
-            let man = crate::release::manifest(if tag.starts_with("https://") { "latest" } else { &tag })?;
+            let man = crate::release::manifest(if tag.starts_with("https://") {
+                "latest"
+            } else {
+                &tag
+            })?;
             if version_tuple(&man.version) < MIN_VERSION {
-                bail!("bia {} cannot take over a machine; {}.{}.{} or newer is needed", man.version, MIN_VERSION.0, MIN_VERSION.1, MIN_VERSION.2);
+                bail!(
+                    "bia {} cannot take over a machine; {}.{}.{} or newer is needed",
+                    man.version,
+                    MIN_VERSION.0,
+                    MIN_VERSION.1,
+                    MIN_VERSION.2
+                );
             }
-            let e = man.os.get(&mach.arch).with_context(|| format!("release {} has no {} image", man.tag, mach.arch))?;
-            let (r, rs, x, xs) = (e.image.raw_size, e.image.raw_sha256.clone(), e.image.size, e.image.sha256.clone());
+            let e = man
+                .os
+                .get(&mach.arch)
+                .with_context(|| format!("release {} has no {} image", man.tag, mach.arch))?;
+            let (r, rs, x, xs) = (
+                e.image.raw_size,
+                e.image.raw_sha256.clone(),
+                e.image.size,
+                e.image.sha256.clone(),
+            );
             image_url = Some(crate::release::image_url(&man, &mach.arch)?);
-            (None, r, rs, x, xs, format!("bia {} ({})", man.version, man.tag))
+            (
+                None,
+                r,
+                rs,
+                x,
+                xs,
+                format!("bia {} ({})", man.version, man.tag),
+            )
         }
     };
-    rows.push(Row("system".into(), format!("{version}: {} download, {} on disk", mib(xz_size), mib(raw_size)), src("os", "default: latest release")));
+    rows.push(Row(
+        "system".into(),
+        format!(
+            "{version}: {} download, {} on disk",
+            mib(xz_size),
+            mib(raw_size)
+        ),
+        src("os", "default: latest release"),
+    ));
     if raw_size > disk_size {
-        bail!("{disk} ({}) is smaller than the bia image ({})", mib(disk_size), mib(raw_size));
+        bail!(
+            "{disk} ({}) is smaller than the bia image ({})",
+            mib(disk_size),
+            mib(raw_size)
+        );
     }
     let boot_extra = 200 << 20; // kernel, initramfs, rescue, seeds (generous)
-    // UEFI: GRUB loads the image as an initrd, which the kernel copies once more while
-    // unpacking. Legacy BIOS: the rescue copies it from the disk into RAM once.
-    let need_mem = if mach.uefi { 2 * (xz_size + boot_extra) } else { xz_size + 2 * boot_extra } + RESCUE_RAM + RAM_MARGIN;
+                                // UEFI: GRUB loads the image as an initrd, which the kernel copies once more while
+                                // unpacking. Legacy BIOS: the rescue copies it from the disk into RAM once.
+    let need_mem = if mach.uefi {
+        2 * (xz_size + boot_extra)
+    } else {
+        xz_size + 2 * boot_extra
+    } + RESCUE_RAM
+        + RAM_MARGIN;
     // Streaming: only the boot files go into memory; the rescue downloads the image straight onto the disk.
     let need_stream = 2 * boot_extra + RESCUE_RAM + RAM_MARGIN;
     let stream = match cfg.stream {
@@ -668,12 +967,24 @@ fn takeover(a: Args) -> Result<()> {
             "this machine has {} of RAM; taking it over needs about {} ({})",
             mib(mach.ram),
             mib(need_ram),
-            if stream { "bia's rescue system and its boot files" } else { "the image is loaded into memory before the disk is written; without --no-stream the rescue streams it instead" }
+            if stream {
+                "bia's rescue system and its boot files"
+            } else {
+                "the image is loaded into memory before the disk is written; without --no-stream the rescue streams it instead"
+            }
         );
     }
     // the rescue's network, as it is now (it boots on this system's network): checked before anything changes
-    let rescue_net = if stream { Some(rescue_network()?) } else { None };
-    let staging = staging_dir(xz_size + boot_extra + (64 << 20), a.staging.as_deref(), !mach.uefi && !stream)?;
+    let rescue_net = if stream {
+        Some(rescue_network()?)
+    } else {
+        None
+    };
+    let staging = staging_dir(
+        xz_size + boot_extra + (64 << 20),
+        a.staging.as_deref(),
+        !mach.uefi && !stream,
+    )?;
     let (stage_dir, rel) = (staging.dir.clone(), staging.rel.clone());
     if mach.uefi {
         if !have("efibootmgr") {
@@ -681,16 +992,33 @@ fn takeover(a: Args) -> Result<()> {
         }
         esp_mount()?;
     } else {
-        let grub = if have("grub-reboot") { "grub-reboot" } else if have("grub2-reboot") { "grub2-reboot" } else { bail!("this BIOS machine has no grub-reboot (GRUB 2 is needed)") };
+        let grub = if have("grub-reboot") {
+            "grub-reboot"
+        } else if have("grub2-reboot") {
+            "grub2-reboot"
+        } else {
+            bail!("this BIOS machine has no grub-reboot (GRUB 2 is needed)")
+        };
         let cfgp = grub_dir()?.join("grub.cfg");
         let text = fs::read_to_string(&cfgp).with_context(|| format!("read {}", cfgp.display()))?;
         if !text.contains("custom.cfg") {
-            bail!("{} does not read custom.cfg (no 41_custom); cannot add a one-shot entry", cfgp.display());
+            bail!(
+                "{} does not read custom.cfg (no 41_custom); cannot add a one-shot entry",
+                cfgp.display()
+            );
         }
         let _ = grub;
     }
-    rows.push(Row("staging".into(), format!("{} (as {rel} for the boot loader)", stage_dir.display()), "detected".into()));
-    rows.push(Row("RAM".into(), format!("{} of {} needed", mib(mach.ram), mib(need_ram)), "checked".into()));
+    rows.push(Row(
+        "staging".into(),
+        format!("{} (as {rel} for the boot loader)", stage_dir.display()),
+        "detected".into(),
+    ));
+    rows.push(Row(
+        "RAM".into(),
+        format!("{} of {} needed", mib(mach.ram), mib(need_ram)),
+        "checked".into(),
+    ));
     rows.push(Row(
         "image".into(),
         if stream {
@@ -718,17 +1046,26 @@ fn takeover(a: Args) -> Result<()> {
     );
     if a.dump_config {
         let mut v = m.value.clone();
-        config::merge(&mut v, json!({"disk": disk, "os": cfg.os.clone().unwrap_or_else(|| "latest".into()), "network": {"interfaces": ifaces}}));
+        config::merge(
+            &mut v,
+            json!({"disk": disk, "os": cfg.os.clone().unwrap_or_else(|| "latest".into()), "network": {"interfaces": ifaces}}),
+        );
         if let Some(ag) = &agent {
-            config::merge(&mut v, json!({
-                "lang": ag.lang, "setup": ag.setup,
-                "self": {"name": ag.persona.name, "gender": ag.persona.gender},
-                "fmm": {"provider": ag.fmm.provider, "api_key": ag.fmm.api_key, "model": ag.fmm.model},
-                "pki": {"names": names, "ips": ips.iter().map(|i| i.to_string()).collect::<Vec<_>>()},
-            }));
+            config::merge(
+                &mut v,
+                json!({
+                    "lang": ag.lang, "setup": ag.setup,
+                    "self": {"name": ag.persona.name, "gender": ag.persona.gender},
+                    "fmm": {"provider": ag.fmm.provider, "api_key": ag.fmm.api_key, "model": ag.fmm.model},
+                    "pki": {"names": names, "ips": ips.iter().map(|i| i.to_string()).collect::<Vec<_>>()},
+                }),
+            );
         }
         if !a.events {
-            println!("{}", serde_json::to_string_pretty(&config::masked(&v, a.show_secrets))?);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&config::masked(&v, a.show_secrets))?
+            );
         }
         return Ok(());
     }
@@ -757,7 +1094,8 @@ fn takeover(a: Args) -> Result<()> {
         // a ChatGPT refresh token rotates: the seed must get the tokens after the refresh
         ag.fmm.refresh_chatgpt()?;
         say!("== waking {} {} …", ag.fmm.provider, ag.fmm.model);
-        let g = crate::test_model(&ag.fmm).context("the model did not answer (fix the key or model, or --no-test)")?;
+        let g = crate::test_model(&ag.fmm)
+            .context("the model did not answer (fix the key or model, or --no-test)")?;
         say!("\n  bia: {}\n", g.hello);
     }
     fs::create_dir_all(&stage_dir)?;
@@ -766,17 +1104,28 @@ fn takeover(a: Args) -> Result<()> {
         None => {
             std::env::set_var("BIA_DEPLOY_CACHE", stage_dir.join("cache"));
             let tag = cfg.os.clone().unwrap_or_else(|| "latest".into());
-            let man = crate::release::manifest(if tag.starts_with("https://") { "latest" } else { &tag })?;
+            let man = crate::release::manifest(if tag.starts_with("https://") {
+                "latest"
+            } else {
+                &tag
+            })?;
             crate::release::fetch(&man, &mach.arch, &mut |msg| say!("== {msg}"))?.path
         }
     };
-    let xz_sha = if xz_sha.is_empty() { sha256_file(&image)? } else { xz_sha };
+    let xz_sha = if xz_sha.is_empty() {
+        sha256_file(&image)?
+    } else {
+        xz_sha
+    };
     let raw_sha = if raw_sha.is_empty() {
         say!("== checking the local image");
         let mut r = crate::image::ImageReader::open(&image)?;
         let mut h = <sha2::Sha256 as sha2::Digest>::new();
         r.drain(&mut |b| sha2::Digest::update(&mut h, b))?;
-        sha2::Digest::finalize(h).iter().map(|b| format!("{b:02x}")).collect()
+        sha2::Digest::finalize(h)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
     } else {
         raw_sha
     };
@@ -804,11 +1153,26 @@ fn takeover(a: Args) -> Result<()> {
             // root's and the server's first certificates carry the name (bia_pki display_name)
             let st = files.join("state");
             std::fs::create_dir_all(&st)?;
-            std::fs::write(st.join("self.json"), serde_json::to_vec(&json!({"name": ag.persona.name}))?)?;
+            std::fs::write(
+                st.join("self.json"),
+                serde_json::to_vec(&json!({"name": ag.persona.name}))?,
+            )?;
         }
-        let sd = bia_pki::seed(&files, &bia_pki::SeedOptions { names: names.clone(), ips: ips.clone(), root: ag.root, root_from: ag.root_from, agent_name })?;
+        let sd = bia_pki::seed(
+            &files,
+            &bia_pki::SeedOptions {
+                names: names.clone(),
+                ips: ips.clone(),
+                root: ag.root,
+                root_from: ag.root_from,
+                agent_name,
+            },
+        )?;
         copy_tree(&sd.dir, &seed.join("pki"))?;
-        stage::write_file(&esp.join("EFI/bia/fmm.json"), &crate::fmm_config_json(&ag.fmm)?)?;
+        stage::write_file(
+            &esp.join("EFI/bia/fmm.json"),
+            &crate::fmm_config_json(&ag.fmm)?,
+        )?;
         if let Some(j) = crate::lang::self_json(Some(&ag.lang), &ag.persona) {
             stage::write_file(&esp.join(crate::lang::ESP_SELF_REL), &j)?;
         }
@@ -817,8 +1181,16 @@ fn takeover(a: Args) -> Result<()> {
         }
         seeded = Some(sd);
     } else if let Some(given) = &land {
-        let code = if given.trim().is_empty() { land_secret() } else { given.trim().to_string() };
-        let norm: String = code.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_uppercase()).collect();
+        let code = if given.trim().is_empty() {
+            land_secret()
+        } else {
+            given.trim().to_string()
+        };
+        let norm: String = code
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .map(|c| c.to_ascii_uppercase())
+            .collect();
         if norm.len() < MIN_LAND_SECRET {
             bail!("the land secret needs at least {MIN_LAND_SECRET} letters and digits (make one with `bia-deploy land-secret` or carry_new_land_secret)");
         }
@@ -828,7 +1200,13 @@ fn takeover(a: Args) -> Result<()> {
     }
     for i in &ifaces {
         // FAT (the ESP) allows no ':' in names: 525400123456.conf
-        stage::write_file(&seed.join("net").join(format!("{}.conf", i.mac.to_ascii_lowercase().replace(':', ""))), net::stanza(i).as_bytes())?;
+        stage::write_file(
+            &seed.join("net").join(format!(
+                "{}.conf",
+                i.mac.to_ascii_lowercase().replace(':', "")
+            )),
+            net::stanza(i).as_bytes(),
+        )?;
     }
     if let Some(r) = net::resolv(&ifaces) {
         stage::write_file(&seed.join("net/resolv.conf"), r.as_bytes())?;
@@ -836,19 +1214,35 @@ fn takeover(a: Args) -> Result<()> {
     let mut cpio = stage::Cpio::new();
     cpio.dir("bia-takeover");
     let img_path = format!("{}/bia.img.xz", rel.trim_end_matches('/'));
-    let on_disk = (!mach.uefi && !stream).then(|| stage::ImageOnDisk { fs_uuid: &staging.fs_uuid, path: &img_path });
+    let on_disk = (!mach.uefi && !stream).then(|| stage::ImageOnDisk {
+        fs_uuid: &staging.fs_uuid,
+        path: &img_path,
+    });
     if on_disk.is_some() && staging.fs_uuid.is_empty() {
-        bail!("cannot tell the UUID of the filesystem holding {}", stage_dir.display());
+        bail!(
+            "cannot tell the UUID of the filesystem holding {}",
+            stage_dir.display()
+        );
     }
     let url = image_url.as_deref().filter(|_| stream);
-    cpio.file("bia-takeover/info", stage::info(&ptuuid, disk_size, raw_size, &raw_sha, &xz_sha, &mach.arch, on_disk, url)?.as_bytes(), 0o600);
+    cpio.file(
+        "bia-takeover/info",
+        stage::info(
+            &ptuuid, disk_size, raw_size, &raw_sha, &xz_sha, &mach.arch, on_disk, url,
+        )?
+        .as_bytes(),
+        0o600,
+    );
     if let Some(n) = &rescue_net {
         cpio.file("bia-takeover/net", n.as_bytes(), 0o600);
     }
     stage::add_tree(&mut cpio, &esp, "bia-takeover/esp")?;
     let mut tk = [0u8; 4];
     getrandom::getrandom(&mut tk).ok();
-    let id = format!("takeover-{}.id", tk.iter().map(|b| format!("{b:02x}")).collect::<String>());
+    let id = format!(
+        "takeover-{}.id",
+        tk.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    );
     stage::write_file(&stage_dir.join("seed.cpio"), &cpio.finish())?;
     stage::write_file(&stage_dir.join("vmlinuz-lts"), &boot.kernel)?;
     stage::write_file(&stage_dir.join("initramfs-lts"), &boot.initramfs)?;
@@ -857,7 +1251,10 @@ fn takeover(a: Args) -> Result<()> {
 
     // ---- gate: the operator gets root's certificate before anything is overwritten ----
     if let Some(seeded) = &seeded {
-        say!("\n== CA fingerprint (SHA-256) of the new bia:\n   {}", seeded.ca_sha256);
+        say!(
+            "\n== CA fingerprint (SHA-256) of the new bia:\n   {}",
+            seeded.ca_sha256
+        );
         say!("   other bias know this one as {}", seeded.agent_name);
         if let Some(p12) = seeded.root_p12.clone() {
             let port = cfg.gate_port.unwrap_or(8443);
@@ -867,7 +1264,11 @@ fn takeover(a: Args) -> Result<()> {
                 addresses: names
                     .iter()
                     .cloned()
-                    .chain(ips.iter().filter(|ip| !ip.is_loopback() && !ip.is_unspecified()).map(|ip| ip.to_string()))
+                    .chain(
+                        ips.iter()
+                            .filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
+                            .map(|ip| ip.to_string()),
+                    )
                     .collect(),
                 ca_pem: ca_pem.clone(),
             };
@@ -880,11 +1281,19 @@ fn takeover(a: Args) -> Result<()> {
             here.dedup();
             let urls: Vec<String> = here
                 .iter()
-                .map(|ip| if ip.is_ipv6() { format!("[{ip}]") } else { ip.to_string() })
+                .map(|ip| {
+                    if ip.is_ipv6() {
+                        format!("[{ip}]")
+                    } else {
+                        ip.to_string()
+                    }
+                })
                 .chain(names.iter().cloned())
                 .map(|h| format!("https://{h}:{}/{}/", g.port, g.token))
                 .collect();
-            say!("\n== ROOT'S CERTIFICATE MUST BE DOWNLOADED NOW (bia-root.p12, password 12345678)");
+            say!(
+                "\n== ROOT'S CERTIFICATE MUST BE DOWNLOADED NOW (bia-root.p12, password 12345678)"
+            );
             if with_config {
                 say!("   The same page makes a .biaconfig of it for the bia deploy app, with a password of your own.");
             }
@@ -900,14 +1309,26 @@ fn takeover(a: Args) -> Result<()> {
                 eprintln!("       curl -fk -o bia-root.p12 {u}root.p12");
                 eprintln!("       wget --no-check-certificate -O bia-root.p12 {u}root.p12");
                 if with_config {
-                    eprintln!("   Or as a .biaconfig (password of at least {} characters):", bia_pki::biaconfig::MIN_PASSWORD);
+                    eprintln!(
+                        "   Or as a .biaconfig (password of at least {} characters):",
+                        bia_pki::biaconfig::MIN_PASSWORD
+                    );
                     eprintln!("       curl -fk --data-urlencode 'password=<password>' -o bia.biaconfig {u}root.biaconfig");
                 }
-                let host = here.first().map_or("<this server>".to_string(), |ip| ip.to_string());
-                eprintln!("   If port {} is blocked from outside, through ssh:", g.port);
+                let host = here
+                    .first()
+                    .map_or("<this server>".to_string(), |ip| ip.to_string());
+                eprintln!(
+                    "   If port {} is blocked from outside, through ssh:",
+                    g.port
+                );
                 eprintln!("       ssh root@{host} 'curl -fsk https://127.0.0.1:{}/{}/root.p12' > bia-root.p12", g.port, g.token);
             }
-            event(a.events, "gate", json!({"port": g.port, "token": g.token, "ca_sha256": seeded.ca_sha256, "ca_pem": ca_pem, "agent_name": seeded.agent_name}));
+            event(
+                a.events,
+                "gate",
+                json!({"port": g.port, "token": g.token, "ca_sha256": seeded.ca_sha256, "ca_pem": ca_pem, "agent_name": seeded.agent_name}),
+            );
             wait_for_root(&g, cfg.gate_wait.unwrap_or(0))?;
         }
         if let Some(pem) = &seeded.root_pem {
@@ -935,7 +1356,10 @@ fn takeover(a: Args) -> Result<()> {
     let _ = fs::remove_dir_all(&work);
 
     if a.dry_run {
-        say!("== dry run: staged in {}; no boot entry was added", stage_dir.display());
+        say!(
+            "== dry run: staged in {}; no boot entry was added",
+            stage_dir.display()
+        );
         return Ok(());
     }
 
@@ -947,7 +1371,9 @@ fn takeover(a: Args) -> Result<()> {
     }
     let reboot = match cfg.reboot {
         Some(r) => r,
-        None if ask.interactive() => ask.line("Reboot into the takeover now? (yes/no)", "yes")?.starts_with('y'),
+        None if ask.interactive() => ask
+            .line("Reboot into the takeover now? (yes/no)", "yes")?
+            .starts_with('y'),
         None => false,
     };
     if stream {
@@ -960,7 +1386,10 @@ fn takeover(a: Args) -> Result<()> {
     } else {
         say!("   Then open https://<address>/ with root's certificate.");
     }
-    say!("   Rebooting without the takeover: remove {} and the boot entry \"bia takeover\".", stage_dir.display());
+    say!(
+        "   Rebooting without the takeover: remove {} and the boot entry \"bia takeover\".",
+        stage_dir.display()
+    );
     event(a.events, "ready", json!({"disk": disk, "reboot": reboot}));
     if reboot {
         say!("== rebooting into the takeover now; bia's rescue reports on this console next");
@@ -1000,7 +1429,9 @@ const BOTH_FILES_SECS: u64 = 20;
 
 /// Global addresses on this machine right now (DHCP ones too), for the gate links.
 fn global_ips() -> Vec<std::net::IpAddr> {
-    let Ok(out) = run_cmd("ip", &["-j", "addr", "show"]) else { return vec![] };
+    let Ok(out) = run_cmd("ip", &["-j", "addr", "show"]) else {
+        return vec![];
+    };
     let v: Value = serde_json::from_str(&out).unwrap_or_default();
     v.as_array()
         .into_iter()
@@ -1013,7 +1444,12 @@ fn global_ips() -> Vec<std::net::IpAddr> {
 
 fn first_lines(s: &str, n: usize) -> String {
     let lines: Vec<&str> = s.lines().collect();
-    let mut out = lines.iter().take(n).cloned().collect::<Vec<_>>().join(" / ");
+    let mut out = lines
+        .iter()
+        .take(n)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(" / ");
     if lines.len() > n {
         out.push_str(&format!(" … ({} lines)", lines.len()));
     }
@@ -1052,14 +1488,23 @@ fn grub_dir() -> Result<PathBuf> {
 
 /// UEFI: shim + bia's GRUB in EFI/bia-takeover on the old ESP, a boot entry for it and
 /// BootNext (shim is signed by Microsoft, so this works under Secure Boot).
-fn install_uefi(arch: &str, boot: &stage::BootFiles, rel: &str, id: &str, image_initrd: bool) -> Result<()> {
+fn install_uefi(
+    arch: &str,
+    boot: &stage::BootFiles,
+    rel: &str,
+    id: &str,
+    image_initrd: bool,
+) -> Result<()> {
     let esp = esp_mount()?;
     let dir = esp.join("EFI/bia-takeover");
     fs::create_dir_all(&dir)?;
     for (name, data) in &boot.efi {
         stage::write_file(&dir.join(name), data)?;
     }
-    stage::write_file(&dir.join("grub.cfg"), stage::grub_cfg_uefi(rel, id, image_initrd).as_bytes())?;
+    stage::write_file(
+        &dir.join("grub.cfg"),
+        stage::grub_cfg_uefi(rel, id, image_initrd).as_bytes(),
+    )?;
     stage::write_file(&dir.join(id), b"bia takeover\n")?;
     // bia's (Debian's) signed GRUB reads EFI/debian/grub.cfg first when it exists
     for other in ["EFI/debian/grub.cfg", "boot/grub/grub.cfg"] {
@@ -1073,15 +1518,27 @@ fn install_uefi(arch: &str, boot: &stage::BootFiles, rel: &str, id: &str, image_
             if !orig.contains("# bia takeover") {
                 fs::write(&p, format!("{}{orig}", stage::grub_hook(id)))?;
             }
-            say!("note: {} now starts the takeover first (original in {})", p.display(), backup.display());
+            say!(
+                "note: {} now starts the takeover first (original in {})",
+                p.display(),
+                backup.display()
+            );
         }
     }
     let src = run_cmd("findmnt", &["-no", "SOURCE", &esp.to_string_lossy()])?;
-    let name = Path::new(&src).file_name().map(|n| n.to_string_lossy().to_string()).ok_or_else(|| anyhow!("ESP device"))?;
-    let part = fs::read_to_string(format!("/sys/class/block/{name}/partition"))?.trim().to_string();
+    let name = Path::new(&src)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .ok_or_else(|| anyhow!("ESP device"))?;
+    let part = fs::read_to_string(format!("/sys/class/block/{name}/partition"))?
+        .trim()
+        .to_string();
     let parent = run_cmd("lsblk", &["-no", "PKNAME", &src])?;
     let parent = parent.lines().next().unwrap_or("").trim().to_string();
-    let order = run_cmd("efibootmgr", &[])?.lines().find_map(|l| l.strip_prefix("BootOrder: ").map(str::to_string)).unwrap_or_default();
+    let order = run_cmd("efibootmgr", &[])?
+        .lines()
+        .find_map(|l| l.strip_prefix("BootOrder: ").map(str::to_string))
+        .unwrap_or_default();
     // drop entries left by an earlier try
     for l in run_cmd("efibootmgr", &[])?.lines() {
         if l.contains("bia takeover") && l.starts_with("Boot") {
@@ -1089,8 +1546,29 @@ fn install_uefi(arch: &str, boot: &stage::BootFiles, rel: &str, id: &str, image_
             let _ = run_cmd("efibootmgr", &["-q", "-b", n, "-B"]);
         }
     }
-    let loader = format!("\\EFI\\bia-takeover\\{}", if arch == "arm64" { "shimaa64.efi" } else { "shimx64.efi" });
-    run_cmd("efibootmgr", &["-q", "-c", "-d", &format!("/dev/{parent}"), "-p", &part, "-L", "bia takeover", "-l", &loader])?;
+    let loader = format!(
+        "\\EFI\\bia-takeover\\{}",
+        if arch == "arm64" {
+            "shimaa64.efi"
+        } else {
+            "shimx64.efi"
+        }
+    );
+    run_cmd(
+        "efibootmgr",
+        &[
+            "-q",
+            "-c",
+            "-d",
+            &format!("/dev/{parent}"),
+            "-p",
+            &part,
+            "-L",
+            "bia takeover",
+            "-l",
+            &loader,
+        ],
+    )?;
     let new = run_cmd("efibootmgr", &[])?
         .lines()
         .filter(|l| l.starts_with("Boot") && l.contains("bia takeover"))
@@ -1119,7 +1597,11 @@ fn install_bios(rel: &str, id: &str) -> Result<()> {
     text.push_str("# bia takeover\n");
     text.push_str(&stage::grub_entry(rel, id, false));
     fs::write(&custom, text)?;
-    let cmd = if have("grub-reboot") { "grub-reboot" } else { "grub2-reboot" };
+    let cmd = if have("grub-reboot") {
+        "grub-reboot"
+    } else {
+        "grub2-reboot"
+    };
     run_cmd(cmd, &["bia-takeover"])?;
     say!("== next boot: GRUB entry \"bia takeover\", once");
     Ok(())
@@ -1135,7 +1617,9 @@ mod tests {
         assert_eq!(super::first_lines("a\nb\nc", 2), "a / b … (3 lines)");
         let l = super::land_secret();
         assert_eq!(l.len(), 34, "{l}");
-        assert!(l.split('-').all(|g| g.len() == 4 && g.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())));
+        assert!(l.split('-').all(|g| g.len() == 4
+            && g.chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())));
         assert!(!l.contains(['0', '1', 'I', 'O']), "no look-alikes");
     }
 

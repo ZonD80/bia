@@ -56,12 +56,27 @@ pub fn test_model(input: &FmmInput) -> Result<Greeting> {
             "{} {} answered but did not call the tool; bia needs a model with tool calling{}",
             c.provider,
             c.model,
-            if said.is_empty() { String::new() } else { format!(" (it said: {said})") }
+            if said.is_empty() {
+                String::new()
+            } else {
+                format!(" (it said: {said})")
+            }
         );
     };
     let line = |k: &str, fallback: &str| {
-        let s: String = args[k].as_str().unwrap_or("").trim().trim_matches('"').chars().take(200).collect();
-        if s.is_empty() { fallback.to_string() } else { s }
+        let s: String = args[k]
+            .as_str()
+            .unwrap_or("")
+            .trim()
+            .trim_matches('"')
+            .chars()
+            .take(200)
+            .collect();
+        if s.is_empty() {
+            fallback.to_string()
+        } else {
+            s
+        }
     };
     Ok(Greeting {
         hello: line("hello", "Hi! I'm bia. Let's prepare my new home."),
@@ -100,7 +115,11 @@ fn http_error(provider: &str, status: u16, body: &str) -> anyhow::Error {
 }
 
 /// Streamed OpenAI-style request; returns (say arguments if the tool was called, text).
-fn chat_completions(agent: &ureq::Agent, base: &str, c: &FmmInput) -> Result<(Option<Value>, String)> {
+fn chat_completions(
+    agent: &ureq::Agent,
+    base: &str,
+    c: &FmmInput,
+) -> Result<(Option<Value>, String)> {
     let body = json!({
         "model": c.model,
         "messages": [
@@ -116,9 +135,13 @@ fn chat_completions(agent: &ureq::Agent, base: &str, c: &FmmInput) -> Result<(Op
         .header("Authorization", &format!("Bearer {}", c.api_key))
         .header("Content-Type", "application/json");
     if c.provider == "openrouter" {
-        req = req.header("HTTP-Referer", "https://bia.local").header("X-Title", "bia");
+        req = req
+            .header("HTTP-Referer", "https://bia.local")
+            .header("X-Title", "bia");
     }
-    let resp = req.send(body.to_string()).with_context(|| format!("reach {base}"))?;
+    let resp = req
+        .send(body.to_string())
+        .with_context(|| format!("reach {base}"))?;
     let status = resp.status().as_u16();
     if status >= 400 {
         let text = resp.into_body().read_to_string().unwrap_or_default();
@@ -138,11 +161,19 @@ fn chat_completions(agent: &ureq::Agent, base: &str, c: &FmmInput) -> Result<(Op
             continue;
         };
         if let Some(e) = v.get("error") {
-            bail!("{}: {}", c.provider, e.get("message").and_then(|m| m.as_str()).unwrap_or("stream error"));
+            bail!(
+                "{}: {}",
+                c.provider,
+                e.get("message")
+                    .and_then(|m| m.as_str())
+                    .unwrap_or("stream error")
+            );
         }
         let delta = &v["choices"][0]["delta"];
         for t in delta["tool_calls"].as_array().into_iter().flatten() {
-            called |= t["function"]["name"].as_str().is_some_and(|n| n.contains("say"));
+            called |= t["function"]["name"]
+                .as_str()
+                .is_some_and(|n| n.contains("say"));
             if let Some(a) = t["function"]["arguments"].as_str() {
                 args.push_str(a);
             }
@@ -238,8 +269,13 @@ fn responses(agent: &ureq::Agent, base: &str, c: &FmmInput) -> Result<(Option<Va
                 "response.output_text.delta" => text.push_str(v["delta"].as_str().unwrap_or("")),
                 "response.output_item.done" => {
                     let item = &v["item"];
-                    if item["type"] == "function_call" && item["name"].as_str().is_some_and(|n| n.ends_with("say")) {
-                        args = Some(serde_json::from_str(item["arguments"].as_str().unwrap_or("{}")).unwrap_or(Value::Null));
+                    if item["type"] == "function_call"
+                        && item["name"].as_str().is_some_and(|n| n.ends_with("say"))
+                    {
+                        args = Some(
+                            serde_json::from_str(item["arguments"].as_str().unwrap_or("{}"))
+                                .unwrap_or(Value::Null),
+                        );
                     }
                 }
                 "response.completed" => {
@@ -249,7 +285,13 @@ fn responses(agent: &ureq::Agent, base: &str, c: &FmmInput) -> Result<(Option<Va
                 "response.failed" | "response.incomplete" | "error" => {
                     let e = v["response"]["error"].clone();
                     let e = if e.is_null() { v.clone() } else { e };
-                    bail!("chatgpt: {}", plan_error(e["code"].as_str().unwrap_or(""), e["message"].as_str().unwrap_or("request failed")));
+                    bail!(
+                        "chatgpt: {}",
+                        plan_error(
+                            e["code"].as_str().unwrap_or(""),
+                            e["message"].as_str().unwrap_or("request failed")
+                        )
+                    );
                 }
                 _ => {}
             }
@@ -265,14 +307,19 @@ fn responses(agent: &ureq::Agent, base: &str, c: &FmmInput) -> Result<(Option<Va
 /// Plain words for the ChatGPT-plan error codes (developers.openai.com/siwc, Errors and recovery).
 fn plan_error(code: &str, msg: &str) -> String {
     match code {
-        "subscription_sharing_user_not_eligible" => "this ChatGPT plan can't be used by apps like bia".into(),
+        "subscription_sharing_user_not_eligible" => {
+            "this ChatGPT plan can't be used by apps like bia".into()
+        }
         "subscription_sharing_usage_limit_exceeded" => {
-            "this ChatGPT plan's usage limit is reached for now (see ChatGPT settings → Usage)".into()
+            "this ChatGPT plan's usage limit is reached for now (see ChatGPT settings → Usage)"
+                .into()
         }
         "subscription_sharing_usage_unavailable" | "subscription_sharing_user_unavailable" => {
             "ChatGPT couldn't check your plan right now; try again in a minute".into()
         }
-        "subscription_sharing_invalid_user" => "ChatGPT did not accept this sign-in; sign in again".into(),
+        "subscription_sharing_invalid_user" => {
+            "ChatGPT did not accept this sign-in; sign in again".into()
+        }
         "" => msg.to_string(),
         c => format!("{c}: {msg}"),
     }
@@ -281,9 +328,14 @@ fn plan_error(code: &str, msg: &str) -> String {
 fn chatgpt_error(status: u16, body: &str) -> anyhow::Error {
     let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     let code = v["error"]["code"].as_str().unwrap_or("");
-    let msg = v["error"]["message"].as_str().map(str::to_string).unwrap_or_else(|| body.chars().take(300).collect());
+    let msg = v["error"]["message"]
+        .as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| body.chars().take(300).collect());
     match (status, code) {
-        (_, c) if !c.is_empty() => anyhow::anyhow!("chatgpt: {} (HTTP {status})", plan_error(c, &msg)),
+        (_, c) if !c.is_empty() => {
+            anyhow::anyhow!("chatgpt: {} (HTTP {status})", plan_error(c, &msg))
+        }
         (401, _) => anyhow::anyhow!("chatgpt: the sign-in was rejected (HTTP 401); sign in again"),
         _ => http_error("chatgpt", status, body),
     }

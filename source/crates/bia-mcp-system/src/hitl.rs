@@ -48,14 +48,22 @@ fn console_urls() -> Vec<String> {
     let published: Vec<String> = v
         .get("urls")
         .and_then(|x| x.as_array())
-        .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                .collect()
+        })
         .unwrap_or_default();
     // root's hostnames (with their trusted certificates) as the web MCP published them, then
     // the addresses this machine has right now
     let mut out: Vec<String> = published
         .iter()
         .filter(|u| {
-            let host = u.trim_start_matches("https://").split(['/', ':']).next().unwrap_or("");
+            let host = u
+                .trim_start_matches("https://")
+                .split(['/', ':'])
+                .next()
+                .unwrap_or("");
             host.parse::<std::net::IpAddr>().is_err() && !host.starts_with('[')
         })
         .cloned()
@@ -155,7 +163,12 @@ pub fn share(ctx: &Ctx, args: Value) -> Result<String, String> {
         }
     }
     let keyed = app_link(&format!("/dl/{id}"), &recipient(&args)?)
-        .map(|l| format!("\n[{name}, with a key for a new browser]({l})\n({}.)", bia_mcp::apps::NO_KEY))
+        .map(|l| {
+            format!(
+                "\n[{name}, with a key for a new browser]({l})\n({}.)",
+                bia_mcp::apps::NO_KEY
+            )
+        })
         .unwrap_or_default();
     Ok(format!(
         "send these download links to the user with say, unchanged (a browser signed in to bia opens them):\n{}{keyed}",
@@ -177,7 +190,9 @@ pub(crate) fn root() -> (String, String) {
 /// `identity` argument: who the link goes to, root by default, else an addressbook contact
 /// (its trust is the key's). Nobody else gets a link with a key.
 fn recipient(args: &Value) -> Result<(String, String), String> {
-    let id = bia_mcp::arg_str_opt(args, "identity").unwrap_or("root").trim();
+    let id = bia_mcp::arg_str_opt(args, "identity")
+        .unwrap_or("root")
+        .trim();
     if id.is_empty() || id == "root" {
         return Ok(root());
     }
@@ -190,7 +205,11 @@ fn recipient(args: &Value) -> Result<(String, String), String> {
         .and_then(|c| c.as_array())
         .and_then(|a| a.iter().find(|c| c.get("id").and_then(|x| x.as_str()) == Some(id)))
         .ok_or_else(|| format!("{id} is not in the addressbook: links carry a key for the person, so add them first (addressbook_upsert) or send the web console link"))?;
-    let trust = if c.get("trust").and_then(|x| x.as_str()) == Some("root") { "root" } else { "normal" };
+    let trust = if c.get("trust").and_then(|x| x.as_str()) == Some("root") {
+        "root"
+    } else {
+        "normal"
+    };
     Ok((id.to_string(), trust.to_string()))
 }
 
@@ -210,7 +229,8 @@ pub fn app_link_tool(_: &Ctx, args: Value) -> Result<String, String> {
     if !path.starts_with('/') || path.contains("://") {
         return Err("path is a page of bia's web app such as / or /#task/<id>".into());
     }
-    let link = app_link(path, &recipient(&args)?).ok_or("bia's web app has no address yet: enable mcp/web first")?;
+    let link = app_link(path, &recipient(&args)?)
+        .ok_or("bia's web app has no address yet: enable mcp/web first")?;
     Ok(format!(
         "send with say, unchanged: {link}\nIt opens bia's page in their browser and signs them in. {}.",
         bia_mcp::apps::NO_KEY,

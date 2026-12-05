@@ -18,16 +18,28 @@ pub fn log(who: &str, msg: impl AsRef<str>) {
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    if std::fs::metadata(&p).map(|m| m.len() > MAX_BYTES).unwrap_or(false) {
+    if std::fs::metadata(&p)
+        .map(|m| m.len() > MAX_BYTES)
+        .unwrap_or(false)
+    {
         let _ = std::fs::rename(&p, p.with_extension("log.1"));
     }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     let (s, ms) = (now.as_secs(), now.subsec_millis());
-    let hms = format!("{:02}:{:02}:{:02}.{ms:03}", (s / 3600) % 24, (s / 60) % 60, s % 60);
+    let hms = format!(
+        "{:02}:{:02}:{:02}.{ms:03}",
+        (s / 3600) % 24,
+        (s / 60) % 60,
+        s % 60
+    );
     let line = format!("{hms}Z {who}: {}", msg.as_ref().replace('\n', " "));
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&p)
+    {
         let _ = writeln!(f, "{line}");
     }
     crate::callrec::diag(&line);

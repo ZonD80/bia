@@ -75,7 +75,10 @@ impl Bus {
         match self.ctx.lock().unwrap().as_ref() {
             Some(ctx) => ctx.inbound(&ib.identity, &ib.channel, &ib.id, &ib.text),
             None => {
-                let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+                let now = SystemTime::now()
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(0);
                 self.held.lock().unwrap().push_back((ib, now))
             }
         }
@@ -115,7 +118,12 @@ impl Bus {
 
     /// Messages not delivered to an agent yet (tests read them here).
     pub fn take_held(&self) -> Vec<Inbound> {
-        self.held.lock().unwrap().drain(..).map(|(ib, _)| ib).collect()
+        self.held
+            .lock()
+            .unwrap()
+            .drain(..)
+            .map(|(ib, _)| ib)
+            .collect()
     }
 
     /// A log line for the agent's MCP log.
@@ -174,7 +182,9 @@ impl Bus {
     pub fn web_closed(bus: &Arc<Bus>, identity: &str) {
         let generation = {
             let mut p = bus.presence.lock().unwrap();
-            let Some(seen) = p.get_mut(identity) else { return };
+            let Some(seen) = p.get_mut(identity) else {
+                return;
+            };
             seen.sessions = seen.sessions.saturating_sub(1);
             if seen.sessions > 0 || !seen.open {
                 return;
@@ -186,7 +196,9 @@ impl Bus {
             std::thread::sleep(bus.close_grace);
             {
                 let mut p = bus.presence.lock().unwrap();
-                let Some(seen) = p.get_mut(&identity) else { return };
+                let Some(seen) = p.get_mut(&identity) else {
+                    return;
+                };
                 if seen.sessions > 0 || seen.generation != generation || !seen.open {
                     return;
                 }
@@ -303,13 +315,26 @@ mod tests {
 
     #[test]
     fn web_open_and_close_notices_skip_reconnects_and_extra_tabs() {
-        let bus = Arc::new(Bus::new(std::env::temp_dir()).with_close_grace(std::time::Duration::from_millis(200)));
-        let texts = |bus: &Bus| bus.take_held().into_iter().map(|ib| (ib.identity, ib.text)).collect::<Vec<_>>();
+        let bus = Arc::new(
+            Bus::new(std::env::temp_dir()).with_close_grace(std::time::Duration::from_millis(200)),
+        );
+        let texts = |bus: &Bus| {
+            bus.take_held()
+                .into_iter()
+                .map(|ib| (ib.identity, ib.text))
+                .collect::<Vec<_>>()
+        };
         bus.web_opened("alex", "192.0.2.7");
         let t = texts(&bus);
         assert_eq!(t.len(), 1);
         assert_eq!(t[0].0, ID_SYSTEM);
-        assert!(t[0].1.starts_with("[web open] alex connected") && t[0].1.contains("192.0.2.7") && t[0].1.contains("first time"), "{}", t[0].1);
+        assert!(
+            t[0].1.starts_with("[web open] alex connected")
+                && t[0].1.contains("192.0.2.7")
+                && t[0].1.contains("first time"),
+            "{}",
+            t[0].1
+        );
         // a second tab, then one of two closes: nothing
         bus.web_opened("alex", "192.0.2.7");
         Bus::web_closed(&bus, "alex");
@@ -330,7 +355,10 @@ mod tests {
         bus.web_opened("alex", "192.0.2.8");
         let t = texts(&bus);
         assert!(t.len() == 1 && t[0].1.contains("back after"), "{t:?}");
-        assert_eq!(human_duration(std::time::Duration::from_secs(3 * 3600)), "3 h");
+        assert_eq!(
+            human_duration(std::time::Duration::from_secs(3 * 3600)),
+            "3 h"
+        );
     }
 
     #[test]

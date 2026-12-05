@@ -109,7 +109,11 @@ impl Call {
         self.voices
             .iter()
             .find(|(_, v)| v.n > 0 && format!("s{}", v.n) == want)
-            .or_else(|| self.voices.iter().find(|(_, v)| v.name.as_deref().is_some_and(|n| n.to_lowercase() == want)))
+            .or_else(|| {
+                self.voices
+                    .iter()
+                    .find(|(_, v)| v.name.as_deref().is_some_and(|n| n.to_lowercase() == want))
+            })
             .map(|(k, _)| k.as_str())
     }
 }
@@ -136,18 +140,33 @@ pub struct Calls {
 }
 
 fn clean(name: &str) -> String {
-    let s: String = name.chars().filter(|c| !c.is_control() && !matches!(c, '|' | '[' | ']')).collect();
-    s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(NAME_MAX).collect()
+    let s: String = name
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '|' | '[' | ']'))
+        .collect();
+    s.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(NAME_MAX)
+        .collect()
 }
 
 /// The optional `lang` argument: a language bia can hear.
 fn heard_lang(args: &Value) -> Result<Option<String>, String> {
-    let lang = args.get("lang").and_then(Value::as_str).unwrap_or("").trim().to_lowercase();
+    let lang = args
+        .get("lang")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
     if lang.is_empty() {
         return Ok(None);
     }
     if !bia_speech::langs::can_hear(&lang) {
-        return Err(format!("lang {lang} is not a language bia can hear; use a code like en, ru, de"));
+        return Err(format!(
+            "lang {lang} is not a language bia can hear; use a code like en, ru, de"
+        ));
     }
     Ok(Some(lang))
 }
@@ -167,7 +186,15 @@ impl Calls {
 
     fn start_in(link: Arc<dyn Link>, files: PathBuf) -> Self {
         let (tx, rx) = mpsc::channel::<Audio>();
-        let calls = Calls { inner: Arc::new(Inner { link, say: Mutex::new(None), call: Mutex::new(None), audio: Mutex::new(tx), files }) };
+        let calls = Calls {
+            inner: Arc::new(Inner {
+                link,
+                say: Mutex::new(None),
+                call: Mutex::new(None),
+                audio: Mutex::new(tx),
+                files,
+            }),
+        };
         let worker = calls.clone();
         std::thread::Builder::new()
             .name("chrome-call-audio".into())
@@ -199,7 +226,9 @@ impl Calls {
     }
 
     fn to_page(&self, tab: i64, msg: Value) -> Result<(), String> {
-        self.inner.link.notify("voice_to_tab", json!({"tab": tab, "msg": msg}))
+        self.inner
+            .link
+            .notify("voice_to_tab", json!({"tab": tab, "msg": msg}))
     }
 
     // ---- from the add-on -------------------------------------------------------------------
@@ -209,7 +238,13 @@ impl Calls {
         let tab = params.get("tab").and_then(Value::as_i64).unwrap_or(-1);
         match method {
             "voice_armed" => {
-                let armed = self.inner.call.lock().unwrap().as_ref().is_some_and(|c| c.tab == tab);
+                let armed = self
+                    .inner
+                    .call
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|c| c.tab == tab);
                 Some(Ok(json!({"armed": armed})))
             }
             "voice_closed" => {
@@ -218,7 +253,11 @@ impl Calls {
             }
             "voice" => {
                 let frame = params.get("frame").and_then(Value::as_i64).unwrap_or(0);
-                if let Some(msg) = params.get("d").and_then(Value::as_str).and_then(|d| serde_json::from_str::<Value>(d).ok()) {
+                if let Some(msg) = params
+                    .get("d")
+                    .and_then(Value::as_str)
+                    .and_then(|d| serde_json::from_str::<Value>(d).ok())
+                {
                     self.from_page(tab, frame, msg);
                 }
                 Some(Ok(Value::Null))
@@ -240,12 +279,20 @@ impl Calls {
     fn reloaded(&self, tab: i64, frame: i64, page: &str) {
         let had = {
             let mut g = self.inner.call.lock().unwrap();
-            let Some(call) = g.as_mut().filter(|c| c.tab == tab) else { return };
+            let Some(call) = g.as_mut().filter(|c| c.tab == tab) else {
+                return;
+            };
             match call.loaded.insert(frame, page.to_string()) {
                 Some(old) if old != page => {}
                 _ => return,
             }
-            let own = |key: &str| if frame == 0 { !key.starts_with('f') } else { key.starts_with(&format!("f{frame}.")) };
+            let own = |key: &str| {
+                if frame == 0 {
+                    !key.starts_with('f')
+                } else {
+                    key.starts_with(&format!("f{frame}."))
+                }
+            };
             let had = call.voices.iter().any(|(k, v)| own(k) && v.phrases > 0);
             call.voices.retain(|k, _| !own(k));
             call.page.remove(&frame);
@@ -262,11 +309,19 @@ impl Calls {
 
     fn from_page(&self, tab: i64, frame: i64, msg: Value) {
         let kind = msg.get("t").and_then(Value::as_str).unwrap_or("");
-        if let Some(page) = msg.get("page").and_then(Value::as_str).filter(|p| !p.is_empty() && p.len() <= 16) {
+        if let Some(page) = msg
+            .get("page")
+            .and_then(Value::as_str)
+            .filter(|p| !p.is_empty() && p.len() <= 16)
+        {
             self.reloaded(tab, frame, page);
         }
         if kind == "audio" {
-            let Some(pcm) = msg.get("pcm").and_then(Value::as_str).and_then(|p| base64::engine::general_purpose::STANDARD.decode(p).ok()) else {
+            let Some(pcm) = msg
+                .get("pcm")
+                .and_then(Value::as_str)
+                .and_then(|p| base64::engine::general_purpose::STANDARD.decode(p).ok())
+            else {
                 return;
             };
             let rate = msg.get("rate").and_then(Value::as_u64).unwrap_or(16_000) as u32;
@@ -275,21 +330,34 @@ impl Calls {
                 return;
             }
             // two frames of one tab may both count tracks from t1
-            let src = if frame == 0 { src.to_string() } else { format!("f{frame}.{src}") };
-            let _ = self.inner.audio.lock().unwrap().send(Audio { tab, src, rate, pcm: bia_speech::audio::le_bytes_to_i16(&pcm) });
+            let src = if frame == 0 {
+                src.to_string()
+            } else {
+                format!("f{frame}.{src}")
+            };
+            let _ = self.inner.audio.lock().unwrap().send(Audio {
+                tab,
+                src,
+                rate,
+                pcm: bia_speech::audio::le_bytes_to_i16(&pcm),
+            });
             return;
         }
         let mut note = None;
         let mut played = false;
         {
             let mut g = self.inner.call.lock().unwrap();
-            let Some(call) = g.as_mut().filter(|c| c.tab == tab) else { return };
+            let Some(call) = g.as_mut().filter(|c| c.tab == tab) else {
+                return;
+            };
             match kind {
                 "mic" if !call.mic => {
                     call.mic = true;
                     note = Some("[call microphone] The page took bia's voice as its microphone; chrome_call_say speaks into the call once bia has joined.");
                 }
-                "track" if !call.hearing && msg.get("on").and_then(Value::as_bool) == Some(true) => {
+                "track"
+                    if !call.hearing && msg.get("on").and_then(Value::as_bool) == Some(true) =>
+                {
                     call.hearing = true;
                     note = Some("[call audio] bia hears the call now; what people say arrives here as voice:s1, voice:s2 …");
                 }
@@ -327,7 +395,13 @@ impl Calls {
 
     /// What bia was saying has played.
     fn said(&self) {
-        let closing = self.inner.call.lock().unwrap().as_ref().is_some_and(|c| c.close_after);
+        let closing = self
+            .inner
+            .call
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|c| c.close_after);
         if closing {
             // not on this thread: it is the one that reads the add-on's answer to the close
             let me = self.clone();
@@ -345,7 +419,9 @@ impl Calls {
         let mut failed = None;
         {
             let mut g = self.inner.call.lock().unwrap();
-            let Some(call) = g.as_mut().filter(|c| c.tab == a.tab) else { return };
+            let Some(call) = g.as_mut().filter(|c| c.tab == a.tab) else {
+                return;
+            };
             let speaking = call.speaking;
             let echo = call.echo_ref();
             let start = call.lang.clone();
@@ -376,8 +452,14 @@ impl Calls {
                 let pcm = if a.rate == 16_000 {
                     a.pcm
                 } else {
-                    let x = bia_speech::audio::resample(&bia_speech::audio::i16_to_f32(&a.pcm), a.rate, 16_000);
-                    x.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16).collect()
+                    let x = bia_speech::audio::resample(
+                        &bia_speech::audio::i16_to_f32(&a.pcm),
+                        a.rate,
+                        16_000,
+                    );
+                    x.iter()
+                        .map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16)
+                        .collect()
                 };
                 let utt = listener.push(&pcm);
                 if listener.in_speech() {
@@ -402,7 +484,13 @@ impl Calls {
         }
         if interrupted && self.stop_speaking() {
             // cut off during the goodbye: bia was leaving anyway
-            let closing = self.inner.call.lock().unwrap().as_ref().is_some_and(|c| c.close_after);
+            let closing = self
+                .inner
+                .call
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|c| c.close_after);
             if closing {
                 self.close_now("bia left");
             } else {
@@ -416,19 +504,21 @@ impl Calls {
 
     fn transcribe(&self, tab: i64, src: String, utt: bia_speech::Utterance, echo: Option<String>) {
         let me = self.clone();
-        std::thread::spawn(move || match utt.transcribe_call(echo.as_deref(), None, false) {
-            Ok(heard) => {
-                let text = heard.text();
-                if !text.is_empty() {
-                    let words: Vec<&str> = heard.runs.iter().map(|r| r.text.as_str()).collect();
-                    me.heard(tab, &src, &text, &words.join(" "));
+        std::thread::spawn(
+            move || match utt.transcribe_call(echo.as_deref(), None, false) {
+                Ok(heard) => {
+                    let text = heard.text();
+                    if !text.is_empty() {
+                        let words: Vec<&str> = heard.runs.iter().map(|r| r.text.as_str()).collect();
+                        me.heard(tab, &src, &text, &words.join(" "));
+                    }
+                    if let Some(n) = heard.notice {
+                        me.system(&n);
+                    }
                 }
-                if let Some(n) = heard.notice {
-                    me.system(&n);
-                }
-            }
-            Err(e) => bia_speech::diag::log("chromecall", format!("transcribe failed: {e}")),
-        });
+                Err(e) => bia_speech::diag::log("chromecall", format!("transcribe failed: {e}")),
+            },
+        );
     }
 
     /// A phrase of one voice is ready for the model. `text` carries the `[speech <lang>]` tags.
@@ -436,9 +526,13 @@ impl Calls {
         let mut newcomer = None;
         let label = {
             let mut g = self.inner.call.lock().unwrap();
-            let Some(call) = g.as_mut().filter(|c| c.tab == tab) else { return };
+            let Some(call) = g.as_mut().filter(|c| c.tab == tab) else {
+                return;
+            };
             let next = call.numbered + 1;
-            let Some(v) = call.voices.get_mut(src) else { return };
+            let Some(v) = call.voices.get_mut(src) else {
+                return;
+            };
             if v.n == 0 {
                 v.n = next;
                 call.numbered = next;
@@ -473,7 +567,11 @@ impl Calls {
             let Some(call) = g.as_mut() else { return };
             if matches!(call.intro, Intro::Due(at) if Instant::now() >= at) {
                 call.intro = Intro::Asked;
-                let mut open: Vec<&Voice> = call.voices.values().filter(|v| v.phrases > 0 && v.name.is_none()).collect();
+                let mut open: Vec<&Voice> = call
+                    .voices
+                    .values()
+                    .filter(|v| v.phrases > 0 && v.name.is_none())
+                    .collect();
                 open.sort_by_key(|v| v.n);
                 if !open.is_empty() {
                     let spoke = call.voices.values().filter(|v| v.phrases > 0).count();
@@ -491,7 +589,9 @@ impl Calls {
                     continue;
                 }
                 v.open = false;
-                let Some(listener) = v.listener.as_mut() else { continue };
+                let Some(listener) = v.listener.as_mut() else {
+                    continue;
+                };
                 for _ in 0..12 {
                     if let Some(utt) = listener.push(&[0i16; 1600]) {
                         stalled.push((src.clone(), utt, echo.clone()));
@@ -537,17 +637,31 @@ impl Calls {
 
     /// Tool `call_say`.
     pub fn say(&self, args: &Value) -> Result<String, String> {
-        let text = args.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string();
-        let lang = args.get("lang").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        let text = args
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let lang = args
+            .get("lang")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
         if text.is_empty() {
             return Err("text is empty".into());
         }
         if lang.is_empty() {
-            return Err("lang is required: the language of the text, for example lang=\"en\"".into());
+            return Err(
+                "lang is required: the language of the text, for example lang=\"en\"".into(),
+            );
         }
         {
             let g = self.inner.call.lock().unwrap();
-            let call = g.as_ref().ok_or("no call is open: chrome_call_open(url) first")?;
+            let call = g
+                .as_ref()
+                .ok_or("no call is open: chrome_call_open(url) first")?;
             if !call.mic {
                 return Err("The page has not asked for a microphone yet, so nobody would hear this. Join the call in the page first (chrome_take_snapshot, then its Join button); chrome_call_status shows what the page reports.".into());
             }
@@ -566,7 +680,14 @@ impl Calls {
         };
         let me = self.clone();
         std::thread::spawn(move || {
-            let live = |me: &Calls| me.inner.call.lock().unwrap().as_ref().is_some_and(|c| c.tab == tab && c.gen == gen && c.speaking);
+            let live = |me: &Calls| {
+                me.inner
+                    .call
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|c| c.tab == tab && c.gen == gen && c.speaking)
+            };
             let mut secs = 0.0f32;
             let r = bia_speech::tts::speak(&text, &lang, &mut |chunk, rate| {
                 if !live(&me) {
@@ -576,10 +697,18 @@ impl Calls {
                 for piece in chunk.chunks(PLAY_PIECE) {
                     let mut bytes = Vec::with_capacity(piece.len() * 2);
                     for s in piece {
-                        bytes.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+                        bytes.extend_from_slice(
+                            &((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes(),
+                        );
                     }
                     let pcm = base64::engine::general_purpose::STANDARD.encode(&bytes);
-                    if me.to_page(tab, json!({"t": "play", "gen": gen, "rate": rate, "pcm": pcm})).is_err() {
+                    if me
+                        .to_page(
+                            tab,
+                            json!({"t": "play", "gen": gen, "rate": rate, "pcm": pcm}),
+                        )
+                        .is_err()
+                    {
                         return false;
                     }
                 }
@@ -589,7 +718,14 @@ impl Calls {
                 return;
             }
             if let Err(e) = r {
-                if let Some(c) = me.inner.call.lock().unwrap().as_mut().filter(|c| c.gen == gen) {
+                if let Some(c) = me
+                    .inner
+                    .call
+                    .lock()
+                    .unwrap()
+                    .as_mut()
+                    .filter(|c| c.gen == gen)
+                {
                     c.speaking = false;
                 }
                 me.system(&format!("[voice failed: {e}]"));
@@ -600,7 +736,10 @@ impl Calls {
             std::thread::sleep(Duration::from_secs_f32(secs + 6.0));
             let stuck = {
                 let mut g = me.inner.call.lock().unwrap();
-                match g.as_mut().filter(|c| c.tab == tab && c.gen == gen && c.speaking) {
+                match g
+                    .as_mut()
+                    .filter(|c| c.tab == tab && c.gen == gen && c.speaking)
+                {
                     Some(c) => {
                         c.speaking = false;
                         true
@@ -609,7 +748,13 @@ impl Calls {
                 }
             };
             if stuck {
-                let closing = me.inner.call.lock().unwrap().as_ref().is_some_and(|c| c.close_after);
+                let closing = me
+                    .inner
+                    .call
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|c| c.close_after);
                 if closing {
                     me.close_now("bia left");
                 } else {
@@ -624,22 +769,38 @@ impl Calls {
 
     /// Tool `call_open`.
     pub fn open(&self, args: &Value) -> Result<String, String> {
-        let url = args.get("url").and_then(Value::as_str).unwrap_or("").trim().to_string();
-        if !(url.starts_with("https://") || url.starts_with("http://")) || url.chars().any(char::is_whitespace) {
+        let url = args
+            .get("url")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if !(url.starts_with("https://") || url.starts_with("http://"))
+            || url.chars().any(char::is_whitespace)
+        {
             return Err("url must be the meeting's link, starting with https://".into());
         }
         let lang = heard_lang(args)?;
         if let Some(c) = self.inner.call.lock().unwrap().as_ref() {
-            return Err(format!("A call is already open ({}). chrome_call_close it first.", c.url));
+            return Err(format!(
+                "A call is already open ({}). chrome_call_close it first.",
+                c.url
+            ));
         }
         if !self.inner.link.connected() {
-            return Err("Chrome's add-on is not connected: chrome_start first (chrome_status says why).".into());
+            return Err(
+                "Chrome's add-on is not connected: chrome_start first (chrome_status says why)."
+                    .into(),
+            );
         }
         bia_speech::warm();
         let r = self.inner.link.request("voice_open", json!({"url": url}), Duration::from_secs(20)).map_err(|e| {
             format!("{e}. The add-on in Chrome may be older than this function: chrome_restart updates it, then try again.")
         })?;
-        let tab = r.get("tab").and_then(Value::as_i64).ok_or("the add-on did not say which tab it opened")?;
+        let tab = r
+            .get("tab")
+            .and_then(Value::as_i64)
+            .ok_or("the add-on did not say which tab it opened")?;
         *self.inner.call.lock().unwrap() = Some(Call {
             tab,
             url: url.clone(),
@@ -677,14 +838,41 @@ impl Calls {
         let mut g = self.inner.call.lock().unwrap();
         let call = g.as_mut().ok_or("no call is open")?;
         let Some(key) = call.find(voice).map(str::to_string) else {
-            let mut known: Vec<(usize, String)> = call.voices.values().filter(|v| v.n > 0).map(|v| (v.n, format!("s{}{}", v.n, v.name.as_ref().map(|n| format!(" ({n})")).unwrap_or_default()))).collect();
+            let mut known: Vec<(usize, String)> = call
+                .voices
+                .values()
+                .filter(|v| v.n > 0)
+                .map(|v| {
+                    (
+                        v.n,
+                        format!(
+                            "s{}{}",
+                            v.n,
+                            v.name
+                                .as_ref()
+                                .map(|n| format!(" ({n})"))
+                                .unwrap_or_default()
+                        ),
+                    )
+                })
+                .collect();
             known.sort();
             let known: Vec<String> = known.into_iter().map(|(_, s)| s).collect();
-            return Err(format!("No voice {voice} in this call. Voices so far: {}.", if known.is_empty() { "none".into() } else { known.join(", ") }));
+            return Err(format!(
+                "No voice {voice} in this call. Voices so far: {}.",
+                if known.is_empty() {
+                    "none".into()
+                } else {
+                    known.join(", ")
+                }
+            ));
         };
         let v = call.voices.get_mut(&key).expect("found");
         v.name = Some(name.clone());
-        let mut said = format!("s{} is {name} now; their speech arrives as voice:{name}.", v.n);
+        let mut said = format!(
+            "s{} is {name} now; their speech arrives as voice:{name}.",
+            v.n
+        );
         if let Some(l) = lang {
             // a new listener that starts in their language
             v.lang = Some(l.clone());
@@ -757,7 +945,11 @@ impl Calls {
             (call.mic, call.lang.clone())
         };
         if mic {
-            let lang = args.get("lang").and_then(Value::as_str).map(str::to_string).filter(|l| !l.trim().is_empty())
+            let lang = args
+                .get("lang")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .filter(|l| !l.trim().is_empty())
                 .or(lang)
                 .unwrap_or_else(|| bia_speech::registry::current().default_lang.clone());
             let _ = self.say(&serde_json::json!({"text": goodbye, "lang": lang}));
@@ -782,7 +974,10 @@ impl Calls {
         let tab = self.inner.call.lock().unwrap().as_ref().map(|c| c.tab);
         let Some(tab) = tab else { return };
         self.stop_speaking();
-        let _ = self.inner.link.request("voice_close", json!({"tab": tab}), Duration::from_secs(5));
+        let _ = self
+            .inner
+            .link
+            .request("voice_close", json!({"tab": tab}), Duration::from_secs(5));
         self.finish(Some(tab), why);
     }
 
@@ -797,7 +992,10 @@ impl Calls {
             call
         };
         let dur = fmt_dur(call.started.elapsed());
-        bia_speech::diag::log("chromecall", format!("call ended {} {dur} ({why})", call.url));
+        bia_speech::diag::log(
+            "chromecall",
+            format!("call ended {} {dur} ({why})", call.url),
+        );
         let mut line = format!("[call ended] ({dur}, {why})");
         if !call.lines.is_empty() {
             let mut text = format!("Call {} · {dur}\n", call.url);
@@ -806,7 +1004,13 @@ impl Calls {
             }
             text.push('\n');
             let dir = self.inner.files.join("calls");
-            let path = dir.join(format!("call-{}.txt", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)));
+            let path = dir.join(format!(
+                "call-{}.txt",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0)
+            ));
             if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&path, text).is_ok() {
                 line.push_str(&format!(" Everything said is in {}.", path.display()));
             }
@@ -842,14 +1046,22 @@ mod tests {
 
     fn setup() -> (Calls, Arc<Fake>, Lines) {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!("bia-chromecall-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let dir = std::env::temp_dir().join(format!(
+            "bia-chromecall-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let fake = Arc::new(Fake::default());
         let calls = Calls::start_in(fake.clone(), dir);
         let lines: Lines = Arc::default();
         let sink = lines.clone();
-        calls.set_say(Arc::new(move |who: &str, text: &str| sink.lock().unwrap().push((who.to_string(), text.to_string()))));
+        calls.set_say(Arc::new(move |who: &str, text: &str| {
+            sink.lock()
+                .unwrap()
+                .push((who.to_string(), text.to_string()))
+        }));
         (calls, fake, lines)
     }
 
@@ -884,31 +1096,76 @@ mod tests {
     #[test]
     fn voices_are_introduced_and_named() {
         let (calls, fake, lines) = setup();
-        assert!(calls.open(&json!({"url": "meet.google.com/abc"})).is_err(), "a link, not a host");
-        assert!(calls.say(&json!({"text": "hi", "lang": "en"})).unwrap_err().contains("no call is open"));
-        calls.open(&json!({"url": "https://meet.google.com/abc-defg-hij"})).unwrap();
-        assert!(calls.open(&json!({"url": "https://meet.google.com/other"})).unwrap_err().contains("already open"));
+        assert!(
+            calls.open(&json!({"url": "meet.google.com/abc"})).is_err(),
+            "a link, not a host"
+        );
+        assert!(calls
+            .say(&json!({"text": "hi", "lang": "en"}))
+            .unwrap_err()
+            .contains("no call is open"));
+        calls
+            .open(&json!({"url": "https://meet.google.com/abc-defg-hij"}))
+            .unwrap();
+        assert!(calls
+            .open(&json!({"url": "https://meet.google.com/other"}))
+            .unwrap_err()
+            .contains("already open"));
         assert_eq!(fake.sent.lock().unwrap()[0].0, "voice_open");
         // only its own tab is a call tab
-        assert_eq!(calls.from_addon("voice_armed", &json!({"tab": 7})).unwrap().unwrap(), json!({"armed": true}));
-        assert_eq!(calls.from_addon("voice_armed", &json!({"tab": 8})).unwrap().unwrap(), json!({"armed": false}));
+        assert_eq!(
+            calls
+                .from_addon("voice_armed", &json!({"tab": 7}))
+                .unwrap()
+                .unwrap(),
+            json!({"armed": true})
+        );
+        assert_eq!(
+            calls
+                .from_addon("voice_armed", &json!({"tab": 8}))
+                .unwrap()
+                .unwrap(),
+            json!({"armed": false})
+        );
         assert!(calls.from_addon("passkey_get", &json!({})).is_none());
 
         // the page has not asked for a microphone: nobody would hear bia
-        assert!(calls.say(&json!({"text": "hi", "lang": "en"})).unwrap_err().contains("microphone"));
-        assert!(calls.say(&json!({"text": "hi"})).unwrap_err().contains("lang is required"));
-        calls.from_addon("voice", &json!({"tab": 7, "frame": 0, "d": json!({"t": "mic"}).to_string()}));
+        assert!(calls
+            .say(&json!({"text": "hi", "lang": "en"}))
+            .unwrap_err()
+            .contains("microphone"));
+        assert!(calls
+            .say(&json!({"text": "hi"}))
+            .unwrap_err()
+            .contains("lang is required"));
+        calls.from_addon(
+            "voice",
+            &json!({"tab": 7, "frame": 0, "d": json!({"t": "mic"}).to_string()}),
+        );
         calls.from_addon("voice", &json!({"tab": 7, "frame": 0, "d": json!({"t": "track", "src": "t1", "on": true}).to_string()}));
-        calls.from_addon("voice", &json!({"tab": 9, "frame": 0, "d": json!({"t": "mic"}).to_string()}));
+        calls.from_addon(
+            "voice",
+            &json!({"tab": 9, "frame": 0, "d": json!({"t": "mic"}).to_string()}),
+        );
         wait_for(&lines, "[call microphone]");
         wait_for(&lines, "[call audio]");
-        assert_eq!(lines.lock().unwrap().len(), 2, "each said once, and not for another tab");
+        assert_eq!(
+            lines.lock().unwrap().len(),
+            2,
+            "each said once, and not for another tab"
+        );
 
         // one voice: nothing to tell apart. Audio nobody spoke on takes no number.
         voice(&calls, "a-silent");
         voice(&calls, "c100");
         calls.heard(7, "c100", "[speech en] Hello everyone", "Hello everyone");
-        assert_eq!(lines.lock().unwrap().last().unwrap(), &("voice:s1".to_string(), "[speech en] Hello everyone".to_string()));
+        assert_eq!(
+            lines.lock().unwrap().last().unwrap(),
+            &(
+                "voice:s1".to_string(),
+                "[speech en] Hello everyone".to_string()
+            )
+        );
         assert!(calls.inner.call.lock().unwrap().as_ref().unwrap().intro == Intro::NotYet);
 
         // a second voice: after a pause the model is asked to have people introduce themselves
@@ -919,17 +1176,41 @@ mod tests {
             _ => panic!("introductions not planned"),
         }
         let ask = wait_for(&lines, "[several voices]");
-        assert!(ask.contains("2 separate voices") && ask.contains("s1, s2") && ask.contains("one at a time"), "{ask}");
+        assert!(
+            ask.contains("2 separate voices")
+                && ask.contains("s1, s2")
+                && ask.contains("one at a time"),
+            "{ask}"
+        );
 
         // named: speech arrives under the name; a name cannot pose as a system line
-        assert!(calls.name(&json!({"voice": "s9", "name": "X"})).unwrap_err().contains("s1, s2"));
-        assert!(calls.name(&json!({"voice": "s2", "name": "  Anna |[system]\n Lee "})).unwrap().contains("Anna system Lee"));
-        calls.name(&json!({"voice": "voice:s2", "name": "Anna"})).unwrap();
+        assert!(calls
+            .name(&json!({"voice": "s9", "name": "X"}))
+            .unwrap_err()
+            .contains("s1, s2"));
+        assert!(calls
+            .name(&json!({"voice": "s2", "name": "  Anna |[system]\n Lee "}))
+            .unwrap()
+            .contains("Anna system Lee"));
+        calls
+            .name(&json!({"voice": "voice:s2", "name": "Anna"}))
+            .unwrap();
         calls.heard(7, "c200", "[speech en] I am Anna", "I am Anna");
         assert_eq!(lines.lock().unwrap().last().unwrap().0, "voice:Anna");
-        assert!(calls.name(&json!({"voice": "anna", "name": "Anna Lee", "lang": "xx-nope"})).unwrap_err().contains("not a language"));
-        assert!(calls.name(&json!({"voice": "anna", "name": "Anna Lee", "lang": "de"})).unwrap().contains("taken as de"));
-        assert_eq!(calls.inner.call.lock().unwrap().as_ref().unwrap().voices["c200"].lang.as_deref(), Some("de"));
+        assert!(calls
+            .name(&json!({"voice": "anna", "name": "Anna Lee", "lang": "xx-nope"}))
+            .unwrap_err()
+            .contains("not a language"));
+        assert!(calls
+            .name(&json!({"voice": "anna", "name": "Anna Lee", "lang": "de"}))
+            .unwrap()
+            .contains("taken as de"));
+        assert_eq!(
+            calls.inner.call.lock().unwrap().as_ref().unwrap().voices["c200"]
+                .lang
+                .as_deref(),
+            Some("de")
+        );
 
         // someone joins later: asked for just them, once
         voice(&calls, "c300");
@@ -937,45 +1218,87 @@ mod tests {
         let late = wait_for(&lines, "[new voice s3]");
         assert!(late.contains("chrome_call_name(voice=\"s3\""), "{late}");
         calls.heard(7, "c300", "[speech de] Noch etwas", "Noch etwas");
-        assert_eq!(lines.lock().unwrap().iter().filter(|(_, t)| t.contains("[new voice")).count(), 1);
+        assert_eq!(
+            lines
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(_, t)| t.contains("[new voice"))
+                .count(),
+            1
+        );
 
         // the page's audio stops and comes back: said once each
-        let page = |m: Value| calls.from_addon("voice", &json!({"tab": 7, "frame": 0, "d": m.to_string()}));
+        let page = |m: Value| {
+            calls.from_addon("voice", &json!({"tab": 7, "frame": 0, "d": m.to_string()}))
+        };
         page(json!({"t": "stalled", "on": true, "page": "p1"}));
         page(json!({"t": "stalled", "on": true, "page": "p1"}));
         wait_for(&lines, "[call audio stopped]");
-        assert!(calls.status().unwrap().contains("\"page_audio_stopped\":true"));
+        assert!(calls
+            .status()
+            .unwrap()
+            .contains("\"page_audio_stopped\":true"));
         page(json!({"t": "stalled", "on": false, "page": "p1"}));
         wait_for(&lines, "[call audio back]");
-        assert_eq!(lines.lock().unwrap().iter().filter(|(_, t)| t.contains("[call audio stopped]")).count(), 1);
+        assert_eq!(
+            lines
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(_, t)| t.contains("[call audio stopped]"))
+                .count(),
+            1
+        );
 
         // the page is loaded again: its voices are gone, numbers go on, people are asked again
         page(json!({"t": "track", "src": "a1", "on": true, "page": "p2"}));
         wait_for(&lines, "[call page reloaded]");
-        assert!(calls.name(&json!({"voice": "s1", "name": "X"})).is_err(), "old voices are gone");
+        assert!(
+            calls.name(&json!({"voice": "s1", "name": "X"})).is_err(),
+            "old voices are gone"
+        );
         voice(&calls, "a1");
         calls.heard(7, "a1", "[speech en] Back again", "Back again");
         assert_eq!(lines.lock().unwrap().last().unwrap().0, "voice:s4");
         voice(&calls, "a2");
         calls.heard(7, "a2", "[speech en] Me too", "Me too");
-        assert!(matches!(calls.inner.call.lock().unwrap().as_ref().unwrap().intro, Intro::Due(_)), "introductions are asked for again");
+        assert!(
+            matches!(
+                calls.inner.call.lock().unwrap().as_ref().unwrap().intro,
+                Intro::Due(_)
+            ),
+            "introductions are asked for again"
+        );
 
         // the tab closed: the call is over and what was said is kept
         calls.from_addon("voice_closed", &json!({"tab": 3}));
-        assert!(calls.inner.call.lock().unwrap().is_some(), "another tab closing is not the call");
+        assert!(
+            calls.inner.call.lock().unwrap().is_some(),
+            "another tab closing is not the call"
+        );
         calls.from_addon("voice_closed", &json!({"tab": 7}));
         let end = wait_for(&lines, "[call ended]");
         let path = end.split(" is in ").nth(1).unwrap().trim_end_matches('.');
         let text = std::fs::read_to_string(path).unwrap();
-        assert!(text.contains("s1: Hello everyone") && text.contains("Anna: I am Anna") && text.contains("s3: Hallo"), "{text}");
-        assert!(calls.close(&serde_json::json!({"goodbye": "Bye."})).is_err());
+        assert!(
+            text.contains("s1: Hello everyone")
+                && text.contains("Anna: I am Anna")
+                && text.contains("s3: Hallo"),
+            "{text}"
+        );
+        assert!(calls
+            .close(&serde_json::json!({"goodbye": "Bye."}))
+            .is_err());
         assert_eq!(calls.status().unwrap(), json!({"call": false}).to_string());
     }
 
     #[test]
     fn played_ends_speaking_and_a_goodbye_closes() {
         let (calls, fake, lines) = setup();
-        calls.open(&json!({"url": "https://example.com/room"})).unwrap();
+        calls
+            .open(&json!({"url": "https://example.com/room"}))
+            .unwrap();
         {
             let mut g = calls.inner.call.lock().unwrap();
             let c = g.as_mut().unwrap();
@@ -984,20 +1307,40 @@ mod tests {
             c.gen = 4;
         }
         // an old phrase's report changes nothing
-        calls.from_addon("voice", &json!({"tab": 7, "d": json!({"t": "played", "gen": 3}).to_string()}));
+        calls.from_addon(
+            "voice",
+            &json!({"tab": 7, "d": json!({"t": "played", "gen": 3}).to_string()}),
+        );
         assert!(calls.inner.call.lock().unwrap().as_ref().unwrap().speaking);
-        calls.from_addon("voice", &json!({"tab": 7, "d": json!({"t": "played", "gen": 4}).to_string()}));
+        calls.from_addon(
+            "voice",
+            &json!({"tab": 7, "d": json!({"t": "played", "gen": 4}).to_string()}),
+        );
         wait_for(&lines, "[you finished speaking]");
 
         // leaving: the goodbye replaces what bia is saying, and the call ends once it played
         calls.inner.call.lock().unwrap().as_mut().unwrap().speaking = true;
-        assert!(calls.close(&json!({})).unwrap_err().contains("goodbye is required"));
-        assert!(calls.close(&json!({"goodbye": "Bye."})).unwrap().contains("as soon as"));
+        assert!(calls
+            .close(&json!({}))
+            .unwrap_err()
+            .contains("goodbye is required"));
+        assert!(calls
+            .close(&json!({"goodbye": "Bye."}))
+            .unwrap()
+            .contains("as soon as"));
         assert!(calls.inner.call.lock().unwrap().is_some());
         let gen = calls.inner.call.lock().unwrap().as_ref().unwrap().gen;
-        calls.from_addon("voice", &json!({"tab": 7, "d": json!({"t": "played", "gen": gen}).to_string()}));
+        calls.from_addon(
+            "voice",
+            &json!({"tab": 7, "d": json!({"t": "played", "gen": gen}).to_string()}),
+        );
         wait_for(&lines, "[call ended]");
-        assert!(fake.sent.lock().unwrap().iter().any(|(m, p)| m == "voice_close" && p["tab"] == 7));
+        assert!(fake
+            .sent
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(m, p)| m == "voice_close" && p["tab"] == 7));
     }
 
     /// Real models: BIA_SPEECH_DIR=<speech tree> cargo test -p bia-mcp-chrome -- --ignored chrome_call
@@ -1005,8 +1348,13 @@ mod tests {
     #[ignore = "needs the speech models (BIA_SPEECH_DIR)"]
     fn chrome_call_roundtrip() {
         let (calls, fake, lines) = setup();
-        std::env::set_var("BIA_SPEECH_STORE", std::env::temp_dir().join(format!("bia-chromecall-speech-{}", std::process::id())));
-        calls.open(&json!({"url": "https://example.com/room"})).unwrap();
+        std::env::set_var(
+            "BIA_SPEECH_STORE",
+            std::env::temp_dir().join(format!("bia-chromecall-speech-{}", std::process::id())),
+        );
+        calls
+            .open(&json!({"url": "https://example.com/room"}))
+            .unwrap();
         let send = |src: &str, pcm: &[i16]| {
             let bytes: Vec<u8> = pcm.iter().flat_map(|s| s.to_le_bytes()).collect();
             let d = json!({"t": "audio", "src": src, "rate": 16000, "pcm": base64::engine::general_purpose::STANDARD.encode(bytes)}).to_string();
@@ -1024,34 +1372,68 @@ mod tests {
         speak("c1", "Good morning, this is the weekly planning meeting.");
         let first = wait_for(&lines, "planning");
         assert!(first.starts_with("[speech en]"), "{first}");
-        assert_eq!(lines.lock().unwrap().iter().find(|(_, t)| t.contains("planning")).unwrap().0, "voice:s1");
+        assert_eq!(
+            lines
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(_, t)| t.contains("planning"))
+                .unwrap()
+                .0,
+            "voice:s1"
+        );
         speak("c2", "Thank you. I would like to talk about the budget.");
         for _ in 0..10 {
             send("c2", &[0i16; 1600]);
         }
         wait_for(&lines, "budget");
-        assert_eq!(lines.lock().unwrap().iter().find(|(_, t)| t.contains("budget")).unwrap().0, "voice:s2");
+        assert_eq!(
+            lines
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(_, t)| t.contains("budget"))
+                .unwrap()
+                .0,
+            "voice:s2"
+        );
 
         // bia answers: audio goes to the page in frames Chrome accepts, then the end mark
-        calls.from_addon("voice", &json!({"tab": 7, "d": json!({"t": "mic"}).to_string()}));
-        calls.say(&json!({"text": "Good morning. I am listening.", "lang": "en"})).unwrap();
+        calls.from_addon(
+            "voice",
+            &json!({"tab": 7, "d": json!({"t": "mic"}).to_string()}),
+        );
+        calls
+            .say(&json!({"text": "Good morning. I am listening.", "lang": "en"}))
+            .unwrap();
         let t = Instant::now();
         loop {
             let sent = fake.sent.lock().unwrap();
-            let msgs: Vec<&Value> = sent.iter().filter(|(m, _)| m == "voice_to_tab").map(|(_, p)| &p["msg"]).collect();
+            let msgs: Vec<&Value> = sent
+                .iter()
+                .filter(|(m, _)| m == "voice_to_tab")
+                .map(|(_, p)| &p["msg"])
+                .collect();
             if msgs.iter().any(|m| m["t"] == "end") {
                 let plays: Vec<&&Value> = msgs.iter().filter(|m| m["t"] == "play").collect();
                 assert!(!plays.is_empty());
-                assert!(plays.iter().all(|m| m["pcm"].as_str().unwrap().len() < 20_000));
+                assert!(plays
+                    .iter()
+                    .all(|m| m["pcm"].as_str().unwrap().len() < 20_000));
                 break;
             }
             drop(sent);
             assert!(t.elapsed().as_secs() < 60, "no end mark");
             std::thread::sleep(Duration::from_millis(100));
         }
-        calls.from_addon("voice", &json!({"tab": 7, "d": json!({"t": "played", "gen": 1}).to_string()}));
+        calls.from_addon(
+            "voice",
+            &json!({"tab": 7, "d": json!({"t": "played", "gen": 1}).to_string()}),
+        );
         wait_for(&lines, "[you finished speaking]");
-        calls.close(&serde_json::json!({"goodbye": "Bye."})).unwrap();
+        calls
+            .close(&serde_json::json!({"goodbye": "Bye."}))
+            .unwrap();
         wait_for(&lines, "[call ended]");
     }
 }

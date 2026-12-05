@@ -8,11 +8,18 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-pub fn update(ctx: &Ctx, from: Option<&str>, force: bool, include_backups: bool) -> Result<String, String> {
+pub fn update(
+    ctx: &Ctx,
+    from: Option<&str>,
+    force: bool,
+    include_backups: bool,
+) -> Result<String, String> {
     if Path::new("/bia-update/pending").is_file() {
         return Err("an update is waiting to be unfolded; reboot to finish it".into());
     }
-    ctx.log("update: starting attended OS update (bia-update start); progress: /bia-update/update.log");
+    ctx.log(
+        "update: starting attended OS update (bia-update start); progress: /bia-update/update.log",
+    );
     let mut args = vec!["start".to_string()];
     if force {
         args.push("--force".into());

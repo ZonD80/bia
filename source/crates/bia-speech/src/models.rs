@@ -11,7 +11,11 @@ fn threads() -> i32 {
     std::env::var("BIA_STT_THREADS")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get().min(4) as i32).unwrap_or(2))
+        .unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map(|n| n.get().min(4) as i32)
+                .unwrap_or(2)
+        })
 }
 
 fn need(path: &str, what: &str) -> Result<(), String> {
@@ -73,7 +77,10 @@ impl Recognizer {
         if asr.kind == ONLINE {
             return Self::load_online(asr);
         }
-        if !matches!(asr.kind.as_str(), "whisper" | "nemo_transducer" | "nemo_ctc" | "moonshine") {
+        if !matches!(
+            asr.kind.as_str(),
+            "whisper" | "nemo_transducer" | "nemo_ctc" | "moonshine"
+        ) {
             return Err(format!("unsupported speech model kind {}", asr.kind));
         }
         if asr.kind == "moonshine" {
@@ -95,7 +102,10 @@ impl Recognizer {
         if h.is_null() {
             return Err(format!("could not load speech model {}", asr.dir));
         }
-        Ok(Self { h, asr: asr.clone() })
+        Ok(Self {
+            h,
+            asr: asr.clone(),
+        })
     }
 
     /// A streaming transducer (Kroko): it decodes as the audio comes in.
@@ -120,7 +130,10 @@ impl Recognizer {
         if h.is_null() {
             return Err(format!("could not load speech model {}", asr.dir));
         }
-        Ok(Self { h, asr: asr.clone() })
+        Ok(Self {
+            h,
+            asr: asr.clone(),
+        })
     }
 
     /// Streaming model: [`Recognizer::stream`] decodes while the speaker talks.
@@ -151,7 +164,9 @@ impl Recognizer {
 
     /// The text of `st` so far.
     pub fn text(&self, st: &OnlineStream) -> String {
-        let Ok(api) = sherpa::api() else { return String::new() };
+        let Ok(api) = sherpa::api() else {
+            return String::new();
+        };
         unsafe {
             let r = (api.get_online_result)(self.h, st.h);
             if r.is_null() {
@@ -213,15 +228,31 @@ impl Recognizer {
             (api.accept_waveform_offline)(stream, 16_000, samples.as_ptr(), samples.len() as i32);
             (api.decode_offline_stream)(self.h, stream);
             let r = (api.get_offline_result)(stream);
-            let text = if r.is_null() { String::new() } else { cstr_to_string((*r).text) };
-            let lang = if r.is_null() { String::new() } else { cstr_to_string((*r).lang) };
+            let text = if r.is_null() {
+                String::new()
+            } else {
+                cstr_to_string((*r).text)
+            };
+            let lang = if r.is_null() {
+                String::new()
+            } else {
+                cstr_to_string((*r).lang)
+            };
             if !r.is_null() {
                 (api.destroy_offline_result)(r);
             }
             (api.destroy_offline_stream)(stream);
             // "<|de|>" from some sherpa builds, "de" from others
-            let lang = lang.trim().trim_start_matches("<|").trim_end_matches("|>").to_string();
-            let lang = if lang.is_empty() && self.is_whisper() { language.to_string() } else { lang };
+            let lang = lang
+                .trim()
+                .trim_start_matches("<|")
+                .trim_end_matches("|>")
+                .to_string();
+            let lang = if lang.is_empty() && self.is_whisper() {
+                language.to_string()
+            } else {
+                lang
+            };
             Ok((text.trim().to_string(), lang))
         }
     }
@@ -254,7 +285,9 @@ impl OnlineStream {
     /// 16 kHz mono.
     pub fn accept(&self, samples: &[f32]) {
         if let Ok(api) = sherpa::api() {
-            unsafe { (api.online_accept_waveform)(self.h, 16_000, samples.as_ptr(), samples.len() as i32) };
+            unsafe {
+                (api.online_accept_waveform)(self.h, 16_000, samples.as_ptr(), samples.len() as i32)
+            };
         }
     }
 }
@@ -302,7 +335,11 @@ impl Slid {
             }
             (api.accept_waveform_offline)(stream, 16_000, samples.as_ptr(), samples.len() as i32);
             let r = (api.slid_compute)(self.h, stream);
-            let lang = if r.is_null() { String::new() } else { cstr_to_string((*r).lang) };
+            let lang = if r.is_null() {
+                String::new()
+            } else {
+                cstr_to_string((*r).lang)
+            };
             if !r.is_null() {
                 (api.destroy_slid_result)(r);
             }
@@ -340,13 +377,21 @@ impl Vad {
     /// `min_silence`: pause (s) that ends a segment. `max_speech`: forced split (s).
     /// `min_speech`: shorter speech is dropped (0.25 s for files; calls go lower: on phone
     /// audio a word such as "six" is a single 0.2 s burst).
-    pub fn new(reg: &Registry, min_silence: f32, max_speech: f32, min_speech: f32) -> Result<Self, String> {
+    pub fn new(
+        reg: &Registry,
+        min_silence: f32,
+        max_speech: f32,
+        min_speech: f32,
+    ) -> Result<Self, String> {
         let model = reg.extra("silero-vad").ok_or("Silero VAD model missing")?;
         let api = sherpa::api()?;
         let mut s = Strs::default();
         let mut cfg: sherpa::VadCfg = unsafe { std::mem::zeroed() };
         cfg.silero_vad.model = s.p(model);
-        cfg.silero_vad.threshold = std::env::var("BIA_VAD_THRESHOLD").ok().and_then(|v| v.parse().ok()).unwrap_or(0.5);
+        cfg.silero_vad.threshold = std::env::var("BIA_VAD_THRESHOLD")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.5);
         cfg.silero_vad.min_silence_duration = min_silence;
         cfg.silero_vad.min_speech_duration = min_speech;
         cfg.silero_vad.window_size = 512;
@@ -365,7 +410,9 @@ impl Vad {
     /// each: given a long buffer in one call, sherpa keeps only the last of several
     /// segments that end inside it (a short first phrase was lost).
     pub fn accept(&mut self, samples: &[f32]) -> Vec<Segment> {
-        let Ok(api) = sherpa::api() else { return vec![] };
+        let Ok(api) = sherpa::api() else {
+            return vec![];
+        };
         let mut out = Vec::new();
         for w in samples.chunks(512) {
             unsafe { (api.vad_accept)(self.h, w.as_ptr(), w.len() as i32) };
@@ -375,12 +422,16 @@ impl Vad {
     }
 
     pub fn speaking(&self) -> bool {
-        sherpa::api().map(|api| unsafe { (api.vad_detected)(self.h) } != 0).unwrap_or(false)
+        sherpa::api()
+            .map(|api| unsafe { (api.vad_detected)(self.h) } != 0)
+            .unwrap_or(false)
     }
 
     /// End of input: return the segment still open, if any.
     pub fn flush(&mut self) -> Vec<Segment> {
-        let Ok(api) = sherpa::api() else { return vec![] };
+        let Ok(api) = sherpa::api() else {
+            return vec![];
+        };
         unsafe { (api.vad_flush)(self.h) };
         self.drain()
     }
@@ -392,7 +443,9 @@ impl Vad {
     }
 
     fn drain(&mut self) -> Vec<Segment> {
-        let Ok(api) = sherpa::api() else { return vec![] };
+        let Ok(api) = sherpa::api() else {
+            return vec![];
+        };
         let mut out = Vec::new();
         unsafe {
             while (api.vad_empty)(self.h) == 0 {
@@ -517,7 +570,11 @@ impl Speaker {
                 return Err("too little speech for a voice print".into());
             }
             let v = (api.speaker_compute)(self.h, stream);
-            let out = if v.is_null() { vec![] } else { std::slice::from_raw_parts(v, dim).to_vec() };
+            let out = if v.is_null() {
+                vec![]
+            } else {
+                std::slice::from_raw_parts(v, dim).to_vec()
+            };
             if !v.is_null() {
                 (api.speaker_destroy_embedding)(v);
             }
@@ -573,7 +630,12 @@ fn cache() -> &'static Mutex<Cache> {
 pub fn recognizer(reg: &Registry, id: &str) -> Result<Shared<Recognizer>, String> {
     let (id, asr) = match reg.asr.get(id) {
         Some(a) => (id, a),
-        None => (registry::BUNDLED_ASR, reg.asr.get(registry::BUNDLED_ASR).ok_or("no speech model")?),
+        None => (
+            registry::BUNDLED_ASR,
+            reg.asr
+                .get(registry::BUNDLED_ASR)
+                .ok_or("no speech model")?,
+        ),
     };
     let key = format!("{id}|{}", asr.encoder);
     crate::idle::touch();
@@ -664,17 +726,30 @@ pub fn speaker(reg: &Registry) -> Result<Shared<Speaker>, String> {
 /// Drop every cached model that nothing is using right now; returns how many.
 pub(crate) fn unload_unused() -> usize {
     let mut c = cache().lock().unwrap_or_else(|e| e.into_inner());
-    let before = c.recognizers.len() + c.slid.len() + usize::from(c.denoiser.is_some()) + usize::from(c.speaker.is_some());
+    let before = c.recognizers.len()
+        + c.slid.len()
+        + usize::from(c.denoiser.is_some())
+        + usize::from(c.speaker.is_some());
     // a model still held outside the cache is mid-transcription: keep it
     c.recognizers.retain(|(_, r)| Arc::strong_count(r) > 1);
     c.slid.retain(|(_, s)| Arc::strong_count(s) > 1);
-    if c.denoiser.as_ref().is_some_and(|(_, d)| Arc::strong_count(d) == 1) {
+    if c.denoiser
+        .as_ref()
+        .is_some_and(|(_, d)| Arc::strong_count(d) == 1)
+    {
         c.denoiser = None;
     }
-    if c.speaker.as_ref().is_some_and(|(_, s)| Arc::strong_count(s) == 1) {
+    if c.speaker
+        .as_ref()
+        .is_some_and(|(_, s)| Arc::strong_count(s) == 1)
+    {
         c.speaker = None;
     }
-    before - (c.recognizers.len() + c.slid.len() + usize::from(c.denoiser.is_some()) + usize::from(c.speaker.is_some()))
+    before
+        - (c.recognizers.len()
+            + c.slid.len()
+            + usize::from(c.denoiser.is_some())
+            + usize::from(c.speaker.is_some()))
 }
 
 /// Load the call-path models in the background so the first utterance is fast.
@@ -734,12 +809,22 @@ mod call_tests {
     #[test]
     fn a_call_loads_the_model_of_its_language() {
         let mut reg = Registry::default();
-        reg.asr.insert("kroko-en".into(), Asr { kind: super::ONLINE.into(), langs: vec!["en".into()], ..Default::default() });
+        reg.asr.insert(
+            "kroko-en".into(),
+            Asr {
+                kind: super::ONLINE.into(),
+                langs: vec!["en".into()],
+                ..Default::default()
+            },
+        );
         reg.asr_call = "kroko-en".into();
         let l = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(super::call_models(&reg, &l(&["en"])), l(&["kroko-en"]));
         // Russian is not Kroko's: the bundled Whisper takes it, Kroko is not loaded
-        assert_eq!(super::call_models(&reg, &l(&["ru"])), l(&[crate::registry::BUNDLED_ASR]));
+        assert_eq!(
+            super::call_models(&reg, &l(&["ru"])),
+            l(&[crate::registry::BUNDLED_ASR])
+        );
         // someone with no known language: the call model
         assert_eq!(super::call_models(&reg, &[]), l(&["kroko-en"]));
     }

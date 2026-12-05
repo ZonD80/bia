@@ -33,14 +33,23 @@ fn agent_only(server: &str, tool: &str) -> bool {
 
 /// Chat-app buses served by an MCP: their channels are `<bus>:<chat>`, and sends, edits,
 /// reactions and deletes there go through the outbox to the MCP's tools.
-pub const CHAT_BUSES: &[&str] = &["telegram", "whatsapp", "messenger", "instagram", "max", "phone"];
+pub const CHAT_BUSES: &[&str] = &[
+    "telegram",
+    "whatsapp",
+    "messenger",
+    "instagram",
+    "max",
+    "phone",
+];
 
 /// Chat buses whose MCP can speak into a voice call (call_say).
 const CALL_BUSES: &[&str] = &["telegram", "whatsapp", "max", "phone"];
 
 /// (bus, chat) of a chat-app channel like `messenger:100012345678`.
 pub fn chat_bus(channel: &str) -> Option<(&str, &str)> {
-    channel.split_once(':').filter(|(b, _)| CHAT_BUSES.contains(b))
+    channel
+        .split_once(':')
+        .filter(|(b, _)| CHAT_BUSES.contains(b))
 }
 
 /// The web channel: everyone's one chat with this bia (a person, another bia, an agent),
@@ -49,7 +58,6 @@ pub fn chat_bus(channel: &str) -> Option<(&str, &str)> {
 pub fn is_web(channel: &str) -> bool {
     channel == CH_WEB || channel.starts_with("web:")
 }
-
 
 /// `identity|channel|issued|delivered|id|message` — RFC 3339 UTC timestamps of when the message
 /// was created and when it was handed to the model. `id` is the platform message id (empty if none).
@@ -408,12 +416,16 @@ fn pythonic_value(v: &Value) -> String {
 pub fn normalize_history(format: ToolFormat, history: &[Msg]) -> Vec<Msg> {
     let mut out: Vec<Msg> = Vec::with_capacity(history.len());
     let mut open: std::collections::VecDeque<(String, String)> = Default::default(); // (id, name) of calls awaiting results
-    // Chat APIs reject a history where an assistant's tool calls are not answered right after
-    // it (DeepSeek: "insufficient tool messages following tool_calls message"), and one such
-    // spot breaks every later request. Messages that came between a call and its results wait
-    // until the results are in; calls that never got a result are answered as not run.
+                                                                                     // Chat APIs reject a history where an assistant's tool calls are not answered right after
+                                                                                     // it (DeepSeek: "insufficient tool messages following tool_calls message"), and one such
+                                                                                     // spot breaks every later request. Messages that came between a call and its results wait
+                                                                                     // until the results are in; calls that never got a result are answered as not run.
     let mut held: Vec<Msg> = vec![];
-    fn close(out: &mut Vec<Msg>, open: &mut std::collections::VecDeque<(String, String)>, held: &mut Vec<Msg>) {
+    fn close(
+        out: &mut Vec<Msg>,
+        open: &mut std::collections::VecDeque<(String, String)>,
+        held: &mut Vec<Msg>,
+    ) {
         for (id, name) in open.drain(..) {
             out.push(Msg::tool(name, id, NOT_RUN.into()));
         }
@@ -480,7 +492,9 @@ pub fn normalize_history(format: ToolFormat, history: &[Msg]) -> Vec<Msg> {
 /// Only messages to people in this round (`say`, also through discover/invoke as FMM
 /// models call it): such rounds do not count against max_tool_rounds.
 pub fn only_say(calls: &[ToolCall]) -> bool {
-    calls.iter().all(|c| Tools::expand_call(&c.name, &c.args).0 == "say")
+    calls
+        .iter()
+        .all(|c| Tools::expand_call(&c.name, &c.args).0 == "say")
 }
 
 /// Marker key for tool-call arguments that arrived as broken JSON (remote::parse_args).
@@ -552,7 +566,16 @@ impl ModelChange {
 /// Check set_model_config's arguments; numbers may come as strings. Unknown fields are refused
 /// so a typo does not look like a change.
 pub fn parse_model_change(args: &Value) -> Result<ModelChange, String> {
-    const KNOWN: &[&str] = &["context", "max_tool_rounds", "temperature", "top_p", "top_k", "min_p", "repeat_penalty", "repeat_last_n"];
+    const KNOWN: &[&str] = &[
+        "context",
+        "max_tool_rounds",
+        "temperature",
+        "top_p",
+        "top_k",
+        "min_p",
+        "repeat_penalty",
+        "repeat_last_n",
+    ];
     let mut ch = ModelChange::default();
     let Some(o) = args.as_object() else {
         return Ok(ch);
@@ -566,7 +589,11 @@ pub fn parse_model_change(args: &Value) -> Result<ModelChange, String> {
         match o.get(k) {
             None | Some(Value::Null) => Ok(None),
             Some(Value::Number(n)) => Ok(n.as_f64()),
-            Some(Value::String(s)) => s.trim().parse::<f64>().map(Some).map_err(|_| format!("{k} must be a number")),
+            Some(Value::String(s)) => s
+                .trim()
+                .parse::<f64>()
+                .map(Some)
+                .map_err(|_| format!("{k} must be a number")),
             Some(_) => Err(format!("{k} must be a number")),
         }
     };
@@ -583,13 +610,15 @@ pub fn parse_model_change(args: &Value) -> Result<ModelChange, String> {
         }
     };
     ch.context = whole("context", ranged("context", 512.0, 2_000_000.0)?)?.map(|v| v as u32);
-    ch.max_tool_rounds = whole("max_tool_rounds", ranged("max_tool_rounds", 4.0, 256.0)?)?.map(|v| v as usize);
+    ch.max_tool_rounds =
+        whole("max_tool_rounds", ranged("max_tool_rounds", 4.0, 256.0)?)?.map(|v| v as usize);
     ch.temperature = ranged("temperature", 0.0, 2.0)?.map(|v| v as f32);
     ch.top_p = ranged("top_p", 0.0, 1.0)?.map(|v| v as f32);
     ch.top_k = whole("top_k", ranged("top_k", 0.0, 1000.0)?)?.map(|v| v as i32);
     ch.min_p = ranged("min_p", 0.0, 1.0)?.map(|v| v as f32);
     ch.repeat_penalty = ranged("repeat_penalty", 0.5, 2.0)?.map(|v| v as f32);
-    ch.repeat_last_n = whole("repeat_last_n", ranged("repeat_last_n", -1.0, 4096.0)?)?.map(|v| v as i32);
+    ch.repeat_last_n =
+        whole("repeat_last_n", ranged("repeat_last_n", -1.0, 4096.0)?)?.map(|v| v as i32);
     Ok(ch)
 }
 
@@ -887,7 +916,10 @@ const MCP_BLOCKS: &str = "mcp_blocks.json";
 
 fn block_hash(block: &str) -> String {
     use sha2::Digest;
-    sha2::Sha256::digest(block.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    sha2::Sha256::digest(block.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// What the model is told about an MCP, from its manifest; examples name its functions
@@ -898,7 +930,10 @@ fn server_info(m: &crate::mcp::Manifest, list: &[McpTool]) -> ServerInfo {
         .iter()
         .map(|ex| {
             list.iter().fold(ex.clone(), |e, t| {
-                e.replace(&format!(" {}(", t.name), &format!(" {}_{}(", m.name, t.name))
+                e.replace(
+                    &format!(" {}(", t.name),
+                    &format!(" {}_{}(", m.name, t.name),
+                )
             })
         })
         .collect();
@@ -1312,7 +1347,12 @@ impl Tools {
                 "wake": {"type": "array", "items": {"type": "string"}, "description": "regular expressions that deliver a message anyway"},
                 "why": {"type": "string", "description": "a few words: why you ignore it"}
             }), &["chat"]));
-        t.add_grouped("talk", "chat_unignore", "Get a chat's messages again. The ignored ones stay kept: chat_restore shows them.", obj(json!({"chat": {"type": "string"}}), &["chat"]));
+        t.add_grouped(
+            "talk",
+            "chat_unignore",
+            "Get a chat's messages again. The ignored ones stay kept: chat_restore shows them.",
+            obj(json!({"chat": {"type": "string"}}), &["chat"]),
+        );
         t.add_grouped("talk", "chat_ignored", "Ignored chats: since when, wake patterns, and how many of their messages you have not seen.", obj(json!({}), &[]));
         t.add_grouped("talk", "chat_restore", "Show a chat's ignored messages, newest first, count at a time (default 50, at most 500); call again to go further back until you have the context you need. They arrive as one system message and go to your memory like any message; long ones are cut (the chat's history tool has them whole).",
             obj(json!({
@@ -1330,7 +1370,12 @@ impl Tools {
                 "level": {"type": "string", "description": "auto, p0, p1, p2 or p3"},
                 "why": {"type": "string", "description": "a few words"}
             }), &["chat", "level"]));
-        t.add_grouped("talk", "chat_levels", "Known groups: their level, member count and who in them is not a root contact.", obj(json!({}), &[]));
+        t.add_grouped(
+            "talk",
+            "chat_levels",
+            "Known groups: their level, member count and who in them is not a root contact.",
+            obj(json!({}), &[]),
+        );
         t.add_grouped("calendar", "schedule_create", "Schedule a task or reminder; at without a zone is machine local time (21:00, tomorrow 09:00, monday 09:00, YYYY-MM-DD HH:MM, in 10m). body is markdown. A bare 21:00 is the next time the clock shows it; RFC 3339 with Z or +02:00 is taken as given. The result shows the due time in the machine timezone and in UTC: check it; an unparsable at is an error. cron is five crontab fields in the machine timezone too (minute hour day-of-month month day-of-week), for example 0 9 * * 1-5; it replaces at and repeat. kind is task or reminder. repeat is none, hourly, daily, weekly, monthly, yearly, weekdays, weekends, or a duration (30m, 2h). command is a program to run when the item is due, as user (default bia). If you write a script or program for command, run it first with real or sample data and confirm it works before you call schedule_create. match is a regular expression (Rust regex syntax: no look-around or back-references; case-sensitive, (?i) ignores case): if set, no system|schedule message is sent unless the program output matches. The message includes the task text and the path of that run's log. Without a command, the item arrives as a system|schedule message when due, including missed ones after boot.",
             obj(json!({
                 "title": {"type": "string"},
@@ -1430,7 +1475,11 @@ impl Tools {
     fn reload_server(&mut self, idx: usize, m: &crate::mcp::Manifest) -> Result<Option<String>> {
         let list = self.servers[idx].list_tools()?;
         let name = self.servers[idx].name.clone();
-        let keep: Vec<bool> = self.kinds.iter().map(|k| !matches!(k, Kind::Mcp { server, .. } if *server == idx)).collect();
+        let keep: Vec<bool> = self
+            .kinds
+            .iter()
+            .map(|k| !matches!(k, Kind::Mcp { server, .. } if *server == idx))
+            .collect();
         let mut it = keep.iter();
         self.specs.retain(|_| *it.next().unwrap());
         let mut it = keep.iter();
@@ -1470,10 +1519,14 @@ impl Tools {
         let Some(i) = self.server_index(name) else {
             // not running: as enable=true
             self.refresh_named(name)?;
-            let idx = self.server_index(name).ok_or_else(|| anyhow::anyhow!("unknown MCP {name}; discover(path=\"mcp\") lists servers"))?;
+            let idx = self.server_index(name).ok_or_else(|| {
+                anyhow::anyhow!("unknown MCP {name}; discover(path=\"mcp\") lists servers")
+            })?;
             return self.enable_mcp(name, idx);
         };
-        let (dir, m) = self.find_on_disk(name).ok_or_else(|| anyhow::anyhow!("mcp/{name} is no longer on disk"))?;
+        let (dir, m) = self
+            .find_on_disk(name)
+            .ok_or_else(|| anyhow::anyhow!("mcp/{name} is no longer on disk"))?;
         if self.servers[i].dir != dir {
             self.servers[i].relocate(dir)?;
         } else {
@@ -1484,7 +1537,10 @@ impl Tools {
         let names = self.mcp_fn_names(i);
         Ok(match self.reload_server(i, &m)? {
             Some(block) => format!("restarted mcp/{name}. {block}"),
-            None => format!("restarted mcp/{name}; its functions are unchanged. Call by name: {}", names.join(", ")),
+            None => format!(
+                "restarted mcp/{name}; its functions are unchanged. Call by name: {}",
+                names.join(", ")
+            ),
         })
     }
 
@@ -1501,14 +1557,19 @@ impl Tools {
         let names: Vec<String> = if name == "all" {
             rel.mcps
                 .iter()
-                .filter(|(n, e)| up::installed_version(&root, n).is_some_and(|v| up::newer(&e.version, &v)))
+                .filter(|(n, e)| {
+                    up::installed_version(&root, n).is_some_and(|v| up::newer(&e.version, &v))
+                })
                 .map(|(n, _)| n.clone())
                 .collect()
         } else {
             vec![name.to_string()]
         };
         if names.is_empty() {
-            return Ok(format!("every installed MCP is as new as release {} has it", rel.tag));
+            return Ok(format!(
+                "every installed MCP is as new as release {} has it",
+                rel.tag
+            ));
         }
         let mut out = vec![];
         for n in names {
@@ -1520,12 +1581,24 @@ impl Tools {
                 }
             };
             match self.restart_mcp(&n) {
-                Ok(msg) => out.push(format!("mcp/{n}: {} → {} from {}. {msg}", if staged.from.is_empty() { "new" } else { &staged.from }, staged.to, rel.tag)),
+                Ok(msg) => out.push(format!(
+                    "mcp/{n}: {} → {} from {}. {msg}",
+                    if staged.from.is_empty() {
+                        "new"
+                    } else {
+                        &staged.from
+                    },
+                    staged.to,
+                    rel.tag
+                )),
                 Err(e) => {
                     let back = match up::rollback(&root, &n) {
                         Ok(()) => match self.restart_mcp(&n) {
                             Ok(_) => format!("the previous {} is back and running", staged.from),
-                            Err(e2) => format!("the previous {} is back but did not start either: {e2:#}", staged.from),
+                            Err(e2) => format!(
+                                "the previous {} is back but did not start either: {e2:#}",
+                                staged.from
+                            ),
                         },
                         Err(e2) => format!("putting the previous one back failed: {e2:#}"),
                     };
@@ -1541,7 +1614,12 @@ impl Tools {
         let state = self.files_dir.join("state");
         let _ = std::fs::create_dir_all(&state);
         let tmp = state.join(format!("{MCP_BLOCKS}.tmp"));
-        if std::fs::write(&tmp, serde_json::to_vec_pretty(&self.sent_mcp).unwrap_or_default()).is_ok() {
+        if std::fs::write(
+            &tmp,
+            serde_json::to_vec_pretty(&self.sent_mcp).unwrap_or_default(),
+        )
+        .is_ok()
+        {
             let _ = std::fs::rename(&tmp, state.join(MCP_BLOCKS));
         }
     }
@@ -1557,13 +1635,20 @@ impl Tools {
         if self.server_index(name).is_some() {
             return Ok(format!("mcp/{name} is already running"));
         }
-        let (dir, m) = self.find_on_disk(name).ok_or_else(|| anyhow::anyhow!("unknown MCP {name}"))?;
+        let (dir, m) = self
+            .find_on_disk(name)
+            .ok_or_else(|| anyhow::anyhow!("unknown MCP {name}"))?;
         let job = {
             let mut st = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
-            st.alloc("mcp_start", name, "").map_err(|e| anyhow::anyhow!(e))?
+            st.alloc("mcp_start", name, "")
+                .map_err(|e| anyhow::anyhow!(e))?
         };
         let jid = job.id.clone();
-        let (arch, env, log_dir) = (self.mcp_arch.clone(), self.mcp_env.clone(), self.mcp_log_dir.clone());
+        let (arch, env, log_dir) = (
+            self.mcp_arch.clone(),
+            self.mcp_env.clone(),
+            self.mcp_log_dir.clone(),
+        );
         let (con, jobs, srv_name) = (self.con.clone(), self.jobs.clone(), name.to_string());
         let handle = std::thread::Builder::new().name(format!("mcp-start-{name}")).spawn(move || {
             let note = |l: &str| jobs.lock().unwrap_or_else(|e| e.into_inner()).append_log(&jid, l);
@@ -1607,7 +1692,12 @@ impl Tools {
             con.push_inbound(crate::jobs::inbound(&jid, &body));
             started
         })?;
-        let (con, jobs, jid, srv_name) = (self.con.clone(), self.jobs.clone(), job.id.clone(), name.to_string());
+        let (con, jobs, jid, srv_name) = (
+            self.con.clone(),
+            self.jobs.clone(),
+            job.id.clone(),
+            name.to_string(),
+        );
         let _ = std::thread::Builder::new().name(format!("mcp-start-stale-{name}")).spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(START_STALE_SECS));
             let last = {
@@ -1622,7 +1712,13 @@ impl Tools {
                 last.trim()
             )));
         });
-        self.starting.insert(name.to_string(), Starting { job: job.id.clone(), handle });
+        self.starting.insert(
+            name.to_string(),
+            Starting {
+                job: job.id.clone(),
+                handle,
+            },
+        );
         Ok(format!("mcp/{name} is starting as job:{}", job.id))
     }
 
@@ -1648,13 +1744,26 @@ impl Tools {
     /// Its MCP is up: the held sends go into the outbox, in order (outcomes as for any
     /// slow send: a [sent …] note, or [send failed …] as system|outbox).
     fn flush_held(&mut self, name: &str) {
-        let (mine, rest): (Vec<Held>, Vec<Held>) = std::mem::take(&mut self.held).into_iter().partition(|h| h.mcp == name);
+        let (mine, rest): (Vec<Held>, Vec<Held>) = std::mem::take(&mut self.held)
+            .into_iter()
+            .partition(|h| h.mcp == name);
         self.held = rest;
         for h in mine {
             let label = format!("{}:{}", h.mcp, h.chat);
-            match self.outbox_submit(&h.mcp, &h.chat, h.op, h.bytes, &h.what, std::time::Duration::ZERO) {
-                Ok(crate::outbox::Outcome::Done(_, Err(e))) => self.outbox.report_failed(&format!("[send failed → {label}] {e}")),
-                Err(e) => self.outbox.report_failed(&format!("[send failed → {label}] {e:#}")),
+            match self.outbox_submit(
+                &h.mcp,
+                &h.chat,
+                h.op,
+                h.bytes,
+                &h.what,
+                std::time::Duration::ZERO,
+            ) {
+                Ok(crate::outbox::Outcome::Done(_, Err(e))) => self
+                    .outbox
+                    .report_failed(&format!("[send failed → {label}] {e}")),
+                Err(e) => self
+                    .outbox
+                    .report_failed(&format!("[send failed → {label}] {e:#}")),
                 Ok(_) => {}
             }
         }
@@ -1662,10 +1771,21 @@ impl Tools {
 
     /// Its MCP will not come up: every held send fails, each as system|outbox.
     fn drop_held(&mut self, name: &str, why: &str) {
-        let (mine, rest): (Vec<Held>, Vec<Held>) = std::mem::take(&mut self.held).into_iter().partition(|h| h.mcp == name);
+        let (mine, rest): (Vec<Held>, Vec<Held>) = std::mem::take(&mut self.held)
+            .into_iter()
+            .partition(|h| h.mcp == name);
         self.held = rest;
         for h in mine {
-            self.outbox.report_failed(&format!("[send failed → {}:{}] {why}; not sent: {}", h.mcp, h.chat, if h.what.is_empty() { "an edit, reaction or delete" } else { &h.what }));
+            self.outbox.report_failed(&format!(
+                "[send failed → {}:{}] {why}; not sent: {}",
+                h.mcp,
+                h.chat,
+                if h.what.is_empty() {
+                    "an edit, reaction or delete"
+                } else {
+                    &h.what
+                }
+            ));
         }
     }
 
@@ -1679,9 +1799,14 @@ impl Tools {
             .map(|(n, s)| (n.clone(), s.job.clone()))
             .collect();
         for (name, job) in done {
-            let Some(block) = self.finish_start(&name) else { continue };
+            let Some(block) = self.finish_start(&name) else {
+                continue;
+            };
             let ch = format!("{}{job}", crate::jobs::PREFIX);
-            match batch.iter_mut().find(|ib| ib.channel == ch && !ib.text.starts_with("stale?")) {
+            match batch
+                .iter_mut()
+                .find(|ib| ib.channel == ch && !ib.text.starts_with("stale?"))
+            {
                 Some(ib) => ib.text = format!("{}\n{block}", ib.text),
                 None => self.reload_notes.push(block),
             }
@@ -1707,7 +1832,10 @@ impl Tools {
         };
         if !running {
             self.starting.remove(name);
-            self.drop_held(name, &format!("its start was given up (job_kill job:{job})"));
+            self.drop_held(
+                name,
+                &format!("its start was given up (job_kill job:{job})"),
+            );
             return None;
         }
         Some(format!(
@@ -2005,7 +2133,10 @@ impl Tools {
         let (name, args) = if name == "discover" {
             // discover(arguments={call: "task_done", …}): the call slipped inside its arguments
             let args = match args.get("arguments") {
-                Some(Value::Object(inner)) if args.get("call").is_none() && inner.get("call").is_some_and(|c| c.is_string()) => {
+                Some(Value::Object(inner))
+                    if args.get("call").is_none()
+                        && inner.get("call").is_some_and(|c| c.is_string()) =>
+                {
                     let mut rest = inner.clone();
                     let call = rest.remove("call").unwrap_or_default();
                     json!({"call": call, "arguments": Value::Object(rest)})
@@ -2357,7 +2488,8 @@ impl Tools {
                 let server_key = format!("mcp/{srv}");
                 let key = format!("tool:{name}");
                 // checked before ensure_loaded, which marks the whole server as sent
-                let had = self.schemas_sent.contains(&server_key) || self.schemas_sent.contains(&key);
+                let had =
+                    self.schemas_sent.contains(&server_key) || self.schemas_sent.contains(&key);
                 self.ensure_loaded(&srv)?;
                 if had {
                     return Ok(Self::call_by_name(&name, std::slice::from_ref(&name), true));
@@ -2399,7 +2531,12 @@ impl Tools {
     fn discover_cmd(&mut self, args: &Value) -> Result<String> {
         let notes = self.rescan_mcps();
         let q = args.get("q").and_then(|v| v.as_str()).unwrap_or("").trim();
-        let path_arg = args.get("path").and_then(|v| v.as_str()).unwrap_or("").trim().trim_matches('/');
+        let path_arg = args
+            .get("path")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .trim_matches('/');
         // q names one function the model can already call: it lost track of how (its schema
         // went with a compacted part of the conversation, or never stuck), so give it that
         // schema instead of "already enabled" again (a model repeated that search 9 times)
@@ -2530,7 +2667,11 @@ impl Tools {
 
     /// An unknown `<server>_<tool>` name: if that MCP was updated, a restart brings it.
     fn unknown_hint(&mut self, name: &str) -> String {
-        let starting = self.starting.keys().find(|s| name.starts_with(&format!("{s}_"))).cloned();
+        let starting = self
+            .starting
+            .keys()
+            .find(|s| name.starts_with(&format!("{s}_")))
+            .cloned();
         if let Some(msg) = starting.and_then(|srv| self.start_status(&srv)) {
             return format!(" ({msg})");
         }
@@ -2556,7 +2697,10 @@ impl Tools {
                     branch.id, branch.blurb
                 ), true);
             }
-            return (format!("unknown tool: {name}{}", self.unknown_hint(name)), true);
+            return (
+                format!("unknown tool: {name}{}", self.unknown_hint(name)),
+                true,
+            );
         };
         if name == "discover" {
             return match self.discover_cmd(args) {
@@ -2621,7 +2765,10 @@ impl Tools {
             // a status into a call while bia still speaks there would cut its own words: not
             // said; an answer (answered=[…]) may still interrupt on purpose
             let now = crate::clock::unix(crate::clock::now());
-            if str_list(args, "answered").is_empty() && blank("edit") && self.unanswered.is_speaking(&channel, now) {
+            if str_list(args, "answered").is_empty()
+                && blank("edit")
+                && self.unanswered.is_speaking(&channel, now)
+            {
                 return (
                     format!("not said: you are still speaking into the call on {channel}; wait for [you finished speaking], then say it if it still matters (an answer with answered=[…] may interrupt)"),
                     false,
@@ -2657,7 +2804,13 @@ impl Tools {
                     return (format!("error: {e:#}"), true);
                 }
                 if !self.has_mcp_tool(server, &tool) {
-                    return (format!("error: {name} no longer exists: mcp/{} was updated", self.servers[server].name), true);
+                    return (
+                        format!(
+                            "error: {name} no longer exists: mcp/{} was updated",
+                            self.servers[server].name
+                        ),
+                        true,
+                    );
                 }
                 self.mcp_invoke(server, &tool, args.clone(), on_log)
             }
@@ -2665,7 +2818,9 @@ impl Tools {
     }
 
     fn has_mcp_tool(&self, idx: usize, name: &str) -> bool {
-        self.kinds.iter().any(|k| matches!(k, Kind::Mcp { server, tool } if *server == idx && tool == name))
+        self.kinds
+            .iter()
+            .any(|k| matches!(k, Kind::Mcp { server, tool } if *server == idx && tool == name))
     }
 
     fn prepare_mcp(&mut self, server: usize) -> Result<()> {
@@ -2763,7 +2918,11 @@ impl Tools {
         // loading, a screen): polling it with other steps between is fine; only the same
         // look twice in a row is a loop.
         let times = if observes(name) {
-            self.recent_calls.iter().rev().take_while(|k| **k == key).count()
+            self.recent_calls
+                .iter()
+                .rev()
+                .take_while(|k| **k == key)
+                .count()
         } else {
             self.recent_calls.iter().filter(|k| **k == key).count()
         };
@@ -2775,7 +2934,11 @@ impl Tools {
             return String::new();
         }
         let q = args.get("q").and_then(|v| v.as_str()).unwrap_or("");
-        let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("").trim_matches('/');
+        let path = args
+            .get("path")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim_matches('/');
         let ready = self.enabled_fn(q).map(|i| self.specs[i].name.clone());
         let next = match self.next_step(q) {
             _ if name == "discover" && ready.is_some() => {
@@ -2786,7 +2949,10 @@ impl Tools {
             _ if name == "discover" && !path.is_empty() && !Self::flag(args, "enable") => {
                 format!("To use {path}: discover(path=\"{path}\", enable=true), then call its function by name.")
             }
-            _ => "Use the result you already have: do the next step of the task, or answer with say.".into(),
+            _ => {
+                "Use the result you already have: do the next step of the task, or answer with say."
+                    .into()
+            }
         };
         format!("[repeat] You already called {name} with these arguments ({}x); the result will not change. {next}", times + 1)
     }
@@ -2808,14 +2974,25 @@ impl Tools {
         }
         for (spec, kind) in self.specs.iter().zip(&self.kinds) {
             if let Kind::Mcp { server, .. } = kind {
-                hits.push((spec.name.clone(), format!("mcp/{}", self.infos[*server].name)));
+                hits.push((
+                    spec.name.clone(),
+                    format!("mcp/{}", self.infos[*server].name),
+                ));
             }
         }
         let exact: Vec<_> = hits.iter().filter(|(f, _)| *f == q).collect();
         let near: Vec<_> = hits.iter().filter(|(f, _)| f.ends_with(&suffix)).collect();
-        let pick = if exact.len() == 1 { exact.first().copied() } else if exact.is_empty() && near.len() == 1 { near.first().copied() } else { None };
+        let pick = if exact.len() == 1 {
+            exact.first().copied()
+        } else if exact.is_empty() && near.len() == 1 {
+            near.first().copied()
+        } else {
+            None
+        };
         if let Some((f, path)) = pick {
-            return Some(format!("{f} is in {path}: discover(path=\"{path}\", enable=true), then call {f}(…)."));
+            return Some(format!(
+                "{f} is in {path}: discover(path=\"{path}\", enable=true), then call {f}(…)."
+            ));
         }
         let call = format!("{q}(");
         self.infos.iter().chain(&self.catalog).find(|i| {
@@ -2839,7 +3016,8 @@ impl Tools {
             }
             Kind::Mcp { server, .. } => {
                 self.loaded.contains(server)
-                    && (sent(&format!("mcp/{}", self.servers[*server].name)) || sent(&format!("tool:{q}")))
+                    && (sent(&format!("mcp/{}", self.servers[*server].name))
+                        || sent(&format!("tool:{q}")))
             }
         };
         ready.then_some(i)
@@ -3149,7 +3327,12 @@ impl Tools {
         }
     }
 
-    fn fire_mcp_inner(&mut self, name: &str, args: &Value, call_id: &str) -> Result<String, String> {
+    fn fire_mcp_inner(
+        &mut self,
+        name: &str,
+        args: &Value,
+        call_id: &str,
+    ) -> Result<String, String> {
         let i = self
             .specs
             .iter()
@@ -3165,7 +3348,10 @@ impl Tools {
             return Err(format!("{e:#}"));
         }
         if !self.has_mcp_tool(server, &tool) {
-            return Err(format!("{name} no longer exists: mcp/{} was updated", self.servers[server].name));
+            return Err(format!(
+                "{name} no longer exists: mcp/{} was updated",
+                self.servers[server].name
+            ));
         }
         let mcp_name = self.servers[server].name.clone();
         let job = {
@@ -3294,7 +3480,12 @@ impl Tools {
     fn open_mcp(&mut self, name: &str, enable: bool) -> Result<Option<String>> {
         if !enable {
             if let Some(msg) = self.start_status(name) {
-                let desc = self.catalog.iter().find(|c| c.name == name).map(|c| c.description.clone()).unwrap_or_default();
+                let desc = self
+                    .catalog
+                    .iter()
+                    .find(|c| c.name == name)
+                    .map(|c| c.description.clone())
+                    .unwrap_or_default();
                 return Ok(Some(format!("mcp/{name} — {desc}\n{msg}")));
             }
             if let Some(idx) = self.server_index(name) {
@@ -3395,7 +3586,9 @@ impl Tools {
             "react" | "delete_messages" | "pin_message" | "close_poll" | "chat_history" => {
                 self.chat_action(name, args)
             }
-            "bash" => bail!("bash runs as a job; call bash(...) directly and its result arrives as system|job"),
+            "bash" => bail!(
+                "bash runs as a job; call bash(...) directly and its result arrives as system|job"
+            ),
             "channels" => {
                 let rows: Vec<String> = self
                     .buses
@@ -3508,21 +3701,40 @@ impl Tools {
                 let wake: Vec<String> = args
                     .get("wake")
                     .and_then(|v| v.as_array())
-                    .map(|a| a.iter().filter_map(|x| x.as_str()).map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str())
+                            .map(str::trim)
+                            .filter(|x| !x.is_empty())
+                            .map(String::from)
+                            .collect()
+                    })
                     .unwrap_or_default();
-                crate::ignored::ignore(&s("chat").unwrap_or_default(), &wake, &s("why").unwrap_or_default())
+                crate::ignored::ignore(
+                    &s("chat").unwrap_or_default(),
+                    &wake,
+                    &s("why").unwrap_or_default(),
+                )
             }
             "chat_unignore" => crate::ignored::unignore(&s("chat").unwrap_or_default()),
             "chat_ignored" => Ok(crate::ignored::list()),
-            "chat_level" => self.chat_groups.set_level(&s("chat").unwrap_or_default(), &s("level").unwrap_or_default(), &s("why").unwrap_or_default()),
+            "chat_level" => self.chat_groups.set_level(
+                &s("chat").unwrap_or_default(),
+                &s("level").unwrap_or_default(),
+                &s("why").unwrap_or_default(),
+            ),
             "chat_levels" => {
                 let book = &self.addressbook;
                 Ok(self.chat_groups.list(&|id| book.is_root_id(id)))
             }
             "queue_take" => bail!("queue_take is run by the agent loop"),
             "chat_restore" => {
-                let count = args.get("count").and_then(|v| v.as_u64()).map(|n| n as usize);
-                let (text, summary) = crate::ignored::restore(&s("chat").unwrap_or_default(), count)?;
+                let count = args
+                    .get("count")
+                    .and_then(|v| v.as_u64())
+                    .map(|n| n as usize);
+                let (text, summary) =
+                    crate::ignored::restore(&s("chat").unwrap_or_default(), count)?;
                 // its own channel: restoring is reading, not a turn in that chat (no typing there)
                 self.con.push_inbound(crate::console::Inbound {
                     identity: ID_SYSTEM.into(),
@@ -3748,12 +3960,16 @@ impl Tools {
     /// Speak `text` into the call on `channel` only (no chat message); false when that bus
     /// has no calls or the MCP is not running. `lang` "" = the call's or person's language.
     pub fn speak_in_call(&mut self, channel: &str, text: &str, lang: &str) -> bool {
-        let Some((bus, chat)) = chat_bus(channel) else { return false };
+        let Some((bus, chat)) = chat_bus(channel) else {
+            return false;
+        };
         if !CALL_BUSES.contains(&bus) {
             return false;
         }
         let (bus, chat) = (bus.to_string(), chat.to_string());
-        let Some(idx) = self.server_index(&bus) else { return false };
+        let Some(idx) = self.server_index(&bus) else {
+            return false;
+        };
         let mut args = json!({"chat_id": chat, "text": text});
         if !lang.is_empty() {
             args["lang"] = json!(lang);
@@ -3959,8 +4175,18 @@ impl Tools {
     ) -> Result<crate::outbox::Outcome> {
         if self.start_status(mcp).is_some() {
             // its MCP starts in the background: hold it (never block the turn on a start)
-            let job = self.starting.get(mcp).map(|s| s.job.clone()).unwrap_or_default();
-            self.held.push(Held { mcp: mcp.into(), chat: chat.into(), op, bytes, what: what.into() });
+            let job = self
+                .starting
+                .get(mcp)
+                .map(|s| s.job.clone())
+                .unwrap_or_default();
+            self.held.push(Held {
+                mcp: mcp.into(),
+                chat: chat.into(),
+                op,
+                bytes,
+                what: what.into(),
+            });
             return Ok(crate::outbox::Outcome::Held(job));
         }
         let _ = self.load(mcp);
@@ -4193,9 +4419,18 @@ impl Tools {
             chats[i].2.push(sender);
         }
         for (channel, ids, senders) in chats {
-            let Some((bus, chat)) = chat_bus(channel) else { continue };
-            let Some(idx) = self.server_index(bus) else { continue };
-            let _ = self.mcp_invoke(idx, "read", json!({"chat_id": chat, "ids": ids, "senders": senders}), &mut |_| {});
+            let Some((bus, chat)) = chat_bus(channel) else {
+                continue;
+            };
+            let Some(idx) = self.server_index(bus) else {
+                continue;
+            };
+            let _ = self.mcp_invoke(
+                idx,
+                "read",
+                json!({"chat_id": chat, "ids": ids, "senders": senders}),
+                &mut |_| {},
+            );
         }
     }
 
@@ -4329,7 +4564,15 @@ fn prop_score(schema: &serde_json::Value, name: &str, val: &str) -> i32 {
     if providerish {
         if matches!(
             v,
-            "openrouter" | "openai" | "anthropic" | "gemini" | "google" | "xai" | "deepseek" | "qwen" | "chatgpt"
+            "openrouter"
+                | "openai"
+                | "anthropic"
+                | "gemini"
+                | "google"
+                | "xai"
+                | "deepseek"
+                | "qwen"
+                | "chatgpt"
         ) {
             s += 10;
         } else {
@@ -4342,7 +4585,9 @@ fn prop_score(schema: &serde_json::Value, name: &str, val: &str) -> i32 {
 /// A file path rather than a provider/model id (openai/gpt-5, google/gemini-2.5-flash):
 /// absolute or relative to home, more than one /, or a file extension.
 fn looks_like_path(v: &str) -> bool {
-    let ext = v.rsplit_once('.').is_some_and(|(_, e)| (2..=4).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphabetic()));
+    let ext = v.rsplit_once('.').is_some_and(|(_, e)| {
+        (2..=4).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphabetic())
+    });
     v.starts_with(['/', '~', '.']) || v.matches('/').count() > 1 || ext
 }
 
@@ -4412,7 +4657,12 @@ mod web_tests {
         for p in ["/home/bia/files/a.ogg", "~/x", "voice.ogg"] {
             assert!(looks_like_path(p), "{p}");
         }
-        for m in ["openai/gpt-5", "google/gemini-2.5-flash", "meta-llama/llama-3.1-8b", "qwen/qwen3:free"] {
+        for m in [
+            "openai/gpt-5",
+            "google/gemini-2.5-flash",
+            "meta-llama/llama-3.1-8b",
+            "qwen/qwen3:free",
+        ] {
             assert!(!looks_like_path(m), "{m}");
             assert!(prop_score(&model, "model", m) >= 8, "{m}");
         }
@@ -4452,7 +4702,12 @@ done
     fn edit_script(path: &Path, text: &str, ahead: u64) {
         std::fs::write(path, text).unwrap();
         let t = std::time::SystemTime::now() + std::time::Duration::from_secs(ahead);
-        std::fs::File::options().write(true).open(path).unwrap().set_modified(t).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(t)
+            .unwrap();
     }
 
     /// role and call id of each message, the shape chat APIs check
@@ -4460,34 +4715,80 @@ done
         h.iter()
             .map(|m| match m.role {
                 Role::User => "user".to_string(),
-                Role::Assistant => format!("assistant[{}]", m.tool_calls.iter().map(|c| c.id.as_str()).collect::<Vec<_>>().join(",")),
+                Role::Assistant => format!(
+                    "assistant[{}]",
+                    m.tool_calls
+                        .iter()
+                        .map(|c| c.id.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                ),
                 Role::Tool => format!("tool:{}", m.call_id),
             })
             .collect()
     }
 
     fn call(id: &str, name: &str) -> ToolCall {
-        ToolCall { id: id.into(), name: name.into(), args: json!({}), ..Default::default() }
+        ToolCall {
+            id: id.into(),
+            name: name.into(),
+            args: json!({}),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn say_rounds_are_free_however_they_are_called() {
-        let say = ToolCall { id: "a".into(), name: "say".into(), args: json!({"message": "hi"}), ..Default::default() };
-        let via_discover = ToolCall { id: "b".into(), name: "discover".into(), args: json!({"call": "say", "arguments": {"message": "status"}}), ..Default::default() };
-        let via_invoke = ToolCall { id: "c".into(), name: "invoke".into(), args: json!({"name": "say", "arguments": {"message": "x"}}), ..Default::default() };
-        let work = ToolCall { id: "d".into(), name: "discover".into(), args: json!({"call": "memory_list", "arguments": {}}), ..Default::default() };
+        let say = ToolCall {
+            id: "a".into(),
+            name: "say".into(),
+            args: json!({"message": "hi"}),
+            ..Default::default()
+        };
+        let via_discover = ToolCall {
+            id: "b".into(),
+            name: "discover".into(),
+            args: json!({"call": "say", "arguments": {"message": "status"}}),
+            ..Default::default()
+        };
+        let via_invoke = ToolCall {
+            id: "c".into(),
+            name: "invoke".into(),
+            args: json!({"name": "say", "arguments": {"message": "x"}}),
+            ..Default::default()
+        };
+        let work = ToolCall {
+            id: "d".into(),
+            name: "discover".into(),
+            args: json!({"call": "memory_list", "arguments": {}}),
+            ..Default::default()
+        };
         assert!(only_say(&[say.clone(), via_discover.clone(), via_invoke]));
         assert!(!only_say(&[via_discover, work.clone()]));
         assert!(!only_say(&[work]));
-        assert!(!only_say(&[ToolCall { id: "e".into(), name: "discover".into(), args: json!({"q": "say"}), ..Default::default() }]), "a search is a round");
+        assert!(
+            !only_say(&[ToolCall {
+                id: "e".into(),
+                name: "discover".into(),
+                args: json!({"q": "say"}),
+                ..Default::default()
+            }]),
+            "a search is a round"
+        );
     }
 
     #[test]
     fn a_call_inside_discovers_arguments_runs() {
-        let (name, args) = Tools::expand_call("discover", &json!({"arguments": {"call": "task_done", "note": "week done"}}));
+        let (name, args) = Tools::expand_call(
+            "discover",
+            &json!({"arguments": {"call": "task_done", "note": "week done"}}),
+        );
         assert_eq!(name, "task_done");
         assert_eq!(args, json!({"note": "week done"}));
-        let (name, _) = Tools::expand_call("discover", &json!({"path": "memory", "arguments": {"x": 1}}));
+        let (name, _) = Tools::expand_call(
+            "discover",
+            &json!({"path": "memory", "arguments": {"x": 1}}),
+        );
         assert_eq!(name, "discover");
     }
 
@@ -4500,14 +4801,29 @@ done
         let now = crate::clock::unix(crate::clock::now());
         t.unanswered.set_call("telegram:7", true, now);
         t.unanswered.speaking_started("telegram:7", now);
-        let (out, err) = t.call("say", &json!({"identity": "Carl", "channel": "telegram:7", "message": "still on it"}), &mut |_| {});
-        assert!(!err && out.starts_with("not said: you are still speaking into the call on telegram:7"), "{out}");
+        let (out, err) = t.call(
+            "say",
+            &json!({"identity": "Carl", "channel": "telegram:7", "message": "still on it"}),
+            &mut |_| {},
+        );
+        assert!(
+            !err && out.starts_with("not said: you are still speaking into the call on telegram:7"),
+            "{out}"
+        );
         // nothing at all to send is an error, never an empty message
-        let (out, err) = t.call("say", &json!({"identity": "Carl", "channel": "telegram:7"}), &mut |_| {});
+        let (out, err) = t.call(
+            "say",
+            &json!({"identity": "Carl", "channel": "telegram:7"}),
+            &mut |_| {},
+        );
         assert!(err && out.contains("nothing to send"), "{out}");
         // closing without a message still works while speaking
         t.unanswered.add("m1", "telegram:7", "Carl", now);
-        let (out, err) = t.call("say", &json!({"identity": "Carl", "channel": "telegram:7", "answered": ["m1"]}), &mut |_| {});
+        let (out, err) = t.call(
+            "say",
+            &json!({"identity": "Carl", "channel": "telegram:7", "answered": ["m1"]}),
+            &mut |_| {},
+        );
         assert!(!err && out.contains("answered m1"), "{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -4519,7 +4835,8 @@ done
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("files").join("state")).unwrap();
         let mut t = Tools::new(&dir.join("files"), Console::for_test());
-        let wrapped = json!({"arguments": {"command": "echo wait", "timeout_secs": 5}, "call": "bash"});
+        let wrapped =
+            json!({"arguments": {"command": "echo wait", "timeout_secs": 5}, "call": "bash"});
         let (out, err) = t.call("discover", &wrapped, &mut |_| {});
         assert!(err && out.contains("runs as a job"), "{out}");
         let (out, err) = t.call("bash", &json!({"command": "true"}), &mut |_| {});
@@ -4533,7 +4850,8 @@ done
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("files").join("state")).unwrap();
         let mut t = Tools::new(&dir.join("files"), Console::for_test());
-        let cut = json!({CUT_ARGS: {"stop": "length", "received": "{\"command\":\"ec", "bytes": 15}});
+        let cut =
+            json!({CUT_ARGS: {"stop": "length", "received": "{\"command\":\"ec", "bytes": 15}});
         let e = t.guide_call("bash", &cut).unwrap_err();
         assert!(e.contains("15 bytes") && e.contains("output limit"), "{e}");
         assert!(t.guide_call("bash", &json!({"command": "true"})).is_ok());
@@ -4542,14 +4860,28 @@ done
 
     #[test]
     fn model_config_arguments_are_checked() {
-        assert_eq!(parse_model_change(&json!({})).unwrap(), ModelChange::default());
-        let ch = parse_model_change(&json!({"context": 65536, "max_tool_rounds": "64", "temperature": 0.7, "top_k": 40})).unwrap();
-        assert_eq!((ch.context, ch.max_tool_rounds, ch.temperature, ch.top_k), (Some(65536), Some(64), Some(0.7), Some(40)));
+        assert_eq!(
+            parse_model_change(&json!({})).unwrap(),
+            ModelChange::default()
+        );
+        let ch = parse_model_change(
+            &json!({"context": 65536, "max_tool_rounds": "64", "temperature": 0.7, "top_k": 40}),
+        )
+        .unwrap();
+        assert_eq!(
+            (ch.context, ch.max_tool_rounds, ch.temperature, ch.top_k),
+            (Some(65536), Some(64), Some(0.7), Some(40))
+        );
         assert!(ch.touches_sampling());
         let mut s = crate::config::SamplingCfg::default();
         ch.apply_sampling(&mut s);
-        assert_eq!((s.temperature, s.top_k, s.min_p), (0.7, 40, crate::config::SamplingCfg::default().min_p));
-        assert!(!parse_model_change(&json!({"max_tool_rounds": 8})).unwrap().touches_sampling());
+        assert_eq!(
+            (s.temperature, s.top_k, s.min_p),
+            (0.7, 40, crate::config::SamplingCfg::default().min_p)
+        );
+        assert!(!parse_model_change(&json!({"max_tool_rounds": 8}))
+            .unwrap()
+            .touches_sampling());
         for (bad, why) in [
             (json!({"context": 100}), "between 512"),
             (json!({"max_tool_rounds": 1000}), "between 4"),
@@ -4573,7 +4905,10 @@ done
             Msg::user("next message".into()),
         ];
         let n = normalize_history(f, &h);
-        assert_eq!(shape(&n), ["user", "assistant[a,b]", "tool:a", "tool:b", "user"]);
+        assert_eq!(
+            shape(&n),
+            ["user", "assistant[a,b]", "tool:a", "tool:b", "user"]
+        );
         assert!(n[2].content.starts_with("not run:"), "{}", n[2].content);
 
         // a message that came between two results waits until both are in
@@ -4585,7 +4920,10 @@ done
             Msg::assistant("fine".into(), vec![]),
         ];
         let n = normalize_history(f, &h);
-        assert_eq!(shape(&n), ["assistant[a,b]", "tool:a", "tool:b", "user", "assistant[]"]);
+        assert_eq!(
+            shape(&n),
+            ["assistant[a,b]", "tool:a", "tool:b", "user", "assistant[]"]
+        );
         assert_eq!(n[2].content, "done");
 
         // a result whose call is gone becomes text; a call still open at the end is answered
@@ -4617,45 +4955,81 @@ done
         let mut log = |_: &str| {};
         // a search naming one function exactly leads with how to load and call it
         let (r, err) = t.call("discover", &json!({"q": "bash"}), &mut log);
-        assert!(!err && r.starts_with("bash is in shell: discover(path=\"shell\", enable=true)"), "{r}");
+        assert!(
+            !err && r.starts_with("bash is in shell: discover(path=\"shell\", enable=true)"),
+            "{r}"
+        );
         let (r, err) = t.call("discover", &json!({"path": "shell", "q": "bash"}), &mut log);
-        assert!(!err && r.contains("\"command\""), "path + a function in it enables that path: {r}");
+        assert!(
+            !err && r.contains("\"command\""),
+            "path + a function in it enables that path: {r}"
+        );
         let q = json!({"path": "shell", "q": "bash"});
         let (_, _, note) = t.guide_call("discover", &q).unwrap();
         assert!(note.is_empty(), "{note}");
         let (_, _, note) = t.guide_call("discover", &q).unwrap();
         // shell is enabled now: call bash, not "enable shell" (which contradicted "already enabled")
-        assert!(note.starts_with("[repeat]") && note.contains("(2x)") && note.contains("bash is already callable"), "{note}");
+        assert!(
+            note.starts_with("[repeat]")
+                && note.contains("(2x)")
+                && note.contains("bash is already callable"),
+            "{note}"
+        );
         assert!(!note.contains("enable=true"), "{note}");
         // asking for an enabled function again gives its schema, not "already enabled"
         let (r, err) = t.call("discover", &json!({"q": "bash"}), &mut log);
-        assert!(!err && r.starts_with("bash is ready") && r.contains("\"command\""), "{r}");
+        assert!(
+            !err && r.starts_with("bash is ready") && r.contains("\"command\""),
+            "{r}"
+        );
         let (r, _) = t.call("discover", &json!({"path": "shell", "q": "bash"}), &mut log);
         assert!(r.starts_with("bash is ready"), "{r}");
         // after compaction the next enable sends the schemas again
-        let (r, _) = t.call("discover", &json!({"path": "shell", "enable": true}), &mut log);
+        let (r, _) = t.call(
+            "discover",
+            &json!({"path": "shell", "enable": true}),
+            &mut log,
+        );
         assert!(r.contains("already enabled"), "{r}");
         t.forget_schemas();
-        let (r, _) = t.call("discover", &json!({"path": "shell", "enable": true}), &mut log);
-        assert!(!r.contains("already enabled") && r.contains("\"command\""), "{r}");
+        let (r, _) = t.call(
+            "discover",
+            &json!({"path": "shell", "enable": true}),
+            &mut log,
+        );
+        assert!(
+            !r.contains("already enabled") && r.contains("\"command\""),
+            "{r}"
+        );
         // any other tool: the generic next step; different arguments are not a repeat
         let say = json!({"message": "hi"});
         t.guide_call("say", &say).unwrap();
         let (_, _, note) = t.guide_call("say", &say).unwrap();
-        assert!(note.contains("[repeat]") && note.contains("next step"), "{note}");
+        assert!(
+            note.contains("[repeat]") && note.contains("next step"),
+            "{note}"
+        );
         let (_, _, note) = t.guide_call("say", &json!({"message": "hello"})).unwrap();
         assert!(!note.contains("[repeat]"), "{note}");
         // polling a snapshot or screenshot with a wait between is not a repeat; twice in a row is
         let none = json!({});
         let wait = json!({"command": "sleep 12; echo ok"});
-        for f in ["chrome_take_snapshot", "chrome_take_screenshot", "screen_shot", "screen_ocr"] {
+        for f in [
+            "chrome_take_snapshot",
+            "chrome_take_screenshot",
+            "screen_shot",
+            "screen_ocr",
+        ] {
             for _ in 0..4 {
                 let note = t.repeat_note(f, &none);
                 assert!(note.is_empty(), "{f}: {note}");
                 t.repeat_note("bash", &wait);
             }
             t.repeat_note(f, &none);
-            assert!(t.repeat_note(f, &none).contains("[repeat]"), "{f} twice in a row");
+            assert!(
+                t.repeat_note(f, &none).contains("[repeat]"),
+                "{f} twice in a row"
+            );
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -4667,10 +5041,15 @@ done
         let mcp = dir.join("MCPs").join("tun");
         std::fs::create_dir_all(&mcp).unwrap();
         std::fs::create_dir_all(dir.join("files").join("state")).unwrap();
-        let one = r#"[{"name":"status","description":"tunnel status","inputSchema":{"type":"object"}}]"#;
+        let one =
+            r#"[{"name":"status","description":"tunnel status","inputSchema":{"type":"object"}}]"#;
         let two = r#"[{"name":"status","description":"tunnel status","inputSchema":{"type":"object"}},{"name":"route","description":"add a route","inputSchema":{"type":"object"}}]"#;
         std::fs::write(mcp.join("server.sh"), script_mcp(one)).unwrap();
-        std::fs::write(mcp.join("mcp.json"), r#"{"name":"tun","command":"/bin/sh","args":["server.sh"]}"#).unwrap();
+        std::fs::write(
+            mcp.join("mcp.json"),
+            r#"{"name":"tun","command":"/bin/sh","args":["server.sh"]}"#,
+        )
+        .unwrap();
         let new_tools = || {
             let mut t = Tools::new(&dir.join("files"), Console::for_test());
             t.mcp_env = vec![("BIA_MCPS".into(), dir.join("MCPs").to_string_lossy().into())];
@@ -4680,8 +5059,15 @@ done
         let mut t = new_tools();
         let mut log = |_: &str| {};
         let restart = json!({"path": "mcp/tun", "restart": true});
-        let (r, err) = t.call("discover", &json!({"path": "mcp/tun", "enable": true}), &mut log);
-        assert!(!err && r.contains("tun_status") && !r.contains("tun_route"), "{r}");
+        let (r, err) = t.call(
+            "discover",
+            &json!({"path": "mcp/tun", "enable": true}),
+            &mut log,
+        );
+        assert!(
+            !err && r.contains("tun_status") && !r.contains("tun_route"),
+            "{r}"
+        );
         let (r, err) = t.call("tun_status", &json!({}), &mut log);
         assert!(!err && !r.contains("changed"), "{r}");
 
@@ -4693,21 +5079,38 @@ done
         assert!(err && r.contains("unknown tool"), "{r}");
         // the model restarts it: the new block, once
         let (r, err) = t.call("discover", &restart, &mut log);
-        assert!(!err && r.contains("restarted mcp/tun") && r.contains("mcp/tun changed") && r.contains("tun_route"), "{r}");
+        assert!(
+            !err && r.contains("restarted mcp/tun")
+                && r.contains("mcp/tun changed")
+                && r.contains("tun_route"),
+            "{r}"
+        );
         let (r, err) = t.call("tun_route", &json!({}), &mut log);
         assert!(!err && r == "done", "{r}");
 
         // restarted again with the same functions (a newer build that changed nothing the model sees): no block
-        edit_script(&mcp.join("server.sh"), &format!("# v2\n{}", script_mcp(two)), 10);
+        edit_script(
+            &mcp.join("server.sh"),
+            &format!("# v2\n{}", script_mcp(two)),
+            10,
+        );
         let (r, err) = t.call("discover", &restart, &mut log);
-        assert!(!err && r.contains("functions are unchanged") && !r.contains("\"parameters\""), "{r}");
+        assert!(
+            !err && r.contains("functions are unchanged") && !r.contains("\"parameters\""),
+            "{r}"
+        );
 
         // a function goes away; the process dies and comes back by itself: its block comes with the next result
         edit_script(&mcp.join("server.sh"), &script_mcp(one), 15);
         t.servers[0].kill();
         t.reap_dead_mcps();
         let (r, err) = t.call("tun_status", &json!({}), &mut log);
-        assert!(!err && r.contains("mcp/tun changed") && !r.contains("tun_route") && r.ends_with("done"), "{r}");
+        assert!(
+            !err && r.contains("mcp/tun changed")
+                && !r.contains("tun_route")
+                && r.ends_with("done"),
+            "{r}"
+        );
         let (r, err) = t.call("tun_route", &json!({}), &mut log);
         assert!(err && r.contains("unknown tool"), "{r}");
 
@@ -4716,16 +5119,39 @@ done
         edit_script(&mcp.join("server.sh"), &script_mcp(two), 17);
         t.servers[0].kill();
         let (r, err) = t.call("tun_status", &json!({}), &mut log);
-        assert!(!err && r.contains("mcp/tun changed") && r.contains("tun_route") && r.ends_with("done"), "{r}");
+        assert!(
+            !err && r.contains("mcp/tun changed") && r.contains("tun_route") && r.ends_with("done"),
+            "{r}"
+        );
         let (r, err) = t.call("tun_route", &json!({}), &mut log);
         assert!(!err && r == "done", "{r}");
 
         // the restart asked with discover's arguments wrapped still restarts
         edit_script(&mcp.join("server.sh"), &script_mcp(one), 18);
-        let (r, err) = t.call("discover", &json!({"arguments": {"path": "mcp/tun", "restart": true}}), &mut log);
-        assert!(!err && r.contains("restarted mcp/tun") && r.contains("mcp/tun changed"), "{r}");
-        assert_eq!(Tools::expand_call("discover", &json!({"arguments": {"path": "mcp/tun"}, "enable": true})).1, json!({"path": "mcp/tun", "enable": true}));
-        assert_eq!(Tools::expand_call("discover", &json!({"arguments": {"command": "ls"}, "call": "bash"})), ("bash".to_string(), json!({"command": "ls"})));
+        let (r, err) = t.call(
+            "discover",
+            &json!({"arguments": {"path": "mcp/tun", "restart": true}}),
+            &mut log,
+        );
+        assert!(
+            !err && r.contains("restarted mcp/tun") && r.contains("mcp/tun changed"),
+            "{r}"
+        );
+        assert_eq!(
+            Tools::expand_call(
+                "discover",
+                &json!({"arguments": {"path": "mcp/tun"}, "enable": true})
+            )
+            .1,
+            json!({"path": "mcp/tun", "enable": true})
+        );
+        assert_eq!(
+            Tools::expand_call(
+                "discover",
+                &json!({"arguments": {"command": "ls"}, "call": "bash"})
+            ),
+            ("bash".to_string(), json!({"command": "ls"}))
+        );
         for s in &mut t.servers {
             s.kill();
         }
@@ -4734,7 +5160,10 @@ done
         let mut t = new_tools();
         t.ensure_loaded("tun").unwrap();
         let (r, _) = t.call("tun_status", &json!({}), &mut log);
-        assert!(!r.contains("changed"), "unchanged since the last block: {r}");
+        assert!(
+            !r.contains("changed"),
+            "unchanged since the last block: {r}"
+        );
         for s in &mut t.servers {
             s.kill();
         }
@@ -4742,7 +5171,10 @@ done
         let mut t = new_tools();
         t.ensure_loaded("tun").unwrap();
         let (r, _) = t.call("tun_status", &json!({}), &mut log);
-        assert!(r.contains("mcp/tun changed") && r.contains("tun_route"), "changed while the agent was off: {r}");
+        assert!(
+            r.contains("mcp/tun changed") && r.contains("tun_route"),
+            "changed while the agent was off: {r}"
+        );
         for s in &mut t.servers {
             s.kill();
         }
@@ -4752,13 +5184,24 @@ done
     /// The fake script MCP, answering initialize only after `delay` seconds.
     fn slow_mcp(delay: u32) -> String {
         script_mcp(r#"[{"name":"status","description":"s","inputSchema":{"type":"object"}}]"#)
-            .replacen("*'\"method\":\"initialize\"'*) ", &format!("*'\"method\":\"initialize\"'*) sleep {delay}; "), 1)
+            .replacen(
+                "*'\"method\":\"initialize\"'*) ",
+                &format!("*'\"method\":\"initialize\"'*) sleep {delay}; "),
+                1,
+            )
     }
 
     fn wait_start_done(t: &mut Tools, name: &str) {
         let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while t.starting.get(name).is_some_and(|s| !s.handle.is_finished()) {
-            assert!(std::time::Instant::now() < end, "start of {name} did not finish");
+        while t
+            .starting
+            .get(name)
+            .is_some_and(|s| !s.handle.is_finished())
+        {
+            assert!(
+                std::time::Instant::now() < end,
+                "start of {name} did not finish"
+            );
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
     }
@@ -4767,11 +5210,22 @@ done
     fn background_start_job_answers_every_command_while_starting() {
         let dir = std::env::temp_dir().join(format!("bia-startjob-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        for (name, cmd) in [("slow", r#""/bin/sh","args":["server.sh"]"#), ("broken", r#""/bin/sh","args":["-c","sleep 2; exit 1"]"#)] {
+        for (name, cmd) in [
+            ("slow", r#""/bin/sh","args":["server.sh"]"#),
+            ("broken", r#""/bin/sh","args":["-c","sleep 2; exit 1"]"#),
+        ] {
             let mcp = dir.join("MCPs").join(name);
             std::fs::create_dir_all(&mcp).unwrap();
-            std::fs::write(mcp.join("server.sh"), slow_mcp(2).replace("\"tun\"", &format!("\"{name}\""))).unwrap();
-            std::fs::write(mcp.join("mcp.json"), format!(r#"{{"name":"{name}","command":{cmd}}}"#)).unwrap();
+            std::fs::write(
+                mcp.join("server.sh"),
+                slow_mcp(2).replace("\"tun\"", &format!("\"{name}\"")),
+            )
+            .unwrap();
+            std::fs::write(
+                mcp.join("mcp.json"),
+                format!(r#"{{"name":"{name}","command":{cmd}}}"#),
+            )
+            .unwrap();
         }
         std::fs::create_dir_all(dir.join("files").join("state")).unwrap();
         let mut t = Tools::new(&dir.join("files"), Console::for_test());
@@ -4785,25 +5239,52 @@ done
         // every command while it starts says so, with the job, and none of them waits
         let t0 = std::time::Instant::now();
         let again = t.start_job("slow").unwrap();
-        assert!(again.contains(&format!("already: mcp/slow is starting in job:{job}")), "{again}");
-        for args in [json!({"path": "mcp/slow", "enable": true}), json!({"path": "mcp/slow", "restart": true})] {
+        assert!(
+            again.contains(&format!("already: mcp/slow is starting in job:{job}")),
+            "{again}"
+        );
+        for args in [
+            json!({"path": "mcp/slow", "enable": true}),
+            json!({"path": "mcp/slow", "restart": true}),
+        ] {
             let (r, err) = t.call("discover", &args, &mut log);
-            assert!(err && r.contains(&format!("is starting in job:{job}")) && r.contains("job_kill"), "{args}: {r}");
+            assert!(
+                err && r.contains(&format!("is starting in job:{job}")) && r.contains("job_kill"),
+                "{args}: {r}"
+            );
         }
         let (r, err) = t.call("discover", &json!({"path": "mcp/slow"}), &mut log);
-        assert!(!err && r.contains(&format!("starting in job:{job}")), "describe: {r}");
+        assert!(
+            !err && r.contains(&format!("starting in job:{job}")),
+            "describe: {r}"
+        );
         let (r, err) = t.call("slow_status", &json!({}), &mut log);
-        assert!(err && r.contains(&format!("is starting in job:{job}")), "call: {r}");
-        assert!(t0.elapsed() < std::time::Duration::from_secs(1), "a command waited for the start");
+        assert!(
+            err && r.contains(&format!("is starting in job:{job}")),
+            "call: {r}"
+        );
+        assert!(
+            t0.elapsed() < std::time::Duration::from_secs(1),
+            "a command waited for the start"
+        );
 
         // a send to it meanwhile is held, not refused and not waited for
-        let op = crate::outbox::Op::Send { text: "hi".into(), files: vec![] };
-        match t.outbox_submit("slow", "c1", op, 0, "text, 2 chars", crate::outbox::WAIT).unwrap() {
+        let op = crate::outbox::Op::Send {
+            text: "hi".into(),
+            files: vec![],
+        };
+        match t
+            .outbox_submit("slow", "c1", op, 0, "text, 2 chars", crate::outbox::WAIT)
+            .unwrap()
+        {
             crate::outbox::Outcome::Held(j) => assert_eq!(j, job),
             _ => panic!("not held"),
         }
         assert!(held_note("slow", &job).contains(&format!("job:{job}")));
-        assert!(t0.elapsed() < std::time::Duration::from_secs(1), "a command waited for the start");
+        assert!(
+            t0.elapsed() < std::time::Duration::from_secs(1),
+            "a command waited for the start"
+        );
 
         // done: attached before the model reads its job result; callable; a new start says running
         wait_start_done(&mut t, "slow");
@@ -4816,25 +5297,46 @@ done
             notes = t.outbox.take_notes();
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        assert!(notes.iter().any(|n| n.contains("slow:c1")), "the held send was sent: {notes:?}");
+        assert!(
+            notes.iter().any(|n| n.contains("slow:c1")),
+            "the held send was sent: {notes:?}"
+        );
         let (r, err) = t.call("slow_status", &json!({}), &mut log);
         assert!(!err && r == "done", "{r}");
         assert!(t.start_job("slow").unwrap().contains("already running"));
-        let (r, _) = t.call("discover", &json!({"path": "mcp/slow", "enable": true}), &mut log);
+        let (r, _) = t.call(
+            "discover",
+            &json!({"path": "mcp/slow", "enable": true}),
+            &mut log,
+        );
         assert!(r.contains("already enabled"), "{r}");
 
         // a start that fails: its job says why; the next enable tries again (and fails again).
         // It fails after a moment: a command that cannot run could fail before the send below.
         let r = t.start_job("broken").unwrap();
         let bjob = r.rsplit("job:").next().unwrap().trim().to_string();
-        let op = crate::outbox::Op::Send { text: "lost".into(), files: vec![] };
-        assert!(matches!(t.outbox_submit("broken", "c2", op, 0, "text, 4 chars", crate::outbox::WAIT).unwrap(), crate::outbox::Outcome::Held(_)));
+        let op = crate::outbox::Op::Send {
+            text: "lost".into(),
+            files: vec![],
+        };
+        assert!(matches!(
+            t.outbox_submit("broken", "c2", op, 0, "text, 4 chars", crate::outbox::WAIT)
+                .unwrap(),
+            crate::outbox::Outcome::Held(_)
+        ));
         wait_start_done(&mut t, "broken");
         let (r, _) = t.call("discover", &json!({"path": "mcp/broken"}), &mut log);
-        assert!(!r.contains("is starting") && t.held.is_empty(), "the held send failed with its start: {r}");
+        assert!(
+            !r.contains("is starting") && t.held.is_empty(),
+            "the held send failed with its start: {r}"
+        );
         let state = t.jobs.lock().unwrap().get(&bjob).map(|j| j.state.clone());
         assert_eq!(state.as_deref(), Some("error"));
-        let (r, err) = t.call("discover", &json!({"path": "mcp/broken", "enable": true}), &mut log);
+        let (r, err) = t.call(
+            "discover",
+            &json!({"path": "mcp/broken", "enable": true}),
+            &mut log,
+        );
         assert!(err && !r.contains("is starting"), "{r}");
 
         // job_kill gives a start up: forgotten at once, and enable starts it fresh
@@ -4849,9 +5351,19 @@ done
         let k = t2.kill_job(&kjob).unwrap();
         assert!(k.contains("killed"), "{k}");
         let (r, err) = t2.call("discover", &json!({"path": "mcp/slow"}), &mut log);
-        assert!(!err && !r.contains("is starting"), "killed start is forgotten: {r}");
-        let (r, err) = t2.call("discover", &json!({"path": "mcp/slow", "enable": true}), &mut log);
-        assert!(!err && r.contains("slow_status"), "fresh start after job_kill: {r}");
+        assert!(
+            !err && !r.contains("is starting"),
+            "killed start is forgotten: {r}"
+        );
+        let (r, err) = t2.call(
+            "discover",
+            &json!({"path": "mcp/slow", "enable": true}),
+            &mut log,
+        );
+        assert!(
+            !err && r.contains("slow_status"),
+            "fresh start after job_kill: {r}"
+        );
         wait_start_done(&mut t2, "slow");
         for s in &mut t2.servers {
             s.kill();

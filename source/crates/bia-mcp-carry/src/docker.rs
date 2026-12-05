@@ -66,7 +66,11 @@ fn docker_json(args: &[&str]) -> Result<Vec<Value>, String> {
 }
 
 fn lines(s: &str) -> Vec<String> {
-    s.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()
+    s.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// A volume docker named itself (64 hex digits): kept only while a container uses it.
@@ -76,14 +80,23 @@ fn anonymous(name: &str) -> bool {
 
 /// The container's name without docker's leading slash.
 fn cname(c: &Value) -> String {
-    c["Name"].as_str().unwrap_or("").trim_start_matches('/').to_string()
+    c["Name"]
+        .as_str()
+        .unwrap_or("")
+        .trim_start_matches('/')
+        .to_string()
 }
 
 /// Networks a container is attached to that must be made again (not the built-in ones).
 fn own_networks(c: &Value) -> Vec<String> {
     c["NetworkSettings"]["Networks"]
         .as_object()
-        .map(|m| m.keys().filter(|k| !BUILTIN_NETS.contains(&k.as_str())).cloned().collect())
+        .map(|m| {
+            m.keys()
+                .filter(|k| !BUILTIN_NETS.contains(&k.as_str()))
+                .cloned()
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -102,7 +115,9 @@ fn used_volumes(c: &Value) -> Vec<String> {
 /// definition is carried; the folder comes back with the home, or not at all.
 fn data_elsewhere(v: &Value) -> bool {
     v["Driver"].as_str().unwrap_or("local") != "local"
-        || v["Options"].as_object().is_some_and(|o| o.contains_key("device"))
+        || v["Options"]
+            .as_object()
+            .is_some_and(|o| o.contains_key("device"))
 }
 
 fn dir_bytes(p: &Path) -> u64 {
@@ -111,7 +126,9 @@ fn dir_bytes(p: &Path) -> u64 {
     while let Some(d) = stack.pop() {
         let Ok(rd) = fs::read_dir(&d) else { continue };
         for e in rd.flatten() {
-            let Ok(m) = fs::symlink_metadata(e.path()) else { continue };
+            let Ok(m) = fs::symlink_metadata(e.path()) else {
+                continue;
+            };
             if m.is_dir() {
                 stack.push(e.path());
             } else if m.is_file() {
@@ -152,7 +169,12 @@ fn plan() -> Result<Option<Plan>, String> {
         let id = c["Image"].as_str().unwrap_or("").to_string();
         let tag = c["Config"]["Image"].as_str().unwrap_or("").to_string();
         let r = match docker_json(&["image", "inspect", &tag]) {
-            Ok(v) if !tag.is_empty() && v.first().and_then(|i| i["Id"].as_str()) == Some(id.as_str()) => tag,
+            Ok(v)
+                if !tag.is_empty()
+                    && v.first().and_then(|i| i["Id"].as_str()) == Some(id.as_str()) =>
+            {
+                tag
+            }
             _ => id.clone(),
         };
         if !r.is_empty() && seen.insert(r.clone()) {
@@ -173,7 +195,11 @@ fn plan() -> Result<Option<Plan>, String> {
         docker_json(&a)?
     };
     let mut vols: Vec<String> = containers.iter().flat_map(used_volumes).collect();
-    vols.extend(lines(&docker(&["volume", "ls", "-q"])?).into_iter().filter(|n| !anonymous(n)));
+    vols.extend(
+        lines(&docker(&["volume", "ls", "-q"])?)
+            .into_iter()
+            .filter(|n| !anonymous(n)),
+    );
     vols.sort();
     vols.dedup();
     let volumes = if vols.is_empty() {
@@ -188,7 +214,13 @@ fn plan() -> Result<Option<Plan>, String> {
             estimate += dir_bytes(Path::new(mp));
         }
     }
-    Ok(Some(Plan { containers, images, networks, volumes, estimate }))
+    Ok(Some(Plan {
+        containers,
+        images,
+        networks,
+        volumes,
+        estimate,
+    }))
 }
 
 /// Bytes an export would take before compression (images + volume data); 0 without Docker.
@@ -208,7 +240,10 @@ pub fn export(ctx: &Ctx, dir: &Path) -> Result<Option<Exported>, String> {
         p.networks.len()
     ));
     if !p.images.is_empty() {
-        ctx.log(format!("fold: docker: saving images {}", p.images.join(", ")));
+        ctx.log(format!(
+            "fold: docker: saving images {}",
+            p.images.join(", ")
+        ));
         let out = dir.join("images.tar");
         let o = out.to_string_lossy().to_string();
         let mut a = vec!["save", "-o", o.as_str()];
@@ -247,7 +282,15 @@ pub fn export(ctx: &Ctx, dir: &Path) -> Result<Option<Exported>, String> {
         }
         ctx.log(format!("fold: docker: volume {name}"));
         let st = Command::new("tar")
-            .args(["--numeric-owner", "--xattrs", "--xattrs-include=*", "--acls", "-C", mp, "-cf"])
+            .args([
+                "--numeric-owner",
+                "--xattrs",
+                "--xattrs-include=*",
+                "--acls",
+                "-C",
+                mp,
+                "-cf",
+            ])
             .arg(dir.join("volumes").join(format!("{name}.tar")))
             .arg(".")
             .status();
@@ -275,8 +318,11 @@ pub fn export(ctx: &Ctx, dir: &Path) -> Result<Option<Exported>, String> {
         "images": p.images,
         "running": running,
     });
-    fs::write(dir.join("docker.json"), serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?)
-        .map_err(|e| format!("docker.json: {e}"))?;
+    fs::write(
+        dir.join("docker.json"),
+        serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| format!("docker.json: {e}"))?;
     Ok(Some(Exported {
         containers: p.containers.len(),
         images: p.images.len(),
@@ -306,7 +352,10 @@ fn api(method: &str, path: &str, body: Option<&Value>) -> Result<(u16, String), 
         .nth(1)
         .and_then(|c| c.parse().ok())
         .ok_or_else(|| format!("docker API: no answer to {method} {path}"))?;
-    let body = text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default();
+    let body = text
+        .split_once("\r\n\r\n")
+        .map(|(_, b)| b.to_string())
+        .unwrap_or_default();
     Ok((status, body))
 }
 
@@ -361,22 +410,44 @@ pub fn container_body(c: &Value, image: &str) -> Value {
         body.as_object_mut().map(|o| o.remove("Hostname"));
     }
     // sharing another container's network: docker refuses what belongs to that one
-    if c["HostConfig"]["NetworkMode"].as_str().is_some_and(|m| m.starts_with("container:")) {
+    if c["HostConfig"]["NetworkMode"]
+        .as_str()
+        .is_some_and(|m| m.starts_with("container:"))
+    {
         if let Some(o) = body.as_object_mut() {
             for k in ["Hostname", "Domainname", "ExposedPorts", "MacAddress"] {
                 o.remove(k);
             }
         }
         if let Some(h) = body["HostConfig"].as_object_mut() {
-            for k in ["Dns", "DnsOptions", "DnsSearch", "ExtraHosts", "PortBindings", "PublishAllPorts", "Links"] {
+            for k in [
+                "Dns",
+                "DnsOptions",
+                "DnsSearch",
+                "ExtraHosts",
+                "PortBindings",
+                "PublishAllPorts",
+                "Links",
+            ] {
                 h.remove(k);
             }
         }
     }
     let mut eps = serde_json::Map::new();
-    for (name, ep) in c["NetworkSettings"]["Networks"].as_object().into_iter().flatten() {
+    for (name, ep) in c["NetworkSettings"]["Networks"]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
         let mut e = serde_json::Map::new();
-        for k in ["Aliases", "IPAMConfig", "Links", "DriverOpts", "MacAddress", "GwPriority"] {
+        for k in [
+            "Aliases",
+            "IPAMConfig",
+            "Links",
+            "DriverOpts",
+            "MacAddress",
+            "GwPriority",
+        ] {
             if let Some(v) = ep.get(k).filter(|v| !v.is_null()) {
                 if k == "MacAddress" && v.as_str().is_none_or(str::is_empty) {
                     continue;
@@ -399,13 +470,26 @@ pub fn needs(c: &Value, by_id: &HashMap<String, String>) -> Vec<String> {
     };
     let hc = &c["HostConfig"];
     let mut out = vec![];
-    if let Some(m) = hc["NetworkMode"].as_str().and_then(|m| m.strip_prefix("container:")) {
+    if let Some(m) = hc["NetworkMode"]
+        .as_str()
+        .and_then(|m| m.strip_prefix("container:"))
+    {
         out.push(name_of(m));
     }
-    for v in hc["VolumesFrom"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+    for v in hc["VolumesFrom"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+    {
         out.push(name_of(v));
     }
-    for l in hc["Links"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+    for l in hc["Links"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+    {
         out.push(name_of(l));
     }
     out
@@ -415,7 +499,10 @@ pub fn needs(c: &Value, by_id: &HashMap<String, String>) -> Vec<String> {
 /// its name instead.
 fn rename_refs(body: &mut Value, by_id: &HashMap<String, String>) {
     let hc = &mut body["HostConfig"];
-    if let Some(m) = hc["NetworkMode"].as_str().and_then(|m| m.strip_prefix("container:")) {
+    if let Some(m) = hc["NetworkMode"]
+        .as_str()
+        .and_then(|m| m.strip_prefix("container:"))
+    {
         if let Some(n) = by_id.get(m) {
             hc["NetworkMode"] = json!(format!("container:{n}"));
         }
@@ -423,7 +510,10 @@ fn rename_refs(body: &mut Value, by_id: &HashMap<String, String>) {
     if let Some(a) = hc["VolumesFrom"].as_array_mut() {
         for v in a.iter_mut() {
             if let Some(s) = v.as_str() {
-                let (id, mode) = s.split_once(':').map(|(a, b)| (a, Some(b))).unwrap_or((s, None));
+                let (id, mode) = s
+                    .split_once(':')
+                    .map(|(a, b)| (a, Some(b)))
+                    .unwrap_or((s, None));
                 if let Some(n) = by_id.get(id) {
                     *v = json!(match mode {
                         Some(m) => format!("{n}:{m}"),
@@ -471,7 +561,11 @@ pub fn import(ctx: &Ctx, dir: &Path, keep: &Path) -> Option<String> {
 
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     let st = Command::new("cp").arg("-a").arg(from).arg(to).status()?;
-    if st.success() { Ok(()) } else { Err(std::io::Error::other("cp failed")) }
+    if st.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other("cp failed"))
+    }
 }
 
 fn import_doc(ctx: &Ctx, dir: &Path, doc: &Value) -> Result<String, String> {
@@ -502,7 +596,9 @@ fn import_doc(ctx: &Ctx, dir: &Path, doc: &Value) -> Result<String, String> {
             problems.push(e);
         }
     }
-    let have_nets: HashSet<String> = lines(&docker(&["network", "ls", "--format", "{{.Name}}"])?).into_iter().collect();
+    let have_nets: HashSet<String> = lines(&docker(&["network", "ls", "--format", "{{.Name}}"])?)
+        .into_iter()
+        .collect();
     let mut nets = 0;
     for n in doc["networks"].as_array().into_iter().flatten() {
         let name = n["Name"].as_str().unwrap_or("");
@@ -515,7 +611,9 @@ fn import_doc(ctx: &Ctx, dir: &Path, doc: &Value) -> Result<String, String> {
             Err(e) => problems.push(format!("network {name}: {e}")),
         }
     }
-    let have_vols: HashSet<String> = lines(&docker(&["volume", "ls", "-q"])?).into_iter().collect();
+    let have_vols: HashSet<String> = lines(&docker(&["volume", "ls", "-q"])?)
+        .into_iter()
+        .collect();
     let mut vols = 0;
     for v in doc["volumes"].as_array().into_iter().flatten() {
         let name = v["Name"].as_str().unwrap_or("");
@@ -535,11 +633,24 @@ fn import_doc(ctx: &Ctx, dir: &Path, doc: &Value) -> Result<String, String> {
                 let mp = serde_json::from_str::<Value>(&b)
                     .ok()
                     .and_then(|v| v["Mountpoint"].as_str().map(str::to_string))
-                    .or_else(|| docker(&["volume", "inspect", "-f", "{{.Mountpoint}}", name]).ok().map(|s| s.trim().to_string()));
+                    .or_else(|| {
+                        docker(&["volume", "inspect", "-f", "{{.Mountpoint}}", name])
+                            .ok()
+                            .map(|s| s.trim().to_string())
+                    });
                 if let (true, Some(mp)) = (data.is_file(), mp) {
                     ctx.log(format!("unfold: docker: volume {name}"));
                     let st = Command::new("tar")
-                        .args(["--numeric-owner", "--same-permissions", "--xattrs", "--xattrs-include=*", "--acls", "-C", &mp, "-xf"])
+                        .args([
+                            "--numeric-owner",
+                            "--same-permissions",
+                            "--xattrs",
+                            "--xattrs-include=*",
+                            "--acls",
+                            "-C",
+                            &mp,
+                            "-xf",
+                        ])
                         .arg(&data)
                         .status();
                     if !st.is_ok_and(|s| s.success()) {
@@ -562,8 +673,13 @@ fn import_doc(ctx: &Ctx, dir: &Path, doc: &Value) -> Result<String, String> {
             by_short.insert(id[..12].to_string(), n.clone());
         }
     }
-    let have: HashSet<String> = lines(&docker(&["ps", "-a", "--format", "{{.Names}}"])?).into_iter().collect();
-    let mut todo: Vec<&Value> = containers.iter().filter(|c| !have.contains(&cname(c))).collect();
+    let have: HashSet<String> = lines(&docker(&["ps", "-a", "--format", "{{.Names}}"])?)
+        .into_iter()
+        .collect();
+    let mut todo: Vec<&Value> = containers
+        .iter()
+        .filter(|c| !have.contains(&cname(c)))
+        .collect();
     let skipped = containers.len() - todo.len();
     let mut made: HashSet<String> = have.clone();
     let mut created = 0;
@@ -575,13 +691,20 @@ fn import_doc(ctx: &Ctx, dir: &Path, doc: &Value) -> Result<String, String> {
         let mut rest = vec![];
         for c in todo {
             let name = cname(c);
-            if needs(c, &by_short).iter().any(|n| !made.contains(n) && by_id.values().any(|x| x == n)) {
+            if needs(c, &by_short)
+                .iter()
+                .any(|n| !made.contains(n) && by_id.values().any(|x| x == n))
+            {
                 rest.push(c);
                 continue;
             }
             let id = c["Image"].as_str().unwrap_or("");
             let tag = c["Config"]["Image"].as_str().unwrap_or("");
-            let image = if !tag.is_empty() && docker(&["image", "inspect", tag]).is_ok() { tag } else { id };
+            let image = if !tag.is_empty() && docker(&["image", "inspect", tag]).is_ok() {
+                tag
+            } else {
+                id
+            };
             let mut body = container_body(c, image);
             rename_refs(&mut body, &by_short);
             let path = format!("/containers/create?name={}", urlenc(&name));
@@ -608,10 +731,21 @@ fn import_doc(ctx: &Ctx, dir: &Path, doc: &Value) -> Result<String, String> {
     }
     for c in &todo {
         let n = cname(c);
-        problems.push(format!("container {n}: {}", last_err.get(&n).cloned().unwrap_or_else(|| "what it needs did not come back".into())));
+        problems.push(format!(
+            "container {n}: {}",
+            last_err
+                .get(&n)
+                .cloned()
+                .unwrap_or_else(|| "what it needs did not come back".into())
+        ));
     }
     let mut started = 0;
-    let running: HashSet<&str> = doc["running"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
+    let running: HashSet<&str> = doc["running"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+        .collect();
     for n in order.iter().filter(|n| running.contains(n.as_str())) {
         match docker(&["start", n]) {
             Ok(_) => started += 1,
@@ -677,12 +811,18 @@ mod tests {
         let c = container();
         let b = container_body(&c, "biamarket:latest");
         assert_eq!(b["Image"], "biamarket:latest");
-        assert!(b.get("Hostname").is_none(), "docker's own hostname (the old id) goes");
+        assert!(
+            b.get("Hostname").is_none(),
+            "docker's own hostname (the old id) goes"
+        );
         assert_eq!(b["Env"], json!(["A=1"]));
         assert_eq!(b["Labels"]["com.docker.compose.project"], "market");
         assert_eq!(b["HostConfig"]["RestartPolicy"]["Name"], "unless-stopped");
         // what the owner chose stays, what docker assigned goes
-        assert_eq!(b["NetworkingConfig"]["EndpointsConfig"]["market_default"], json!({"Aliases": ["app"]}));
+        assert_eq!(
+            b["NetworkingConfig"]["EndpointsConfig"]["market_default"],
+            json!({"Aliases": ["app"]})
+        );
         assert_eq!(own_networks(&c), vec!["market_default".to_string()]);
         assert_eq!(used_volumes(&c), vec!["market_db".to_string()]);
     }
@@ -703,7 +843,10 @@ mod tests {
         shared["HostConfig"]["NetworkMode"] = json!("container:x");
         shared["HostConfig"]["Dns"] = json!(["1.1.1.1"]);
         let b = container_body(&shared, "x");
-        assert!(b.get("Hostname").is_none() && b["HostConfig"].get("Dns").is_none(), "what docker refuses with a shared network goes");
+        assert!(
+            b.get("Hostname").is_none() && b["HostConfig"].get("Dns").is_none(),
+            "what docker refuses with a shared network goes"
+        );
     }
 
     #[test]
@@ -715,10 +858,20 @@ mod tests {
         assert_eq!(b["IPAM"]["Config"][0]["Subnet"], "172.18.0.0/16");
         assert_eq!(b["Labels"]["com.docker.compose.network"], "default");
         assert!(anonymous(&"c".repeat(64)) && !anonymous("market_db"));
-        assert!(data_elsewhere(&json!({"Driver": "local", "Options": {"type": "none", "o": "bind", "device": "/home/bia/db"}})));
-        assert!(!data_elsewhere(&json!({"Driver": "local", "Options": null})));
-        assert_eq!(api_err("{\"message\":\"Conflict. The container name is in use\"}\n"), "Conflict. The container name is in use");
-        assert_eq!(api_err("4a\r\n{\"message\":\"no such image\"}\n\r\n0\r\n\r\n"), "no such image");
+        assert!(data_elsewhere(
+            &json!({"Driver": "local", "Options": {"type": "none", "o": "bind", "device": "/home/bia/db"}})
+        ));
+        assert!(!data_elsewhere(
+            &json!({"Driver": "local", "Options": null})
+        ));
+        assert_eq!(
+            api_err("{\"message\":\"Conflict. The container name is in use\"}\n"),
+            "Conflict. The container name is in use"
+        );
+        assert_eq!(
+            api_err("4a\r\n{\"message\":\"no such image\"}\n\r\n0\r\n\r\n"),
+            "no such image"
+        );
         assert_eq!(urlenc("market-app_1.x"), "market-app_1.x");
     }
 }

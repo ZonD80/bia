@@ -177,9 +177,22 @@ pub fn ensure_volume_dirs() -> Result<()> {
         make_dir_bias(Path::new(&p)).with_context(|| format!("create {p}"))?;
     }
     if fresh {
-        let _ = std::process::Command::new("chown").args(["bia:bia", "/home/bia"]).status();
+        let _ = std::process::Command::new("chown")
+            .args(["bia:bia", "/home/bia"])
+            .status();
         let _ = std::process::Command::new("find")
-            .args(["/home/bia", "-xdev", "-uid", "0", "-exec", "chown", "-h", "bia:bia", "{}", "+"])
+            .args([
+                "/home/bia",
+                "-xdev",
+                "-uid",
+                "0",
+                "-exec",
+                "chown",
+                "-h",
+                "bia:bia",
+                "{}",
+                "+",
+            ])
             .status();
     }
     Ok(())
@@ -228,7 +241,14 @@ pub fn ensure_volume_writable() -> Result<()> {
 
 /// Telegram and web drops land here. Empty dirs so the folders exist before the first file.
 pub fn ensure_inbox(files: &Path) {
-    for d in ["inbox/web", "inbox/telegram", "inbox/whatsapp", "inbox/messenger", "inbox/instagram", "inbox/max"] {
+    for d in [
+        "inbox/web",
+        "inbox/telegram",
+        "inbox/whatsapp",
+        "inbox/messenger",
+        "inbox/instagram",
+        "inbox/max",
+    ] {
         let p = files.join(d);
         if make_dir_bias(&p).is_ok() {
             let keep = p.join(".keep");
@@ -291,15 +311,28 @@ pub fn reboot(poweroff: bool) -> ! {
 fn phone_power(poweroff: bool) -> bool {
     use std::io::{Read, Write};
     let files = std::env::var("BIA_FILES").unwrap_or_else(|_| "/home/bia/files".into());
-    let Ok(s) = std::fs::read_to_string(std::path::Path::new(&files).join("phone/link.json")) else {
+    let Ok(s) = std::fs::read_to_string(std::path::Path::new(&files).join("phone/link.json"))
+    else {
         return false;
     };
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) else { return false };
-    let host = v["url"].as_str().unwrap_or("").trim_start_matches("http://").trim_end_matches('/').to_string();
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) else {
+        return false;
+    };
+    let host = v["url"]
+        .as_str()
+        .unwrap_or("")
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .to_string();
     let token = v["token"].as_str().unwrap_or("");
-    let Ok(mut c) = std::net::TcpStream::connect(&host) else { return false };
+    let Ok(mut c) = std::net::TcpStream::connect(&host) else {
+        return false;
+    };
     let _ = c.set_read_timeout(Some(std::time::Duration::from_secs(10)));
-    let body = format!("{{\"action\":\"{}\"}}", if poweroff { "off" } else { "reboot" });
+    let body = format!(
+        "{{\"action\":\"{}\"}}",
+        if poweroff { "off" } else { "reboot" }
+    );
     let req = format!(
         "POST /power HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
@@ -395,7 +428,11 @@ pub fn has_default_route() -> bool {
 
 /// True when the kernel has a route to `addr` (UDP connect, no packet sent).
 fn routable(addr: &str) -> bool {
-    let bind = if addr.starts_with('[') { "[::]:0" } else { "0.0.0.0:0" };
+    let bind = if addr.starts_with('[') {
+        "[::]:0"
+    } else {
+        "0.0.0.0:0"
+    };
     std::net::UdpSocket::bind(bind)
         .and_then(|s| s.connect(addr))
         .is_ok()

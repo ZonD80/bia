@@ -32,7 +32,9 @@ pub fn looks_like_csv(bytes: &[u8]) -> bool {
 pub fn export_csv(entries: &[Entry]) -> Result<String, String> {
     let rows = rows_from_entries(entries)?;
     if rows.is_empty() {
-        return Err("nothing to export as CSV (passkeys are not supported in 1Password CSV)".into());
+        return Err(
+            "nothing to export as CSV (passkeys are not supported in 1Password CSV)".into(),
+        );
     }
     let mut out = String::new();
     out.push_str(&csv_line(HEADER));
@@ -150,7 +152,11 @@ fn row_from_group(title: &str, ents: &[&Entry]) -> Result<Option<LoginRow>, Stri
                         url = format!("https://{rp}");
                     }
                 }
-                let who = e.user_name.as_deref().or(e.account.as_deref()).unwrap_or("");
+                let who = e
+                    .user_name
+                    .as_deref()
+                    .or(e.account.as_deref())
+                    .unwrap_or("");
                 notes.push(format!(
                     "passkey for {} (user {}); private key not included in CSV",
                     e.rp_id.as_deref().unwrap_or("?"),
@@ -191,7 +197,11 @@ pub fn entries_from_csv(text: &str, notes: &mut Vec<String>) -> Result<Vec<Entry
     }
     let header = lines.remove(0);
     let map = column_map(&header);
-    if map.title.is_none() && map.username.is_none() && map.password.is_none() && map.otpauth.is_none() {
+    if map.title.is_none()
+        && map.username.is_none()
+        && map.password.is_none()
+        && map.otpauth.is_none()
+    {
         // No header match — treat first row as data with positional Title,URL,Username,Password
         lines.insert(0, header);
         return entries_from_positional(&lines, notes);
@@ -241,9 +251,8 @@ fn column_map(header: &[String]) -> ColMap {
             "url" | "website" | "websites" | "login url" | "login_url" => m.url = Some(i),
             "username" | "user" | "login" | "email" => m.username = Some(i),
             "password" | "pass" => m.password = Some(i),
-            "otpauth" | "otp" | "totp" | "one-time password" | "one time password" | "onetimepassword" => {
-                m.otpauth = Some(i)
-            }
+            "otpauth" | "otp" | "totp" | "one-time password" | "one time password"
+            | "onetimepassword" => m.otpauth = Some(i),
             "notes" | "note" | "comments" | "comment" => m.notes = Some(i),
             _ => {}
         }
@@ -255,7 +264,10 @@ fn normalize_header(h: &str) -> String {
     h.trim().to_ascii_lowercase().replace('_', " ")
 }
 
-fn entries_from_positional(lines: &[Vec<String>], notes: &mut Vec<String>) -> Result<Vec<Entry>, String> {
+fn entries_from_positional(
+    lines: &[Vec<String>],
+    notes: &mut Vec<String>,
+) -> Result<Vec<Entry>, String> {
     // 1Password sample without header: Title,URL,Username,Password
     let mut out = Vec::new();
     for (i, row) in lines.iter().enumerate() {
@@ -306,17 +318,21 @@ fn build_entries(
     let password = password.trim();
     let otpauth = otpauth.trim();
     let mut out = Vec::new();
-    let account = if !username.is_empty() {
-        username
-    } else {
-        ""
-    };
+    let account = if !username.is_empty() { username } else { "" };
 
     if !username.is_empty() {
-        out.push(string_entry(&format!("{title} username"), username, account)?);
+        out.push(string_entry(
+            &format!("{title} username"),
+            username,
+            account,
+        )?);
     }
     if !password.is_empty() {
-        out.push(string_entry(&format!("{title} password"), password, account)?);
+        out.push(string_entry(
+            &format!("{title} password"),
+            password,
+            account,
+        )?);
     }
     if !otpauth.is_empty() {
         out.push(otp_entry(&format!("{title} TOTP"), otpauth, account)?);
@@ -335,7 +351,11 @@ fn build_entries(
 }
 
 fn cell(row: &[String], i: usize) -> String {
-    row.get(i).map(|s| s.as_str()).unwrap_or("").trim().to_string()
+    row.get(i)
+        .map(|s| s.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string()
 }
 
 fn string_entry(desc: &str, value: &str, account: &str) -> Result<Entry, String> {
@@ -372,7 +392,11 @@ fn otp_entry(desc: &str, seed: &str, account: &str) -> Result<Entry, String> {
             algorithm: Some(p.algorithm.as_str().into()),
             counter: if p.hotp { Some(p.counter) } else { None },
             issuer: nonempty_str(&p.issuer),
-            account: nonempty_str(if p.account.is_empty() { account } else { &p.account }),
+            account: nonempty_str(if p.account.is_empty() {
+                account
+            } else {
+                &p.account
+            }),
             rp_id: None,
             user_name: None,
             user_id: None,
@@ -427,7 +451,11 @@ fn group_title(e: &Entry) -> String {
 
 fn looks_like_host(s: &str) -> bool {
     let s = s.trim();
-    !s.is_empty() && !s.contains(' ') && s.contains('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    !s.is_empty()
+        && !s.contains(' ')
+        && s.contains('.')
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
 
 fn nonempty_str(s: &str) -> Option<String> {
@@ -440,7 +468,11 @@ fn nonempty_str(s: &str) -> Option<String> {
 }
 
 fn csv_line(fields: &[&str]) -> String {
-    fields.iter().map(|f| csv_escape(f)).collect::<Vec<_>>().join(",")
+    fields
+        .iter()
+        .map(|f| csv_escape(f))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn csv_escape(s: &str) -> String {
@@ -511,7 +543,10 @@ fn trim_bom_str(s: &str) -> &str {
 }
 
 pub fn summary(created: &[Entry], notes: &[String]) -> String {
-    let rows: Vec<Value> = created.iter().map(|e| json!({"uuid": e.uuid, "description": e.description, "type": e.kind})).collect();
+    let rows: Vec<Value> = created
+        .iter()
+        .map(|e| json!({"uuid": e.uuid, "description": e.description, "type": e.kind}))
+        .collect();
     json!({"imported": rows.len(), "items": rows, "notes": notes, "format": "csv"}).to_string()
 }
 
@@ -527,9 +562,17 @@ mod tests {
             value: value.into(),
             digits: if kind == "totp" { Some(6) } else { None },
             period: if kind == "totp" { Some(30) } else { None },
-            algorithm: if kind == "totp" { Some("SHA1".into()) } else { None },
+            algorithm: if kind == "totp" {
+                Some("SHA1".into())
+            } else {
+                None
+            },
             counter: None,
-            issuer: if kind == "totp" { Some("Google".into()) } else { None },
+            issuer: if kind == "totp" {
+                Some("Google".into())
+            } else {
+                None
+            },
             account: account.map(|s| s.into()),
             rp_id: None,
             user_name: None,
@@ -557,7 +600,9 @@ mod tests {
         let mut notes = vec![];
         let again = entries_from_csv(&csv, &mut notes).unwrap();
         assert!(notes.is_empty(), "{notes:?}");
-        assert!(again.iter().any(|e| e.kind == "string" && e.value == "s3cret"));
+        assert!(again
+            .iter()
+            .any(|e| e.kind == "string" && e.value == "s3cret"));
         assert!(again.iter().any(|e| e.kind == "totp"));
     }
 
@@ -566,8 +611,12 @@ mod tests {
         let text = "Twitter,https://twitter.com/,wendy_appleseed,d2o4dmLxKBKGdzxHAA\n";
         let mut notes = vec![];
         let ents = entries_from_csv(text, &mut notes).unwrap();
-        assert!(ents.iter().any(|e| e.description.contains("username") && e.value == "wendy_appleseed"));
-        assert!(ents.iter().any(|e| e.description.contains("password") && e.value == "d2o4dmLxKBKGdzxHAA"));
+        assert!(ents
+            .iter()
+            .any(|e| e.description.contains("username") && e.value == "wendy_appleseed"));
+        assert!(ents
+            .iter()
+            .any(|e| e.description.contains("password") && e.value == "d2o4dmLxKBKGdzxHAA"));
     }
 
     #[test]
@@ -577,6 +626,9 @@ mod tests {
         assert!(csv.contains("\"a,b\"\"c\""));
         let mut notes = vec![];
         let again = entries_from_csv(&csv, &mut notes).unwrap();
-        assert_eq!(again.iter().find(|e| e.kind == "string").unwrap().value, "a,b\"c");
+        assert_eq!(
+            again.iter().find(|e| e.kind == "string").unwrap().value,
+            "a,b\"c"
+        );
     }
 }

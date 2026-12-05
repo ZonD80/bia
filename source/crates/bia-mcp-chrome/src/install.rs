@@ -19,7 +19,9 @@ pub struct Updates {
 
 impl Updates {
     pub fn new() -> Self {
-        Updates { inner: Arc::new(Mutex::new(None)) }
+        Updates {
+            inner: Arc::new(Mutex::new(None)),
+        }
     }
     pub fn set(&self, packed: Packed) {
         *self.inner.lock().unwrap() = Some(packed);
@@ -94,7 +96,10 @@ pub fn install(dir: &Path, updates: &Updates) -> Result<Value, String> {
             crx::extension_id(&key)?
         }
     };
-    let version = packed.as_ref().map(|p| p.version.clone()).unwrap_or_else(|| manifest_version(dir));
+    let version = packed
+        .as_ref()
+        .map(|p| p.version.clone())
+        .unwrap_or_else(|| manifest_version(dir));
     remove_external(&id)?;
     write_host(dir, &id)?;
     write_policies(&id)?;
@@ -131,7 +136,10 @@ pub fn warm(dir: &Path, updates: &Updates) {
 pub fn publish(dir: &Path, updates: &Updates) -> Result<Option<Packed>, String> {
     let manifest = dir.join("extension").join("manifest.json");
     if !manifest.is_file() {
-        return Err(format!("missing {} — the extension source ships next to this MCP", manifest.display()));
+        return Err(format!(
+            "missing {} — the extension source ships next to this MCP",
+            manifest.display()
+        ));
     }
     let _ = crx::load_or_create_key(&dir.join("extension.pem"))?;
     if crate::pack::chrome_bin().is_some() {
@@ -156,20 +164,32 @@ fn load_crx(dir: &Path) -> Result<Packed, String> {
     let version = manifest_version(dir);
     let key = crx::load_or_create_key(&dir.join("extension.pem"))?;
     let extension_id = crx::extension_id(&key)?;
-    Ok(Packed { extension_id, crx, version })
+    Ok(Packed {
+        extension_id,
+        crx,
+        version,
+    })
 }
 
 fn manifest_version(dir: &Path) -> String {
     let path = dir.join("extension").join("manifest.json");
-    let Ok(text) = fs::read_to_string(path) else { return "0.0.0".into() };
+    let Ok(text) = fs::read_to_string(path) else {
+        return "0.0.0".into();
+    };
     serde_json::from_str::<Value>(&text)
         .ok()
-        .and_then(|v| v.get("version").and_then(|x| x.as_str()).map(|s| s.to_string()))
+        .and_then(|v| {
+            v.get("version")
+                .and_then(|x| x.as_str())
+                .map(|s| s.to_string())
+        })
         .unwrap_or_else(|| "0.0.0".into())
 }
 
 pub(crate) fn sysroot() -> PathBuf {
-    std::env::var_os("BIA_SYSROOT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
+    std::env::var_os("BIA_SYSROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/"))
 }
 
 fn write_host(dir: &Path, id: &str) -> Result<(), String> {
@@ -183,12 +203,13 @@ fn write_host(dir: &Path, id: &str) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).map_err(|e| format!("chmod native-host: {e}"))?;
+        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("chmod native-host: {e}"))?;
     }
     // Image builds write the script into a staging dir. The manifest must name the
     // path Chrome will see on the guest (/home/bia/MCPs/chrome/native-host).
-    let manifest_path = std::env::var("BIA_CHROME_NATIVE_HOST")
-        .unwrap_or_else(|_| wrapper.display().to_string());
+    let manifest_path =
+        std::env::var("BIA_CHROME_NATIVE_HOST").unwrap_or_else(|_| wrapper.display().to_string());
     let manifest = json!({
         "name": HOST_NAME,
         "description": "bia chrome bridge",
@@ -199,7 +220,8 @@ fn write_host(dir: &Path, id: &str) -> Result<(), String> {
     let text = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
     for d in native_host_dirs() {
         fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
-        fs::write(d.join(format!("{HOST_NAME}.json")), &text).map_err(|e| format!("host manifest: {e}"))?;
+        fs::write(d.join(format!("{HOST_NAME}.json")), &text)
+            .map_err(|e| format!("host manifest: {e}"))?;
     }
     Ok(())
 }
@@ -260,7 +282,9 @@ fn remove_external(id: &str) -> Result<(), String> {
             }
         }
     }
-    let pref = crate::proc::profile_dir().join("External Extensions").join(format!("{id}.json"));
+    let pref = crate::proc::profile_dir()
+        .join("External Extensions")
+        .join(format!("{id}.json"));
     if pref.exists() {
         let _ = fs::remove_file(pref);
     }
@@ -279,10 +303,16 @@ fn external_dirs() -> Vec<PathBuf> {
 fn chown_sock(user: &str) {
     let sock = crate::host::sock_path();
     if sock.exists() {
-        let _ = std::process::Command::new("chown").arg(user).arg(&sock).status();
+        let _ = std::process::Command::new("chown")
+            .arg(user)
+            .arg(&sock)
+            .status();
     }
 }
 
 pub fn remember_user(dir: &Path) -> Option<String> {
-    fs::read_to_string(dir.join("chrome-user")).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+    fs::read_to_string(dir.join("chrome-user"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
