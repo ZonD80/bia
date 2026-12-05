@@ -5,6 +5,16 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.5.13
+
+### Changes
+- Root's web console no longer goes dead when `bia-agent` is run by hand: the agent program now refuses to start a second copy of bia next to the running one (`--help` only prints how it is used), and the console never takes over a console another bia still serves.
+- When memory runs out and pages or programs are ended, bia now tells root once a day that this computer needs more memory (a bigger plan or more RAM), with how much it has.
+
+### For bia
+- Never run /usr/local/sbin/bia-agent yourself: it is the agent started by bia.service, not a tool. `bia-agent --version` is the only safe use.
+- When a [memory] notice asks you to tell root that this computer needs more memory, do it once in one short message; do not repeat it unless root asks.
+
 ## 2.5.12
 
 ### Changes

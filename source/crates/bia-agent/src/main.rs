@@ -65,9 +65,42 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--memguard") {
         return memguard::run();
     }
+    // Anything else on the command line is not a way to start bia: `bia-agent --help` (or a
+    // typo) once started a full second agent next to the running one, which took over root's
+    // console socket and Chrome and left the web console with a dead socket (Lucía, 2026-12-05).
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let dev_volume = args.len() == 2 && args[0] == "--volume";
+    if !args.is_empty() && !dev_volume {
+        let help = matches!(args[0].as_str(), "--help" | "-h" | "help");
+        let usage = format!(
+            "bia {VERSION}: the bia agent, started by bia.service; it has no subcommands.\n\
+             usage: bia-agent [--version] | bia-agent --volume <dir> (dev mode)\n\
+             Other tools: bia-bridge, bia-deploy; the agent's own commands are typed on its console."
+        );
+        if help {
+            println!("{usage}");
+            return;
+        }
+        eprintln!("bia-agent: unknown arguments: {}\n{usage}", args.join(" "));
+        std::process::exit(2);
+    }
+    let system = sys::is_system();
+    // one agent per machine: a second one would take the console socket, Chrome and the MCPs
+    // from the running agent
+    #[cfg(target_os = "linux")]
+    let _single = if system {
+        match single_instance() {
+            Ok(lock) => Some(lock),
+            Err(e) => {
+                eprintln!("bia-agent: {e}");
+                std::process::exit(1);
+            }
+        }
+    } else {
+        None
+    };
     // one rustls crypto provider for the whole process (HTTPS to cloud models)
     bia_pki::install_crypto_provider();
-    let system = sys::is_system();
     let con = Console::open(system);
     crash::install_hook(); // keeps where a panic happened and its stack trace
     let result =
@@ -148,6 +181,47 @@ fn recovery(con: &Arc<Console>, system: bool) -> repl::Exit {
             Some("/exit") | None => return repl::Exit::Quit,
             _ => {}
         }
+    }
+}
+
+/// The machine's one agent: an exclusive flock on /run/bia/root/agent.lock, held for the
+/// process's life (the kernel drops it when the process ends, however it ends). While a
+/// restarting agent's old process is still going away, the new one waits up to 20 s for it.
+#[cfg(target_os = "linux")]
+fn single_instance() -> std::result::Result<std::fs::File, String> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    use std::os::unix::io::AsRawFd;
+    let dir = std::path::Path::new("/run/bia/root");
+    let _ = std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir);
+    let path = dir.join("agent.lock");
+    let mut f = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(&path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+            use std::io::{Seek, Write};
+            let _ = f.set_len(0);
+            let _ = f.seek(std::io::SeekFrom::Start(0));
+            let _ = writeln!(f, "{}", std::process::id());
+            return Ok(f);
+        }
+        if std::time::Instant::now() >= deadline {
+            let pid = std::fs::read_to_string(&path).unwrap_or_default();
+            return Err(format!(
+                "bia is already running (pid {}); a second agent would take its console, Chrome and MCPs",
+                pid.trim()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(250));
     }
 }
 
