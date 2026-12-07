@@ -66,9 +66,9 @@ chmod 1777 "$ROOT/tmp"
 
 cp /etc/resolv.conf "$ROOT/etc/resolv.conf"
 cat > "$ROOT/etc/apt/sources.list" <<EOF
-deb $MIRROR $DEBIAN_REL main
-deb $MIRROR $DEBIAN_REL-updates main
-deb http://security.debian.org/debian-security $DEBIAN_REL-security main
+deb $MIRROR $DEBIAN_REL main non-free-firmware
+deb $MIRROR $DEBIAN_REL-updates main non-free-firmware
+deb http://security.debian.org/debian-security $DEBIAN_REL-security main non-free-firmware
 EOF
 
 cat > "$ROOT/usr/sbin/policy-rc.d" <<'EOF'
@@ -124,6 +124,12 @@ in_chroot apt-get install -y --no-install-recommends \
   libvulkan1 mesa-vulkan-drivers \
   libgomp1 libssl3 libstdc++6 libopus0 \
   ffmpeg
+
+# Wi-Fi: the land ISO (and bia on a laptop) joins wireless networks; most chips need firmware
+# from non-free-firmware. One package at a time: a name missing from this suite skips only itself.
+for fw in wireless-regdb firmware-iwlwifi firmware-realtek firmware-atheros firmware-brcm80211 firmware-mediatek; do
+  in_chroot apt-get install -y --no-install-recommends "$fw" || echo "   $fw not in this suite"
+done
 
 # Intel Arc / Xe via Level Zero. Missing on some suites; Vulkan still covers those GPUs.
 in_chroot apt-get install -y --no-install-recommends libze1 libze-intel-gpu1 \

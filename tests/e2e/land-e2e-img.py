@@ -4,7 +4,7 @@
   prep-fly    fly.img: FMM keys, a marker file to carry over, eth1 static on the test link
   check       land.img after the flight: the flyer's agent is there, land identity kept
 """
-import glob, importlib.util, os, shutil, sys
+import re, glob, importlib.util, os, shutil, sys
 
 spec = importlib.util.spec_from_file_location("ut", "/work/tests/e2e/update-e2e-img.py")
 ut = importlib.util.module_from_spec(spec)
@@ -78,6 +78,21 @@ def check(token):
         except OSError:
             return ""
 
+    if os.environ.get("NEW") == "1":
+        with ut.Img("land", ro=True) as d:
+            d.mount()
+            r = d.root
+            want(not os.path.exists(f"{r}/etc/bia-land-mode"), "no land mode: a bia of its own")
+            want(re.fullmatch(r"bia(-[0-9a-f]{6})?", read(f"{r}/etc/hostname").strip()) is not None,
+                 "hostname bia, made bia-<machine-id> by bia-hostname at the first boot")
+            want('"api_key"' in read(f"{r}/home/bia/files/state/fmm.json"), "cloud model in files/state/fmm.json")
+            want("Nova" in read(f"{r}/home/bia/files/state/self.json") + read(f"{d.esp}/EFI/bia/self.json"),
+                 "name from the installer in self.json (the agent's, or still on the ESP)")
+            want("wpa-conf" not in read(f"{r}/etc/network/interfaces"), "cable: no Wi-Fi stanza")
+        if errs:
+            sys.exit(f"CHECK land (new bia): {len(errs)} failure(s)")
+        print("CHECK land (new bia): all good")
+        return
     with ut.Img("land", ro=True) as d:
         d.mount()
         r = d.root
@@ -97,13 +112,20 @@ def check(token):
         want(os.path.isfile(f"{r}/etc/systemd/system/multi-user.target.wants/bia.service")
              or os.path.isfile(f"{r}/etc/systemd/system/bia.service"), "bia.service installed")
         want(os.path.exists(f"{d.esp}/vmlinuz-lts") and os.path.exists(f"{d.esp}/initramfs-lts"), "ESP has kernel + initramfs")
+        for gone in ("etc/bia/land.secret", "etc/bia/land.from", "home/bia/files/state/land-back.json"):
+            want(not os.path.exists(f"{r}/{gone}"), f"/{gone} gone after the landing")
         cfgs = list(ut.grub_cfgs(d.esp))
         want(cfgs and all("root=LABEL=BIALAND" in read(c) for c in cfgs), "grub.cfg boots LABEL=BIALAND")
     with ut.Img("fly", ro=True) as f:
         f.mount()
         logs = glob.glob(f"{f.root}/home/bia/files/sessions/session-*.md")
-        want(any(f"archive accepted by {LAND_IP}" in read(p) for p in logs),
-             f"flyer got the ack: carry_fly result in its session log ({len(logs)} logs)")
+        if os.environ.get("BACK") == "1":
+            want(any(f"flew to {LAND_IP}" in read(p) for p in logs),
+                 f"flyer got the ack: [carry] flew to notice in its session log ({len(logs)} logs)")
+            want(not os.path.exists(f"{f.root}/home/bia/files/state/land-back.json"), "flyer's wait cleared")
+        else:
+            want(any(f"archive accepted by {LAND_IP}" in read(p) for p in logs),
+                 f"flyer got the ack: carry_fly result in its session log ({len(logs)} logs)")
     if errs:
         sys.exit(f"CHECK land: {len(errs)} failure(s)")
     print("CHECK land: all good")

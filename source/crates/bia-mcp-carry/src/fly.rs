@@ -21,6 +21,9 @@ use std::path::PathBuf;
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+#[path = "back.rs"]
+pub mod back;
+
 pub const TCP_PORT: u16 = 4791;
 const DISC_PORT: u16 = 4791;
 // On the root disk: /run is a RAM tmpfs, usually smaller than /home/bia.
@@ -227,6 +230,11 @@ pub fn land(ctx: &Ctx, port: u16, timeout: Duration) -> Result<String, String> {
     if let Ok(raw) = std::fs::read_to_string(land_secret_path()) {
         let secret = normalize_secret(&raw);
         if secret.len() >= MIN_SECRET {
+            // set up to call the flyer (it cannot reach this machine): carry_fly_wait there
+            let from = std::fs::read_to_string(back::land_from_path()).unwrap_or_default();
+            if !from.trim().is_empty() {
+                return back::land_dial(ctx, from.trim(), timeout, &secret);
+            }
             return land_with_secret(ctx, port, timeout, &secret);
         }
         ctx.log(format!("land: the land secret has fewer than {MIN_SECRET} letters and digits; ignoring it and waiting for a flight on this network"));
@@ -951,7 +959,13 @@ fn recv_archive_secret(
     ch: &mut Secure,
     path: &std::path::Path,
 ) -> Result<(), String> {
-    let first = ch.recv(ctx, stream, Duration::from_secs(120))?;
+    // empty frames: a flyer that was called (carry_fly_wait) is still folding
+    let first = loop {
+        let f = ch.recv(ctx, stream, Duration::from_secs(120))?;
+        if !f.is_empty() {
+            break f;
+        }
+    };
     let len = u64::from_be_bytes(
         first
             .as_slice()

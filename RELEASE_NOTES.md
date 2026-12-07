@@ -5,6 +5,16 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.6.0
+
+### Changes
+- bia can now move from a server to a computer it cannot reach, such as one at home behind a router: bia gives a land line, and that computer calls bia instead of waiting to be called. The land ISO asks at start whether to land directly (as before) or by calling a bia (backconnect), and `takeover.sh --land --land-from <address> --land-secret <secret>` does the same on an Ubuntu or Debian computer.
+- The land ISO can also install a new bia with its own agent: it asks for the cloud model key (checked right away), the language and bia's name, and bia starts on the first boot.
+- The land ISO and bia itself now support Wi-Fi: the installer lists the wireless networks and asks for the password; firmware for common Wi-Fi chips (Intel, Realtek, Atheros, Broadcom, MediaTek) is included.
+
+### For bia
+- When root wants this agent moved to a computer you cannot reach (at home, behind a router), ask root to confirm that computer's disk may be erased, then call carry_fly_wait and pass root the land line and the steps it returns; a [carry] notice tells you when the flight finished.
+
 ## 2.5.13
 
 ### Changes

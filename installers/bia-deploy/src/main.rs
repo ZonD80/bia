@@ -318,6 +318,11 @@ enum Cmd {
         /// Land mode with this secret instead of a new one.
         #[arg(long)]
         land_secret: Option<String>,
+        /// Backconnect land mode: after the reboot this machine calls the bia at this
+        /// address (host or host:port) instead of waiting to be reached; that bia waits with
+        /// carry_fly_wait, which gave this address and the land secret (--land-secret).
+        #[arg(long, requires = "land_secret")]
+        land_from: Option<String>,
         /// JSON lines on stdout (plan, gate, ready) for a program driving the takeover.
         #[arg(long)]
         events: bool,
@@ -639,6 +644,7 @@ fn run() -> Result<()> {
             no_stream,
             land,
             land_secret,
+            land_from,
             events,
         } => {
             // flags are the last config layer
@@ -726,7 +732,11 @@ fn run() -> Result<()> {
                 put("stream", stream.into());
             }
             if let Some(sec) = land_secret {
-                put("land", serde_json::json!({"secret": sec}));
+                let mut l = serde_json::json!({"secret": sec});
+                if let Some(f) = land_from {
+                    l["from"] = f.into();
+                }
+                put("land", l);
             } else if land {
                 put("land", true.into());
             }

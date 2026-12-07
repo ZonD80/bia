@@ -14,7 +14,10 @@
 # 10.77.0.2/24, fly eth1 10.77.0.3/24. The flyer also has user-net on eth0 for FMM and
 # routes (nftables masquerade, test image only) the land VM to the internet: bia-land
 # does not take a flight until deb.debian.org is reachable.
-# Files live in dist/le-$ARCH/. Env: ARCH (default arm64), MEM (4G), CPUS (4)
+# BACK=1: backconnect instead: the flyer waits (carry_fly_wait), the installer is given its land
+# line and the installed disk calls the flyer. NEW=1: the installer makes a new bia (key from
+# ./fmm.json, name Nova) on user-net with DHCP; no fly VM.
+# Files live in dist/le-$ARCH/. Env: ARCH (default arm64), MEM (4G), CPUS (4), BACK
 set -euo pipefail
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 cd "$(dirname "$SELF")/../.."
@@ -29,7 +32,7 @@ esac
 mkdir -p "$LE"
 
 image_tool() {
-  docker run --rm -i --privileged --platform "$PLATFORM" -e ARCH="$ARCH" \
+  docker run --rm -i --privileged --platform "$PLATFORM" -e ARCH="$ARCH" -e BACK="${BACK:-}" -e NEW="${NEW:-}" \
     -v "$LE":/ut:rw -v "$ROOT":/work:ro "bia-build:$ARCH" python3 /work/tests/e2e/land-e2e-img.py "$@"
 }
 
@@ -56,5 +59,5 @@ case ${1:-} in
   run) do_run ;;
   check) image_tool check "$(token)" ;;
   all) do_images; do_run; image_tool check "$(token)"; echo "======== land e2e passed" ;;
-  *) sed -n '2,17p' "$SELF" >&2; exit 2 ;;
+  *) sed -n '2,21p' "$SELF" >&2; exit 2 ;;
 esac

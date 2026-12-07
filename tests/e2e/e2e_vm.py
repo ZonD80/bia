@@ -125,8 +125,9 @@ class VM:
             time.sleep(0.5)
         die(f"[{self.name}] {what}: timeout after {timeout}s waiting for {pat!r}", self)
 
-    def send(self, line):
-        print(f"{stamp()} [{self.name}] >> {line!r}", flush=True)
+    def send(self, line, secret=False):
+        shown = f"({len(line)} characters, hidden)" if secret else repr(line)
+        print(f"{stamp()} [{self.name}] >> {shown}", flush=True)
         self.s.sendall((line + "\r").encode())
 
     def mon(self, c):

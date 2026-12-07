@@ -543,6 +543,25 @@ fn takeover(a: Args) -> Result<()> {
         ),
         Some(v) => bail!("land must be true or {{\"secret\": \"…\"}}, not {v}"),
     };
+    // backconnect: this server calls the bia that waits with carry_fly_wait (host[:port])
+    let land_from = match &cfg.land {
+        Some(Value::Object(o)) => o
+            .get("from")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|f| !f.is_empty())
+            .map(str::to_string),
+        _ => None,
+    };
+    if land_from
+        .as_deref()
+        .is_some_and(|f| f.contains(char::is_whitespace))
+    {
+        bail!("--land-from is the waiting bia's address (host or host:port), without spaces");
+    }
+    if land_from.is_some() && land.as_deref().is_none_or(|s| s.trim().is_empty()) {
+        bail!("--land-from needs --land-secret: the land secret of the bia that waits (its carry_fly_wait gave both)");
+    }
     let land = match land {
         Some(given) => {
             let given = if given.trim().is_empty() && ask.interactive() {
@@ -575,7 +594,9 @@ fn takeover(a: Args) -> Result<()> {
     };
     rows.push(Row(
         "mode".into(),
-        if land.is_some() {
+        if let Some(f) = &land_from {
+            format!("land (backconnect): bia calls the bia at {f}, which flies its agent here (no keys, no web app until then)")
+        } else if land.is_some() {
             "land: bia waits for one of your bias to fly its agent here (no keys, no web app until then)".into()
         } else {
             "new agent".into()
@@ -1074,7 +1095,10 @@ fn takeover(a: Args) -> Result<()> {
         say!("  {k:<19} {v}   [{s}]");
     }
     say!();
-    if land.is_some() {
+    if let Some(f) = &land_from {
+        say!("After the reboot everything on {disk} is replaced by bia, which calls the bia at {f} (TCP) until");
+        say!("that bia flies its agent here with the land secret.");
+    } else if land.is_some() {
         say!("After the reboot everything on {disk} is replaced by bia, which waits for one of your bias to fly");
         say!("its agent here over the internet (TCP 4791 must be reachable) with the land secret you get next.");
     } else {
@@ -1196,7 +1220,11 @@ fn takeover(a: Args) -> Result<()> {
         }
         fs::create_dir_all(seed.join("land"))?;
         stage::write_file(&seed.join("land/secret"), format!("{norm}\n").as_bytes())?;
-        land_code = Some(code);
+        if let Some(f) = &land_from {
+            stage::write_file(&seed.join("land/from"), format!("{f}\n").as_bytes())?;
+        } else {
+            land_code = Some(code);
+        }
     }
     for i in &ifaces {
         // FAT (the ESP) allows no ':' in names: 525400123456.conf
@@ -1381,7 +1409,9 @@ fn takeover(a: Args) -> Result<()> {
     } else {
         say!("\n== ready. At the next boot bia's rescue writes bia onto {disk} from memory (a few minutes), then bia starts.");
     }
-    if land_code.is_some() {
+    if let Some(f) = &land_from {
+        say!("   It then calls the bia at {f}, which flies its agent here.");
+    } else if land_code.is_some() {
         say!("   It then waits in land mode for a flight with the land secret.");
     } else {
         say!("   Then open https://<address>/ with root's certificate.");

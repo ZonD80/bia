@@ -33,6 +33,7 @@ ask() {
     [ -c "$t" ] || continue
     (
       trap - EXIT
+      [ "${ASK_HIDE:-}" = 1 ] && stty -echo <"$t" 2>/dev/null
       IFS= read -r line <"$t" || exit 0
       printf '%s\n' "$line" >"$dir/pending"
       mv -f "$dir/pending" "$dir/answer"
@@ -53,7 +54,19 @@ ask() {
   done <"$dir/pids"
   wait 2>/dev/null || true
   rm -rf "$dir"
-  say "> $REPLY"
+  if [ "${ASK_HIDE:-}" = 1 ]; then
+    for t in "${TERMS[@]}"; do
+      [ -c "$t" ] && stty echo <"$t" 2>/dev/null
+    done
+    say "> (hidden, ${#REPLY} characters)"
+  else
+    say "> $REPLY"
+  fi
+}
+
+# ask without showing the answer (passwords, keys)
+ask_hidden() {
+  ASK_HIDE=1 ask "$1"
 }
 
 ask_yn() {
@@ -131,8 +144,14 @@ carry_bin() {
 }
 
 write_net() {
-  local root=$1 dhcpcd
+  local root=$1 dhcpcd wpa=""
   mkdir -p "$root/etc/network"
+  if [ -n "${WIFI_SSID:-}" ] && [ "$root" != / ]; then
+    write_wifi "$root"
+  fi
+  if [ -s "$root/etc/wpa_supplicant/wpa_supplicant-$IFACE.conf" ]; then
+    wpa="    wpa-conf /etc/wpa_supplicant/wpa_supplicant-$IFACE.conf"
+  fi
   dhcpcd=$(command -v dhcpcd || true)
   if [ "$DHCP" = 1 ]; then
     cat >"$root/etc/network/interfaces" <<EOF
@@ -141,6 +160,7 @@ iface lo inet loopback
 
 auto $IFACE
 iface $IFACE inet manual
+$wpa
     up ${dhcpcd:-dhcpcd} -4 -w --timeout 60 $IFACE
     down ${dhcpcd:-dhcpcd} -x $IFACE
 EOF
@@ -151,6 +171,7 @@ iface lo inet loopback
 
 auto $IFACE
 iface $IFACE inet static
+$wpa
     address $ADDR
     gateway $GW
 EOF
@@ -160,6 +181,102 @@ EOF
       printf 'nameserver %s\n' "$ns"
     done
   } >"$root/etc/resolv.conf"
+}
+
+# wpa_supplicant config for the chosen Wi-Fi: the name in hex and the PSK hashed, so no quoting
+# can break it and the password itself is not stored.
+write_wifi() {
+  local root=$1 conf hex psk
+  conf=$root/etc/wpa_supplicant/wpa_supplicant-$IFACE.conf
+  mkdir -p "$root/etc/wpa_supplicant"
+  hex=$(printf '%s' "$WIFI_SSID" | od -An -tx1 | tr -d ' \n')
+  (
+    umask 077
+    {
+      echo "ctrl_interface=/run/wpa_supplicant"
+      echo "update_config=1"
+      echo "network={"
+      echo "    ssid=$hex"
+      echo "    scan_ssid=1"
+      if [ -n "$WIFI_PSK" ]; then
+        echo "    psk=$WIFI_PSK"
+      else
+        echo "    key_mgmt=NONE"
+      fi
+      echo "}"
+    } >"$conf"
+  )
+}
+
+wifi_scan() {
+  local i
+  ip link set "$IFACE" up 2>/dev/null || true
+  for i in 1 2 3; do
+    iw dev "$IFACE" scan 2>/dev/null | sed -n 's/^[[:space:]]*SSID: //p' | grep -v '^$' | sort -u >/run/bia-land-ssids || true
+    [ -s /run/bia-land-ssids ] && return 0
+    sleep 2
+  done
+  return 1
+}
+
+pick_wifi() {
+  local -a ssids=()
+  local n line pass
+  WIFI_SSID=
+  WIFI_PSK=
+  say "$IFACE is Wi-Fi. Looking for networks."
+  if wifi_scan; then
+    n=0
+    while IFS= read -r line; do
+      n=$((n + 1))
+      ssids+=("$line")
+      say "  $n  $line"
+    done </run/bia-land-ssids
+  else
+    say "No networks found (no firmware for this Wi-Fi chip, or nothing in range). A hidden network can still be typed."
+  fi
+  while [ -z "$WIFI_SSID" ]; do
+    ask "Wi-Fi network (number or name)"
+    if printf '%s' "$REPLY" | grep -Eq '^[0-9]+$' && [ "$REPLY" -ge 1 ] && [ "$REPLY" -le "${#ssids[@]}" ]; then
+      WIFI_SSID=${ssids[$((REPLY - 1))]}
+    else
+      WIFI_SSID=$REPLY
+    fi
+  done
+  while true; do
+    ask_hidden "Password for $WIFI_SSID (Enter: open network)"
+    pass=$REPLY
+    if [ -z "$pass" ]; then
+      break
+    fi
+    if [ "${#pass}" -ge 8 ] && [ "${#pass}" -le 63 ]; then
+      WIFI_PSK=$(wpa_passphrase "$WIFI_SSID" "$pass" | sed -n 's/^[[:space:]]*psk=\([0-9a-f]\{64\}\)$/\1/p')
+      [ -n "$WIFI_PSK" ] && break
+    fi
+    say "A Wi-Fi password has 8 to 63 characters."
+  done
+  say "Wi-Fi $WIFI_SSID on $IFACE."
+}
+
+# Bring the chosen network up on the running installer (Wi-Fi joins here too): the new-bia
+# mode checks the model key, and a Wi-Fi mistake shows now rather than after the install.
+live_net() {
+  local i
+  mkdir -p /run/bia-land-live
+  if [ -n "${WIFI_SSID:-}" ]; then
+    write_wifi /
+  fi
+  write_net /
+  ifdown "$IFACE" >/dev/null 2>&1 || true
+  say "Connecting $IFACE"
+  timeout 90 ifup "$IFACE" >/dev/null 2>&1 || true
+  i=0
+  until online; do
+    i=$((i + 1))
+    [ "$i" -lt 12 ] || return 1
+    sleep 5
+  done
+  return 0
 }
 
 pick_network() {
@@ -176,7 +293,14 @@ pick_network() {
     IFACE=${ifaces[0]}
     say "Network interface $IFACE"
   else
-    say "Network interfaces: ${ifaces[*]}"
+    say "Network interfaces:"
+    for name in "${ifaces[@]}"; do
+      if [ -e "/sys/class/net/$name/wireless" ]; then
+        say "  $name  (Wi-Fi)"
+      else
+        say "  $name  (cable)"
+      fi
+    done
     while true; do
       ask "Which interface?"
       for name in "${ifaces[@]}"; do
@@ -187,6 +311,11 @@ pick_network() {
       done
       say "Type one of: ${ifaces[*]}"
     done
+  fi
+  WIFI_SSID=
+  WIFI_PSK=
+  if [ -e "/sys/class/net/$IFACE/wireless" ]; then
+    pick_wifi
   fi
   if ask_yn "Use DHCP?"; then
     DHCP=1
@@ -226,6 +355,121 @@ pick_network() {
     done
     say "Static $ADDR via $GW on $IFACE, DNS $DNS"
   fi
+}
+
+# What this computer becomes. 1 direct land (default): another bia on this network flies its
+# agent here, with a code on both screens. 2 backconnect land: the other bia cannot reach this
+# computer (it runs on a server, this one sits behind a router); it gave a land line (its address
+# and a land secret, from carry_fly_wait) and this computer calls it. 3 a new bia: its own agent,
+# with the cloud model key, language and name asked here.
+pick_mode() {
+  say "What should this computer become?"
+  say "  1  land, direct: a bia on this network flies its agent here (both screens show a code)"
+  say "  2  land, backconnect: a bia elsewhere (a server) gave you a land line; this computer calls it"
+  say "  3  a new bia with its own agent (asks for the cloud model key, language and name)"
+  while true; do
+    ask "Choice [1]"
+    case $REPLY in
+      ''|1) MODE=direct; say "Direct landing."; return 0 ;;
+      2) MODE=back; say "Backconnect landing."; return 0 ;;
+      3) MODE=new; say "A new bia."; return 0 ;;
+    esac
+    say "Type 1, 2 or 3."
+  done
+}
+
+pick_land_line() {
+  local from secret
+  LAND_FROM=
+  LAND_SECRET=
+  while true; do
+    ask "Land line (the bia's address, a space, then its land secret)"
+    from=${REPLY%%[[:space:]]*}
+    secret=$(printf '%s' "${REPLY#"$from"}" | tr -cd 'A-Za-z0-9' | tr '[:lower:]' '[:upper:]')
+    if [ -n "$from" ] && [ "${#secret}" -ge 26 ]; then
+      LAND_FROM=$from
+      LAND_SECRET=$secret
+      say "This computer will call the bia at $LAND_FROM once it is installed."
+      return 0
+    fi
+    say "Type the address, a space, then the land secret (28 letters and digits), as that bia gave them."
+  done
+}
+
+system_bin() {
+  echo "${carry_dir:-/home/bia/MCPs}/system/bin/$(basename "$(dirname "$(carry_bin)")")/bia-mcp-system"
+}
+
+# A new bia: the cloud model (key checked with the provider when the internet is up), then
+# language, name and gender (each may be left for bia to ask later).
+pick_agent() {
+  local bin out rc provider model code
+  bin=$(system_bin)
+  [ -x "$bin" ] || { say "Missing $bin"; exit 1; }
+  NEW_FILES=/run/bia-land-new/files
+  rm -rf /run/bia-land-new
+  mkdir -p "$NEW_FILES/state"
+  chmod 700 /run/bia-land-new
+  if live_net; then
+    NET_OK=1
+    say "Internet reachable."
+  else
+    NET_OK=0
+    say "No internet on $IFACE yet: the key cannot be checked now. bia needs the internet to think."
+  fi
+  say "bia thinks with a cloud model. Supported: OpenRouter, OpenAI, Anthropic (Claude), Google Gemini, xAI (Grok), DeepSeek, Qwen."
+  say "(A ChatGPT plan without a key: start with any key, then ask bia to switch to your ChatGPT plan.)"
+  while true; do
+    ask_hidden "API key of the cloud model"
+    [ -n "$REPLY" ] || { say "bia needs a key."; continue; }
+    NEW_KEY=$REPLY
+    provider=
+    ask "Provider (Enter: tell from the key)"
+    provider=$REPLY
+    ask "Model (Enter: the provider's default)"
+    model=$REPLY
+    rm -f "$NEW_FILES/state/fmm.json"*
+    set +e
+    if [ "$NET_OK" = 1 ]; then
+      out=$(BIA_FILES=$NEW_FILES BIA_FMM_KEY=$NEW_KEY BIA_FMM_PROVIDER=$provider BIA_FMM_MODEL=$model "$bin" --configure-fmm --check 2>&1)
+    else
+      out=$(BIA_FILES=$NEW_FILES BIA_FMM_KEY=$NEW_KEY BIA_FMM_PROVIDER=$provider BIA_FMM_MODEL=$model "$bin" --configure-fmm 2>&1)
+    fi
+    rc=$?
+    set -e
+    case $rc in
+      0) say "Model: $out (key accepted)"; break ;;
+      3) say "Model: $out"
+         ask_yn "Keep this key without the check?" && break ;;
+      *) say "$out" ;;
+    esac
+  done
+  NEW_KEY=
+  NEW_LANG=
+  while true; do
+    ask "bia's language, as a code (en, es, ru, de, ...) [en]"
+    code=$(printf '%s' "${REPLY:-en}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+    if python3 -c 'import json,sys; sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1]))["languages"] else 1)' \
+      /home/bia/MCPs/lang/catalog.json "$code" 2>/dev/null; then
+      NEW_LANG=$code
+      break
+    fi
+    [ -f /home/bia/MCPs/lang/catalog.json ] || { NEW_LANG=$code; break; }
+    say "Unknown language code $code."
+  done
+  ask "bia's name (Enter: bia asks you later)"
+  NEW_NAME=$REPLY
+  NEW_GENDER=
+  while true; do
+    ask "bia's gender: female, male or neutral (Enter: bia asks you later)"
+    case $(printf '%s' "$REPLY" | tr '[:upper:]' '[:lower:]') in
+      '') break ;;
+      f|female) NEW_GENDER=female; break ;;
+      m|male) NEW_GENDER=male; break ;;
+      n|neutral) NEW_GENDER=neutral; break ;;
+    esac
+    say "Type female, male or neutral, or press Enter."
+  done
 }
 
 pick_disk() {
@@ -302,7 +546,11 @@ install_disk() {
     say "$disk is too small for this system."
     exit 1
   fi
-  say "Erasing $disk and installing bia land."
+  if [ "$MODE" = new ]; then
+    say "Erasing $disk and installing bia."
+  else
+    say "Erasing $disk and installing bia land."
+  fi
   release_disk "$disk"
   sfdisk --wipe always --label gpt "$disk" <<EOF
 ,+256M,uefi,*
@@ -339,13 +587,26 @@ EOF
     /run/bia-land-root/home/bia/files/state
   chmod 1777 /run/bia-land-root/tmp
   write_net /run/bia-land-root
-  printf 'bia-land\n' >/run/bia-land-root/etc/hostname
+  local host=bia-land
+  [ "$MODE" = new ] && host=bia
+  printf '%s\n' "$host" >/run/bia-land-root/etc/hostname
   cat >/run/bia-land-root/etc/hosts <<EOF
 127.0.0.1 localhost
-127.0.1.1 bia-land
+127.0.1.1 $host
 ::1 localhost ip6-localhost ip6-loopback
 EOF
-  printf 'wait\n' >/run/bia-land-root/etc/bia-land-mode
+  if [ "$MODE" = new ]; then
+    rm -f /run/bia-land-root/etc/bia-land-mode
+    install_agent
+  else
+    printf 'wait\n' >/run/bia-land-root/etc/bia-land-mode
+  fi
+  rm -f /run/bia-land-root/etc/bia/land.secret /run/bia-land-root/etc/bia/land.from
+  if [ -n "${LAND_SECRET:-}" ]; then
+    mkdir -p /run/bia-land-root/etc/bia
+    (umask 077; printf '%s\n' "$LAND_SECRET" >/run/bia-land-root/etc/bia/land.secret
+     printf '%s\n' "$LAND_FROM" >/run/bia-land-root/etc/bia/land.from)
+  fi
   rm -f /run/bia-land-root/home/bia/files/state/boot_notice
   local swap_line="" free_b
   free_b=$(df -B1 -P /run/bia-land-root | awk 'NR==2 {print $4}')
@@ -398,8 +659,33 @@ EOF
   else
     say "Installed on $disk. $ADDR via $GW, DNS $DNS, interface $IFACE."
   fi
-  say "Eject this ISO, then the disk boots and waits for another bia to fly here."
+  if [ "$MODE" = new ]; then
+    say "Eject this ISO, then the disk boots bia. Talk to it on this screen, or open https://<this computer's address>/"
+    say "in a browser on the same network and type the root setup code bia shows on this screen."
+  elif [ -n "${LAND_FROM:-}" ]; then
+    say "Eject this ISO, then the disk boots and calls the bia at $LAND_FROM, which flies here."
+  else
+    say "Eject this ISO, then the disk boots and waits for another bia to fly here."
+  fi
   reboot_prompt
+}
+
+# A new bia: its cloud model into its state (bia keeps it), language, name and gender on the
+# ESP (EFI/bia/self.json, read at its first start, as from a stick or a takeover).
+install_agent() {
+  local st=/run/bia-land-root/home/bia/files/state owner
+  mkdir -p "$st"
+  install -m 600 "$NEW_FILES/state/fmm.json" "$st/fmm.json"
+  owner=$(stat -c %u:%g /run/bia-land-root/home/bia 2>/dev/null || echo 1000:1000)
+  chown "$owner" "$st" "$st/fmm.json" /run/bia-land-root/home/bia/files 2>/dev/null || true
+  rm -rf /run/bia-land-new
+  mkdir -p /run/bia-land-efi/EFI/bia
+  python3 - "$NEW_LANG" "$NEW_NAME" "$NEW_GENDER" >/run/bia-land-efi/EFI/bia/self.json <<'PY'
+import json, sys
+lang, name, gender = sys.argv[1:4]
+print(json.dumps({k: v for k, v in (("lang", lang), ("name", name.strip()), ("gender", gender)) if v}))
+PY
+  say "bia's model, language and name are in place."
 }
 
 # The last prompt. The user ejects the ISO before pressing enter, and every program lives on
@@ -485,7 +771,10 @@ wait_land() {
   say "Internet reachable."
   bin=$(carry_bin)
   [ -x "$bin" ] || { say "Missing $bin"; exit 1; }
-  if [ -s /etc/bia/land.secret ]; then
+  if [ -s /etc/bia/land.secret ] && [ -s /etc/bia/land.from ]; then
+    say "Calling the bia at $(head -1 /etc/bia/land.from) with the land secret; it flies here when it answers."
+    say "Nothing to type here. It keeps calling until then."
+  elif [ -s /etc/bia/land.secret ]; then
     say "Waiting for another bia to fly here over the internet (TCP 4791) with this machine's land secret."
     say "Tell that bia: fly to this machine's address with the land secret. No code is shown here."
   else
@@ -515,8 +804,13 @@ fi
 say "bia land ($phase)"
 case $phase in
   setup)
-    say "This installs a bia server with no model. Another machine can fly onto it."
+    say "This installs bia onto a disk of this computer."
+    pick_mode
     pick_network
+    case $MODE in
+      back) pick_land_line ;;
+      new) pick_agent ;;
+    esac
     pick_disk
     install_disk "$DISK"
     ;;

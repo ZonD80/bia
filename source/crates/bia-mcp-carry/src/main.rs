@@ -249,7 +249,7 @@ fn main() {
         )
         .tool(
             "fly",
-            "Send this computer's backup to a waiting computer: host=its ip or name (a server on the internet in land mode also needs secret). host is an ip from carry_discover or any address you know. If you omit host and exactly one computer is waiting, send to that one. If several are waiting, do not send. Both screens show a 6-digit code. Call carry_confirm only after the user says they match. A server taken over in land mode (by root, or by you: carry_new_land_secret) waits somewhere on the internet with a land secret instead: pass its address as host and the land secret as secret, with timeout_secs up to 1800 while it is still installing; then no code is shown, both sides prove the secret and the backup travels encrypted. Refuses before folding while earlier backups lie in /home/bia/files (they would travel too): ask the owner whether to delete them, or pass include_backups=true. This computer keeps running. The other one reboots.",
+            "Send this computer's backup to a waiting computer: host=its ip or name (a server on the internet in land mode also needs secret). host is an ip from carry_discover or any address you know. If you omit host and exactly one computer is waiting, send to that one. If several are waiting, do not send. Both screens show a 6-digit code. Call carry_confirm only after the user says they match. A server taken over in land mode (by root, or by you: carry_new_land_secret) waits somewhere on the internet with a land secret instead: pass its address as host and the land secret as secret, with timeout_secs up to 1800 while it is still installing; then no code is shown, both sides prove the secret and the backup travels encrypted. Refuses before folding while earlier backups lie in /home/bia/files (they would travel too): ask the owner whether to delete them, or pass include_backups=true. A computer this one cannot reach (at home, behind a router): use carry_fly_wait instead. This computer keeps running. The other one reboots.",
             json!({"type": "object", "properties": {
                 "host": {"type": "string", "description": "ip or name of the waiting computer. Omit to look for one on this network."},
                 "port": {"type": "integer", "description": "optional. Default 4791."},
@@ -266,6 +266,19 @@ fn main() {
                 "host": {"type": "string", "description": "the server's address or name: save the secret for it"}
             }}),
             |_, a| fly::new_secret_for(arg_str_opt(&a, "host")),
+        )
+        .tool(
+            "fly_wait",
+            "Fly this agent to a computer that cannot be reached from here (home, behind a router): it calls in with a land line. Makes a land secret, waits on TCP 4791 (for 72 h, also across reboots and updates) and returns the land line and the steps for root: boot the bia land ISO from a USB stick there and type the land line, or run takeover.sh --land --land-from on an Ubuntu/Debian computer. That computer then calls in; this one folds and sends itself and keeps running; a system notice on channel carry says how it went. Ask root first: that computer's disk is erased. Called again it returns the same line; cancel=true stops and deletes the secret.",
+            json!({"type": "object", "properties": {
+                "address": {"type": "string", "description": "the public address or name of THIS machine that the other computer dials (host or host:port). Omit to use this machine's public IPv4; pass it when this machine is behind NAT."},
+                "port": {"type": "integer", "description": "TCP port to wait on. Default 4791."},
+                "hours": {"type": "integer", "description": "how long to wait. Default 72, at most 720."},
+                "include_backups": {"type": "boolean", "description": "true also sends earlier backups in /home/bia/files. Default false (refuses while any are there)."},
+                "renew": {"type": "boolean", "description": "true makes a new land secret even while a wait runs (the old one stops working)."},
+                "cancel": {"type": "boolean", "description": "true stops waiting and deletes the land secret."}
+            }}),
+            |_, a| fly::back::fly_wait(arg_str_opt(&a, "address"), arg_u32_opt(&a, "port").and_then(|n| u16::try_from(n).ok()).filter(|n| *n != 0), arg_u32_opt(&a, "hours"), arg_bool(&a, "include_backups", false), arg_bool(&a, "cancel", false), arg_bool(&a, "renew", false)),
         )
         .tool(
             "confirm",
@@ -338,5 +351,5 @@ fn main() {
             }}),
             |ctx, a| migrate::to_flash(ctx, Some(arg_str(&a, "disk")?)),
         )
-        .run();
+        .run_with(fly::back::resume);
 }

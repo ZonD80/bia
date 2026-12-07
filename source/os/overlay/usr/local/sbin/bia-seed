@@ -8,6 +8,8 @@
 #   net/        → /etc/bia/net                (bia-net: interfaces by MAC address)
 #   land/secret → /etc/bia/land.secret + /etc/bia-land-mode (takeover --land: wait for
 #                 another bia to fly here over the internet; bia-land, carry)
+#   land/from   → /etc/bia/land.from (takeover --land-from: this machine calls that bia,
+#                 which waits with carry_fly_wait, instead of waiting to be called)
 #
 # FMM keys (EFI/bia/fmm.json) and the language, name and gender (EFI/bia/self.json) stay where they are:
 # the agent seeds those itself, as on a flashed stick.
@@ -46,7 +48,13 @@ if [ -s "$SEED/land/secret" ]; then
   mkdir -p "$ETC"
   install -m 600 "$SEED/land/secret" "$ETC/land.secret"
   printf 'wait\n' > "${BIA_SEED_LANDMODE:-/etc/bia-land-mode}"
-  say "land mode: this machine waits for another bia to fly here with the land secret"
+  if [ -s "$SEED/land/from" ]; then
+    install -m 600 "$SEED/land/from" "$ETC/land.from"
+    say "land mode: this machine calls the bia at $(head -1 "$ETC/land.from") until it flies here"
+  else
+    rm -f "$ETC/land.from"
+    say "land mode: this machine waits for another bia to fly here with the land secret"
+  fi
 fi
 sync
 rm -rf "$SEED"

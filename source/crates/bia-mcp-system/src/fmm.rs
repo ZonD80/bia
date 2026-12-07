@@ -335,6 +335,113 @@ pub fn forget() -> String {
     "FMM configuration removed; local model only".into()
 }
 
+/// What a provider's API said about a key ([`check_key`]).
+#[derive(Debug, PartialEq)]
+pub enum KeyCheck {
+    Accepted,
+    Refused(String),
+    /// No answer (no internet yet, the provider down): unknown, not wrong.
+    Unreachable(String),
+}
+
+/// Ask the provider's API whether it accepts `key` (a models list or key info: no tokens spent).
+pub fn check_key(provider: &str, key: &str, base_url: &str) -> KeyCheck {
+    let key = key.trim();
+    let base = |dflt: &str| {
+        let b = base_url.trim().trim_end_matches('/');
+        if b.is_empty() {
+            dflt.to_string()
+        } else {
+            b.to_string()
+        }
+    };
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(20)))
+        .build()
+        .into();
+    let bearer = format!("Bearer {key}");
+    let res = match provider {
+        "anthropic" => agent
+            .get(format!("{}/models", base("https://api.anthropic.com/v1")))
+            .header("x-api-key", key)
+            .header("anthropic-version", "2023-06-01")
+            .call(),
+        "gemini" => agent
+            .get(format!(
+                "{}/models",
+                base("https://generativelanguage.googleapis.com/v1beta")
+            ))
+            .header("x-goog-api-key", key)
+            .call(),
+        p => {
+            let url = match p {
+                "openrouter" => format!("{}/key", base("https://openrouter.ai/api/v1")),
+                "xai" => format!("{}/models", base("https://api.x.ai/v1")),
+                "deepseek" => format!("{}/models", base("https://api.deepseek.com/v1")),
+                "qwen" => format!(
+                    "{}/models",
+                    base("https://dashscope-intl.aliyuncs.com/compatible-mode/v1")
+                ),
+                _ => format!("{}/models", base("https://api.openai.com/v1")),
+            };
+            agent.get(url).header("Authorization", &bearer).call()
+        }
+    };
+    match res {
+        Ok(_) => KeyCheck::Accepted,
+        Err(ureq::Error::StatusCode(c)) if c == 401 || c == 403 || c == 400 => {
+            KeyCheck::Refused(format!("{provider} refused this key (HTTP {c})"))
+        }
+        Err(ureq::Error::StatusCode(c)) => {
+            KeyCheck::Unreachable(format!("{provider} answered HTTP {c}"))
+        }
+        Err(e) => KeyCheck::Unreachable(format!("{provider} did not answer: {e}")),
+    }
+}
+
+/// `bia-mcp-system --configure-fmm [--check]`: the land ISO's new-bia install writes the cloud
+/// model into the new disk ($BIA_FILES/state/fmm.json). Key, provider and model come in
+/// BIA_FMM_KEY, BIA_FMM_PROVIDER and BIA_FMM_MODEL (not the command line, which ps shows).
+/// Exit 0 written, 1 wrong input or refused key (nothing written), 3 written but the provider
+/// could not be asked (--check).
+pub fn cli(check: bool) -> i32 {
+    let env = |k: &str| std::env::var(k).unwrap_or_default();
+    let key = env("BIA_FMM_KEY");
+    if let Err(e) = configure(
+        &env("BIA_FMM_PROVIDER"),
+        &key,
+        &env("BIA_FMM_MODEL"),
+        None,
+        None,
+    ) {
+        println!("{e:#}");
+        return 1;
+    }
+    let c = load().unwrap_or_default();
+    let (provider, model) = (
+        c["provider"].as_str().unwrap_or("").to_string(),
+        c["model"].as_str().unwrap_or("").to_string(),
+    );
+    if check {
+        match check_key(&provider, &key, c["base_url"].as_str().unwrap_or("")) {
+            KeyCheck::Accepted => {}
+            KeyCheck::Refused(e) => {
+                let f = state_file();
+                let _ = fs::remove_file(f.with_extension("json.bak"));
+                let _ = fs::remove_file(f);
+                println!("{e}");
+                return 1;
+            }
+            KeyCheck::Unreachable(e) => {
+                println!("{provider} {model} (not checked: {e})");
+                return 3;
+            }
+        }
+    }
+    println!("{provider} {model}");
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

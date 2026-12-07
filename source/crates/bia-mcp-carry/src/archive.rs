@@ -418,6 +418,8 @@ fn unfold_inner(ctx: &Ctx, src: &Path, mode: Mode, stash: Option<&Path>) -> Resu
     if mode == Mode::Land {
         // The flown-in archive sits on the disk (/var/tmp), not in RAM.
         let _ = fs::remove_file(src);
+        // the flyer's own wait for this landing came along in its fold
+        crate::fly::back::forget_on_landing();
     }
     if mode == Mode::Update {
         // The agent is restored: drop the fold and the stash now (a delete after the

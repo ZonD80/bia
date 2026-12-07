@@ -1200,11 +1200,35 @@ name>, secret=…)`; TCP 4791 must be reachable (`timeout_secs` lets the flyer w
 for a server that is still installing). A successful landing removes the secret and
 the land mode, as on a LAN.
 
+Backconnect (`carry_fly_wait`, `back.rs`): when the flyer cannot reach the landing machine
+(a bia on a server moving to a computer at home), the TCP direction turns round. The flyer
+makes a land secret, keeps the wait in `files/state/land-back.json` (resumed when the carry
+MCP starts again, so it outlives reboots and updates; 72 h by default) and listens on TCP 4791;
+it returns a land line `address[:port] secret` and the steps for root. The landing machine
+gets the line from the land ISO (it asks: 1 direct, 2 backconnect, then the line) or from
+`takeover.sh --land --land-from <address> --land-secret <S>` (seed `land/from`), keeps it in
+`/etc/bia/land.from` beside `land.secret`, and `bia-mcp-carry --land` then dials the flyer
+(retrying, up to a minute apart) instead of listening. The flight is `BIA2` as above; the
+flyer folds only after the proof and sends empty frames meanwhile to keep the connection
+alive. Results reach the flyer's model as system notices on channel `carry`. The landing
+deletes its secret and line and the flyer's wait that came along in the fold.
+`BACK=1 tests/e2e/land-e2e.sh` runs it between two VMs; `NEW=1` installs a new bia from the ISO.
+
 ## Land mode and the ISO
 
-`make iso` builds a UEFI ISO with no model. Booted, `bia-land` asks for a
-network, installs onto a disk and reboots; the installed disk then waits in
-land mode (`/etc/bia-land-mode` disables `bia.service`). Another bia machine
+`make iso` builds a UEFI ISO with no model. Booted, `bia-land` first asks what the
+computer becomes: 1 a direct land (default, below), 2 a backconnect land (it asks for the
+land line of a bia that waits with `carry_fly_wait`, see above) or 3 a new bia: the cloud
+model key (provider detected and the key checked with the provider by
+`bia-mcp-system --configure-fmm --check`, which writes `files/state/fmm.json`; key and
+Wi-Fi password are read without echo), language, name and gender (`EFI/bia/self.json`), and
+no land mode, so `bia.service` starts at the first boot and shows the root setup code. Then
+the network: a Wi-Fi interface (`/sys/class/net/*/wireless`; firmware from Debian
+non-free-firmware is in the rootfs) gets a scan, a network and a password, kept as
+`/etc/wpa_supplicant/wpa_supplicant-<if>.conf` (name in hex, PSK hashed) and a `wpa-conf`
+line in its ifupdown stanza; the new-bia mode joins it on the installer already. It
+installs onto a disk and reboots; a land disk then waits in land mode
+(`/etc/bia-land-mode` disables `bia.service`). Another bia machine
 uses `carry_fly` to find it on the LAN, both sides confirm a short code from an
 X25519 handshake, and the agent's folded archive is sent over and unfolded.
 The installed disk does not announce itself until deb.debian.org is reachable:
