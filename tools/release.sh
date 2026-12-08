@@ -628,6 +628,12 @@ if [[ $BUILD_ONLY -eq 1 ]]; then
   ls -l "${UPLOAD[@]}"
   exit 0
 fi
+# Deleting a tag (release-ci.sh --retag) turns its release into a draft, and the tags/<tag>
+# API below cannot see drafts: publish it again, still not latest.
+if [[ $EXISTS -eq 1 && $(gh release view "$TAG" -R "$REPO" --json isDraft -q .isDraft) == true ]]; then
+  echo "== release $TAG is a draft (tag was moved): publishing it on ${SHA:0:12}"
+  gh release edit "$TAG" -R "$REPO" --draft=false --latest=false --target "$SHA" >/dev/null
+fi
 if [[ $EXISTS -eq 0 ]]; then
   echo "== creating release $TAG on ${SHA:0:12}"
   # Not latest yet: releases/latest/download/<name> must not point here while assets are missing.
