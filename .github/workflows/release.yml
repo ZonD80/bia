@@ -94,7 +94,9 @@ jobs:
   # bia-bridge for macOS, which every image serves next to the Linux and Windows ones
   mcps-macos:
     if: ${{ !inputs.only || contains(inputs.only, 'os') || contains(inputs.only, 'land') || contains(inputs.only, 'mcps') }}
-    runs-on: macos-15
+    # only the universal bia-bridge (both Rust targets): an Intel runner builds it as well, and
+    # arm64 macOS runners were not acquired for hours (2.0.8, 2.7.0: cancelled after 15 min)
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
