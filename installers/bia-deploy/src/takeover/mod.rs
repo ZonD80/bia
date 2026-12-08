@@ -66,10 +66,11 @@ impl Ask {
         let tty = if interactive {
             // BIA_DEPLOY_TTY: bia's rescue names its console here instead of making it a
             // controlling terminal (a session leader's exit would hang the console up)
-            fs::OpenOptions::new()
-                .read(true)
-                .custom_flags(libc::O_NOCTTY)
-                .open(std::env::var("BIA_DEPLOY_TTY").unwrap_or_else(|_| "/dev/tty".into()))
+            let mut o = fs::OpenOptions::new();
+            o.read(true);
+            #[cfg(unix)]
+            o.custom_flags(libc::O_NOCTTY);
+            o.open(std::env::var("BIA_DEPLOY_TTY").unwrap_or_else(|_| "/dev/tty".into()))
                 .ok()
                 .map(BufReader::new)
         } else {

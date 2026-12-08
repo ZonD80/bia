@@ -389,7 +389,12 @@ fn join_wifi(ask: &mut Ask, name: &str) -> Result<(String, String)> {
     let log = format!("/run/bia-wpa-{name}.log");
     let stop = || {
         if let Ok(p) = read(&pid).parse::<i32>() {
-            unsafe { libc::kill(p, libc::SIGTERM) };
+            #[cfg(unix)]
+            unsafe {
+                libc::kill(p, libc::SIGTERM)
+            };
+            #[cfg(not(unix))]
+            let _ = p;
             std::thread::sleep(Duration::from_millis(500));
         }
         let _ = fs::remove_file(&pid);
