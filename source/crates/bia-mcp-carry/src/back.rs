@@ -257,8 +257,8 @@ fn steps(w: &Wait) -> String {
     format!(
         "Land line (tell root exactly): {line}\n\
          Tell root, in their language, how to make the other computer (at home or anywhere with internet; everything on its disk is erased) take this agent:\n\
-         A. Any PC (UEFI, network cable): download https://github.com/zond80/bia/releases/latest/download/bia-land-x86_64.iso.xz (bia-land-arm64.iso.xz on ARM), write it to a USB stick with balenaEtcher (it takes the .xz as is), boot the PC from the stick, answer the network and disk questions, and at \"Landing\" choose 2 (backconnect) and at \"Land line\" type: {line}\n\
-         It installs, asks to remove the stick and reboots, then connects here by itself.\n\
+         A. Any PC (network cable or Wi-Fi): download https://github.com/zond80/bia/releases/latest/download/bia-land-x86_64.iso.xz (bia-land-arm64.iso.xz on ARM), write it to a USB stick with balenaEtcher (it takes the .xz as is) and boot the PC from the stick. At \"What should this computer become?\" type 2 (land, backconnect), answer the network questions, at \"Land line\" type: {line}\n\
+         then type the disk to install onto. When it says so, remove the stick and press Enter: the PC restarts and calls here by itself.\n\
          B. A computer that runs Ubuntu or Debian: in its terminal run\n\
          curl -fsSL https://github.com/zond80/bia/releases/latest/download/takeover.sh | sudo bash -s -- --land --land-from {target} --land-secret {secret} --wipe <disk> --reboot\n\
          (<disk> is the disk under / in lsblk, e.g. /dev/sda or /dev/nvme0n1; the script checks first and asks before it changes anything).\n\

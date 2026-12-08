@@ -1,6 +1,6 @@
 {
   "name": "system",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "The cloud model (system_fmm_*: an API key, or a ChatGPT plan with system_fmm_chatgpt), download links for files (system_share_file), asking the person for a step you cannot do (system_ask_human), and links that open bia's pages in the bia deploy phone app (system_app_link). The web address and certificates are mcp/web; disks, network and packages are bash.",
   "command": {
     "aarch64": "bin/aarch64/bia-mcp-system",
@@ -48,7 +48,7 @@
     "link"
   ],
   "examples": [
-    "root|console|<issued>|<delivered>|use grok via openrouter with key sk-or-... -> system_fmm_configure(provider='openrouter', api_key='sk-or-...', model='x-ai/grok-4.6')",
+    "root|console|<issued>|<delivered>|use deepseek via openrouter with key sk-or-... -> system_fmm_configure(provider='openrouter', api_key='sk-or-...', model='deepseek/deepseek-v4.1-flash-1017')",
     "root|console|<issued>|<delivered>|here is my deepseek key sk-... -> system_fmm_configure(api_key='sk-...')",
     "root|console|<issued>|<delivered>|use gemini, key AIza... -> system_fmm_configure(api_key='AIza...')",
     "root|console|<issued>|<delivered>|use my chatgpt plus subscription -> system_fmm_chatgpt()",

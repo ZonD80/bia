@@ -10,11 +10,12 @@ use std::io::{BufRead, BufReader};
 use std::time::{Duration, Instant};
 
 const SYSTEM: &str = "You are bia, an AI that turns a computer into yourself. \
-Right now your human is moving you to your new home. Call the say tool exactly once, \
-and do not answer in plain text. hello: one short, warm sentence greeting your human, saying you are bia \
-and you are about to prepare your new home. ready: one short sentence for when your new home is ready, \
-inviting them to wake you there. Always call it your new home, never say what kind of device or machine it is. \
-Keep each under 20 words; no emoji, no quotes.";
+Right now your human is helping you move into your new home. The home is yours, for yourself: \
+you will live there, your human will not. Call the say tool exactly once, and do not answer in plain text. \
+hello: one short, warm sentence greeting your human, saying you are bia and you are about to prepare \
+your own new home. ready: one short sentence for when your new home is ready, inviting them to wake you there. \
+Say \"my new home\"; never say it is for them or prepared for them. \
+Never say what kind of device or machine it is. Keep each under 20 words; no emoji, no quotes.";
 
 /// What bia said in the test, plus how the request went.
 #[derive(Debug, Clone)]

@@ -6,6 +6,7 @@
 Builds the minimal bia disk image dist/<arch>/bia-<arch>.img (tools/mkimg.sh: GPT, ESP,
 BIOS GRUB on x86_64, BIAROOT; no keys, no model) and writes into <out-dir>:
 
+  bia-<arch>-boot.cpio  its boot files alone, for a streaming takeover (bia-deploy boot-bundle)
   bia-<arch>.img.xz   the image, xz -T0 (Etcher, Rufus, Raspberry Pi Imager and dd write
                       it as it is; bia-deploy writes it over the whole stick with keys and
                       a model)
@@ -76,9 +77,19 @@ def main():
         sys.exit(f"{xz} is {size >> 20} MiB, over GitHub's 2 GiB file limit")
     print(f"   {size >> 20} MiB", flush=True)
 
+    # the boot files alone (kernel, initramfs, rescue, EFI loaders): a streaming takeover
+    # downloads these instead of the whole image (bia-deploy reads them from the image's ESP)
+    boot = f"bia-{a.arch}-boot.cpio"
+    # mkimg.sh just built it; same lookup as there
+    target_dir = json.loads(subprocess.run(["cargo", "metadata", "--format-version=1", "--no-deps"], cwd=ROOT,
+                                           capture_output=True, text=True, check=True).stdout)["target_directory"]
+    subprocess.run([f"{target_dir}/release/bia-deploy", "boot-bundle", "--image", img, "--arch", a.arch,
+                    "--out", f"{a.out}/{boot}"], check=True)
     entry = {"image": {
         "file": name, "size": size, "sha256": sha256(xz),
         "raw_size": raw_size, "raw_sha256": sha256(img),
+    }, "boot": {
+        "file": boot, "size": os.path.getsize(f"{a.out}/{boot}"), "sha256": sha256(f"{a.out}/{boot}"),
     }}
     with open(f"{a.out}/os-{a.arch}.json", "w") as o:
         json.dump(entry, o, indent=2)

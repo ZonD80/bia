@@ -4,6 +4,9 @@
 //! (the gate links, the land secret) stay on the terminal that runs the takeover.
 
 /// Show `line` here (stderr) and on every other terminal and console.
+/// Inside bia's rescue its output already goes to every console: no mirrored copies.
+pub static NO_MIRROR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn all(line: &str) {
     eprintln!("{line}");
     mirror(line);
@@ -14,7 +17,7 @@ pub fn all(line: &str) {
 pub fn mirror(line: &str) {
     use std::io::Write;
     use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
-    if line.trim().is_empty() {
+    if line.trim().is_empty() || NO_MIRROR.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
     let text: String = line

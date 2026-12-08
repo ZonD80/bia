@@ -26,6 +26,8 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 anyhow.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+# cloud-init network-config on a NoCloud disc (rescue ISO, cidata.rs)
+serde_yaml = "0.9"
 clap = { version = "4", features = ["derive"] }
 fatfs = "0.3"
 walkdir = "2"

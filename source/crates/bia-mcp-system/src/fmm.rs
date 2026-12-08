@@ -108,7 +108,7 @@ fn probe_key(key: &str) -> Result<(&'static str, &'static str)> {
 fn default_model(provider: &str) -> &'static str {
     match provider {
         "anthropic" => "claude-opus-4-6",
-        "openrouter" => "x-ai/grok-4.6",
+        "openrouter" => "deepseek/deepseek-v4.1-flash-1017",
         "xai" => "grok-4.6",
         "deepseek" => "deepseek-chat",
         "qwen" => "qwen-max",

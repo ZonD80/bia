@@ -13,6 +13,7 @@
 mod blockio;
 pub mod chatgpt;
 mod check;
+pub mod cidata;
 mod disk;
 mod fmm;
 pub mod hf;

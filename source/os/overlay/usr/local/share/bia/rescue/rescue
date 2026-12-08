@@ -51,7 +51,7 @@ for c in $(cat /sys/class/tty/console/active 2>/dev/null); do
   [ -c "/dev/$c" ] && consoles+=("/dev/$c")
 done
 [ "${#consoles[@]}" -gt 0 ] || consoles=(/dev/console)
-exec > >(tee -a "$LOG" "${consoles[@]}" >/dev/null) 2>&1
+exec > >(tee -p -a "$LOG" "${consoles[@]}" >/dev/null) 2>&1
 exec </dev/console
 
 say() { printf 'bia-rescue: %s\n' "$*"; }
@@ -186,6 +186,13 @@ start_drivers() {
   fi
   ok "drivers"
 }
+
+# The rescue ISO: install bia on this computer (bia-deploy asks, then the takeover writes).
+if arg bia.install >/dev/null; then
+  start_drivers
+  . /bia-rescue/install
+  reboot_now
+fi
 
 # A takeover (bia-deploy takeover on another Linux) writes a whole bia image instead.
 if arg bia.takeover >/dev/null; then

@@ -245,7 +245,7 @@ pub fn filter_models<'a>(models: &'a [CloudModel], query: &str) -> Vec<&'a Cloud
 pub fn default_model(provider: &str) -> &'static str {
     match provider {
         "anthropic" | "claude" => "claude-opus-4-6",
-        "openrouter" => "x-ai/grok-4.6",
+        "openrouter" => "deepseek/deepseek-v4.1-flash-1017",
         "xai" => "grok-4.6",
         "deepseek" => "deepseek-chat",
         "qwen" => "qwen-max",
@@ -254,11 +254,13 @@ pub fn default_model(provider: &str) -> &'static str {
     }
 }
 
-/// The model to start from once the key's list is in: OpenRouter ranks its list by popularity, so
-/// its first. Others' lists are only sorted by id, so they keep `default_model`.
+/// The model to start from once the key's list is in: OpenRouter's `default_model` if listed, else
+/// its top (it ranks its list by popularity). Others' lists are only sorted by id, so they keep
+/// `default_model`.
 pub fn starting_model<'a>(provider: &str, models: &'a [CloudModel]) -> Option<&'a CloudModel> {
     if provider == "openrouter" {
-        models.first()
+        let d = default_model(provider);
+        models.iter().find(|m| m.id == d).or_else(|| models.first())
     } else {
         None
     }
@@ -446,6 +448,11 @@ mod tests {
         let list = [m("top/model"), m("x-ai/grok-4.6")];
         assert_eq!(starting_model("openrouter", &list).unwrap().id, "top/model");
         assert!(starting_model("openrouter", &[]).is_none());
+        let with_default = [m("top/model"), m(default_model("openrouter"))];
+        assert_eq!(
+            starting_model("openrouter", &with_default).unwrap().id,
+            default_model("openrouter")
+        );
         assert!(starting_model("xai", &list).is_none());
     }
 

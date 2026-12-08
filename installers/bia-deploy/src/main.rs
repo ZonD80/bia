@@ -106,6 +106,20 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Cut the boot bundle a release ships next to its image (`bia-<arch>-boot.cpio`: kernel,
+    /// initramfs, rescue and EFI loaders from the image's ESP), so a streaming takeover need not
+    /// download the whole image.
+    BootBundle {
+        /// The bia disk image (`.img` or `.img.xz`).
+        #[arg(long)]
+        image: PathBuf,
+        /// Architecture: `x86_64` or `arm64`.
+        #[arg(long)]
+        arch: String,
+        /// Output file (replaced).
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Erase a disk (or create an image file) and write bia, with FMM keys and a model.
     Write {
         /// Target whole disk (`/dev/rdiskN`, `/dev/sdb`, `\\.\PhysicalDriveN`) or image path.
@@ -326,6 +340,11 @@ enum Cmd {
         /// JSON lines on stdout (plan, gate, ready) for a program driving the takeover.
         #[arg(long)]
         events: bool,
+        /// Run inside bia's rescue system (the rescue ISO): bring up the network, ask what
+        /// this computer becomes and which disk, then leave the plan in /bia-takeover for
+        /// the rescue to write (no old system, no staging, no boot entry).
+        #[arg(long, hide = true)]
+        rescue: bool,
     },
 }
 
@@ -646,6 +665,7 @@ fn run() -> Result<()> {
             land_secret,
             land_from,
             events,
+            rescue,
         } => {
             // flags are the last config layer
             let mut f = serde_json::Map::new();
@@ -752,6 +772,7 @@ fn run() -> Result<()> {
                 dry_run,
                 staging,
                 events,
+                rescue,
             })
         }
         Cmd::Image {
@@ -776,6 +797,17 @@ fn run() -> Result<()> {
                 &out,
                 &mut (Box::new(|m: &str| eprintln!("== {m}")) as bia_deploy::ProgressFn),
             )?;
+            Ok(())
+        }
+        Cmd::BootBundle { image, arch, out } => {
+            let b = bia_deploy::takeover::stage::boot_files(&image, &arch)?;
+            let bytes = bia_deploy::takeover::stage::boot_bundle(&b);
+            // back through the reader: what takeover will read must parse
+            bia_deploy::takeover::stage::read_boot_bundle(&bytes)?;
+            let tmp = out.with_extension("tmp");
+            std::fs::write(&tmp, &bytes)?;
+            std::fs::rename(&tmp, &out)?;
+            eprintln!("== {} ({} MiB)", out.display(), bytes.len() >> 20);
             Ok(())
         }
         Cmd::Write {

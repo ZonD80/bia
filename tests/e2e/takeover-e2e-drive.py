@@ -70,6 +70,11 @@ netplan apply
 sleep 5
 echo "takeover-e2e: network is now $(ip -br -4 addr show scope global | tr -s ' ') via $(ip -4 route show default)"
 """
+# LVM=1: the disk is a real Ubuntu Server install with / on LVM and a plain ~2 GB /boot
+# (takeover-e2e-lvm.py); LVM_STAGING=root forces the staging onto / (LVM) with streaming.
+LVM = bool(os.environ.get("LVM"))
+LVM_STAGING = os.environ.get("LVM_STAGING", "")
+TAKEOVER_ARGS = " --staging /bia-takeover --stream" if LVM_STAGING == "root" else ""
 SECRET = "TKE2-LAND-SECR-ET23-4567-ABCD-EFGH"
 SETUP = "Takeover e2e: these are root's setup instructions. Say on the console that you received them; call no other tools."
 t0 = time.time()
@@ -182,7 +187,8 @@ cd /root
 echo "takeover-e2e: fetching takeover.sh"
 curl -fsS {host}/takeover.sh -o takeover.sh
 curl -fsS {host}/config.json -o config.json
-BIA_RELEASE_URL={host}/rel bash takeover.sh --config /root/config.json --yes --no-test
+{'echo "takeover-e2e: / is $(findmnt -no SOURCE /), /boot is $(findmnt -no SOURCE /boot) with $(df -B1M --output=avail /boot | tail -1) MiB free"' if LVM else ''}
+BIA_RELEASE_URL={host}/rel bash takeover.sh --config /root/config.json --yes --no-test{TAKEOVER_ARGS}
 echo "takeover-e2e: takeover exit $?"
 until curl -fsS {host}/go >/dev/null 2>&1; do sleep 2; done
 echo "takeover-e2e: rebooting"
@@ -643,7 +649,9 @@ json.dump(m, open(g, 'w'))
 
 
 # ---- QEMU: UEFI, no display device, user net with the gate and bia's HTTPS forwarded ----
-shutil.copyfile(f"{FW}/edk2-arm-vars.fd" if ARCH == "arm64" else f"{FW}/edk2-i386-vars.fd", f"{TE}/vars.fd")
+_lvm_vars = f"{TE}/cache/{UBUNTU}.vars.fd"
+shutil.copyfile(_lvm_vars if LVM and os.path.exists(_lvm_vars) else
+                f"{FW}/edk2-arm-vars.fd" if ARCH == "arm64" else f"{FW}/edk2-i386-vars.fd", f"{TE}/vars.fd")
 if ARCH == "arm64":
     cmd = ["qemu-system-aarch64", "-M", "virt", "-accel", "hvf", "-cpu", "host",
            "-drive", f"if=pflash,format=raw,readonly=on,file={FW}/edk2-aarch64-code.fd",
@@ -679,12 +687,14 @@ try:
         agent_land_run()
         sys.exit(0)
     if not DEPLOY:
-        wait_for(r"takeover-e2e: fetching takeover\.sh", 15 * 60)
+        started = wait_for(r"takeover-e2e: fetching takeover\.sh", 15 * 60)
+        # errors count from here on: an installed Ubuntu's GRUB says "error: no suitable video mode found" at boot
+        tk_mark = started.start()
         say("cloud-init started the takeover")
         if LAND:
             land_run()
             sys.exit(0)
-        m = wait_for(r"https://\S+?:8443/([0-9a-f]{32})/", 30 * 60, fail=r"(?m)takeover-e2e: takeover exit [1-9]|^error: ")
+        m = wait_for(r"https://\S+?:8443/([0-9a-f]{32})/", 30 * 60, fail=r"(?m)takeover-e2e: takeover exit [1-9]|^error: ", since=tk_mark)
         token = m.group(1)
         # the takeover's stderr (through /dev/kmsg) and its own console copy (announce) can
         # interleave on the serial line: take the first fingerprint after the heading
@@ -693,6 +703,14 @@ try:
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
+        # before root.p12: the gate stops once the key went out (no person browsing it)
+        st404 = 0
+        try:
+            urllib.request.urlopen(f"https://127.0.0.1:{GATE_PORT}/{token}/ca.crt", context=ctx, timeout=30)
+        except urllib.error.HTTPError as e:
+            st404 = e.code
+        if st404 != 404:
+            die(f"the gate still serves a separate CA (HTTP {st404 or 200})")
         p12 = urllib.request.urlopen(f"https://127.0.0.1:{GATE_PORT}/{token}/root.p12", context=ctx, timeout=30).read()
         open(f"{TE}/root.p12", "wb").write(p12)
         # the gate offers no separate CA: root.p12 carries it
@@ -703,18 +721,21 @@ try:
             die("root.p12 holds no CA certificate: " + ca.stderr)
         ca_pem = (m_ca.group(0) + "\n").encode()
         open(f"{TE}/ca.pem", "wb").write(ca_pem)
-        st404 = 0
-        try:
-            urllib.request.urlopen(f"https://127.0.0.1:{GATE_PORT}/{token}/ca.crt", context=ctx, timeout=30)
-        except urllib.error.HTTPError as e:
-            st404 = e.code
-        if st404 != 404:
-            die(f"the gate still serves a separate CA (HTTP {st404 or 200})")
         der = ssl.PEM_cert_to_DER_cert(ca_pem.decode())
         if hashlib.sha256(der).hexdigest() != fp:
             die("the gate's CA does not match the fingerprint the terminal showed")
         say(f"root.p12 downloaded from the gate ({len(p12)} bytes); the CA inside it matches")
         wait_for(r"takeover-e2e: takeover exit 0", 120)
+        log = ANSI.sub("", serial())
+        if re.search(r"(?m)^\s*image\s+streamed by the rescue", log):
+            bundle = "boot" in json.load(open(f"{WWW}/rel/bia-os.json"))["os"][ARCH]
+            got_img = f"downloading bia {ARCH} image" in log
+            got_boot = f"downloading bia {ARCH} boot files" in log
+            if bundle and (got_img or not got_boot):
+                die("streaming with a boot bundle in the release, yet the old system downloaded the image")
+            if not bundle and not got_img:
+                die("streaming without a boot bundle must take the boot files from the downloaded image")
+            say("streaming: the old system downloaded " + ("only the boot bundle" if bundle else "the image (no boot bundle)"))
         # the takeover also writes to every console itself (announce), without the gate's secrets
         mirrored = [l for l in ANSI.sub("", serial()).splitlines() if "bia takeover: " in l]
         if not any("ROOT'S CERTIFICATE MUST BE DOWNLOADED NOW" in l for l in mirrored) or \
@@ -723,6 +744,27 @@ try:
         if any(token in l for l in mirrored):
             die("the gate's token reached the console")
         say(f"the takeover announced itself on the console ({len(mirrored)} lines), without the gate's token")
+        if LVM:
+            log = ANSI.sub("", serial())
+            lay = re.search(r"takeover-e2e: / is (\S+), /boot is (\S+) with\s+(\d+) MiB free", log)
+            if not lay or "/dev/mapper/" not in lay.group(1):
+                die("LVM: / is not on LVM on this disk")
+            st = re.search(r"staging\s+(\S+) \(as (\S+) for the boot loader\)", log)
+            streamed = re.search(r"(?m)^\s*image\s+streamed by the rescue", log) is not None
+            if not st:
+                die("LVM: the plan names no staging directory")
+            say(f"LVM: / on {lay.group(1)}, /boot {lay.group(2)} ({lay.group(3)} MiB free); staging {st.group(1)}, "
+                f"image {'streamed' if streamed else 'loaded into memory'}")
+            if LVM_STAGING == "root":
+                exp = ("/bia-takeover", True)
+            elif FIRMWARE == "bios":
+                exp = ("/boot/bia-takeover", True)  # only the boot files in /boot; the image is streamed
+            else:
+                exp = ("/bia-takeover", False)  # on / (LVM): GRUB loads the image from LVM
+            if (st.group(1), streamed) != exp:
+                die(f"LVM: expected staging {exp[0]} with the image {'streamed' if exp[1] else 'in memory'}")
+            if LVM_STAGING != "root" and FIRMWARE == "bios" and "no room to stage it here" not in log:
+                die("LVM: streaming was not chosen for lack of room")
         open(f"{WWW}/go", "w").write("go\n")
         mark = len(ANSI.sub("", serial()))
     wait_for(r"bia-rescue: takeover: replacing", 10 * 60, since=mark)
@@ -772,6 +814,11 @@ try:
             errs.append(msg)
 
     want(json.loads(body).get("identity") == "root", "root's key from the gate signs in (identity root)")
+    if LVM:
+        log = ANSI.sub("", serial())
+        lvm_streamed = LVM_STAGING == "root" or FIRMWARE == "bios"
+        want(("the image is streamed from http://10.0.2.2:" in log) == lvm_streamed,
+             f"LVM: the rescue {'streamed the image' if lvm_streamed else 'wrote the image GRUB loaded from LVM'}")
     if STREAM:
         log = ANSI.sub("", serial())
         want("the image is streamed from http://10.0.2.2:" in log and "bia-rescue: network" in log,
@@ -874,10 +921,17 @@ try:
         die("no end of the shell command: " + ANSI.sub("", out.decode(errors="replace"))[-500:])
 
     # user bia (Chrome's passkey native host) must reach /run/bia; the agent once made it 0700
-    out, rc = shell("stat -c 'mode %a %U' /run/bia /run/bia/root; ls /run/bia/root")
-    modes = re.findall(r"(?m)^mode (\d+) (\w+)", out)
-    print(f"  ..   /run/bia, /run/bia/root: {modes}", flush=True)
-    want(rc == 0 and modes == [("755", "root"), ("700", "root")] and re.search(r"(?m)^console\.sock", out),
+    # the socket is missing for a moment while the agent restarts during its first boot: retry a minute
+    for _ in range(12):
+        out, rc = shell("stat -c 'mode %a %U' /run/bia /run/bia/root; ls -1 /run/bia/root; systemctl show -p ActiveEnterTimestamp,NRestarts bia")
+        modes = re.findall(r"(?m)^mode (\d+) (\w+)", out)
+        # root's shell is a terminal: ls may print columns (agent.lock lives there too since 2.5.13)
+        sock = re.search(r"(?m)(^|\s)console\.sock(\s|$)", ANSI.sub("", out)) is not None
+        if rc == 0 and modes == [("755", "root"), ("700", "root")] and sock:
+            break
+        time.sleep(5)
+    print(f"  ..   /run/bia, /run/bia/root: {modes}; {' '.join(ANSI.sub('', out).split()[-8:])}", flush=True)
+    want(rc == 0 and modes == [("755", "root"), ("700", "root")] and sock,
          "/run/bia stays 0755 after the agent started; root's console socket is in /run/bia/root (0700)")
     out, rc = shell("runuser -u bia -- test -x /run/bia && echo bia-can''-enter")
     want(re.search(r"(?m)^bia-can-enter", out), "user bia can enter /run/bia")

@@ -21,7 +21,9 @@ tdie() {
   shift
   local l
   for l in "$@"; do say "$l"; done
-  if [ "$wrote" = 0 ]; then
+  if [ -n "${INSTALL:-}" ]; then
+    say "rebooting starts the installer again"
+  elif [ "$wrote" = 0 ]; then
     say "nothing was written: rebooting starts the old system again"
   else
     say "the disk was being written: the old system is gone; run the takeover again from the provider's rescue system or console"
@@ -35,13 +37,15 @@ say "takeover: replacing this machine's system with bia"
 [ -f "$TK/info" ] || tdie "takeover" "no $TK/info: the boot loader did not load the takeover files"
 # info: DISK_PTUUID DISK_SIZE RAW_SIZE RAW_SHA256 XZ_SHA256 ARCH, and on legacy BIOS
 # IMG_FS_UUID IMG_PATH (hex, digits, a plain path; written by bia-deploy takeover)
-IMG_FS_UUID= IMG_PATH= IMG_URL=
+IMG_FS_UUID= IMG_PATH= IMG_URL= DISK_DEV= NET_READY=
 . "$TK/info"
 CA=/bia-rescue/ca.crt
 
 # The seeded network: drivers first, then each interface by its MAC.
 stream_net() {
   local k a b cur n i
+  # the rescue ISO: bia-deploy brought the network up already (cidata, DHCP or typed)
+  [ "$NET_READY" = 1 ] && { stream_check; return; }
   [ -f "$TK/net" ] || tdie "network" "no $TK/net: the takeover seeded no network for streaming the image"
   while read -r k a b; do
     if [ "$k" = mod ]; then
@@ -86,6 +90,11 @@ stream_net() {
       dns) echo "nameserver $a" >> /etc/resolv.conf ;;
     esac
   done < "$TK/net"
+  stream_check
+}
+
+stream_check() {
+  local i
   ip -4 route show default | grep -q via || tdie "network" "no IPv4 default route came up (see above); nothing was written"
   say "network: $(ip -4 -br addr show scope global | tr -s ' ' | tr '\n' ' ')via $(ip -4 route show default | awk '{ print $3; exit }')"
   # the link may need a moment: try for two minutes before giving up (nothing written yet)
@@ -100,7 +109,7 @@ stream_net() {
 }
 
 if [ -n "$IMG_URL" ]; then
-  say "the image is streamed from $IMG_URL (too little memory to hold it)"
+  say "the image is streamed from $IMG_URL (not held in memory or staged on this machine)"
 elif [ ! -f "$TK/bia.img.xz" ] && [ -n "$IMG_FS_UUID" ]; then
   # Legacy BIOS GRUB keeps initrds in low memory, too little for the image: read it
   # from the old system's filesystem (read-only) into RAM here.
@@ -120,10 +129,17 @@ if [ -z "$IMG_URL" ]; then
   ok "image"
 fi
 
-# The disk: same partition table id and size as when the takeover was prepared.
+# The disk: same partition table id and size as when the takeover was prepared (or,
+# from the rescue ISO, the one picked there: it may have no partition table yet).
 disk=
 i=0
-while [ "$i" -lt 120 ]; do
+if [ -n "$DISK_DEV" ]; then
+  [ -b "$DISK_DEV" ] && [ "$(( $(cat "/sys/block/$(basename "$DISK_DEV")/size" 2>/dev/null || echo 0) * 512 ))" = "$DISK_SIZE" ] \
+    || tdie "disk" "$DISK_DEV is not the $DISK_SIZE-byte disk that was picked"
+  disk=$DISK_DEV
+  i=120
+fi
+while [ -z "$disk" ] && [ "$i" -lt 120 ]; do
   for d in /sys/block/*; do
     b=$(basename "$d")
     case $b in loop*|ram*|sr*|zram*|fd*) continue ;; esac
@@ -253,4 +269,6 @@ if [ -d /sys/firmware/efi/efivars ] && command -v efibootmgr >/dev/null 2>&1; th
 fi
 
 ok "takeover done: booting bia"
+# From the rescue ISO, a firmware that starts the ISO again (legacy BIOS has no BootNext) gets
+# its menu's first entry: the bia installed here
 reboot_now

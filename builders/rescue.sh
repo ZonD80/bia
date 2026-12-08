@@ -59,7 +59,9 @@ MDIR=$ROOT/lib/modules/$kver
 WANT=(ext4 vfat nls_cp437 nls_ascii nls_utf8 nls_iso8859-1 efivarfs
   # network cards of clouds and common servers: a takeover on a machine with little RAM streams the image
   # (udev loads the right one when the main initramfs has it; these are the fallback)
-  virtio_pci virtio_net e1000 e1000e igb ixgbe i40e vmxnet3 hv_netvsc ena gve r8169 tg3 bnxt_en xen_netfront)
+  virtio_pci virtio_net e1000 e1000e igb ixgbe i40e vmxnet3 hv_netvsc ena gve r8169 tg3 bnxt_en xen_netfront
+  # the rescue ISO: its own medium and a cloud's cidata disc (CD-ROM, USB stick)
+  isofs cdrom sr_mod virtio_scsi ata_piix ahci usb_storage uas)
 declare -A SEEN=()
 : > "$STAGE/bia-rescue/mod/order"
 add_mod() {
@@ -87,6 +89,7 @@ install -m 0755 "$SRC/init" "$STAGE/bia-rescue/init"
 install -m 0644 "$ROOT/etc/ssl/certs/ca-certificates.crt" "$STAGE/bia-rescue/ca.crt"
 install -m 0755 "$SRC/rescue" "$STAGE/bia-rescue/rescue"
 install -m 0644 "$SRC/takeover" "$STAGE/bia-rescue/takeover"
+install -m 0644 "$SRC/install" "$STAGE/bia-rescue/install"
 install -m 0755 "$ROOT/usr/local/sbin/bia-rescue-hook" "$STAGE/bia-rescue/bia-rescue-hook"
 printf '%s kernel %s\n' "$(date -u +%Y%m%d%H%M%S)" "$kver" > "$STAGE/bia-rescue/version"
 

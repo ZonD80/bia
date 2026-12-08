@@ -28,6 +28,17 @@ pub struct Manifest {
 #[derive(Debug, Clone, Deserialize)]
 pub struct OsEntry {
     pub image: ImageAsset,
+    /// The boot bundle (`bia-<arch>-boot.cpio`: kernel, initramfs, rescue, EFI loaders), since
+    /// 2.7.0: a streaming takeover downloads only this. Older releases have none.
+    #[serde(default)]
+    pub boot: Option<Asset>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Asset {
+    pub file: String,
+    pub size: u64,
+    pub sha256: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -130,6 +141,34 @@ pub fn image_url(m: &Manifest, arch: &str) -> Result<String> {
         bail!("{MANIFEST}: bad file name {name:?}");
     }
     Ok(format!("{}/{name}", base_url(&m.tag)))
+}
+
+/// Download `arch`'s boot bundle of release `m` into `dir` (checked against the manifest).
+/// None when the release has none (older than 2.7.0).
+pub fn fetch_boot(
+    m: &Manifest,
+    arch: &str,
+    dir: &Path,
+    progress: &mut dyn FnMut(&str),
+) -> Result<Option<PathBuf>> {
+    let Some(b) = m.os.get(arch).and_then(|e| e.boot.as_ref()) else {
+        return Ok(None);
+    };
+    if b.file.contains(['/', '\\']) || b.file.starts_with('.') {
+        bail!("{MANIFEST}: bad file name {:?}", b.file);
+    }
+    fs::create_dir_all(dir).with_context(|| format!("mkdir {}", dir.display()))?;
+    let path = dir.join(&b.file);
+    let url = format!("{}/{}", base_url(&m.tag), b.file);
+    download(
+        &url,
+        &path,
+        b.size,
+        &b.sha256,
+        &format!("bia {arch} boot files"),
+        progress,
+    )?;
+    Ok(Some(path))
 }
 
 /// Download (or reuse) the bia image for `arch` from release `m`.

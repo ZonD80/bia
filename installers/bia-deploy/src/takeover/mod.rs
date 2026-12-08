@@ -12,6 +12,7 @@ pub mod announce;
 pub mod config;
 pub mod gate;
 pub mod net;
+mod rescue;
 pub mod stage;
 
 use crate::fmm::FmmInput;
@@ -49,6 +50,8 @@ pub struct Args {
     pub staging: Option<PathBuf>,
     /// JSON lines on stdout for a program driving the takeover (bia-deploy over ssh).
     pub events: bool,
+    /// Inside bia's rescue system (the rescue ISO): see rescue.rs.
+    pub rescue: bool,
 }
 
 /// Questions on the terminal (`/dev/tty`, so `curl … | sudo bash` works), or none.
@@ -58,8 +61,17 @@ struct Ask {
 
 impl Ask {
     fn new(interactive: bool) -> Ask {
+        #[cfg(unix)]
+        use std::os::unix::fs::OpenOptionsExt;
         let tty = if interactive {
-            fs::File::open("/dev/tty").ok().map(BufReader::new)
+            // BIA_DEPLOY_TTY: bia's rescue names its console here instead of making it a
+            // controlling terminal (a session leader's exit would hang the console up)
+            fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOCTTY)
+                .open(std::env::var("BIA_DEPLOY_TTY").unwrap_or_else(|_| "/dev/tty".into()))
+                .ok()
+                .map(BufReader::new)
         } else {
             None
         };
@@ -86,6 +98,40 @@ impl Ask {
         }
         let s = s.trim().to_string();
         Ok(if s.is_empty() { default.to_string() } else { s })
+    }
+
+    /// Like `line`, without echoing what is typed (an API key on a console screen).
+    fn secret(&mut self, q: &str) -> Result<String> {
+        let Some(t) = self.tty.as_mut() else {
+            return Ok(String::new());
+        };
+        #[cfg(unix)]
+        let saved = {
+            use std::os::unix::io::AsRawFd;
+            let fd = t.get_ref().as_raw_fd();
+            let mut tio: libc::termios = unsafe { std::mem::zeroed() };
+            if unsafe { libc::tcgetattr(fd, &mut tio) } == 0 {
+                let old = tio;
+                tio.c_lflag &= !libc::ECHO;
+                tio.c_lflag |= libc::ECHONL;
+                unsafe { libc::tcsetattr(fd, libc::TCSANOW, &tio) };
+                Some((fd, old))
+            } else {
+                None
+            }
+        };
+        eprint!("{q}: ");
+        std::io::stderr().flush().ok();
+        let mut s = String::new();
+        let r = t.read_line(&mut s);
+        #[cfg(unix)]
+        if let Some((fd, old)) = saved {
+            unsafe { libc::tcsetattr(fd, libc::TCSANOW, &old) };
+        }
+        if r? == 0 {
+            bail!("no answer (end of input)");
+        }
+        Ok(s.trim().to_string())
     }
 
     /// Several lines ending with an empty one; `@file` reads a file; `e` opens $EDITOR.
@@ -418,10 +464,7 @@ fn staging_dir(need: u64, explicit: Option<&Path>, bios: bool) -> Result<Staging
             why.push(format!("{target} is {fstype} on {}; on a legacy BIOS machine the image needs a plain ext4 or FAT partition (e.g. /boot)", tree.lines().next().unwrap_or("?")));
             continue;
         }
-        let free = run_cmd("df", &["-B1", "--output=avail", &parent.to_string_lossy()])
-            .ok()
-            .and_then(|o| o.lines().nth(1).and_then(|l| l.trim().parse::<u64>().ok()))
-            .unwrap_or(0);
+        let free = free_bytes(parent);
         if free < need {
             why.push(format!(
                 "{target} has {} free, {} needed",
@@ -443,6 +486,49 @@ fn staging_dir(need: u64, explicit: Option<&Path>, bios: bool) -> Result<Staging
     bail!(
         "no place for the takeover files ({}); free some space or pass --staging",
         why.join("; ")
+    )
+}
+
+fn free_bytes(p: &Path) -> u64 {
+    run_cmd("df", &["-B1", "--output=avail", &p.to_string_lossy()])
+        .ok()
+        .and_then(|o| o.lines().nth(1).and_then(|l| l.trim().parse::<u64>().ok()))
+        .unwrap_or(0)
+}
+
+/// Where a streamed takeover downloads the image to take the boot files out of it: the staging
+/// directory if its filesystem also has room for the image, else a disk-backed directory elsewhere
+/// (never tmpfs: that is RAM). Removed again once the boot files are out.
+fn download_dir(need: u64, stage: &Path, staged: u64) -> Result<PathBuf> {
+    let parent = |d: &Path| d.parent().unwrap_or(Path::new("/")).to_path_buf();
+    let mut why = vec![];
+    if free_bytes(&parent(stage)) >= need + staged {
+        return Ok(stage.to_path_buf());
+    }
+    for d in [
+        "/var/tmp/bia-takeover",
+        "/root/bia-takeover",
+        "/bia-takeover-download",
+    ] {
+        let d = PathBuf::from(d);
+        let fstype = run_cmd(
+            "findmnt",
+            &["-no", "FSTYPE", "-T", &parent(&d).to_string_lossy()],
+        )
+        .unwrap_or_default();
+        if fstype.is_empty() || matches!(fstype.as_str(), "tmpfs" | "ramfs") {
+            continue;
+        }
+        let free = free_bytes(&parent(&d));
+        if free >= need {
+            return Ok(d);
+        }
+        why.push(format!("{} has {} free", parent(&d).display(), mib(free)));
+    }
+    bail!(
+        "no room to download the image ({} needed; {}); free some space",
+        mib(need),
+        why.join(", ")
     )
 }
 
@@ -477,7 +563,8 @@ fn takeover(a: Args) -> Result<()> {
     for w in &m.warnings {
         say!("warning: {w}");
     }
-    let cfg: Config = m.config()?;
+    let mut cfg: Config = m.config()?;
+    let rescue = a.rescue;
     if a.dump_config && !cfg!(target_os = "linux") {
         println!(
             "{}",
@@ -488,10 +575,10 @@ fn takeover(a: Args) -> Result<()> {
     if !cfg!(target_os = "linux") {
         bail!("takeover runs on the Linux machine it replaces");
     }
-    if run_cmd("id", &["-u"]).unwrap_or_default() != "0" && !a.dump_config {
+    if !rescue && run_cmd("id", &["-u"]).unwrap_or_default() != "0" && !a.dump_config {
         bail!("run as root (sudo)");
     }
-    if let Some(p) = bia_marker(Path::new("/")) {
+    if let Some(p) = bia_marker(Path::new("/")).filter(|_| !rescue) {
         bail!(
             "this machine already runs bia ({}); a takeover would erase it. Nothing was changed.\n  \
              To update bia: carry_update (or /update on the console).\n  \
@@ -501,6 +588,9 @@ fn takeover(a: Args) -> Result<()> {
         );
     }
     let mut ask = Ask::new(!a.yes && !a.dump_config);
+    if rescue {
+        announce::NO_MIRROR.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let mut rows: Vec<Row> = vec![];
     let src = |k: &str, dflt: &str| {
         m.source_of(k)
@@ -531,6 +621,33 @@ fn takeover(a: Args) -> Result<()> {
     }
 
     // ---- questions ----
+    // the rescue ISO: what this computer becomes (as the land ISO asked), then the network
+    let mut land_lan = false;
+    let mut rescue_net = None;
+    if rescue {
+        if cfg.land.is_none() && ask.interactive() {
+            match rescue::pick_mode(&mut ask)? {
+                rescue::Mode::Direct => {
+                    cfg.land = Some(Value::Bool(true));
+                    land_lan = true;
+                }
+                rescue::Mode::Back { from, secret } => {
+                    cfg.land = Some(json!({"from": from, "secret": secret}));
+                }
+                rescue::Mode::New => {}
+            }
+        }
+        let asked: Option<Vec<net::Iface>> = match &cfg.network {
+            Some(Value::Object(o)) => Some(
+                serde_json::from_value(
+                    o.get("interfaces").cloned().unwrap_or(Value::Array(vec![])),
+                )
+                .context("network.interfaces")?,
+            ),
+            _ => None,
+        };
+        rescue_net = Some(rescue::bring_up(&mut ask, asked.as_deref())?);
+    }
     // land mode: the agent flies in later with its own keys, language and certificates
     let land = match &cfg.land {
         None | Some(Value::Bool(false)) => None,
@@ -564,7 +681,7 @@ fn takeover(a: Args) -> Result<()> {
     }
     let land = match land {
         Some(given) => {
-            let given = if given.trim().is_empty() && ask.interactive() {
+            let given = if given.trim().is_empty() && ask.interactive() && !land_lan {
                 ask.line(
                     "Land secret you made beforehand (Enter: make a new one here)",
                     "",
@@ -579,15 +696,17 @@ fn takeover(a: Args) -> Result<()> {
             if !given.trim().is_empty() && norm.len() < MIN_LAND_SECRET {
                 bail!("the land secret needs at least {MIN_LAND_SECRET} letters and digits (make one with `bia-deploy land-secret` or carry_new_land_secret)");
             }
-            rows.push(Row(
-                "land secret".into(),
-                if given.trim().is_empty() {
-                    "made here, shown before the reboot".into()
-                } else {
-                    "given (kept through updates until an agent lands)".into()
-                },
-                src("land", "asked"),
-            ));
+            if !land_lan {
+                rows.push(Row(
+                    "land secret".into(),
+                    if given.trim().is_empty() {
+                        "made here, shown before the reboot".into()
+                    } else {
+                        "given (kept through updates until an agent lands)".into()
+                    },
+                    src("land", "asked"),
+                ));
+            }
             Some(given)
         }
         None => None,
@@ -596,6 +715,8 @@ fn takeover(a: Args) -> Result<()> {
         "mode".into(),
         if let Some(f) = &land_from {
             format!("land (backconnect): bia calls the bia at {f}, which flies its agent here (no keys, no web app until then)")
+        } else if land_lan {
+            "land (direct): bia waits for a bia on this network to fly its agent here; both screens show a code".into()
         } else if land.is_some() {
             "land: bia waits for one of your bias to fly its agent here (no keys, no web app until then)".into()
         } else {
@@ -616,7 +737,7 @@ fn takeover(a: Args) -> Result<()> {
             if !ask.interactive() {
                 bail!("an FMM API key is required (fmm.api_key in a config, --key or --fmm); see `bia-deploy keys`");
             }
-            key = ask.line("API key for bia's model (OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek, Qwen)", "")?;
+            key = ask.secret("API key for bia's model (OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek, Qwen; not shown as you type)")?;
             if key.is_empty() {
                 bail!("an API key is required; see `bia-deploy keys`");
             }
@@ -794,6 +915,10 @@ fn takeover(a: Args) -> Result<()> {
 
     // network
     let (ifaces, net_src) = match &cfg.network {
+        _ if rescue => {
+            let n = rescue_net.take().context("rescue network")?;
+            (n.ifaces, n.how)
+        }
         Some(Value::Object(o)) => {
             let list: Vec<net::Iface> = serde_json::from_value(
                 o.get("interfaces").cloned().unwrap_or(Value::Array(vec![])),
@@ -836,6 +961,9 @@ fn takeover(a: Args) -> Result<()> {
                 }
             }
         }
+        if rescue {
+            ips.extend(global_ips());
+        }
         let mut extra = pki.ips.clone().unwrap_or_default();
         names = pki.names.clone().unwrap_or_default();
         if pki.ips.is_none() && pki.names.is_none() && ask.interactive() {
@@ -867,6 +995,7 @@ fn takeover(a: Args) -> Result<()> {
 
     // disk
     let disk = match (&cfg.disk, &mach.disk) {
+        _ if rescue => rescue::pick_disk(&mut ask, cfg.disk.as_deref())?,
         (Some(d), _) => d.clone(),
         (None, Some(d)) => d.clone(),
         (None, None) => bail!(
@@ -884,7 +1013,7 @@ fn takeover(a: Args) -> Result<()> {
     let ptuuid = run_cmd("blkid", &["-p", "-s", "PTUUID", "-o", "value", &disk])
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if ptuuid.is_empty() {
+    if ptuuid.is_empty() && !rescue {
         bail!("{disk} has no partition table id; cannot find it again after the reboot");
     }
     let model = run_cmd("lsblk", &["-dno", "MODEL", &disk]).unwrap_or_default();
@@ -896,6 +1025,8 @@ fn takeover(a: Args) -> Result<()> {
 
     // ---- release and every check, before anything changes ----
     let mut image_url = None;
+    // the release this plan is about: downloads below use it, not a second look at "latest"
+    let mut release_man: Option<crate::release::Manifest> = None;
     let (image_path, raw_size, raw_sha, xz_size, xz_sha, version) = match &a.os_image {
         Some(p) => {
             let raw = crate::image::raw_size(p)?;
@@ -938,6 +1069,7 @@ fn takeover(a: Args) -> Result<()> {
                 e.image.sha256.clone(),
             );
             image_url = Some(crate::release::image_url(&man, &mach.arch)?);
+            release_man = Some(man.clone());
             (
                 None,
                 r,
@@ -975,9 +1107,45 @@ fn takeover(a: Args) -> Result<()> {
         + RAM_MARGIN;
     // Streaming: only the boot files go into memory; the rescue downloads the image straight onto the disk.
     let need_stream = 2 * boot_extra + RESCUE_RAM + RAM_MARGIN;
-    let stream = match cfg.stream {
+    let mut stream = match cfg.stream {
+        _ if rescue => true,
         Some(s) => s,
         None => mach.ram < need_mem && image_url.is_some(),
+    };
+    // Where the files go. Staged, the image needs room next to the boot files (on legacy BIOS on a
+    // plain partition the rescue reads); without such a place the rescue streams it instead, so only
+    // the boot files are staged and the image is downloaded elsewhere just to take them out of it.
+    let boot_need = boot_extra + (64 << 20);
+    let mut no_room = None;
+    let staging = if rescue {
+        Staging {
+            dir: PathBuf::from(rescue::TK),
+            rel: rescue::TK.into(),
+            fs_uuid: String::new(),
+        }
+    } else if stream {
+        staging_dir(boot_need, a.staging.as_deref(), false)?
+    } else {
+        match staging_dir(xz_size + boot_need, a.staging.as_deref(), !mach.uefi) {
+            Ok(s) => s,
+            Err(e) if cfg.stream.is_none() && image_url.is_some() => {
+                let s = staging_dir(boot_need, a.staging.as_deref(), false)
+                    .map_err(|e2| anyhow!("{e:#}; and to stream it instead: {e2:#}"))?;
+                stream = true;
+                no_room = Some(e);
+                s
+            }
+            Err(e) => return Err(e),
+        }
+    };
+    // a release with a boot bundle (2.7.0+): a streaming takeover downloads only that
+    let boot_asset = release_man
+        .as_ref()
+        .is_some_and(|m| m.os.get(&mach.arch).is_some_and(|e| e.boot.is_some()));
+    let download = if stream && image_url.is_some() && !boot_asset && !rescue {
+        Some(download_dir(xz_size + (64 << 20), &staging.dir, boot_need)?)
+    } else {
+        None
     };
     let need_ram = if stream { need_stream } else { need_mem };
     if stream && image_url.is_none() {
@@ -996,18 +1164,15 @@ fn takeover(a: Args) -> Result<()> {
         );
     }
     // the rescue's network, as it is now (it boots on this system's network): checked before anything changes
-    let rescue_net = if stream {
+    // (inside the rescue the network is already up: NET_READY in info)
+    let rescue_net = if stream && !rescue {
         Some(rescue_network()?)
     } else {
         None
     };
-    let staging = staging_dir(
-        xz_size + boot_extra + (64 << 20),
-        a.staging.as_deref(),
-        !mach.uefi && !stream,
-    )?;
     let (stage_dir, rel) = (staging.dir.clone(), staging.rel.clone());
-    if mach.uefi {
+    if rescue {
+    } else if mach.uefi {
         if !have("efibootmgr") {
             bail!("efibootmgr is missing (apt-get install efibootmgr)");
         }
@@ -1030,11 +1195,13 @@ fn takeover(a: Args) -> Result<()> {
         }
         let _ = grub;
     }
-    rows.push(Row(
-        "staging".into(),
-        format!("{} (as {rel} for the boot loader)", stage_dir.display()),
-        "detected".into(),
-    ));
+    if !rescue {
+        rows.push(Row(
+            "staging".into(),
+            format!("{} (as {rel} for the boot loader)", stage_dir.display()),
+            "detected".into(),
+        ));
+    }
     rows.push(Row(
         "RAM".into(),
         format!("{} of {} needed", mib(mach.ram), mib(need_ram)),
@@ -1042,7 +1209,9 @@ fn takeover(a: Args) -> Result<()> {
     ));
     rows.push(Row(
         "image".into(),
-        if stream {
+        if rescue {
+            format!("downloaded from {} straight onto the disk", image_url.as_deref().unwrap_or(""))
+        } else if stream {
             format!("streamed by the rescue from {} onto the disk after the reboot (needs this network then)", image_url.as_deref().unwrap_or(""))
         } else {
             "loaded into memory, then written".into()
@@ -1050,6 +1219,8 @@ fn takeover(a: Args) -> Result<()> {
         match cfg.stream {
             Some(true) => src("stream", "config"),
             Some(false) => src("stream", "config"),
+            None if rescue => "bia's rescue".into(),
+            None if no_room.is_some() => "no room to stage it here".into(),
             None if stream => format!("too little RAM to hold it ({} needed)", mib(need_mem)),
             None => "enough RAM".into(),
         },
@@ -1098,6 +1269,9 @@ fn takeover(a: Args) -> Result<()> {
     if let Some(f) = &land_from {
         say!("After the reboot everything on {disk} is replaced by bia, which calls the bia at {f} (TCP) until");
         say!("that bia flies its agent here with the land secret.");
+    } else if land_lan {
+        say!("Everything on {disk} is replaced by bia, which then waits for a bia on this network to fly");
+        say!("its agent here (carry_fly; both screens show a code).");
     } else if land.is_some() {
         say!("After the reboot everything on {disk} is replaced by bia, which waits for one of your bias to fly");
         say!("its agent here over the internet (TCP 4791 must be reachable) with the land secret you get next.");
@@ -1123,27 +1297,38 @@ fn takeover(a: Args) -> Result<()> {
         say!("\n  bia: {}\n", g.hello);
     }
     fs::create_dir_all(&stage_dir)?;
-    let image = match image_path {
-        Some(p) => p,
-        None => {
-            std::env::set_var("BIA_DEPLOY_CACHE", stage_dir.join("cache"));
-            let tag = cfg.os.clone().unwrap_or_else(|| "latest".into());
-            let man = crate::release::manifest(if tag.starts_with("https://") {
-                "latest"
-            } else {
-                &tag
-            })?;
-            crate::release::fetch(&man, &mach.arch, &mut |msg| say!("== {msg}"))?.path
+    let bundle = match (&release_man, stream && boot_asset && !rescue) {
+        (Some(man), true) => {
+            crate::release::fetch_boot(man, &mach.arch, &stage_dir.join("cache"), &mut |msg| {
+                say!("== {msg}")
+            })?
         }
+        _ => None,
+    };
+    let image = match (&image_path, &release_man) {
+        _ if bundle.is_some() || rescue => None,
+        (Some(p), _) => Some(p.clone()),
+        (None, Some(man)) => {
+            let dl = download.as_ref().unwrap_or(&stage_dir);
+            fs::create_dir_all(dl)?;
+            std::env::set_var("BIA_DEPLOY_CACHE", dl.join("cache"));
+            Some(crate::release::fetch(man, &mach.arch, &mut |msg| say!("== {msg}"))?.path)
+        }
+        (None, None) => bail!("no bia image to take over with"),
+    };
+    let local = || {
+        image
+            .as_ref()
+            .context("the image's checksums are not in the release")
     };
     let xz_sha = if xz_sha.is_empty() {
-        sha256_file(&image)?
+        sha256_file(local()?)?
     } else {
         xz_sha
     };
     let raw_sha = if raw_sha.is_empty() {
         say!("== checking the local image");
-        let mut r = crate::image::ImageReader::open(&image)?;
+        let mut r = crate::image::ImageReader::open(local()?)?;
         let mut h = <sha2::Sha256 as sha2::Digest>::new();
         r.drain(&mut |b| sha2::Digest::update(&mut h, b))?;
         sha2::Digest::finalize(h)
@@ -1153,14 +1338,34 @@ fn takeover(a: Args) -> Result<()> {
     } else {
         raw_sha
     };
-    let staged_img = stage_dir.join("bia.img.xz");
-    if image != staged_img {
-        let _ = fs::remove_file(&staged_img);
-        if fs::hard_link(&image, &staged_img).is_err() {
-            fs::copy(&image, &staged_img).context("copy the image into the staging directory")?;
+    let boot = if rescue {
+        None
+    } else if let Some(p) = &bundle {
+        let b = stage::read_boot_bundle(&fs::read(p)?)?;
+        let _ = fs::remove_dir_all(stage_dir.join("cache"));
+        Some(b)
+    } else if stream {
+        // the rescue downloads the image itself: it was only needed for the boot files
+        let b = stage::boot_files(local()?, &mach.arch)?;
+        if let Some(dl) = &download {
+            let _ = fs::remove_dir_all(dl.join("cache"));
+            if *dl != stage_dir {
+                let _ = fs::remove_dir(dl);
+            }
         }
-    }
-    let boot = stage::boot_files(&staged_img, &mach.arch)?;
+        Some(b)
+    } else {
+        let staged_img = stage_dir.join("bia.img.xz");
+        let image = local()?;
+        if *image != staged_img {
+            let _ = fs::remove_file(&staged_img);
+            if fs::hard_link(image, &staged_img).is_err() {
+                fs::copy(image, &staged_img)
+                    .context("copy the image into the staging directory")?;
+            }
+        }
+        Some(stage::boot_files(&staged_img, &mach.arch)?)
+    };
 
     // ---- PKI and seeds ----
     let work = stage_dir.join("work");
@@ -1204,6 +1409,10 @@ fn takeover(a: Args) -> Result<()> {
             stage::write_file(&seed.join("setup.md"), format!("{}\n", ag.setup).as_bytes())?;
         }
         seeded = Some(sd);
+    } else if land_lan {
+        // waits for a flight on this network (code on both screens), as the land ISO's disks did
+        fs::create_dir_all(seed.join("land"))?;
+        stage::write_file(&seed.join("land/direct"), b"wait\n")?;
     } else if let Some(given) = &land {
         let code = if given.trim().is_empty() {
             land_secret()
@@ -1235,47 +1444,70 @@ fn takeover(a: Args) -> Result<()> {
             )),
             net::stanza(i).as_bytes(),
         )?;
+        if let Some(w) = &i.wpa {
+            stage::write_file(
+                &seed.join("net").join(format!(
+                    "{}.wpa",
+                    i.mac.to_ascii_lowercase().replace(':', "")
+                )),
+                w.as_bytes(),
+            )?;
+        }
     }
     if let Some(r) = net::resolv(&ifaces) {
         stage::write_file(&seed.join("net/resolv.conf"), r.as_bytes())?;
     }
-    let mut cpio = stage::Cpio::new();
-    cpio.dir("bia-takeover");
-    let img_path = format!("{}/bia.img.xz", rel.trim_end_matches('/'));
-    let on_disk = (!mach.uefi && !stream).then(|| stage::ImageOnDisk {
-        fs_uuid: &staging.fs_uuid,
-        path: &img_path,
-    });
-    if on_disk.is_some() && staging.fs_uuid.is_empty() {
-        bail!(
-            "cannot tell the UUID of the filesystem holding {}",
-            stage_dir.display()
-        );
-    }
     let url = image_url.as_deref().filter(|_| stream);
-    cpio.file(
-        "bia-takeover/info",
-        stage::info(
-            &ptuuid, disk_size, raw_size, &raw_sha, &xz_sha, &mach.arch, on_disk, url,
-        )?
-        .as_bytes(),
-        0o600,
-    );
-    if let Some(n) = &rescue_net {
-        cpio.file("bia-takeover/net", n.as_bytes(), 0o600);
+    let mut id = String::new();
+    if rescue {
+        // the rescue's takeover script reads these after this program exits
+        let info = stage::info(
+            &ptuuid, disk_size, raw_size, &raw_sha, &xz_sha, &mach.arch, None, url,
+        )?;
+        let info = format!("{info}DISK_DEV={disk}\nNET_READY=1\n");
+        let tk = Path::new(rescue::TK);
+        let _ = fs::remove_dir_all(tk.join("esp"));
+        copy_tree(&esp, &tk.join("esp"))?;
+        stage::write_file(&tk.join("info.new"), info.as_bytes())?;
+    } else {
+        let boot = boot.as_ref().context("boot files")?;
+        let mut cpio = stage::Cpio::new();
+        cpio.dir("bia-takeover");
+        let img_path = format!("{}/bia.img.xz", rel.trim_end_matches('/'));
+        let on_disk = (!mach.uefi && !stream).then(|| stage::ImageOnDisk {
+            fs_uuid: &staging.fs_uuid,
+            path: &img_path,
+        });
+        if on_disk.is_some() && staging.fs_uuid.is_empty() {
+            bail!(
+                "cannot tell the UUID of the filesystem holding {}",
+                stage_dir.display()
+            );
+        }
+        cpio.file(
+            "bia-takeover/info",
+            stage::info(
+                &ptuuid, disk_size, raw_size, &raw_sha, &xz_sha, &mach.arch, on_disk, url,
+            )?
+            .as_bytes(),
+            0o600,
+        );
+        if let Some(n) = &rescue_net {
+            cpio.file("bia-takeover/net", n.as_bytes(), 0o600);
+        }
+        stage::add_tree(&mut cpio, &esp, "bia-takeover/esp")?;
+        let mut tk = [0u8; 4];
+        getrandom::getrandom(&mut tk).ok();
+        id = format!(
+            "takeover-{}.id",
+            tk.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        );
+        stage::write_file(&stage_dir.join("seed.cpio"), &cpio.finish())?;
+        stage::write_file(&stage_dir.join("vmlinuz-lts"), &boot.kernel)?;
+        stage::write_file(&stage_dir.join("initramfs-lts"), &boot.initramfs)?;
+        stage::write_file(&stage_dir.join("rescue.cpio.gz"), &boot.rescue)?;
+        stage::write_file(&stage_dir.join(&id), b"bia takeover\n")?;
     }
-    stage::add_tree(&mut cpio, &esp, "bia-takeover/esp")?;
-    let mut tk = [0u8; 4];
-    getrandom::getrandom(&mut tk).ok();
-    let id = format!(
-        "takeover-{}.id",
-        tk.iter().map(|b| format!("{b:02x}")).collect::<String>()
-    );
-    stage::write_file(&stage_dir.join("seed.cpio"), &cpio.finish())?;
-    stage::write_file(&stage_dir.join("vmlinuz-lts"), &boot.kernel)?;
-    stage::write_file(&stage_dir.join("initramfs-lts"), &boot.initramfs)?;
-    stage::write_file(&stage_dir.join("rescue.cpio.gz"), &boot.rescue)?;
-    stage::write_file(&stage_dir.join(&id), b"bia takeover\n")?;
 
     // ---- gate: the operator gets root's certificate before anything is overwritten ----
     if let Some(seeded) = &seeded {
@@ -1390,6 +1622,17 @@ fn takeover(a: Args) -> Result<()> {
         );
         return Ok(());
     }
+
+    if rescue {
+        // hand over to the rescue: it writes bia onto the disk now
+        fs::rename(
+            Path::new(rescue::TK).join("info.new"),
+            Path::new(rescue::TK).join("info"),
+        )?;
+        say!("\n== ready: bia's rescue now downloads bia and writes it onto {disk} (a few minutes), then bia starts.");
+        return Ok(());
+    }
+    let boot = boot.context("boot files")?;
 
     // ---- one-shot boot entry ----
     if mach.uefi {

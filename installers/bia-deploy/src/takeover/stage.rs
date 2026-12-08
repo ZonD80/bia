@@ -73,6 +73,79 @@ pub fn boot_files(image: &Path, arch: &str) -> Result<BootFiles> {
     })
 }
 
+/// The boot bundle a release publishes next to its image (`bia-<arch>-boot.cpio`): the same
+/// boot files as in the image's ESP, so a streaming takeover does not download the whole image
+/// just to take them out. newc cpio, uncompressed (the files inside are compressed already):
+/// `vmlinuz-lts`, `initramfs-lts`, `rescue.cpio.gz`, `efi/<name>` for shim, GRUB, MokManager.
+pub fn boot_bundle(b: &BootFiles) -> Vec<u8> {
+    let mut c = Cpio::new();
+    c.file("vmlinuz-lts", &b.kernel, 0o644);
+    c.file("initramfs-lts", &b.initramfs, 0o644);
+    c.file("rescue.cpio.gz", &b.rescue, 0o644);
+    c.dir("efi");
+    for (name, data) in &b.efi {
+        c.file(&format!("efi/{name}"), data, 0o644);
+    }
+    c.finish()
+}
+
+/// Read a boot bundle written by `boot_bundle`.
+pub fn read_boot_bundle(b: &[u8]) -> Result<BootFiles> {
+    let mut files: Vec<(String, Vec<u8>)> = vec![];
+    let mut i = 0usize;
+    loop {
+        if b.len() < i + 110 || &b[i..i + 6] != b"070701" {
+            bail!("boot bundle: not a newc cpio archive at byte {i}");
+        }
+        let field = |n: usize| -> Result<usize> {
+            let t = std::str::from_utf8(&b[i + 6 + n * 8..i + 14 + n * 8])?;
+            Ok(usize::from_str_radix(t, 16)?)
+        };
+        let (mode, size, nlen) = (field(1)?, field(6)?, field(11)?);
+        let name_end = i + 110 + nlen;
+        if nlen == 0 || name_end > b.len() {
+            bail!("boot bundle: bad entry name at byte {i}");
+        }
+        let name = std::str::from_utf8(&b[i + 110..name_end - 1])?.to_string();
+        let start = (name_end + 3) & !3;
+        let end = start.checked_add(size).filter(|e| *e <= b.len());
+        let Some(end) = end else {
+            bail!("boot bundle: {name} runs past the end");
+        };
+        if name == "TRAILER!!!" {
+            break;
+        }
+        if mode & 0o170000 == 0o100000 {
+            files.push((name, b[start..end].to_vec()));
+        }
+        i = (end + 3) & !3;
+    }
+    let mut take = |n: &str| -> Result<Vec<u8>> {
+        let k = files
+            .iter()
+            .position(|(f, _)| f == n)
+            .with_context(|| format!("boot bundle has no {n}"))?;
+        Ok(files.remove(k).1)
+    };
+    let kernel = take("vmlinuz-lts")?;
+    let initramfs = take("initramfs-lts")?;
+    let rescue = take("rescue.cpio.gz")?;
+    let efi: Vec<(String, Vec<u8>)> = files
+        .into_iter()
+        .filter_map(|(n, d)| n.strip_prefix("efi/").map(|n| (n.to_string(), d)))
+        .filter(|(n, _)| !n.is_empty() && !n.contains('/'))
+        .collect();
+    if efi.is_empty() {
+        bail!("boot bundle has no EFI loaders");
+    }
+    Ok(BootFiles {
+        kernel,
+        initramfs,
+        rescue,
+        efi,
+    })
+}
+
 /// A newc (SVR4, no CRC) cpio archive, as the kernel unpacks initramfs.
 pub struct Cpio {
     buf: Vec<u8>,
@@ -175,7 +248,7 @@ pub fn info(
     stream: Option<&str>,
 ) -> Result<String> {
     let hex = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
-    if !hex(disk_ptuuid)
+    if !(disk_ptuuid.is_empty() || hex(disk_ptuuid))
         || !hex(raw_sha256)
         || !hex(xz_sha256)
         || !matches!(arch, "x86_64" | "arm64")
@@ -215,6 +288,8 @@ pub fn info(
 /// The one-shot GRUB menu entry. `rel` is the staging directory as GRUB sees it on its
 /// filesystem (`/bia-takeover`, `/@/bia-takeover` on a btrfs subvolume), `id` the name of
 /// the marker file that finds that filesystem.
+/// GRUB loads filesystem drivers by itself but not LVM or software RAID: without those the
+/// staging directory on such a / is not found ("no such device"), so they are loaded first.
 /// `image_initrd`: the image goes in as an initrd (`newc:`); false for legacy BIOS, where
 /// the rescue reads it from the disk instead.
 pub fn grub_entry(rel: &str, id: &str, image_initrd: bool) -> String {
@@ -227,6 +302,8 @@ pub fn grub_entry(rel: &str, id: &str, image_initrd: bool) -> String {
     };
     format!(
         r#"if serial --unit=0 --speed=115200; then terminal_output --append serial; fi
+insmod lvm
+insmod mdraid1x
 search --no-floppy --set=bia_tk --file {rel}/{id}
 menuentry "bia takeover" --id bia-takeover {{
   echo "bia takeover: loading bia and its image into memory..."
@@ -283,6 +360,28 @@ mod tests {
     use super::*;
 
     /// Parse our own newc output back: names, sizes, data, alignment.
+    #[test]
+    fn boot_bundle_round_trip() {
+        let b = BootFiles {
+            kernel: b"kernel!".to_vec(),
+            initramfs: vec![7u8; 1001],
+            rescue: b"rescue".to_vec(),
+            efi: vec![
+                ("shimx64.efi".into(), b"shim".to_vec()),
+                ("grubx64.efi".into(), vec![1, 2, 3]),
+            ],
+        };
+        let bytes = boot_bundle(&b);
+        assert_eq!(bytes.len() % 512, 0);
+        let got = read_boot_bundle(&bytes).unwrap();
+        assert_eq!(got.kernel, b.kernel);
+        assert_eq!(got.initramfs, b.initramfs);
+        assert_eq!(got.rescue, b.rescue);
+        assert_eq!(got.efi, b.efi);
+        assert!(read_boot_bundle(&bytes[..200]).is_err());
+        assert!(read_boot_bundle(b"nonsense").is_err());
+    }
+
     #[test]
     fn cpio_round_trip() {
         let mut c = Cpio::new();

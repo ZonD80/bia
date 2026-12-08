@@ -163,7 +163,7 @@ manifest_has_arch() {
 }
 complete() { # pkg
   case $1 in
-    os-*) local a=${1#os-}; has "bia-$a.img.xz" && manifest_has_arch "$a" ;;
+    os-*) local a=${1#os-}; has "bia-$a.img.xz" && has "bia-$a-boot.cpio" && manifest_has_arch "$a" ;;
     flash-macos) has bia-deploy-macos-universal.dmg && has bia-deploy-cli-macos-universal.zip ;;
     flash-linux) has bia-deploy-linux-x86_64.tar.gz && manifest_has_tool bia-deploy-linux-x86_64.tar.gz ;;
     flash-linux-arm64) has bia-deploy-linux-arm64.tar.gz && manifest_has_tool bia-deploy-linux-arm64.tar.gz ;;
@@ -332,9 +332,9 @@ both_arches() {
 build_os() { # arch
   local a=$1
   system "$a"
-  rm -f "$OUT/bia-$a.img.xz" "$OUT/os-$a.json"
+  rm -f "$OUT/bia-$a.img.xz" "$OUT/bia-$a-boot.cpio" "$OUT/os-$a.json"
   python3 tools/os-bundle.py "$a" "$OUT" --secrets "$SECRETS"
-  UPLOAD+=("$OUT/bia-$a.img.xz")
+  UPLOAD+=("$OUT/bia-$a.img.xz" "$OUT/bia-$a-boot.cpio")
   OS_BUILT+=("$a")
 }
 
@@ -343,7 +343,14 @@ build_land() { # arch
   system "$a"
   echo "== land installer ISO ($a)"
   rm -f "$iso" "$out"
-  ARCH="$a" tools/mkiso.sh
+  # the ISO is the release's boot bundle (os-$a makes it) plus Wi-Fi from the same system image
+  local bundle="$OUT/bia-$a-boot.cpio"
+  if [[ ! -f "$bundle" ]]; then
+    [[ -f "dist/$a/bia-$a.img" ]] || die "no $bundle and no dist/$a/bia-$a.img: build os-$a first"
+    "$(cargo metadata --format-version=1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/release/bia-deploy" \
+      boot-bundle --image "dist/$a/bia-$a.img" --arch "$a" --out "$bundle"
+  fi
+  ARCH="$a" BUNDLE="$bundle" ROOTIMG="$PWD/dist/$a/root.img" WIFI_REQUIRED=1 tools/mkiso.sh
   scan "$iso"
   echo "== compressing $(( $(stat -f%z "$iso" 2>/dev/null || stat -c%s "$iso") >> 20 )) MiB ISO with xz"
   xz -T0 -6 -c "$iso" >"$out"

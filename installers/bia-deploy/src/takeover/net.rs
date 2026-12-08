@@ -33,6 +33,10 @@ pub struct Iface {
     pub dns: Vec<String>,
     #[serde(default)]
     pub mtu: Option<u32>,
+    /// Wi-Fi: the wpa_supplicant configuration (rescue ISO), seeded as `<mac>.wpa` next to the
+    /// stanza, which points ifupdown's wpa-conf at it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wpa: Option<String>,
 }
 
 impl Iface {
@@ -107,10 +111,21 @@ pub fn stanza(i: &Iface) -> String {
     let v4: Vec<&String> = i.addresses.iter().filter(|a| !a.contains(':')).collect();
     let v6: Vec<&String> = i.addresses.iter().filter(|a| a.contains(':')).collect();
     let mut s = String::from("auto @IF@\n");
+    let wpa = if i.wpa.is_some() {
+        format!(
+            "    wpa-conf /etc/bia/net/{}.wpa\n",
+            i.mac.to_ascii_lowercase().replace(':', "")
+        )
+    } else {
+        String::new()
+    };
     if i.dhcp4 && v4.is_empty() {
         s.push_str("iface @IF@ inet dhcp\n");
+        s.push_str(&wpa);
     } else if let Some(first) = v4.first() {
-        s.push_str(&format!("iface @IF@ inet static\n    address {first}\n"));
+        s.push_str(&format!(
+            "iface @IF@ inet static\n{wpa}    address {first}\n"
+        ));
         if let Some(m) = i.mtu {
             s.push_str(&format!("    mtu {m}\n"));
         }
@@ -439,7 +454,7 @@ pub fn rescue_lines(
     Ok(s)
 }
 
-fn in_subnet(cidr: &str, ip: &str) -> bool {
+pub(crate) fn in_subnet(cidr: &str, ip: &str) -> bool {
     let (Some((net, p)), Ok(ip)) = (cidr.split_once('/'), ip.parse::<std::net::Ipv4Addr>()) else {
         return false;
     };
@@ -606,5 +621,31 @@ mod tests {
             ..Default::default()
         };
         assert!(noprefix.validate().is_err());
+    }
+}
+
+#[cfg(test)]
+mod wifi_tests {
+    use super::*;
+
+    #[test]
+    fn wifi_stanza_points_at_its_wpa_file() {
+        let i = Iface {
+            mac: "02:00:00:00:00:00".into(),
+            dhcp4: true,
+            wpa: Some("network={}\n".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            stanza(&i),
+            "auto @IF@\niface @IF@ inet dhcp\n    wpa-conf /etc/bia/net/020000000000.wpa\n"
+        );
+        let s = stanza(&Iface {
+            addresses: vec!["192.168.1.20/24".into()],
+            gateway4: Some("192.168.1.1".into()),
+            dhcp4: false,
+            ..i
+        });
+        assert!(s.starts_with("auto @IF@\niface @IF@ inet static\n    wpa-conf /etc/bia/net/020000000000.wpa\n    address 192.168.1.20/24\n"), "{s}");
     }
 }

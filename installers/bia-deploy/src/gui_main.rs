@@ -193,7 +193,7 @@ impl FlashApp {
             chatgpt: None,
             signing_in: false,
             signin_error: None,
-            model: "x-ai/grok-4.6".into(),
+            model: default_model("openrouter").into(),
             model_chosen: false,
             ctx: "131072".into(),
             use_fmm: true,

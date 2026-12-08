@@ -32,7 +32,7 @@
         <p class="section-lead">
           {{ $t('servers:have_a_server_with_ubuntu_debian') }}
         </p>
-        <pre class="screen screen--cmd">curl -fsSL https://github.com/zond80/bia/releases/latest/download/takeover.sh | sudo bash</pre>
+        <CopyBlock class="screen screen--cmd" :text="takeoverCommand" />
         <div class="note-box tip">
           <p>
             <Tr k="servers:no_terminal_needed_bia_deploy_on"><strong /><NuxtLink :to="$lp('/download')" /></Tr>
@@ -78,10 +78,10 @@
         </p>
         <div class="grid grid--2 cfg">
           <div>
-            <pre class="screen">{{ configExample }}</pre>
+            <CopyBlock class="screen" :text="configExample" />
           </div>
           <div>
-            <pre class="screen">{{ configCommand }}</pre>
+            <CopyBlock class="screen" :text="configCommand" />
             <ul class="cfg__list">
               <li><Tr k="servers:setup_instructions_for_bia_read_once"><code /></Tr></li>
               <li><Tr k="servers:pki_names_and_pki_ips_names"><code /><code /></Tr></li>
@@ -101,7 +101,8 @@
             <div>
               <h3>{{ s.title }}</h3>
               <p>{{ s.text }}</p>
-              <pre v-if="s.screen" class="screen">{{ s.screen }}</pre>
+              <CopyBlock v-if="s.screen && s.copy" class="screen" :text="s.screen" />
+              <pre v-else-if="s.screen" class="screen">{{ s.screen }}</pre>
             </div>
           </li>
         </ol>
@@ -192,7 +193,7 @@
         <h3 class="h3">{{ $t('servers:2_what_the_machine_needs') }}</h3>
         <ul class="list-check">
           <li>
-            <Tr k="servers:modern_uefi_start_up_the_installer"><strong /><a href="#takeover" /></Tr>
+            <Tr k="servers:start_up_uefi_or_bios"><strong /></Tr>
           </li>
           <li>
             <Tr k="servers:a_disk_of_at_least_8_2"><strong /></Tr>
@@ -332,6 +333,7 @@ const landSteps = [
     title: t('servers:take_the_server_over_in_land'),
     text: t('servers:the_secret_goes_along_the_server'),
     screen: t('servers:curl_fssl_https_github_com_zond80'),
+    copy: true,
   },
   {
     title: t('servers:tell_your_bia_to_fly'),
@@ -345,6 +347,9 @@ const agentChat = [
   { from: 'note', text: t('servers:five_minutes_later') },
   { from: 'bia', text: t('servers:the_server_restarted_and_is_waiting') },
 ]
+
+const takeoverCommand =
+  'curl -fsSL https://github.com/zond80/bia/releases/latest/download/takeover.sh | sudo bash'
 
 const configExample = `{
   "fmm": { "key": "sk-…" },
@@ -368,6 +373,11 @@ const isoSteps = [
     text: t('servers:attach_the_iso_as_the_virtual'),
   },
   {
+    title: t('servers:choose_what_the_computer_becomes'),
+    text: t('servers:the_installer_first_asks_what'),
+    screen: t('servers:what_should_this_computer_become_screen'),
+  },
+  {
     title: t('servers:set_up_the_network'),
     text: t('servers:pick_the_network_interface_if_there'),
     screen: t('servers:use_dhcp_yes_no_no_address'),
@@ -375,10 +385,6 @@ const isoSteps = [
   {
     title: t('servers:choose_the_disk'),
     text: t('servers:the_installer_lists_the_disks_it'),
-  },
-  {
-    title: t('servers:eject_the_iso_and_restart'),
-    text: t('servers:remove_the_iso_from_the_drive'),
   },
   {
     title: t('servers:ask_your_bia_to_fly'),

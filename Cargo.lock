@@ -766,7 +766,7 @@ dependencies = [
 
 [[package]]
 name = "bia-agent"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -786,7 +786,7 @@ dependencies = [
 
 [[package]]
 name = "bia-bridge"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -801,7 +801,7 @@ dependencies = [
 
 [[package]]
 name = "bia-deploy"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -820,6 +820,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "serde_yaml",
  "sha2 0.10.9",
  "tokio",
  "ureq",
@@ -829,7 +830,7 @@ dependencies = [
 
 [[package]]
 name = "bia-deploy-mobile"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -842,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "bia-disk"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "anyhow",
  "gpt",
@@ -850,7 +851,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "regex",
  "serde",
@@ -860,7 +861,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-carry"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bia-mcp",
  "libc",
@@ -872,7 +873,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-chrome"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "base64 0.22.1",
  "bia-mcp",
@@ -889,7 +890,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-lang"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bia-mcp",
  "bia-speech",
@@ -902,7 +903,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-meta"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "base64 0.22.1",
  "bia-mcp",
@@ -916,7 +917,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-phone"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bia-mcp",
  "bia-speech",
@@ -927,7 +928,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-screen"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bia-mcp",
  "bia-ocr",
@@ -936,7 +937,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-secrets"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "base64 0.22.1",
  "bia-mcp",
@@ -951,7 +952,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-system"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -965,7 +966,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-telegram"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -985,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-web"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "base64 0.22.1",
  "bia-mcp",
@@ -1005,7 +1006,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-whatsapp"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "anyhow",
  "bia-mcp",
@@ -1024,7 +1025,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mkimage"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "anyhow",
  "bia-disk",
@@ -1032,7 +1033,7 @@ dependencies = [
 
 [[package]]
 name = "bia-ocr"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bia-ort",
  "libc",
@@ -1045,14 +1046,14 @@ dependencies = [
 
 [[package]]
 name = "bia-ort"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "ort",
 ]
 
 [[package]]
 name = "bia-pki"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "aes 0.8.4",
  "anyhow",
@@ -1072,7 +1073,7 @@ dependencies = [
 
 [[package]]
 name = "bia-speech"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "bia-ort",
  "libc",
@@ -6328,6 +6329,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_yaml"
+version = "0.9.34+deprecated"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a8b1a1a2ebf674015cc02edccce75287f1a0130d394307b36743c2f5d504b47"
+dependencies = [
+ "indexmap",
+ "itoa",
+ "ryu",
+ "serde",
+ "unsafe-libyaml",
+]
+
+[[package]]
 name = "serdect"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7448,6 +7462,12 @@ dependencies = [
  "crypto-common 0.2.2",
  "ctutils",
 ]
+
+[[package]]
+name = "unsafe-libyaml"
+version = "0.2.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
 
 [[package]]
 name = "untrusted"

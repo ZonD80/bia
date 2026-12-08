@@ -5,6 +5,28 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.7.0
+
+### Changes
+- Taking over a server whose /boot is too small for bia's image no longer stops with "no place for the takeover files": only bia's small boot files go to /boot and bia's rescue downloads the image after the restart (the server needs its network then).
+- Taking over a server with its system on LVM or software RAID now works: the restart into bia's rescue can read those disks.
+- A new OpenRouter key without a chosen model now starts with DeepSeek V4.1 Flash (deepseek/deepseek-v4.1-flash-1017), in bia, bia-deploy and takeover.
+- bia's first words while it is being deployed now always speak of its own new home, never of one prepared for the person.
+- The installer ISO (bia-land-x86_64.iso.xz, bia-land-arm64.iso.xz) is now bia's small rescue system (about 110 MB instead of a whole live system). It asks the same first question (1 land direct, 2 land backconnect, 3 a new bia), finds the network by itself (a cloud's cidata disc as on CubePath, then DHCP, or the address typed), downloads the newest bia straight onto the chosen disk and starts it. It also boots on legacy BIOS PCs, and works over Wi-Fi: with no cable answering it lists the wireless networks and asks for the password; the installed bia keeps that Wi-Fi.
+- A streaming takeover downloads only bia's boot files (about 95 MB) before the restart, not the whole image.
+
+### For bia
+- The installer ISO now needs the internet while it installs (it downloads bia then). Its questions are the same; the network is mostly found by itself, so tell root to confirm it with Enter.
+- If a takeover you ran for root stopped with "no place for the takeover files", or restarted into the old system with "no such device", tell root it can be run again now with the same command; no --staging or --stream is needed.
+
+## 2.6.1
+
+### Changes
+- The steps bia gives for a move to a computer it cannot reach now match the land ISO: at "What should this computer become?" type 2, and Wi-Fi works as well as a cable.
+
+### For bia
+- If you gave root steps for carry_fly_wait before this update that said to choose 2 at "Landing", tell root the ISO asks "What should this computer become?" instead; 2 is still the answer.
+
 ## 2.6.0
 
 ### Changes

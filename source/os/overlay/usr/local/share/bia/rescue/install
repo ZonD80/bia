@@ -1,0 +1,73 @@
+# bia rescue, install mode (sourced by /bia-rescue/rescue when bia.install=1): the rescue ISO.
+#
+# A computer with no system to take over (bare metal, a fresh VM) booted the ISO: kernel,
+# initramfs, this rescue and deploy.cpio.gz (bia-deploy for this machine). bia-deploy asks
+# what the computer becomes, brings up the network (the cloud's cidata disc, DHCP, or typed)
+# and picks the disk, then leaves the plan in /bia-takeover (info, esp/); the takeover script
+# downloads bia straight onto that disk, puts the seeds on its ESP and boots it.
+TK=/bia-takeover
+INSTALL=1
+mkdir -p "$TK"
+say "bia installer: this computer gets bia; nothing is written before the disk is confirmed"
+command -v bia-deploy >/dev/null || die "installer" "no bia-deploy in this rescue (boot the rescue ISO's own entry)"
+# udev may not have loaded CD and USB storage drivers (the cloud's disc, the stick itself)
+for m in isofs cdrom sr_mod virtio_scsi ata_piix ahci usb_storage uas; do
+  modprobe -q "$m" 2>/dev/null
+done
+udevadm settle --timeout=10 >/dev/null 2>&1
+
+# Wi-Fi: drivers, firmware and tools are on the ISO's own filesystem (/wifi), too big for
+# memory: mount the medium (CD or USB stick) and load what this machine's chips need.
+iso=$(blkid -c /dev/null -o device -t LABEL=BIAINSTALL 2>/dev/null | head -1)
+if [ -n "$iso" ] && mkdir -p /run/bia-iso && mount -o ro -t iso9660 "$iso" /run/bia-iso 2>/dev/null; then
+  W=/run/bia-iso/wifi
+  if [ -d "$W/lib/modules/$(uname -r)" ]; then
+    export BIA_WIFI_DIR=$W
+    echo -n "$W/firmware" > /sys/module/firmware_class/parameters/path 2>/dev/null
+    # cfg80211 reads the regulatory database through the firmware path too
+    # ciphers first: mac80211 asks for them by name, through a loader that only knows /lib/modules
+    k=$W/lib/modules/$(uname -r)/kernel
+    for m in "$k"/crypto/*.ko* "$k"/lib/crypto/*.ko* "$k"/arch/*/crypto/*.ko*; do
+      [ -e "$m" ] || continue
+      m=${m##*/}; modprobe -q -d "$W" "${m%%.ko*}" 2>/dev/null
+    done
+    for a in $(cat /sys/bus/*/devices/*/modalias 2>/dev/null | sort -u); do
+      modprobe -q -d "$W" "$a" 2>/dev/null
+    done
+    udevadm settle --timeout=10 >/dev/null 2>&1
+    n=0
+    for d in /sys/class/net/*/wireless; do [ -e "$d" ] && n=$((n + 1)); done
+    say "Wi-Fi drivers ready ($n Wi-Fi card(s) found)"
+  else
+    say "no Wi-Fi drivers for kernel $(uname -r) on this medium"
+  fi
+fi
+# tests (rescue-iso-e2e.py): a simulated Wi-Fi access point
+[ -x /bia-rescue/test-hook ] && /bia-rescue/test-hook
+export HOME=/root TERM=${TERM:-linux}
+mkdir -p /root
+# extra arguments for bia-deploy (tests): bia.deploy=--no-test,--os,1.2.3
+extra=$(arg bia.deploy | tr ',' ' ')
+# another release (tests): bia.release=http://…/rel
+rel=$(arg bia.release) && export BIA_RELEASE_URL=$rel
+# the terminal behind /dev/console (the last console= wins; tty0 is the screen, tty1 on it)
+tty=/dev/console
+for w in $(cat /proc/cmdline); do
+  case $w in console=*) c=${w#console=}; c=${c%%,*}; [ "$c" = tty0 ] && c=tty1; [ -c "/dev/$c" ] && tty=/dev/$c ;; esac
+done
+while :; do
+  rm -f "$TK/info"
+  # questions on the console's tty, which is not made its controlling terminal (when a
+  # session leader exits the kernel hangs that tty up, and the rescue's own output with it)
+  # shellcheck disable=SC2086
+  BIA_DEPLOY_TTY=$tty bia-deploy takeover --rescue $extra <"$tty"
+  rc=$?
+  [ "$rc" = 0 ] && [ -f "$TK/info" ] && break
+  say "the installer stopped (exit $rc); nothing was written"
+  printf 'bia-rescue: press Enter to start it again, or type shell: '
+  read -r reply <"$tty"
+  if [ "$reply" = shell ]; then
+    setsid -c bash -i </dev/console >/dev/console 2>&1 || bash -i
+  fi
+done
+. /bia-rescue/takeover

@@ -22,9 +22,17 @@
 # as ubuntu, sudo with that password) instead of cloud-init running takeover.sh.
 # NET=onlink: Ubuntu runs on a static /32 with an on-link gateway before the takeover.
 # STREAM=1 MEM=2G: too little RAM for the image: the rescue streams it over the network the takeover seeded.
+# The local release has a boot bundle (bia-<arch>-boot.cpio), so a streaming takeover downloads only
+# that; BOOT_BUNDLE=0 (images) leaves it out, as in releases before 2.7.0 (the image is downloaded).
 # RESTORE=1 (with NET=onlink): then the disk boots as restored onto a new VM: new MAC, no usable
 # DHCP, a cidata disc naming a new address (Proxmox hosts such as CubePath); bia must answer there.
 # FIRMWARE=bios (ARCH=x86_64): SeaBIOS, the takeover goes through GRUB custom.cfg + grub-reboot.
+# LVM=1: instead of the cloud image, a real Ubuntu Server install with the installer's guided LVM
+# layout (/boot a plain ~2 GB ext4 partition, / a logical volume), built once by
+# takeover-e2e-lvm.py into cache/noble-lvm-<firmware>.qcow2. The image does not fit /boot: UEFI
+# stages it on / (GRUB reads LVM); legacy BIOS stages only the boot files in /boot and streams.
+# LVM_STAGING=root (with LVM=1): --staging /bia-takeover --stream: the boot files on LVM too, so
+# GRUB itself must read LVM on BIOS as well.
 #
 # Env: ARCH (arm64), MEM (6G), CPUS (4), XZ_LEVEL (1), DISK_GB (16), TIMEOUT (minutes, 40).
 set -euo pipefail
@@ -51,6 +59,7 @@ do_images() {
   docker run --rm -i --privileged --platform "$PLATFORM" -v "$TE":/ie:rw -v "$ROOT":/work:ro "bia-build:$ARCH" bash -c '
     set -e; mkdir -p /mnt/r; mount -o loop /ie/root.img /mnt/r
     trap "umount /mnt/r" EXIT
+    cp -r /work/source/os/overlay/usr/local/share/bia/rescue/. /mnt/r/usr/local/share/bia/rescue/
     bash /work/builders/rescue.sh /mnt/r /mnt/r/usr/local/share/bia/rescue.cpio.gz'
   tools/esp-kernel.sh "$TE/root.img" "dist/$ARCH"
   cargo build --release -q -p bia-deploy
@@ -59,6 +68,8 @@ do_images() {
   target/release/bia-deploy image --root "$TE/root.img" --esp source/flash --kern "dist/$ARCH" --arch "$ARCH" --out "$img"
   echo "== xz -${XZ_LEVEL:-1} -T0"
   xz -"${XZ_LEVEL:-1}" -T0 -k -f "$img"
+  rm -f "$TE/www/rel/bia-$ARCH-boot.cpio"
+  [ "${BOOT_BUNDLE:-1}" = 0 ] || target/release/bia-deploy boot-bundle --image "$img" --arch "$ARCH" --out "$TE/www/rel/bia-$ARCH-boot.cpio"
   echo "== Linux bia-deploy ($ARCH)"
   docker run --rm --platform "$PLATFORM" -v "$ROOT":/work -v "bia-cache-$ARCH":/cache -w /work \
     -e CARGO_TARGET_DIR=/cache/flash-target "bia-build:$ARCH" \
@@ -74,9 +85,13 @@ def sha(p):
             h.update(c)
     return h.hexdigest()
 img, xz, tool = f"{d}/bia-{arch}.img", f"{d}/bia-{arch}.img.xz", f"{d}/bia-deploy-linux-{arch}.tar.gz"
-json.dump({"version": "1.1.4", "tag": "e2e", "os": {arch: {"image": {
+entry = {"image": {
     "file": os.path.basename(xz), "size": os.path.getsize(xz), "sha256": sha(xz),
-    "raw_size": os.path.getsize(img), "raw_sha256": sha(img)}}},
+    "raw_size": os.path.getsize(img), "raw_sha256": sha(img)}}
+boot = f"{d}/bia-{arch}-boot.cpio"
+if os.path.exists(boot):
+    entry["boot"] = {"file": os.path.basename(boot), "size": os.path.getsize(boot), "sha256": sha(boot)}
+json.dump({"version": "1.1.4", "tag": "e2e", "os": {arch: entry},
     "tools": {os.path.basename(tool): {"file": os.path.basename(tool), "size": os.path.getsize(tool), "sha256": sha(tool)}}},
     open(f"{d}/bia-os.json", "w"), indent=2)
 PY
@@ -87,6 +102,7 @@ PY
     curl -fL -o "$TE/cache/$UBUNTU.part" "https://cloud-images.ubuntu.com/noble/current/$UBUNTU"
     mv "$TE/cache/$UBUNTU.part" "$TE/cache/$UBUNTU"
   fi
+  [ -z "${LVM:-}" ] || lvm_base
   if [ -n "${LAND:-}" ]; then
     echo "== fly.img (bia with ./fmm.json, flies to the taken-over server)"
     ARCH=$ARCH IMG="$TE/fly.img" IMAGE_MB="${IMAGE_MB:-12288}" tools/mkimage.sh
@@ -99,17 +115,28 @@ PY
   ls -l "$TE/www/rel"
 }
 
+lvm_base() {
+  [ -f "$TE/cache/noble-lvm-${FIRMWARE:-uefi}.qcow2" ] && return
+  echo "== Ubuntu Server with LVM (autoinstall, once)"
+  ARCH=$ARCH TE=$TE FIRMWARE=${FIRMWARE:-uefi} DISK_GB=${DISK_GB:-16} python3 tests/e2e/takeover-e2e-lvm.py
+}
+
 do_run() {
   pgrep -q qemu-system 2>/dev/null && { echo "QEMU is running; stop it first" >&2; exit 1; }
   [ -z "${DEPLOY:-}" ] || cargo build --release -q -p bia-deploy
   rm -f "$TE/disk.qcow2"
+  if [ -n "${LVM:-}" ]; then
+    lvm_base
+    UBUNTU=noble-lvm-${FIRMWARE:-uefi}.qcow2
+  fi
   qemu-img create -q -f qcow2 -F qcow2 -b "$TE/cache/$UBUNTU" "$TE/disk.qcow2" "${DISK_GB:-16}G"
-  ARCH=$ARCH TE=$TE LE=$TE UBUNTU=$UBUNTU LAND=${LAND:-} DEPLOY=${DEPLOY:-} DREAM=${DREAM:-} RESTORE=${RESTORE:-} STREAM=${STREAM:-} MEM=${MEM:-6G} NET=${NET:-dhcp} FIRMWARE=${FIRMWARE:-uefi} python3 tests/e2e/takeover-e2e-drive.py
+  LVM=${LVM:-} LVM_STAGING=${LVM_STAGING:-} ARCH=$ARCH TE=$TE LE=$TE UBUNTU=$UBUNTU LAND=${LAND:-} DEPLOY=${DEPLOY:-} DREAM=${DREAM:-} RESTORE=${RESTORE:-} STREAM=${STREAM:-} MEM=${MEM:-6G} NET=${NET:-dhcp} FIRMWARE=${FIRMWARE:-uefi} python3 tests/e2e/takeover-e2e-drive.py
 }
 
 case ${1:-all} in
   images) do_images ;;
   run) do_run ;;
+  lvm-base) lvm_base ;;
   all) do_images; do_run ;;
   *) echo "usage: $0 images|run|all"; exit 2 ;;
 esac

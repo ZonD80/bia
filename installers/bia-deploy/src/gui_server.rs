@@ -145,7 +145,7 @@ impl Server {
                 row("mode", "new agent"),
                 row(
                     "fmm",
-                    "openrouter deepseek/deepseek-v4.1-flash key sk-or-…9f2c",
+                    "openrouter deepseek/deepseek-v4.1-flash-1017 key sk-or-…9f2c",
                 ),
                 row("lang", "English (en)"),
                 row("self", "Fred, male"),

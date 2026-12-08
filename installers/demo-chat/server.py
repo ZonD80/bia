@@ -51,7 +51,7 @@ for f in ("ca.crt", "bia-root.p12"):
 
 API = {
     "/v1/whoami": {"identity": "root", "root": True, "files": "/home/bia/files"},
-    "/v1/status": {"state": "idle", "model": "deepseek/deepseek-v4.1-flash"},
+    "/v1/status": {"state": "idle", "model": "deepseek/deepseek-v4.1-flash-1017"},
     "/v1/hitl": {"tasks": []},
     "/v1/qr": {"qr": []},
 }
