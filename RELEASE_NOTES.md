@@ -5,6 +5,15 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.7.2
+
+### Changes
+- bia cloud can open bia for root with one button: it asks bia for a one-time sign-in link (it works once, for 10 minutes), so no password goes in a link.
+- A note for root (the password of the spare key bia cloud keeps) pops up in root's web app like a login QR, until root closes it with its button; bia never reads it.
+
+### For bia
+- A [root note] notice means a popup waits for root in its web app. You never see its text. When you greet root, ask root to keep the password it shows somewhere safe.
+
 ## 2.7.1
 
 ### Changes

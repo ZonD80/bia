@@ -3157,6 +3157,35 @@ async function pollQr() {
   for (const bus of Object.keys(QR)) {
     if (!live.has(bus)) { QR[bus].back.remove(); delete QR[bus]; }
   }
+  showNotes(j.notes || []);
+}
+// ---------- notes for root (bia cloud's spare-key password): a popup like a login QR ----------
+// It stays until root closes it with its button; closing deletes it on bia.
+const NOTES = {};
+function showNotes(list) {
+  const live = new Set(list.map(n => n.id));
+  for (const n of list) {
+    if (NOTES[n.id]) continue;
+    const copied = h('span', { class: 'muted' });
+    const secret = n.secret ? h('div', { class: 'notesecret' },
+      h('code', null, n.secret),
+      h('button', { class: 'btn flat', onclick: async () => {
+        try { await navigator.clipboard.writeText(n.secret); copied.textContent = tr('COPIED'); } catch {}
+      } }, tr('COPY')), copied) : null;
+    const back = h('div', { class: 'modal-back' }, h('div', { class: 'modal' },
+      h('div', { class: 'mhead' }, ic('key'), n.title || tr('A_NOTE_FOR_YOU')),
+      h('div', { class: 'mbody notebody' }, h('p', null, n.text), secret),
+      h('div', { class: 'mfoot' }, h('button', { class: 'btn', onclick: async () => {
+        try { await POST('/v1/notes/' + n.id + '/done', {}); } catch { return; }
+        back.remove();
+      } }, n.button || tr('DONE')))));
+    NOTES[n.id] = back;
+    document.body.appendChild(back);
+    blip();
+  }
+  for (const id of Object.keys(NOTES)) {
+    if (!live.has(id)) { NOTES[id].remove(); delete NOTES[id]; }
+  }
 }
 async function pollStatus() {
   try {

@@ -2,6 +2,7 @@
 // English texts of the web app: key → text (the keys are what the code uses: tr('KEY')).
 window.BIA_I18N = window.BIA_I18N || {};
 BIA_I18N.en = {
+ "A_NOTE_FOR_YOU": "A note for you",
  "ABOUT": "About",
  "ACTIVE": "active",
  "ADDED_ON": "added {date}",

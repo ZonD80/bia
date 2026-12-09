@@ -535,6 +535,31 @@ t7 = fresh(APP + "#enroll=" + tok)
 check(t7.until("!document.getElementById('boot').hidden && document.body.innerText.includes('already used or has lapsed')", 20) is not None, "the same link in another browser says it was used")
 t7.close()
 
+# ---- bia cloud's "Open bia": root (the cloud's spare key) mints a one-time root link
+st, _ = request(8443, "POST", "/v1/pki/link", {})
+check(st in (401, 403), f"nobody signed in gets no root link ({st})")
+st, b = request(8443, "POST", "/v1/pki/link", {"path": "/"}, cred=Cred(f"{root}/root.pem"))
+rl = json.loads(b) if st == 200 else {}
+check(st == 200 and "#enroll=" in rl.get("url", "") and rl.get("expires_in") == 600, f"root mints a one-time link: {st} {rl}")
+ctx3 = cdp.call("Target.createBrowserContext")["browserContextId"]
+t9 = fresh(APP + "#enroll=" + rl.get("token", ""))
+check(t9.until(LOADED, 40) is not None and t9.js("S.me.identity") == "root", "the link signs a new browser in as root")
+
+# ---- a note for root (the spare key's password) pops up like a login QR, never to the model
+note = {"title": "Spare key", "text": "Keep this password safe.", "secret": "qwer-tyui-opas-dfgh",
+        "button": "I saved it in a safe place", "notice": "Ask root to keep it safe."}
+st, b = request(8443, "POST", "/v1/notes", note, cred=Cred(f"{root}/root.pem"))
+nid = json.loads(b).get("id", "") if st == 200 else ""
+check(st == 200 and len(nid) == 16, f"root leaves a note: {st} {b[:80]!r}")
+ib = web.inbound(lambda n: "[root note]" in json.dumps(n), 10)
+check(ib is not None and "qwer" not in json.dumps(ib) and "Ask root to keep it safe." in json.dumps(ib), "the model hears a note waits, without its secret")
+shown = t9.until("[...document.querySelectorAll('.notesecret code')].map(e => e.textContent).join() || null", 15)
+check(shown == "qwer-tyui-opas-dfgh", f"the page pops the note up with its secret: {shown!r}")
+t9.js("[...document.querySelectorAll('.modal .mfoot .btn')].find(b => b.textContent.includes('safe place')).click(); 1")
+gone = t9.until("document.querySelector('.notesecret') ? null : true", 10)
+check(gone and not os.listdir(f"{files}/state/web/notes"), "its button closes it, and bia deletes it")
+t9.close()
+
 # ---- human task links live in the app (#task/<id>): a new browser signs up and lands on the task,
 # and an old /hitl/<id> link (from before) is sent there with its #enroll grant intact
 def grant():

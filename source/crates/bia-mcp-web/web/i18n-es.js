@@ -2,6 +2,7 @@
 // Spanish texts of the web app (the keys and the English are in i18n-en.js).
 window.BIA_I18N = window.BIA_I18N || {};
 BIA_I18N.es = {
+ "A_NOTE_FOR_YOU": "Una nota para ti",
  "ABOUT": "Acerca de",
  "ACTIVE": "activo",
  "ADDED_ON": "añadido el {date}",

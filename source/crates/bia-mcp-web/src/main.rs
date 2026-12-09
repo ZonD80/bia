@@ -18,6 +18,7 @@ mod hitl;
 mod icon;
 mod link;
 mod linkproto;
+mod notes;
 #[path = "../../listen.rs"]
 mod listen;
 mod openapi;

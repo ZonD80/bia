@@ -363,6 +363,9 @@ fn root_only(path: &str) -> bool {
         || path == "/v1/pki/certs"
         || path == "/v1/pki/issue"
         || path == "/v1/pki/biaconfig"
+        || path == "/v1/pki/link"
+        || path == "/v1/notes"
+        || crate::notes::done_route(path).is_some()
         || path == "/v1/pki/revoke"
         || path == "/v1/peers"
         || path == "/v1/peers/action"
@@ -1651,6 +1654,55 @@ impl Web {
                         None,
                     ),
                 }
+            }
+            ("POST", "/v1/pki/link") => {
+                // a one-time link that gives the browser opening it a root key of its own: bia
+                // cloud's "Open bia" button (it signs in with root's spare key)
+                let v = json_body();
+                let page = v["path"].as_str().unwrap_or("/");
+                let Some(token) = bia_mcp::apps::mint_token(&self.files, "root", "root") else {
+                    respond(stream, 500, "text/plain", b"could not make a link", None);
+                    return;
+                };
+                let origin = format!("https://{}", req.header("host").unwrap_or("").trim());
+                let url = bia_mcp::apps::page_link(std::slice::from_ref(&origin), page, Some(&token))
+                    .unwrap_or_else(|| format!("{origin}/#enroll={token}"));
+                self.con.log(&format!("  web: {} made a one-time root link", id.identity));
+                respond_json(
+                    stream,
+                    json!({"url": url, "token": token, "expires_in": bia_mcp::apps::TOKEN_TTL_SECS}),
+                )
+            }
+            ("POST", "/v1/notes") => {
+                // a popup for root, shown like a login QR until root closes it (bia cloud's
+                // spare-key password); the model hears only that it is there
+                let v = json_body();
+                let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+                match crate::notes::add(&self.files, &s("title"), &s("text"), &s("secret"), &s("button")) {
+                    Ok(nid) => {
+                        self.con.log(&format!("  web: {} left a note for root ({nid})", id.identity));
+                        let notice = s("notice");
+                        self.con.push_inbound(crate::bus::Inbound {
+                            identity: crate::bus::ID_SYSTEM.into(),
+                            channel: crate::bus::CH_WEB.into(),
+                            id: crate::bus::mint_msg_id(),
+                            text: format!(
+                                "[root note] a note waits for root in root's web app (a popup, like a login QR); its text is kept from you.{}",
+                                if notice.trim().is_empty() { String::new() } else { format!(" {}", notice.trim()) }
+                            ),
+                        });
+                        respond_json(stream, json!({"id": nid}))
+                    }
+                    Err(e) => respond(stream, 400, "text/plain; charset=utf-8", e.as_bytes(), None),
+                }
+            }
+            ("POST", p) if crate::notes::done_route(p).is_some() => {
+                let nid = crate::notes::done_route(p).unwrap_or("");
+                let gone = crate::notes::done(&self.files, nid);
+                if gone {
+                    self.con.log(&format!("  web: root closed note {nid}"));
+                }
+                respond_json(stream, json!({"done": gone}))
             }
             ("POST", "/v1/pki/biaconfig") => {
                 let v = json_body();
@@ -3561,7 +3613,8 @@ fn qr_http(files: &std::path::Path, path: &str, stream: &mut dyn Write) {
                 fresh(bus).map(|(_, v)| json!({"bus": bus, "title": title, "hint": hint, "v": v}))
             })
             .collect();
-        return respond_json(stream, json!({ "qr": list }));
+        // notes for root pop up the same way (notes.rs)
+        return respond_json(stream, json!({ "qr": list, "notes": crate::notes::list(files) }));
     }
     let bus = path.trim_start_matches("/v1/qr/").trim_end_matches(".png");
     match QR_BUSES

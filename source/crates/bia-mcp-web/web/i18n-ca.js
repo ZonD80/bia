@@ -2,6 +2,7 @@
 // Catalan texts of the web app (the keys and the English are in i18n-en.js).
 window.BIA_I18N = window.BIA_I18N || {};
 BIA_I18N.ca = {
+ "A_NOTE_FOR_YOU": "Una nota per a tu",
  "ABOUT": "Quant a",
  "ACTIVE": "actiu",
  "ADDED_ON": "afegit el {date}",

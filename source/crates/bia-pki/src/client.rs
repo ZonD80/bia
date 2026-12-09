@@ -20,6 +20,10 @@ pub enum ServerTrust<'a> {
     Any,
     /// This bia's CA (PEM).
     Ca(&'a str),
+    /// The server's TLS certificate must be valid for its address under the public web
+    /// roots (a bia on a public IP has a Let's Encrypt one): for a request whose body or
+    /// answer is a secret, so nobody in between can read it.
+    Public,
 }
 
 pub struct Response {
@@ -119,6 +123,19 @@ fn client_config() -> Result<ClientConfig> {
     Ok(cfg)
 }
 
+/// TLS 1.3 that checks the server's certificate against the public web roots.
+fn public_config() -> Result<ClientConfig> {
+    crate::install_crypto_provider();
+    let roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    let mut cfg = ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(cfg)
+}
+
 /// This connection's channel binding (RFC 9266), 32 bytes.
 pub fn exporter(conn: &rustls::ClientConnection) -> Result<[u8; 32]> {
     conn.export_keying_material([0u8; 32], crate::signin::EXPORTER_LABEL, None)
@@ -183,11 +200,15 @@ pub fn request_raw(
     method: &str,
     path: &str,
     body: Option<(&[u8], &str)>,
-    _trust: ServerTrust<'_>,
+    trust: ServerTrust<'_>,
     client: Option<(&str, &str)>,
 ) -> Result<Response> {
     let (host, port) = split_url(url)?;
-    let (mut conn, mut tcp) = open(&host, port, client_config()?)?;
+    let cfg = match trust {
+        ServerTrust::Public => public_config()?,
+        _ => client_config()?,
+    };
+    let (mut conn, mut tcp) = open(&host, port, cfg)?;
     while conn.is_handshaking() {
         conn.complete_io(&mut tcp)
             .map_err(|e| anyhow!("tls with {host}:{port}: {e}"))?;

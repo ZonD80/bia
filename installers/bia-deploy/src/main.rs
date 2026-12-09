@@ -172,6 +172,34 @@ enum Cmd {
         #[arg(long)]
         gender: Option<String>,
     },
+    /// As root, ask a running bia for a one-time link that gives the browser opening it a
+    /// root key of its own (bia cloud's "Open bia"). Prints {"url", "token", "expires_in"}.
+    /// The bia's TLS certificate must be valid under the public web roots.
+    RootLink {
+        /// The bia's address (IP or DNS name, optionally :port).
+        address: String,
+        /// Root's .p12 (bia's layout, password 12345678).
+        #[arg(long)]
+        p12: PathBuf,
+        /// The page of bia's web app the link opens.
+        #[arg(long, default_value = "/")]
+        path: String,
+    },
+    /// As root, leave a note for root on a running bia: a popup in root's web app (like a
+    /// login QR) until root closes it; its model never reads it. The note is a JSON file
+    /// {title, text, secret, button, notice}: `secret` shows large with a Copy button,
+    /// `notice` is what the model is told besides that a note is waiting. Prints {"id"}.
+    /// The bia's TLS certificate must be valid under the public web roots.
+    RootNote {
+        /// The bia's address (IP or DNS name, optionally :port).
+        address: String,
+        /// Root's .p12 (bia's layout, password 12345678).
+        #[arg(long)]
+        p12: PathBuf,
+        /// The note (JSON).
+        #[arg(long)]
+        note: PathBuf,
+    },
     /// Print a new land secret (140 bits) for `takeover --land --land-secret`: make it
     /// before the takeover, so whoever sets the server up knows it for the flight.
     LandSecret,
@@ -585,6 +613,19 @@ fn run() -> Result<()> {
                 let f = bia_deploy::release::fetch(&m, &a, &mut |msg| eprintln!("== {msg}"))?;
                 println!("{}", f.path.display());
             }
+            Ok(())
+        }
+        Cmd::RootLink { address, p12, path } => {
+            let v = root_call(&address, &p12, "/v1/pki/link", &serde_json::json!({ "path": path }))?;
+            println!("{v}");
+            Ok(())
+        }
+        Cmd::RootNote { address, p12, note } => {
+            let body: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(&note).with_context(|| format!("read {}", note.display()))?,
+            )
+            .context("the note is not JSON")?;
+            println!("{}", root_call(&address, &p12, "/v1/notes", &body)?);
             Ok(())
         }
         Cmd::LandSecret => {
@@ -1171,4 +1212,35 @@ fn server(a: ServerArgs) -> Result<()> {
         Agent::Land { secret } => eprintln!("== bia waits for a flight at {}: tell one of your bias to fly there with land secret {secret}", login.host),
     }
     Ok(())
+}
+
+/// A POST to a running bia's web API as root (root's .p12), over TLS checked against the public
+/// web roots: the request or its answer is a secret. The answer's JSON, or an error with the
+/// status (404: that bia is older than this call).
+fn root_call(
+    address: &str,
+    p12: &std::path::Path,
+    path: &str,
+    body: &serde_json::Value,
+) -> Result<serde_json::Value> {
+    let raw = std::fs::read(p12).with_context(|| format!("read {}", p12.display()))?;
+    let (key, certs) = bia_pki::read_p12(&raw, bia_pki::P12_PASSWORD).context("root's .p12")?;
+    let a = address.trim().trim_end_matches('/');
+    let a = a.strip_prefix("https://").unwrap_or(a);
+    let url = match a.parse::<std::net::Ipv6Addr>() {
+        Ok(v6) => format!("https://[{v6}]/"),
+        Err(_) => format!("https://{a}/"),
+    };
+    let r = bia_pki::client::request(
+        &url,
+        "POST",
+        path,
+        Some(body),
+        bia_pki::client::ServerTrust::Public,
+        Some((&certs.concat(), &key)),
+    )?;
+    if r.status != 200 {
+        bail!("{url}{path}: HTTP {}: {}", r.status, r.text().trim());
+    }
+    r.json()
 }

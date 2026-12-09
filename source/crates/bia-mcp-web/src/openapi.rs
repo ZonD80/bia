@@ -347,6 +347,32 @@ pub fn document(port: u16, ca_sha256: &str) -> Value {
                     "responses": {"200": {"description": "{identity, serial, file_name, file (base64), password, generated, addresses}"}}
                 }
             },
+            "/v1/pki/link": {
+                "post": {
+                    "tags": ["pki"],
+                    "summary": "A one-time link (10 minutes) that gives the browser opening it a root key of its own (root): https://<host><path>#enroll=<token>",
+                    "security": [{"biaSign": []}, {"biaSession": []}],
+                    "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {
+                        "path": {"type": "string", "description": "the page of the web app it opens; default /"}
+                    }}}}},
+                    "responses": {"200": {"description": "{url, token, expires_in}"}}
+                }
+            },
+            "/v1/notes": {
+                "post": {
+                    "tags": ["root"],
+                    "summary": "Leave a note for root: a popup in root's web app (like a login QR) until root closes it; the model is told only that it waits (root)",
+                    "security": [{"biaSign": []}, {"biaSession": []}],
+                    "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["text"], "properties": {
+                        "title": {"type": "string"},
+                        "text": {"type": "string"},
+                        "secret": {"type": "string", "description": "shown large with a Copy button"},
+                        "button": {"type": "string", "description": "the closing button's label"},
+                        "notice": {"type": "string", "description": "what the model is told besides that a note waits (no secrets)"}
+                    }}}}},
+                    "responses": {"200": {"description": "{id}"}}
+                }
+            },
             "/v1/pki/revoke": {
                 "post": {
                     "tags": ["pki"],
