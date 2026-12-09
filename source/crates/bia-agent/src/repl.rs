@@ -1928,7 +1928,7 @@ impl Repl {
         let mut it = cmd.split_whitespace();
         match it.next().unwrap_or("") {
             "help" | "?" => self.con.writeln(&self.con.c(GRAY,
-                "/tools     list tools (built-in and from MCPs)\n/status    memory, context usage, model\n/ctx [n]   show or set the active brain's context window (unload/reload; previous restored on failure)\n/reflect   compact the live window into dated categorized memories now\n/dream [now|on|off|time HH:MM|time auto]  when bia dreams (works on long-term memory at night); now starts it at once\n/memory [status|rebuild|rebuild yes|pause|resume|rollback]  long-term memory: re-reflect the whole journal (rebuild shows the estimate, rebuild yes starts it)\n/save      save the conversation now (it is also autosaved after every turn)\n/call <function>  run any tool yourself: asks for each argument, then runs it (e.g. /call system_fmm_configure to fix the cloud model)\n/fmm [on|off|back]  Frontier Model Mode status / switch (configured via the system MCP); back restores the settings from before the last switch\n/update [force] [backups] [/dev/…|internet]  update this OS via the rescue image: from the attached bia system (flash or disk), else the newest GitHub release over the internet; backups carries earlier backups in files/ along\n/rescue [/dev/…]  from the flash: rewrite the internal disk with this system (keeps the disk's agent)\n/fsck      check and repair this disk offline: reboots into the rescue image (e2fsck -f -y), then back here\n/web       show the web app's HTTPS address and CA path (the web MCP)\n/pki issue <id> [user|agent] [root|normal]  issue client cert + one-time pickup URL\n/pki requests | approve <id> | deny <id>  certificate requests from other agents\n/pki peers | connect https://<address> [ca-sha256]  mutual trust with other bias\n/peer [list] | connect|disconnect|ban|unban <name>  live links with other bias (root's ban outranks the agent's)\n/channels  buses and channels\n/contacts  addressbook\n/schedules calendar (tasks and reminders)\n/jobs      in-flight MCP jobs (not calendar)\n/unanswered  human messages the agent has not closed yet\n/prompt    show the frozen system prompt and builtin tool list\n/history [n]  show the last n raw messages (envelopes with timestamps)\n/forget    start from scratch: forget the conversation, context, queue and saved state\n/reboot    reboot the machine (conversation and queue are saved and resumed)\n/poweroff  power off (same)\n/exit      quit (systemd restarts the agent; use /reboot to reboot the machine)",
+                "/tools     list tools (built-in and from MCPs)\n/status    memory, context usage, model\n/ctx [n]   show or set the active brain's context window (unload/reload; previous restored on failure)\n/reflect   compact the live window into dated categorized memories now\n/dream [now|on|off|time HH:MM|time auto]  when bia dreams (works on long-term memory at night); now starts it at once\n/memory [status|rebuild|rebuild yes|pause|resume|rollback]  long-term memory: re-reflect the whole journal (rebuild shows the estimate, rebuild yes starts it)\n/save      save the conversation now (it is also autosaved after every turn)\n/call <function>  run any tool yourself: asks for each argument, then runs it (e.g. /call system_fmm_configure to fix the cloud model)\n/fmm [on|off|back]  Frontier Model Mode status / switch (configured via the system MCP); back restores the settings from before the last switch\n/update [force] [backups] [/dev/…|internet]  update this OS via the rescue image: from the attached bia system (flash or disk), else the newest GitHub release over the internet; backups carries earlier backups in files/ along\n/rescue [/dev/…]  from the flash: rewrite the internal disk with this system (keeps the disk's agent)\n/fsck      check and repair this disk offline: reboots into the rescue image (e2fsck -f -y), then back here\n/web       show the web app's HTTPS address and CA path (the web MCP)\n/pki issue <id> [user|agent] [root|normal]  issue client cert + one-time pickup URL\n/pki requests [on|off] | approve <id> | deny <id>  certificate requests from other agents (off: refuse new ones)\n/pki peers | connect https://<address> [ca-sha256]  mutual trust with other bias\n/peer [list] | connect|disconnect|ban|unban <name>  live links with other bias (root's ban outranks the agent's)\n/channels  buses and channels\n/contacts  addressbook\n/schedules calendar (tasks and reminders)\n/jobs      in-flight MCP jobs (not calendar)\n/unanswered  human messages the agent has not closed yet\n/prompt    show the frozen system prompt and builtin tool list\n/history [n]  show the last n raw messages (envelopes with timestamps)\n/forget    start from scratch: forget the conversation, context, queue and saved state\n/reboot    reboot the machine (conversation and queue are saved and resumed)\n/poweroff  power off (same)\n/exit      quit (systemd restarts the agent; use /reboot to reboot the machine)",
             )),
             "dream" => {
                 let action = it.next().unwrap_or("status");
@@ -2132,6 +2132,20 @@ impl Repl {
                     }
                     Some("requests") => match self.pki() {
                         Ok(p) => {
+                            match it.next() {
+                                Some(sw @ ("on" | "off")) => {
+                                    if let Err(e) = p.set_requests_open(sw == "on") {
+                                        self.con.writeln(&self.con.c(RED, &format!("  pki: {e:#}")));
+                                    }
+                                }
+                                Some(other) => self.con.writeln(&self.con.c(RED, &format!("  pki: requests on|off, not {other}"))),
+                                None => {}
+                            }
+                            self.con.writeln(&self.con.c(GRAY, if p.requests_open() {
+                                "  new requests: taken (/pki requests off stops them)"
+                            } else {
+                                "  new requests: CLOSED, refused at once (/pki requests on takes them again)"
+                            }));
                             let list = p.list_requests();
                             if list.is_empty() {
                                 self.con.writeln(&self.con.c(GRAY, "  (no certificate requests)"));
@@ -2192,7 +2206,7 @@ impl Repl {
                         }
                     }
                     _ => self.con.writeln(
-                        "usage: /pki issue <identity> [user|agent] [root|normal] | /pki requests | /pki approve <id> | /pki deny <id> [reason] | /pki peers | /pki connect https://<address> [ca-sha256]",
+                        "usage: /pki issue <identity> [user|agent] [root|normal] | /pki requests [on|off] | /pki approve <id> | /pki deny <id> [reason] | /pki peers | /pki connect https://<address> [ca-sha256]",
                     ),
                 }
             }

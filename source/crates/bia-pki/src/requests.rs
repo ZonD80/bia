@@ -123,9 +123,39 @@ fn valid_uuid(s: &str) -> bool {
         })
 }
 
+/// Why a request is refused while requests are closed (the web server answers 403 to it).
+pub const REQUESTS_CLOSED: &str = "this bia takes no certificate requests now";
+
 impl Pki {
     fn requests_dir(&self) -> PathBuf {
         self.dir.join("requests")
+    }
+
+    /// The marker that closes requests: kept in `pki/` so it outlasts restarts and updates.
+    fn requests_closed_path(&self) -> PathBuf {
+        self.dir.join("requests.closed")
+    }
+
+    /// Whether new certificate requests are taken (default: yes). Closing them stops floods
+    /// of requests; the ones already waiting stay and can still be decided.
+    pub fn requests_open(&self) -> bool {
+        !self.requests_closed_path().exists()
+    }
+
+    /// Open (`true`) or close (`false`) new certificate requests.
+    pub fn set_requests_open(&self, open: bool) -> Result<()> {
+        let p = self.requests_closed_path();
+        if open {
+            match fs::remove_file(&p) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    Err(e).with_context(|| format!("remove {}", p.display()))
+                }
+                _ => Ok(()),
+            }
+        } else {
+            fs::write(&p, format!("{}\n", now_secs()))
+                .with_context(|| format!("write {}", p.display()))
+        }
     }
 
     fn request_path(&self, id: &str) -> PathBuf {
@@ -218,6 +248,9 @@ impl Pki {
         csr: &str,
         grant: Option<crate::Grant>,
     ) -> Result<CertRequest> {
+        if !self.requests_open() {
+            bail!("{REQUESTS_CLOSED}");
+        }
         if let Some(g) = &grant {
             self.check_grant(g)?;
         }
@@ -366,6 +399,44 @@ mod tests {
         assert!("89ab".contains(&u[19..20]));
         assert_ne!(u, new_uuid());
         assert!(!valid_uuid("../../etc/passwd"));
+    }
+
+    #[test]
+    fn requests_can_be_closed() {
+        crate::install_crypto_provider();
+        let (pki, dir) = temp_pki("closed");
+        let (pem, _key) = csr("peer");
+        assert!(pki.requests_open());
+        let waiting = pki
+            .create_request("peer-a", "agent", "", "1.2.3.4", &pem)
+            .unwrap();
+        pki.set_requests_open(false).unwrap();
+        assert!(!pki.requests_open());
+        let e = pki
+            .create_request("peer-b", "agent", "", "1.2.3.5", &pem)
+            .unwrap_err();
+        assert!(format!("{e}").contains(REQUESTS_CLOSED), "{e}");
+        // a key that already has a certificate still gets more: a browser's own key made
+        // from a .p12 or .biaconfig (enroll), and renewals
+        let ann = crate::ClientId {
+            identity: "ann".into(),
+            role: "user".into(),
+            trust: "normal".into(),
+            serial_hint: "00aa".into(),
+            not_after: now_secs() as i64 + 3600,
+        };
+        assert!(pki.enroll_csr(&ann, &csr("ann").0).is_ok());
+        assert!(pki.renew_csr(&ann, &csr("ann").0).is_ok());
+        // the one already waiting can still be decided and collected
+        pki.decide_request(&waiting.id, true, "root", "").unwrap();
+        assert!(pki.collect_request(&waiting.id).is_ok());
+        // reopening twice is fine
+        pki.set_requests_open(true).unwrap();
+        pki.set_requests_open(true).unwrap();
+        assert!(pki
+            .create_request("peer-b", "agent", "", "1.2.3.5", &pem)
+            .is_ok());
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

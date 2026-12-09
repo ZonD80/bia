@@ -67,6 +67,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 // bia's own name: the server titles the page "<name> · bia" once it has one; plain "bia" otherwise
 const BIA_NAME = ((document.title.match(/^(.+?) · bia\b/) || [])[1] || '').trim() || 'bia';
+const BIA_VERSION = ((document.querySelector('meta[name="bia-version"]') || {}).content || '').trim();
 
 function h(tag, props, ...kids) {
   const el = document.createElement(tag);
@@ -681,7 +682,8 @@ async function showBoot({ problem = null, file = null, name = '' } = {}) {
       h('p', { class: 'muted', style: 'text-align:center;font-size:13px' },
         h('a', { href: '/openapi.yaml', target: '_blank' }, 'OpenAPI'), ' · ',
         h('a', { href: '/AGENTS.md', target: '_blank' }, 'AGENTS.md'), ' · ',
-        h('a', { href: '/.well-known/bia.json', target: '_blank' }, tr('DISCOVERY')))));
+        h('a', { href: '/.well-known/bia.json', target: '_blank' }, tr('DISCOVERY')),
+        BIA_VERSION ? [' · ', h('span', { class: 'mono' }, `bia ${BIA_VERSION}`)] : null)));
     drawPw();
   }
   render();
@@ -3403,15 +3405,25 @@ async function loadRequests() {
   if (!box) return;
   try {
     const j = await GET('/v1/pki/requests');
+    // new requests on/off: off refuses them at once (against a flood); waiting ones stay
+    const cb = h('input', { type: 'checkbox', checked: j.open !== false });
+    cb.onchange = async () => {
+      try { await POST('/v1/pki/requests-open', { open: cb.checked }); } catch (e) { toast(e.message, true); }
+      loadRequests();
+    };
+    const toggle = h('div', { class: 'setrow' },
+      h('div', { class: 'grow' }, tr('TAKE_NEW_CERTIFICATE_REQUESTS'),
+        h('div', { class: 'muted', style: 'font-size:12px' }, j.open === false ? tr('NEW_REQUESTS_ARE_REFUSED_AT_ONCE') : tr('TURN_OFF_TO_REFUSE_NEW_REQUESTS'))),
+      h('label', { class: 'switch' }, cb, h('span')));
     const live = j.requests.filter(r => r.status === 'pending' || r.status === 'approved');
     const old = j.requests.filter(r => !live.includes(r)).slice(0, 10);
-    if (!live.length && !old.length) { set(box, h('p', { class: 'muted' }, tr('NONE_ANOTHER_AGENT_CAN_ASK_WITH'))); return; }
+    if (!live.length && !old.length) { set(box, toggle, h('p', { class: 'muted' }, j.open === false ? tr('NO_CERTIFICATE_REQUESTS') : tr('NONE_ANOTHER_AGENT_CAN_ASK_WITH'))); return; }
     const tag = { pending: 'acc', approved: 'ok', issued: 'ok', denied: 'bad', expired: 'bad' };
     const decide = (r, verb) => async () => {
       if (verb === 'approve' && !await confirmBox({ title: tr('LET_IN', { identity: r.identity }), body: tr('IT_GETS_A_NORMAL_TRUST_CERTIFICATE') }, tr('APPROVE'))) return;
       try { await POST(`/v1/pki/requests/${r.id}/${verb}`, {}); loadRequests(); loadCerts(); } catch (e) { toast(e.message, true); }
     };
-    set(box, h('table', { class: 'certs' },
+    set(box, toggle, h('table', { class: 'certs' },
       h('thead', null, h('tr', null, h('th', null, tr('IDENTITY')), h('th', null, tr('ASKED')), h('th', null, tr('STATUS')), h('th'))),
       h('tbody', null, [...live, ...old].map(r => h('tr', null,
         h('td', null, h('b', null, r.identity), tr('ROLE_SUFFIX', { role: r.role }), h('div', { class: 'muted mono', style: 'font-size:11px' }, `${r.id.slice(0, 8)} · from IP ${r.source || '?'}`),

@@ -416,35 +416,58 @@ pub fn revoke(ctx: &Ctx, args: Value) -> Result<String, String> {
     }
 }
 
-pub fn requests(_: &Ctx, _: Value) -> Result<String, String> {
+pub fn requests(_: &Ctx, args: Value) -> Result<String, String> {
     let pki = Pki::load_or_create(&files_dir()).map_err(|e| format!("pki: {e:#}"))?;
+    if let Some(accept) = args.get("accept").and_then(accept_arg) {
+        pki.set_requests_open(accept)
+            .map_err(|e| format!("pki: {e:#}"))?;
+    }
+    let state = if pki.requests_open() {
+        "New certificate requests: taken (accept=false refuses them)."
+    } else {
+        "New certificate requests: CLOSED, refused at once with 403 (accept=true takes them again)."
+    };
     let list = pki.list_requests();
     if list.is_empty() {
-        return Ok("(no certificate requests)".into());
+        return Ok(format!("{state}\n(no certificate requests)"));
     }
-    Ok(list
-        .iter()
-        .map(|r| {
-            let note = if r.note.is_empty() {
-                String::new()
-            } else {
-                format!("  note (untrusted): \"{}\"", r.note)
-            };
-            format!(
-                "{}  {}  identity={} role={} from IP {}{note}{}",
-                r.short(),
-                r.status.as_str(),
-                r.identity,
-                r.role,
-                r.source,
-                match &r.grant {
-                    Some(g) => format!("  mutual: a bia that says it is at {}", g.url),
-                    None => String::new(),
-                }
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n"))
+    Ok(format!("{state}\n")
+        + &list
+            .iter()
+            .map(|r| {
+                let note = if r.note.is_empty() {
+                    String::new()
+                } else {
+                    format!("  note (untrusted): \"{}\"", r.note)
+                };
+                format!(
+                    "{}  {}  identity={} role={} from IP {}{note}{}",
+                    r.short(),
+                    r.status.as_str(),
+                    r.identity,
+                    r.role,
+                    r.source,
+                    match &r.grant {
+                        Some(g) => format!("  mutual: a bia that says it is at {}", g.url),
+                        None => String::new(),
+                    }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n"))
+}
+
+/// `accept` as a bool, also "true"/"false"/"on"/"off" from models that send strings.
+fn accept_arg(v: &Value) -> Option<bool> {
+    match v {
+        Value::Bool(b) => Some(*b),
+        Value::String(s) => match s.trim().to_ascii_lowercase().as_str() {
+            "true" | "on" | "yes" | "1" => Some(true),
+            "false" | "off" | "no" | "0" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// Approve or deny a request. The requester polls and collects the certificate itself.

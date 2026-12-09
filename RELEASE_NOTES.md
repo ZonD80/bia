@@ -5,6 +5,17 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.7.1
+
+### Changes
+- The web app's sign-in page shows bia's version at the bottom, next to OpenAPI · AGENTS.md · Discovery.
+- bia is more proactive and quieter: it sets itself a reminder for everything it waits on (a promise, a question it asked, someone who owes an answer) and follows up on silence by itself, keeps root's standing rules in files/notes/rules.md, writes to root only what needs root, and answers other bias' thanks with a reaction instead of a reply.
+- bia can stop taking new certificate requests (for example when many arrive at once): new ones are refused at once, those already waiting stay. Renewals and new browser keys from a .p12 or .biaconfig keep working. Root can switch it in web Settings → requests from other agents, or on the console with /pki requests on|off.
+
+### For bia
+- Go through your open lines with people (promises you made, questions you asked, people who owe you an answer) and set a reminder for each with schedule_create. Write root's lasting rules and permissions you remember into files/notes/rules.md (keep what is already there).
+- If certificate requests flood in, close them with web_pki_requests(accept=false) and tell root; web_pki_requests(accept=true) takes them again. Other bias cannot ask for mutual trust (web_peer_add) while they are closed.
+
 ## 2.7.0
 
 ### Changes

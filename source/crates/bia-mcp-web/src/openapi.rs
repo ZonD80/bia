@@ -148,6 +148,7 @@ pub fn document(port: u16, ca_sha256: &str) -> Value {
                     "responses": {
                         "202": {"description": "{id (UUID, secret), status: pending, poll, cert, retry_after, expires_at, ca_sha256}"},
                         "400": {"description": "Bad identity, role or CSR"},
+                        "403": {"description": "This bia takes no certificate requests now (its owner closed them); try again much later"},
                         "429": {"description": "Too many requests waiting"}
                     }
                 },
@@ -155,7 +156,16 @@ pub fn document(port: u16, ca_sha256: &str) -> Value {
                     "tags": ["pki"],
                     "summary": "All certificate requests (root)",
                     "security": [{"biaSign": []}, {"biaSession": []}],
-                    "responses": {"200": {"description": "{requests: [{id, identity, role, status, created, expires_at?}]}"}}
+                    "responses": {"200": {"description": "{requests: [{id, identity, role, status, created, expires_at?}], open (new requests taken)}"}}
+                }
+            },
+            "/v1/pki/requests-open": {
+                "post": {
+                    "tags": ["pki"],
+                    "summary": "Take (open: true) or refuse (open: false) new certificate requests (root). Waiting requests stay.",
+                    "security": [{"biaSign": []}, {"biaSession": []}],
+                    "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["open"], "properties": {"open": {"type": "boolean"}}}}}},
+                    "responses": {"200": {"description": "{open}"}}
                 }
             },
             "/v1/pki/agent": {

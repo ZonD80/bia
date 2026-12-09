@@ -26,7 +26,9 @@ mod seed;
 pub mod signin;
 pub use net::{parse_ip, Cidr};
 pub use peers::{Grant, Peer};
-pub use requests::{CertRequest, Status as RequestStatus, POLL_SECS, REQUEST_TTL_SECS};
+pub use requests::{
+    CertRequest, Status as RequestStatus, POLL_SECS, REQUESTS_CLOSED, REQUEST_TTL_SECS,
+};
 pub use seed::{seed, RootSeed, SeedOptions, Seeded};
 
 /// Client cert CN prefix so leaf identities are distinct from the CA subject.
