@@ -312,8 +312,11 @@ jobs:
         run: rm -f "$HOME/biaDeployPlayKeys.jks" installers/android/keystore.properties
 
   ios:
-    runs-on: macos-15
-    timeout-minutes: 90
+    # arm64 macOS runners were not acquired again (2.7.1: cancelled after 15 min, no steps).
+    # The iOS build only cross-compiles (aarch64-apple-ios[-sim]) and runs xcodebuild, so Intel
+    # does it too, just slower.
+    runs-on: macos-15-intel
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
