@@ -112,11 +112,20 @@ pub struct Fallback {
     /// language of the newest transcribed phrase ("" = not known)
     pub lang: String,
     pub call: bool,
+    /// sent instead of "Still working on it." (the brain's error, [`Set::brain_failed`])
+    pub message: String,
 }
 
 impl Fallback {
     /// The text to send: in the chat's language, naming the people in a group.
     pub fn text(&self) -> String {
+        if !self.message.is_empty() {
+            if self.names.is_empty() {
+                return self.message.clone();
+            }
+            let who: Vec<String> = self.names.iter().map(|n| format!("@{n}")).collect();
+            return format!("{} {}", who.join(" "), self.message);
+        }
         let t = fallback_text(&self.lang);
         if self.names.is_empty() {
             return t.to_string();
@@ -125,6 +134,16 @@ impl Fallback {
         format!("{}, {}{}", who.join(" "), t[..1].to_lowercase(), &t[1..])
     }
 }
+
+/// What a chat waiting for an answer is sent when the brain fails: its error as it is
+/// (e.g. OpenRouter's "HTTP 402: … more credits …"), so people learn why bia is silent.
+pub fn brain_error_text(err: &str) -> String {
+    let one: String = err.split_whitespace().collect::<Vec<_>>().join(" ");
+    let cut: String = one.chars().take(BRAIN_ERROR_CHARS).collect();
+    let more = if one.chars().count() > BRAIN_ERROR_CHARS { "…" } else { "" };
+    format!("[bia's AI model is not answering] {cut}{more}")
+}
+const BRAIN_ERROR_CHARS: usize = 400;
 
 /// A running job and the open message it works for (built from jobs.rs for the notice).
 #[derive(Debug, Clone, PartialEq)]
@@ -159,6 +178,8 @@ pub struct Set {
     speaking: Vec<(String, u64)>,
     /// (channel, since): when each call began (not persisted)
     call_since: Vec<(String, u64)>,
+    /// chats already sent the brain's error in this outage (cleared when it answers again)
+    told_error: Vec<String>,
 }
 
 /// An [incoming call] arrives this long before the call is up (it rings first).
@@ -182,6 +203,7 @@ impl Set {
             calls: f.calls,
             speaking: vec![],
             call_since: vec![],
+            told_error: vec![],
         };
         set.open.retain(|e| e.channel != "console");
         set.prune();
@@ -197,6 +219,7 @@ impl Set {
             calls: vec![],
             speaking: vec![],
             call_since: vec![],
+            told_error: vec![],
         }
     }
 
@@ -639,6 +662,7 @@ impl Set {
                     names,
                     lang,
                     call,
+                    message: String::new(),
                 });
                 continue;
             }
@@ -664,6 +688,43 @@ impl Set {
             self.persist();
         }
         due
+    }
+
+    /// The brain failed for good on a turn: every chat with an open message not yet told in
+    /// this outage gets the error once (oldest message's sender; a group names everyone).
+    pub fn brain_failed(&mut self, err: &str) -> Vec<Fallback> {
+        let message = brain_error_text(err);
+        let mut out: Vec<Fallback> = vec![];
+        let mut open = self.open.clone();
+        open.sort_by_key(|e| e.received);
+        for e in &open {
+            if self.told_error.contains(&e.channel) {
+                continue;
+            }
+            if let Some(fb) = out.iter_mut().find(|f| f.channel == e.channel) {
+                if e.group && !fb.names.contains(&e.identity) {
+                    fb.names.push(e.identity.clone());
+                }
+                continue;
+            }
+            out.push(Fallback {
+                identity: e.identity.clone(),
+                channel: e.channel.clone(),
+                names: if e.group { vec![e.identity.clone()] } else { vec![] },
+                lang: e.lang.clone(),
+                call: self.calls.contains(&e.channel),
+                message: message.clone(),
+            });
+        }
+        for fb in &out {
+            self.told_error.push(fb.channel.clone());
+        }
+        out
+    }
+
+    /// The brain answered again: the next outage is told anew.
+    pub fn brain_ok(&mut self) {
+        self.told_error.clear();
     }
 
     pub fn clear(&mut self) {
@@ -877,7 +938,8 @@ mod tests {
                 channel: "whatsapp:9".into(),
                 names: vec![],
                 lang: String::new(),
-                call: false
+                call: false,
+                message: String::new(),
             }]
         );
         assert_eq!(d.fallback[0].text(), FALLBACK_TEXT);
@@ -1146,6 +1208,37 @@ mod tests {
         assert_eq!(d.fallback.len(), 1);
         assert_eq!(d.fallback[0].names, ["Anna", "Ben"]);
         assert_eq!(d.fallback[0].text(), "@Anna @Ben, still working on it.");
+    }
+
+    #[test]
+    fn brain_error_told_once_per_outage() {
+        let mut s = Set::mem();
+        s.add("1", "telegram:5", "alice", 100);
+        s.add("2", "telegram:5", "alice", 101);
+        s.add_msg("3", "whatsapp:g1", "bob", 102, true, "");
+        s.add_msg("4", "whatsapp:g1", "carol", 103, true, "");
+        let err = "HTTP 402: {\"error\":{\"message\":\"This request requires more credits\"}}";
+        let t = s.brain_failed(err);
+        assert_eq!(t.len(), 2);
+        assert_eq!(t[0].channel, "telegram:5");
+        assert!(t[0].names.is_empty());
+        assert_eq!(t[0].text(), format!("[bia's AI model is not answering] {err}"));
+        assert_eq!(t[1].names, ["bob", "carol"]);
+        assert!(t[1].text().starts_with("@bob @carol [bia's AI model"));
+        // the same outage: nobody is told twice, even after a new message
+        s.add("5", "telegram:5", "alice", 200);
+        assert!(s.brain_failed(err).is_empty());
+        // the brain answered; the next failure is told again
+        s.brain_ok();
+        assert_eq!(s.brain_failed(err).len(), 2);
+    }
+
+    #[test]
+    fn brain_error_text_is_one_line_and_capped() {
+        let t = brain_error_text(&format!("HTTP 402:\n  {}", "x".repeat(1000)));
+        assert!(!t.contains('\n'));
+        assert!(t.ends_with('…'));
+        assert!(t.chars().count() < 460);
     }
 
     #[test]

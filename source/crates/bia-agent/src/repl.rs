@@ -3451,6 +3451,24 @@ now: {now}",
         n_jobs + n_queued + n_nudge
     }
 
+    /// The brain failed for good on this turn: each chat waiting for an answer gets its error
+    /// as it is, once per outage (an empty balance reads as "HTTP 402: … credits …"), so
+    /// people know why bia is silent instead of waiting.
+    fn tell_brain_error(&mut self, err: &str) {
+        let now = crate::clock::unix(crate::clock::now());
+        for fb in self.tools.unanswered.brain_failed(err) {
+            let line = match self.tools.send_fallback(&fb) {
+                Ok(r) => {
+                    self.tools.unanswered.on_fallback(&fb.channel, now);
+                    format!("brain error sent to the waiting chat ({r})")
+                }
+                Err(e) => format!("brain error to {}@{} failed: {e:#}", fb.identity, fb.channel),
+            };
+            self.con.writeln(&self.con.c(GRAY, &format!("  {line}")));
+            self.log("system", &line);
+        }
+    }
+
     /// Run the unanswered check: send due fallbacks, and return the `unanswered:` notice
     /// for the model when any channel is due.
     fn unanswered_due(&mut self) -> Option<Inbound> {
@@ -3795,10 +3813,12 @@ now: {now}",
                 match self.remote_step() {
                     Ok(None) => {
                         self.fmm_probation = None;
+                        self.tools.unanswered.brain_ok();
                         self.after_step();
                     }
                     Ok(Some(_)) => {
                         self.fmm_probation = None;
+                        self.tools.unanswered.brain_ok();
                         self.after_step();
                         loops += 1;
                         if loops <= crate::runaway::RETRIES {
@@ -3828,6 +3848,7 @@ now: {now}",
                             fell_back = true;
                             continue;
                         }
+                        self.tell_brain_error(&format!("{e:#}"));
                         self.save_state(false);
                         self.set_state("idle");
                         return;

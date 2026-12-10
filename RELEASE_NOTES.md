@@ -5,6 +5,14 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.7.3
+
+### Changes
+- When bia's AI model keeps failing (for example its credit ran out), everyone waiting for an answer gets the model's error once, so they know why bia is silent. It says nothing more until the model works again.
+
+### For bia
+- Nothing to do.
+
 ## 2.7.2
 
 ### Changes
