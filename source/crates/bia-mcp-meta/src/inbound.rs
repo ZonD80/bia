@@ -31,7 +31,7 @@ fn ctx_slot() -> &'static Mutex<Option<Ctx>> {
     C.get_or_init(|| Mutex::new(None))
 }
 
-type Held = (String, String, String, String, i64);
+type Held = (String, String, String, String, i64, bia_mcp::members::From);
 
 fn held() -> &'static Mutex<Vec<Held>> {
     static H: OnceLock<Mutex<Vec<Held>>> = OnceLock::new();
@@ -42,8 +42,8 @@ fn held() -> &'static Mutex<Vec<Held>> {
 pub fn set_ctx(ctx: Ctx) {
     *ctx_slot().lock().unwrap() = Some(ctx.clone());
     let waiting: Vec<Held> = std::mem::take(&mut *held().lock().unwrap());
-    for (identity, channel, id, text, issued) in waiting {
-        ctx.inbound_at(&identity, &channel, &id, &text, issued);
+    for (identity, channel, id, text, issued, from) in waiting {
+        ctx.inbound_by(&identity, &channel, &id, &text, issued, &from);
     }
 }
 
@@ -98,11 +98,18 @@ pub fn inbound_by(
             let verdict = if identity == "system" {
                 bia_mcp::ignore::Verdict::Deliver
             } else {
-                bia_mcp::ignore::check(&channel, text)
+                bia_mcp::ignore::check_from(&channel, text, &from.sender)
             };
             let mut h = held().lock().unwrap();
             if h.len() < 500 {
-                h.push((identity.into(), channel, id.into(), text.into(), issued));
+                h.push((
+                    identity.into(),
+                    channel,
+                    id.into(),
+                    text.into(),
+                    issued,
+                    from.clone(),
+                ));
             }
             verdict
         }
@@ -122,6 +129,30 @@ pub fn console(text: &str) {
 fn titles() -> &'static Mutex<HashMap<String, String>> {
     static T: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
     T.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Whether a chat is a group, as its messages and chat events said (edits and reactions
+/// do not say): then their sender goes with them, for the ignore rules' watched people.
+fn kinds() -> &'static Mutex<HashMap<String, bool>> {
+    static K: OnceLock<Mutex<HashMap<String, bool>>> = OnceLock::new();
+    K.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn note_kind(chat: &str, ev: &Value) {
+    if let Some(g) = ev.get("group").and_then(Value::as_bool) {
+        kinds().lock().unwrap().insert(chat.to_string(), g);
+    }
+}
+
+/// Who wrote an edit or reaction: the sender when the chat's kind is known, else nobody
+/// (a sender in a chat not known as a group would be taken for a direct chat).
+fn from_known(chat: &str, sender: &str) -> bia_mcp::members::From {
+    match kinds().lock().unwrap().get(chat) {
+        Some(&group) if !sender.is_empty() => {
+            bia_mcp::members::From::new(platform().channel(sender), group)
+        }
+        _ => bia_mcp::members::From::default(),
+    }
 }
 
 pub fn note_title(chat: &str, title: &str) {
@@ -282,7 +313,10 @@ pub fn on_event(ev: Value) {
         "edit" => edited(&ev),
         "delete" => deleted(&ev),
         "reaction" => reacted(&ev),
-        "chat" => note_title(s(&ev, "chat"), s(&ev, "title")),
+        "chat" => {
+            note_kind(s(&ev, "chat"), &ev);
+            note_title(s(&ev, "chat"), s(&ev, "title"))
+        }
         "member" => member(&ev),
         "logged_out" => {
             state::update_cfg(p, |c| c.logged_in = false);
@@ -374,6 +408,7 @@ fn deliver(ev: &Value, live: bool) {
         return;
     }
     let sender = s(ev, "sender").to_string();
+    note_kind(&chat, ev);
     note_title(&chat, s(ev, "chat_title"));
     if !b(ev, "group") {
         note_title(&chat, s(ev, "sender_name"));
@@ -733,7 +768,7 @@ fn edited(ev: &Value) {
     } else {
         label(sender, s(ev, "sender_name"))
     };
-    inbound(&who, chat, id, &text, edited);
+    inbound_by(&who, chat, id, &text, edited, &from_known(chat, sender));
 }
 
 fn deleted(ev: &Value) {
@@ -763,7 +798,7 @@ fn reacted(ev: &Value) {
         label(sender, s(ev, "sender_name"))
     };
     // the envelope id is the message reacted to (what react/delete need)
-    inbound(&who, chat, id, &body, 0);
+    inbound_by(&who, chat, id, &body, 0, &from_known(chat, sender));
 }
 
 #[cfg(test)]

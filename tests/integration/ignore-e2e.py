@@ -2,8 +2,9 @@
 bia-meta that sends messages in and records which ones the MCP marks read.
 
 Checks that a chat in files/state/ignore.json gets its messages flagged "ignored", that a wake
-pattern, a reply to bia and a wake word spoken in a voice note (matched on the transcript)
-deliver them flagged "woke", and that other chats are untouched. The MCP marks none of them
+pattern, a reply to bia, a watched person (anything they write, edits too) and a wake word
+spoken in a voice note (matched on the transcript) deliver them flagged "woke", and that other
+chats are untouched. The MCP marks none of them
 read itself: the agent does when the model gets one (`read`), so ignored ones stay unread.
 
   cargo build -p bia-mcp-meta
@@ -53,16 +54,24 @@ calls = os.path.join(work, "calls.jsonl")
 os.makedirs(os.path.join(files, "state"))
 # logged in already (restore then starts the helper)
 json.dump({"logged_in": True, "last_seen": 1}, open(os.path.join(files, "state", "messenger.json"), "w"))
-json.dump({"chats": {"messenger:t200": {"since": 1, "wake": [r"\bfred\b", word]}, "messenger:t300": {"since": 1, "wake": ["zebra"]}}}, open(os.path.join(files, "state", "ignore.json"), "w"))
+# t300 as bia wrote it before 2.7.4 ("wake"): the MCP reads it with today's names
+json.dump({"chats": {"messenger:t200": {"since": 1, "wake_on_regex": [r"\bfred\b", word], "except_people": ["messenger:77", "messenger:78"]}, "messenger:t300": {"since": 1, "wake": ["zebra"]}}}, open(os.path.join(files, "state", "ignore.json"), "w"))
 
 now = int(time.time())
 def msg(chat, mid, text, **kw):
     return {"event": "message", "chat": chat, "id": mid, "sender": "42", "sender_name": "Anna", "text": text, "ts": now, "group": chat.startswith("t"), **kw}
+def edit(chat, mid, sender, text):
+    return {"event": "edit", "chat": chat, "id": mid, "sender": sender, "sender_name": "Bo", "text": text, "old": "x", "sent_ts": now, "ts": now + 1}
 events = [
     msg("100", "m1", "hello there"),
+    msg("t300", "m9", "look, a zebra"),
     msg("t200", "m2", "the price is up again"),
     msg("t200", "m3", "what does Fred think?"),
     msg("t200", "m4", "really?", reply={"id": "m0", "me": True, "text": "ok"}),
+    # watched people: whatever they write wakes; anyone else stays ignored
+    msg("t200", "m7", "the price is up again", sender="78", sender_name="Bo"),
+    msg("t200", "m8", "the price is up again", sender="79", sender_name="Cy"),
+    edit("t200", "m7", "78", "the price is down again"),
 ]
 if voice:
     events += [
@@ -70,7 +79,7 @@ if voice:
         # the same voice note in a chat whose wake word it does not say: transcribed, still ignored
         msg("t300", "m6", "", attachments=[{"kind": "voice", "ref": "v2", "mime": "audio/ogg"}]),
     ]
-last = "m6" if voice else "m4"
+last = "m6" if voice else "m8"
 events_path = os.path.join(work, "events.json")
 json.dump(events, open(events_path, "w"))
 
@@ -114,12 +123,21 @@ time.sleep(1)
 p.kill()
 reads = [json.loads(l)["params"].get("id") for l in open(calls) if json.loads(l)["method"] == "read"]
 
-m = {k: by_id(k) for k in ["m1", "m2", "m3", "m4", "m5", "m6"]}
+m = {k: by_id(k) for k in ["m1", "m2", "m3", "m4", "m5", "m6", "m8"]}
+# the edit shares its message's id and skips the chat's lane: told apart by its text
+m7 = [d for d in inbound if d.get("id") == "m7" and "price is down" not in d.get("message", "")]
+e7 = [d for d in inbound if d.get("id") == "m7" and "price is down" in d.get("message", "")]
 check(not reads, f"the MCP marks nothing read itself; the agent does when the model gets it ({reads})")
 check(m["m1"] and "ignored" not in m["m1"] and "woke" not in m["m1"], "another chat: delivered as before")
 check(m["m2"] and m["m2"].get("ignored") is True, "ignored chat: flagged ignored")
 check(m["m3"] and m["m3"].get("woke", "").startswith("wake pattern"), f"wake pattern: woke ({m['m3'] and m['m3'].get('woke')})")
 check(m["m4"] and m["m4"].get("woke") == "a reply to you", "reply to bia: woke")
+check(len(m7) > 0 and m7[0].get("woke") == "from messenger:78, whom you watch", f"watched person: woke ({m7 and m7[0].get('woke')})")
+check(m["m8"] and m["m8"].get("ignored") is True, "someone not watched: ignored")
+m9 = by_id("m9")
+check(m9 and m9.get("woke") == "wake pattern zebra", f"rules file from before 2.7.4 (wake): its pattern still wakes ({m9 and m9.get('woke')})")
+check(len(e7) == 1 and e7[0].get("woke") == "from messenger:78, whom you watch" and e7[0].get("sender") == "messenger:78",
+      f"watched person's edit: woke, with its sender ({e7})")
 if not voice:
     sys.exit(1 if check.failed else 0)
 v5 = m["m5"] or {}

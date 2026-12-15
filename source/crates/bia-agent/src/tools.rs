@@ -1341,10 +1341,11 @@ impl Tools {
             "Remove a contact from the addressbook.",
             obj(json!({"id": {"type": "string"}}), &["id"]),
         );
-        t.add_grouped("talk", "chat_ignore", "Stop getting a busy chat's messages (a group whose talk is not your task): they are kept, the chat stays unread, and a reply to you or a wake pattern still reaches you. Decide it yourself when a chat fills your context with talk you need not follow. wake: regular expressions (case-insensitive) matched on each finished message, voice transcripts included: put your name and @username in them, and any topic you watch for. A message that wakes you comes with the last few ignored ones before it. Every quarter of an hour you are told how many you missed. Calling it again replaces the wake patterns. Telegram, WhatsApp, Messenger and Instagram chats only.",
+        t.add_grouped("talk", "chat_ignore", "Stop getting a busy chat's messages, except from except_people, replies to you and matches of wake_on_regex. For a group whose talk is not your task: the rest are kept and the chat stays unread. Decide it yourself when a chat fills your context with talk you need not follow. except_people: whoever you keep an eye on (asked to, or you choose to): everything they write reaches you. wake_on_regex: regular expressions (case-insensitive) matched on each finished message, voice transcripts included: put your name and @username in them, and any topic you watch for. A message that reaches you comes with the last few ignored ones before it. Every quarter of an hour you are told how many you missed. Calling it again replaces except_people or wake_on_regex when given and keeps them when left out ([] clears). Telegram, WhatsApp, Messenger, Instagram and MAX chats only.",
             obj(json!({
                 "chat": {"type": "string", "description": "channel as channels lists it, e.g. telegram:-1001234567890"},
-                "wake": {"type": "array", "items": {"type": "string"}, "description": "regular expressions that deliver a message anyway"},
+                "except_people": {"type": "array", "items": {"type": "string"}, "description": "senders whose every message still reaches you: their id (telegram:123) or the label their messages come with, e.g. Anna (@anna, 123)"},
+                "wake_on_regex": {"type": "array", "items": {"type": "string"}, "description": "regular expressions that deliver a message anyway"},
                 "why": {"type": "string", "description": "a few words: why you ignore it"}
             }), &["chat"]));
         t.add_grouped(
@@ -1353,7 +1354,7 @@ impl Tools {
             "Get a chat's messages again. The ignored ones stay kept: chat_restore shows them.",
             obj(json!({"chat": {"type": "string"}}), &["chat"]),
         );
-        t.add_grouped("talk", "chat_ignored", "Ignored chats: since when, wake patterns, and how many of their messages you have not seen.", obj(json!({}), &[]));
+        t.add_grouped("talk", "chat_ignored", "Ignored chats: since when, who and what still reaches you, and how many of their messages you have not seen.", obj(json!({}), &[]));
         t.add_grouped("talk", "chat_restore", "Show a chat's ignored messages, newest first, count at a time (default 50, at most 500); call again to go further back until you have the context you need. They arrive as one system message and go to your memory like any message; long ones are cut (the chat's history tool has them whole).",
             obj(json!({
                 "chat": {"type": "string"},
@@ -3698,10 +3699,9 @@ impl Tools {
                 })
             }
             "chat_ignore" => {
-                let wake: Vec<String> = args
-                    .get("wake")
-                    .and_then(|v| v.as_array())
-                    .map(|a| {
+                // absent: keep the rule's list; an array (even empty) replaces it
+                let list = |k: &str| -> Option<Vec<String>> {
+                    args.get(k).and_then(|v| v.as_array()).map(|a| {
                         a.iter()
                             .filter_map(|x| x.as_str())
                             .map(str::trim)
@@ -3709,10 +3709,12 @@ impl Tools {
                             .map(String::from)
                             .collect()
                     })
-                    .unwrap_or_default();
+                };
+                let (wake, people) = (list("wake_on_regex"), list("except_people"));
                 crate::ignored::ignore(
                     &s("chat").unwrap_or_default(),
-                    &wake,
+                    wake.as_deref(),
+                    people.as_deref(),
                     &s("why").unwrap_or_default(),
                 )
             }

@@ -5,6 +5,14 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.7.4
+
+### Changes
+- In a busy group bia ignores, it can still follow some people: everything they write reaches bia, while the rest of the chat stays ignored. Ask bia to keep an eye on someone there.
+
+### For bia
+- chat_ignore is now chat_ignore(chat, except_people, wake_on_regex, why): wake is renamed wake_on_regex (your ignored chats keep their patterns), and except_people lists whoever you keep an eye on. If your notes mention chat_ignore with wake=, update them.
+
 ## 2.7.3
 
 ### Changes

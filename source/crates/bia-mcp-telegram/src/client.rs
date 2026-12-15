@@ -183,8 +183,8 @@ impl Tg {
             .lock()
             .map(|mut h| std::mem::take(&mut *h))
             .unwrap_or_default();
-        for (identity, channel, id, text, issued) in held {
-            ctx.inbound_at(&identity, &channel, &id, &text, issued);
+        for (identity, channel, id, text, issued, from) in held {
+            ctx.inbound_by(&identity, &channel, &id, &text, issued, &from);
         }
     }
 
@@ -757,11 +757,11 @@ impl Tg {
         match self.ctx_clone() {
             Some(ctx) => ctx.inbound_by(identity, &channel, id, text, issued, from),
             None => {
-                hold_inbound(identity, &channel, id, text, issued);
+                hold_inbound(identity, &channel, id, text, issued, from);
                 if identity == "system" {
                     bia_mcp::ignore::Verdict::Deliver
                 } else {
-                    bia_mcp::ignore::check(&channel, text)
+                    bia_mcp::ignore::check_from(&channel, text, &from.sender)
                 }
             }
         }
@@ -2693,10 +2693,19 @@ async fn handle_edit(client: &Client, msg: ferogram::update::IncomingMessage) {
     if old.as_ref().is_some_and(|(_, t)| *t == new) {
         return;
     }
-    let who = match msg.sender_user_id().unwrap_or(0) {
+    let uid = msg.sender_user_id().unwrap_or(0);
+    let who = match uid {
         0 => format!("telegram:{chat_id}"),
         uid => user_label(client, uid).await,
     };
+    let from = bia_mcp::members::From::new(
+        if uid != 0 {
+            format!("telegram:{uid}")
+        } else {
+            String::new()
+        },
+        chat_id < 0,
+    );
     let sent = old.as_ref().map(|(s, _)| *s).or(Some(msg.date() as i64));
     let text = bia_mcp::share::edit_text(
         &mid.to_string(),
@@ -2706,12 +2715,13 @@ async fn handle_edit(client: &Client, msg: ferogram::update::IncomingMessage) {
         &new,
     );
     texts().put(&key, msg.date() as i64, &new);
-    Tg::global().inbound_at(
+    Tg::global().inbound_by(
         &who,
         chat_id,
         &format!("{mid}-edit-{edited}"),
         &text,
         edited as i64,
+        &from,
     );
 }
 
@@ -3419,14 +3429,21 @@ fn _keep_arc() {
 
 /// Inbound messages that arrived before the agent link (`set_ctx`) existed; delivered
 /// when it is set instead of being lost (at most 500 kept).
-type Held = (String, String, String, String, i64);
+type Held = (String, String, String, String, i64, bia_mcp::members::From);
 
 fn held_inbound() -> &'static Mutex<Vec<Held>> {
     static H: OnceLock<Mutex<Vec<Held>>> = OnceLock::new();
     H.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-fn hold_inbound(identity: &str, channel: &str, id: &str, text: &str, issued: i64) {
+fn hold_inbound(
+    identity: &str,
+    channel: &str,
+    id: &str,
+    text: &str,
+    issued: i64,
+    from: &bia_mcp::members::From,
+) {
     // held ones reach the agent later: keep when they came even without Telegram's date
     let issued = if issued > 0 {
         issued
@@ -3441,6 +3458,7 @@ fn hold_inbound(identity: &str, channel: &str, id: &str, text: &str, issued: i64
                 id.to_string(),
                 text.to_string(),
                 issued,
+                from.clone(),
             ));
         }
     }

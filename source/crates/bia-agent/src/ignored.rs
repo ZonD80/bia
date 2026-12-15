@@ -64,6 +64,12 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 /// `state` is files/state (the rules file is found through BIA_FILES, like the MCPs do).
 pub fn init(state: &std::path::Path) {
+    // a rules file from before 2.7.4 (`wake`) is rewritten with today's names
+    match ignore::upgrade() {
+        Ok(true) => eprintln!("ignored chats: rules file upgraded"),
+        Ok(false) => {}
+        Err(e) => eprintln!("ignored chats: rules file not upgraded: {e}"),
+    }
     *STATE.lock().unwrap_or_else(|e| e.into_inner()) = Some(State {
         dir: state.join("ignored"),
         counts: BTreeMap::new(),
@@ -226,36 +232,90 @@ pub fn woke(mut ib: Inbound, why: &str) -> Inbound {
     ib
 }
 
-/// chat_ignore
-pub fn ignore(chat: &str, wake: &[String], why: &str) -> Result<String> {
+/// A person to watch as the chat MCPs name a sender: `telegram:123`. Takes that form, a
+/// bare id (`123`, `+34600111222` on WhatsApp) or the label a message came with
+/// (`Anna (@anna, 123)`, `Anna (34600111222)`): the id is the last item in its brackets.
+fn person(chat: &str, raw: &str) -> Result<String> {
+    let bus = chat.split(':').next().unwrap_or_default();
+    let mut id = raw.trim();
+    if let Some(inner) = id
+        .strip_suffix(')')
+        .and_then(|t| t.rsplit_once('(').map(|(_, i)| i))
+    {
+        id = inner.rsplit(',').next().unwrap_or(inner).trim();
+    }
+    if let Some(rest) = id.strip_prefix(&format!("{bus}:")) {
+        id = rest.trim();
+    }
+    if bus == "whatsapp" {
+        id = id.trim_start_matches('+');
+    }
+    let id: String = id.chars().filter(|c| !c.is_whitespace()).collect();
+    if id.is_empty() || id.starts_with('@') || id.contains(':') {
+        bail!("{raw:?} is not a sender id on {bus}: give the id from the label their messages come with (Anna (@anna, 123) → {bus}:123; chat_levels lists a group's people)");
+    }
+    Ok(format!("{bus}:{id}"))
+}
+
+/// chat_ignore (wake_on_regex, except_people). `wake` and `people` None keep what the
+/// rule had; Some replaces it.
+pub fn ignore(
+    chat: &str,
+    wake: Option<&[String]>,
+    people: Option<&[String]>,
+    why: &str,
+) -> Result<String> {
     if !can_ignore(chat) {
         bail!("{chat} cannot be ignored: only telegram, whatsapp, messenger, instagram and max chats (a chat id as channels lists it, e.g. telegram:-1001234567890)");
     }
-    for p in wake {
+    for p in wake.unwrap_or_default() {
         ignore::compile(p).map_err(anyhow::Error::msg)?;
     }
+    let people: Option<Vec<String>> = people
+        .map(|ps| {
+            let mut v = ps
+                .iter()
+                .map(|p| person(chat, p))
+                .collect::<Result<Vec<_>>>()?;
+            v.sort();
+            v.dedup();
+            Ok::<_, anyhow::Error>(v)
+        })
+        .transpose()?;
     let mut rules = ignore::load();
-    let again = rules.chats.contains_key(chat);
-    let since = rules.chats.get(chat).map(|r| r.since).unwrap_or_else(now);
-    rules.chats.insert(
-        chat.to_string(),
-        Rule {
-            since,
-            wake: wake.to_vec(),
-            note: why.to_string(),
-            title: String::new(),
+    let old = rules.chats.get(chat).cloned();
+    let again = old.is_some();
+    let old = old.unwrap_or_default();
+    let rule = Rule {
+        since: if again { old.since } else { now() },
+        except_people: people.unwrap_or(old.except_people),
+        wake_on_regex: wake.map(<[String]>::to_vec).unwrap_or(old.wake_on_regex),
+        note: if why.is_empty() {
+            old.note
+        } else {
+            why.to_string()
         },
-    );
-    ignore::save(&rules)?;
-    let wakes = if wake.is_empty() {
-        "only replies to your messages".to_string()
-    } else {
-        format!("replies to your messages and {}", wake.join(", "))
+        title: old.title,
     };
+    let wakes = wakes(&rule);
+    rules.chats.insert(chat.to_string(), rule);
+    ignore::save(&rules)?;
     Ok(format!(
-        "{} {chat}: its messages are kept from you and it stays unread. Wakes you: {wakes} (checked on voice transcripts too). You are told how many you miss; chat_restore(chat) shows them.",
+        "{} {chat}: its messages are kept from you and it stays unread. Wakes you: {wakes} (patterns are checked on voice transcripts too). You are told how many you miss; chat_restore(chat) shows them.",
         if again { "Still ignoring" } else { "Ignoring" }
     ))
+}
+
+/// What wakes the model in an ignored chat, in words.
+fn wakes(r: &Rule) -> String {
+    let mut parts = vec!["replies to your messages".to_string()];
+    if !r.except_people.is_empty() {
+        parts.push(format!("anything from {}", r.except_people.join(", ")));
+    }
+    if !r.wake_on_regex.is_empty() {
+        parts.push(format!("patterns {}", r.wake_on_regex.join(", ")));
+    }
+    parts.join("; ")
 }
 
 /// chat_unignore
@@ -352,14 +412,10 @@ pub fn list() -> String {
                 let open = all.iter().filter(|r| !r.restored).count();
                 match rules.chats.get(c) {
                     Some(r) => format!(
-                        "{c}  ignored since {}  {open} not shown ({} kept)  wake: {}{}",
+                        "{c}  ignored since {}  {open} not shown ({} kept)  wakes you: {}{}",
                         hm(r.since),
                         all.len(),
-                        if r.wake.is_empty() {
-                            "replies to you".to_string()
-                        } else {
-                            format!("replies to you, {}", r.wake.join(", "))
-                        },
+                        wakes(r),
                         if r.note.is_empty() {
                             String::new()
                         } else {
@@ -439,7 +495,24 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("bia-ignored-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::env::set_var("BIA_FILES", &dir);
+        // a rules file from before 2.7.4 is rewritten with today's names at start
+        std::fs::create_dir_all(dir.join("state")).unwrap();
+        std::fs::write(
+            ignore::path(),
+            r#"{"chats":{"telegram:-1009":{"since":5,"wake":["zebra"],"note":"old","title":""}}}"#,
+        )
+        .unwrap();
         init(&dir.join("state"));
+        let up = std::fs::read_to_string(ignore::path()).unwrap();
+        assert!(
+            up.contains("wake_on_regex") && !up.contains("\"wake\""),
+            "{up}"
+        );
+        assert_eq!(
+            ignore::load().chats["telegram:-1009"].wake_on_regex,
+            ["zebra"]
+        );
+        assert!(unignore("telegram:-1009").is_ok());
         let g = "telegram:-1001";
         assert!(
             can_ignore(g)
@@ -447,12 +520,50 @@ mod tests {
                 && !can_ignore("console")
                 && !can_ignore("telegram:")
         );
-        assert!(ignore("console", &[], "").is_err());
-        assert!(ignore(g, &["(bad".into()], "").is_err());
-        assert!(ignore(g, &[r"\bfred\b".into()], "crypto talk")
+        assert!(ignore("console", Some(&[]), None, "").is_err());
+        assert!(ignore(g, Some(&["(bad".into()]), None, "").is_err());
+        assert!(ignore(g, None, Some(&["@anna".into()]), "").is_err());
+        assert!(ignore(g, Some(&[r"\bfred\b".into()]), None, "crypto talk")
             .unwrap()
             .starts_with("Ignoring"));
         assert!(ignore::load().chats.contains_key(g));
+        // people by id, channel form or the label their messages come with; wake and the
+        // note kept when left out
+        let out = ignore(
+            g,
+            None,
+            Some(&[
+                "Anna (@anna, 42)".into(),
+                "telegram:43".into(),
+                " 44 ".into(),
+                "42".into(),
+            ]),
+            "",
+        )
+        .unwrap();
+        assert!(
+            out.starts_with("Still ignoring")
+                && out.contains("anything from telegram:42, telegram:43, telegram:44"),
+            "{out}"
+        );
+        let r = ignore::load().chats[g].clone();
+        assert_eq!(
+            r.except_people,
+            ["telegram:42", "telegram:43", "telegram:44"]
+        );
+        assert_eq!((r.wake_on_regex.len(), r.note.as_str()), (1, "crypto talk"));
+        assert_eq!(
+            person("whatsapp:1@g.us", "Bo (+34 600 111 222)").unwrap(),
+            "whatsapp:34600111222"
+        );
+        assert_eq!(
+            person("messenger:t1", "Ann (100)").unwrap(),
+            "messenger:100"
+        );
+        assert!(!ignore(g, None, Some(&[]), "")
+            .unwrap()
+            .contains("anything from"));
+        assert!(ignore::load().chats[g].except_people.is_empty());
         for i in 0..12 {
             keep(&ib(g, &i.to_string(), &format!("msg {i}"), 1_000 + i));
         }

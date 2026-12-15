@@ -1046,7 +1046,7 @@ function notifDecided(state) {
 }
 // from a click: browsers only ask for permission on a user gesture
 async function enableNotifications() {
-  S.prefs.notify = true; S.prefs.notifAsked = true; savePrefs();
+  S.prefs.notify = true; savePrefs();
   const before = canNotify() ? Notification.permission : '';
   if (canNotify() && Notification.permission === 'default') await Notification.requestPermission();
   if (canNotify() && Notification.permission === 'granted') {
@@ -1100,16 +1100,7 @@ async function loadPushSubs() {
   }), bad.length > 1 ? h('div', { class: 'setrow' }, h('div', { class: 'grow' }),
     h('button', { class: 'btn ghost small', onclick: () => remove(bad.map(x => x.id), bad.some(x => x.id === NOTIF.id)) }, tr('REMOVE_EXPIRED_OR_FAILING', { n: bad.length }))) : null);
 }
-function renderNotifAsk() {
-  const el = $('#notifAsk');
-  if (!el) return;
-  const ask = canNotify() && Notification.permission === 'default' && S.prefs.notify && !S.prefs.notifAsked;
-  el.hidden = !ask;
-  if (!ask) { set(el); return; }
-  set(el, ic('bell'), h('div', { class: 'grow' }, tr('GET_NOTIFIED_WHEN_BIA_WRITES')),
-    h('button', { class: 'btn small', onclick: enableNotifications }, tr('TURN_ON')),
-    iconBtn('close', tr('NOT_NOW'), () => { S.prefs.notifAsked = true; savePrefs(); renderNotifAsk(); notifDecided('dismissed'); }));
-}
+function renderNotifAsk() { renderReco(); }
 // ---- installing the web app on a phone's home screen ----
 // Only there does a phone deliver push notifications properly: iOS gives a web page none at all
 // until it is on the Home Screen, Android stops a browser tab's ones when the browser sleeps.
@@ -1180,19 +1171,40 @@ function installHelp() {
     INSTALL.ev ? { text: tr('INSTALL'), primary: true, onClick: () => { installNow(); } } : null,
     { text: INSTALL.ev ? tr('LATER') : tr('CLOSE'), value: 0 }].filter(Boolean) });
 }
-// the banner over the chat list, on phones only: one tap to the browser's dialog or to the steps
-function renderInstallAsk() {
-  const el = $('#installAsk');
+function renderInstallAsk() { renderReco(); }
+// ---- Recommendations: a section of the sidebar, under the chats ----
+// What makes bia work better on this device: installing the web app (an icon of its own; on a phone the only
+// way to get notifications reliably) and turning notifications on. The banners these replace were closed unread;
+// an entry stays until it is done, or the browser's own prompt is refused, or it is hidden from its menu.
+const notifPending = () => canNotify() && Notification.permission === 'default';
+function recoItem(key, avatar, title, sub, onclick) {
+  const item = h('div', { class: 'citem reco', onclick },
+    h('div', { class: 'avatar sm tool reco-ico' }, avatar),
+    h('div', { class: 'cbody' }, h('div', { class: 'ctop' }, h('span', { class: 'ctitle' }, title)),
+      h('div', { class: 'cbot' }, h('span', { class: 'cprev' }, sub), h('span', { class: 'reco-dot' }))));
+  const hide = e => menu(e.clientX, e.clientY, [{ icon: 'close', text: tr('HIDE_THIS_RECOMMENDATION'), onClick: () => {
+    S.prefs.recoHidden = [...new Set([...(S.prefs.recoHidden || []), key])]; savePrefs(); renderReco();
+  } }]);
+  item.addEventListener('contextmenu', e => { e.preventDefault(); hide(e); });
+  onLongPress(item, hide);
+  return item;
+}
+function renderReco() {
+  const el = $('#recoList');
   if (!el) return;
-  if (window.BiaPhone) { el.hidden = true; return; } // this IS the phone's own screen
-  const kind = installKind();
-  const ask = (kind === 'ios' || kind === 'android') && !S.prefs.installAsked;
-  el.hidden = !ask;
-  if (!ask) { set(el); return; }
-  set(el, biaImg({ class: 'install-ico' }),
-    h('div', { class: 'grow' }, tr('INSTALL_ON_THIS_PHONE', { name: calledName() }), h('div', { class: 'muted', style: 'font-size:12px' }, tr('FOR_NOTIFICATIONS_THAT_ARRIVE'))),
-    h('button', { class: 'btn small', id: 'installBtn', onclick: async () => { if (!(await installNow())) installHelp(); } }, INSTALL.ev ? tr('INSTALL') : tr('HOW')),
-    iconBtn('close', tr('NOT_NOW'), () => { S.prefs.installAsked = true; savePrefs(); renderInstallAsk(); }));
+  const hidden = S.prefs.recoHidden || [];
+  const items = [];
+  const kind = window.BiaPhone ? '' : installKind(); // bia's own phone screen is no browser
+  if (kind && !hidden.includes('install')) {
+    items.push(recoItem('install', biaImg({ class: 'reco-img' }), tr('INSTALL_NAME_AS_AN_APP', { name: calledName() }),
+      kind === 'prompt' ? tr('RECO_INSTALL_COMPUTER') : tr('RECO_INSTALL_PHONE'),
+      async () => { if (!(await installNow())) installHelp(); }));
+  }
+  if (notifPending() && !hidden.includes('notify')) {
+    items.push(recoItem('notify', ic('bell'), tr('TURN_ON_NOTIFICATIONS'), tr('GET_NOTIFIED_WHEN_BIA_WRITES'), enableNotifications));
+  }
+  el.hidden = !items.length;
+  set(el, items.length ? h('div', { class: 'side-label' }, tr('RECOMMENDATIONS')) : null, ...items);
 }
 // the server names the page after this bia ("Fred · bia")
 let BASE_TITLE = document.title || 'bia';
@@ -1280,11 +1292,10 @@ function buildSide() {
       h('div', { class: 'search' }, ic('search'), search)),
     h('div', { id: 'connState', class: 'side-label', style: 'color:var(--warn)', hidden: true }, tr('CONNECTING')),
     h('div', { id: 'sessionsNote', class: 'side-label', hidden: true }),
-    h('div', { id: 'notifAsk', class: 'notif-ask', hidden: true }),
-    h('div', { id: 'installAsk', class: 'notif-ask', hidden: true }),
     h('div', { class: 'side-scroll', id: 'sideScroll' },
       h('div', { id: 'searchRes', class: 'search-res', hidden: true }),
       h('div', { id: 'chatList' }),
+      h('div', { id: 'recoList', hidden: true }),
       S.root ? h('div', { id: 'toolList' }) : null));
 }
 
@@ -1517,10 +1528,10 @@ function markAllRead() {
 }
 
 async function globalSearch(q) {
-  const res = $('#searchRes'), list = $('#chatList'), tools = $('#toolList');
+  const res = $('#searchRes'), list = $('#chatList'), tools = $('#toolList'), reco = $('#recoList');
   q = q.trim();
-  if (!q) { res.hidden = true; list.hidden = false; if (tools) tools.hidden = false; return; }
-  res.hidden = false; list.hidden = true; if (tools) tools.hidden = true;
+  if (!q) { res.hidden = true; list.hidden = false; if (tools) tools.hidden = false; renderReco(); return; }
+  res.hidden = false; list.hidden = true; if (tools) tools.hidden = true; if (reco) reco.hidden = true;
   set(res, h('div', { class: 'side-label' }, tr('SEARCHING')));
   let j = { results: [] };
   try { await S.ready; j = await act('search', { q }); } catch {}

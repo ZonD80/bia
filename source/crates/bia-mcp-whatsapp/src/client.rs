@@ -1008,8 +1008,8 @@ impl Wa {
             .lock()
             .map(|mut h| std::mem::take(&mut *h))
             .unwrap_or_default();
-        for (identity, channel, id, text, issued) in held {
-            ctx.inbound_at(&identity, &channel, &id, &text, issued);
+        for (identity, channel, id, text, issued, from) in held {
+            ctx.inbound_by(&identity, &channel, &id, &text, issued, &from);
         }
     }
 
@@ -1121,11 +1121,11 @@ impl Wa {
         match self.ctx_clone() {
             Some(ctx) => ctx.inbound_by(identity, &channel, id, text, issued, from),
             None => {
-                hold_inbound(identity, &channel, id, text, issued);
+                hold_inbound(identity, &channel, id, text, issued, from);
                 if identity == "system" {
                     bia_mcp::ignore::Verdict::Deliver
                 } else {
-                    bia_mcp::ignore::check(&channel, text)
+                    bia_mcp::ignore::check_from(&channel, text, &from.sender)
                 }
             }
         }
@@ -2906,7 +2906,8 @@ impl Wa {
             None
         };
         note_unread(&key, &info.id, &info.source.chat, read_sender, &info.id);
-        self.inbound_at(&label, &key, &info.id, &text, edited);
+        let from = bia_mcp::members::From::new(format!("whatsapp:{sender_key}"), chat.is_group());
+        self.inbound_by(&label, &key, &info.id, &text, edited, &from);
         Ok(())
     }
 
@@ -2979,7 +2980,8 @@ impl Wa {
             None
         };
         note_unread(&key, &target_id, &info.source.chat, read_sender, &info.id);
-        self.inbound_at(&label, &key, &target_id, &body, ts);
+        let from = bia_mcp::members::From::new(format!("whatsapp:{sender_key}"), chat.is_group());
+        self.inbound_by(&label, &key, &target_id, &body, ts, &from);
         Ok(())
     }
 
@@ -3577,14 +3579,21 @@ fn lanes() -> &'static bia_mcp::lanes::Lanes {
 
 /// Inbound messages that arrived before the agent link (`set_ctx`) existed; delivered
 /// when it is set instead of being lost (at most 500 kept).
-type Held = (String, String, String, String, i64);
+type Held = (String, String, String, String, i64, bia_mcp::members::From);
 
 fn held_inbound() -> &'static Mutex<Vec<Held>> {
     static H: OnceLock<Mutex<Vec<Held>>> = OnceLock::new();
     H.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-fn hold_inbound(identity: &str, channel: &str, id: &str, text: &str, issued: i64) {
+fn hold_inbound(
+    identity: &str,
+    channel: &str,
+    id: &str,
+    text: &str,
+    issued: i64,
+    from: &bia_mcp::members::From,
+) {
     // held ones reach the agent later: keep when they came even without WhatsApp's timestamp
     let issued = if issued > 0 { issued } else { now_secs() };
     if let Ok(mut h) = held_inbound().lock() {
@@ -3595,6 +3604,7 @@ fn hold_inbound(identity: &str, channel: &str, id: &str, text: &str, issued: i64
                 id.to_string(),
                 text.to_string(),
                 issued,
+                from.clone(),
             ));
         }
     }

@@ -711,12 +711,19 @@ chats have no server history for linked devices).
 
 ### Ignored chats
 
-A busy group the model does not need to follow can be ignored (`chat_ignore`,
-the model's own decision; Telegram, WhatsApp, Messenger and Instagram chats).
+A busy group the model does not need to follow can be ignored
+(`chat_ignore(chat, except_people, wake_on_regex, why)`, the model's own
+decision; Telegram, WhatsApp, Messenger, Instagram and MAX chats).
 The rules are `files/state/ignore.json` (`bia_mcp::ignore`), written by the
-agent and re-read by the chat MCPs when the file changes. Every message is still
+agent and re-read by the chat MCPs when the file changes. A rule's fields are
+`except_people` and `wake_on_regex`. A file from before 2.7.4 has `wake`
+instead: `ignore::migrate` renames it whenever the file is read, and the agent
+rewrites the file once at start (`ignore::upgrade`). Every message is still
 processed in full: media downloaded and voice notes transcribed. Then
-`Ctx::inbound_at` checks it. A reply to one of bia's messages, or a wake pattern
+`Ctx::inbound_by` checks it with its sender. A message from a watched person
+(`except_people`, sender ids in channel form such as `telegram:42`; the tool
+also takes the label a message came with, `Anna (@anna, 42)`), a reply to one
+of bia's messages, or a wake pattern
 (case-insensitive regular expressions from the `regex` crate, linear time, so
 strangers' text cannot stall it) matched on the text including the transcript,
 delivers it flagged `woke`; anything else is flagged `ignored`. The MCPs hold

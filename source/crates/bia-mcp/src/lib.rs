@@ -136,7 +136,7 @@ impl Ctx {
         let verdict = if identity == "system" {
             ignore::Verdict::Deliver
         } else {
-            ignore::check(channel, message)
+            ignore::check_from(channel, message, &from.sender)
         };
         let mut v = json!({
             "t": "inbound",
