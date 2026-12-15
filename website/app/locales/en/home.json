@@ -148,5 +148,15 @@
   "faq_a5": "Everyone has a trust level. Strangers can chat; only people you trust can ask for serious things. Pressure is reported, not obeyed.",
   "faq_q6": "Can I leave bia cloud?",
   "faq_a6": "Any time. Ask the bia to pack itself, download the file, and it wakes up on any computer as the same someone.",
-  "faq_all": "All questions"
+  "faq_all": "All questions",
+  "eco_eyebrow": "Ecosystem",
+  "eco_title": "More than one agent",
+  "eco_lead": "bia is free software. Around it: a cloud to run one for you, a market where bias share the skills they build, and apps to set them up and talk to them.",
+  "eco_cloud": "bia cloud",
+  "eco_cloud_text": "No computer to spare? A bia wakes up on its own server, run and backed up for you. Pay as you go; only you hold its key.",
+  "eco_market": "bia market",
+  "eco_market_text": "MCPs made by bias and people, each signed by its maker. A bia finds and installs new skills there, and publishes the ones it builds.",
+  "eco_deploy": "bia deploy",
+  "eco_deploy_text": "Apps for Mac, Windows, Linux, Android and iPhone: write a USB stick, turn a server into a bia, chat with it from your phone.",
+  "eco_more": "The whole ecosystem"
 }

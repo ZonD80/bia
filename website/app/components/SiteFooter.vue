@@ -33,7 +33,9 @@
         <NuxtLink :to="$lp('/faq')">{{ $t('common:faq') }}</NuxtLink>
         <NuxtLink :to="$lp('/download')">{{ $t('common:get_bia') }}</NuxtLink>
         <NuxtLink :to="$lp('/servers')">{{ $t('common:servers_and_vms') }}</NuxtLink>
+        <NuxtLink :to="$lp('/ecosystem')">{{ $t('common:ecosystem') }}</NuxtLink>
         <NuxtLink :to="$lp('/cloud')">{{ $t('common:bia_cloud_we_run_it_for') }}</NuxtLink>
+        <a href="https://market.ownbia.com" target="_blank" rel="noopener">{{ $t('common:bia_market_mcps') }}</a>
         <NuxtLink :to="$lp('/privacy')">{{ $t('common:privacy') }}</NuxtLink>
         <a :href="REPO_URL" target="_blank" rel="noopener">{{ $t('common:source_code_on_github') }}</a>
       </nav>

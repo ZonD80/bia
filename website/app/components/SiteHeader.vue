@@ -9,7 +9,7 @@
         <NuxtLink :to="$lp('/use-cases')">{{ $t('common:who_it_is_for') }}</NuxtLink>
         <NuxtLink :to="$lp('/features')">{{ $t('common:what_it_can_do') }}</NuxtLink>
         <NuxtLink :to="$lp('/cases')">{{ $t('common:real_cases') }}</NuxtLink>
-        <NuxtLink :to="$lp('/cloud')">bia cloud</NuxtLink>
+        <NuxtLink :to="$lp('/ecosystem')">{{ $t('common:ecosystem') }}</NuxtLink>
         <a :href="`${$lp('/')}#pricing`" @click="open = false">{{ $t('common:pricing') }}</a>
         <NuxtLink :to="$lp('/faq')">{{ $t('common:faq') }}</NuxtLink>
         <a :href="REPO_URL" target="_blank" rel="noopener">GitHub</a>

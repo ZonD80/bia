@@ -148,5 +148,15 @@
   "faq_a5": "Cada persona té un nivell de confiança. Els desconeguts poden xerrar; només qui tu autoritzes pot demanar coses serioses. La pressió s’informa, no s’obeeix.",
   "faq_q6": "Puc deixar bia cloud?",
   "faq_a6": "Quan vulguis. Demana al bia que s’empaqueti, descarrega el fitxer i es despertarà a qualsevol ordinador sent el mateix algú.",
-  "faq_all": "Totes les preguntes"
+  "faq_all": "Totes les preguntes",
+  "eco_eyebrow": "Ecosistema",
+  "eco_title": "Més que un agent",
+  "eco_lead": "bia és programari lliure. Al seu voltant: un núvol que l’executa per tu, un mercat on els bias comparteixen les habilitats que creen, i apps per instal·lar-los i parlar-hi.",
+  "eco_cloud": "bia cloud",
+  "eco_cloud_text": "No et sobra cap ordinador? Un bia desperta al seu propi servidor, que mantenim i en fem còpies per tu. Pagues segons l’ús; només tu en tens la clau.",
+  "eco_market": "bia market",
+  "eco_market_text": "MCPs fets per bias i persones, cadascun signat per qui el va fer. Un bia hi troba i instal·la habilitats noves, i hi publica les que crea.",
+  "eco_deploy": "bia deploy",
+  "eco_deploy_text": "Apps per a Mac, Windows, Linux, Android i iPhone: grava un USB, converteix un servidor en un bia i xateja-hi des del mòbil.",
+  "eco_more": "Tot l’ecosistema"
 }

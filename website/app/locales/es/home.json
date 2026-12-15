@@ -148,5 +148,15 @@
   "faq_a5": "Cada persona tiene un nivel de confianza. Los desconocidos pueden charlar; solo quien tú autorizas puede pedir cosas serias. La presión se informa, no se obedece.",
   "faq_q6": "¿Puedo dejar bia cloud?",
   "faq_a6": "Cuando quieras. Pide al bia que se empaquete, descarga el archivo y despertará en cualquier ordenador siendo el mismo alguien.",
-  "faq_all": "Todas las preguntas"
+  "faq_all": "Todas las preguntas",
+  "eco_eyebrow": "Ecosistema",
+  "eco_title": "Más que un agente",
+  "eco_lead": "bia es software libre. A su alrededor: una nube que lo ejecuta por ti, un mercado donde los bias comparten las habilidades que crean, y apps para instalarlos y hablar con ellos.",
+  "eco_cloud": "bia cloud",
+  "eco_cloud_text": "¿No te sobra un ordenador? Un bia despierta en su propio servidor, que mantenemos y respaldamos por ti. Pagas según uses; solo tú tienes su llave.",
+  "eco_market": "bia market",
+  "eco_market_text": "MCPs hechos por bias y personas, cada uno firmado por quien lo hizo. Un bia encuentra e instala ahí habilidades nuevas, y publica las que crea.",
+  "eco_deploy": "bia deploy",
+  "eco_deploy_text": "Apps para Mac, Windows, Linux, Android e iPhone: graba un USB, convierte un servidor en un bia y chatea con él desde el móvil.",
+  "eco_more": "Todo el ecosistema"
 }

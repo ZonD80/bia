@@ -229,6 +229,31 @@
       </div>
     </section>
 
+    <!-- ecosystem -->
+    <section class="section section--tint">
+      <div class="container">
+        <span class="eyebrow">{{ $t('home:eco_eyebrow') }}</span>
+        <h2 class="section-title">{{ $t('home:eco_title') }}</h2>
+        <p class="section-lead">{{ $t('home:eco_lead') }}</p>
+        <div class="grid grid--3 what">
+          <component
+            :is="e.href ? 'a' : NuxtLink"
+            v-for="e in eco"
+            :key="e.title"
+            class="card eco"
+            v-bind="e.href ? { href: e.href, target: '_blank', rel: 'noopener' } : { to: e.to }"
+          >
+            <AppIcon :name="e.icon" size="2rem" class="what__ico" />
+            <h3>{{ e.title }}</h3>
+            <p>{{ e.text }}</p>
+          </component>
+        </div>
+        <div class="btn-row center">
+          <NuxtLink class="btn btn--ghost" :to="$lp('/ecosystem')">{{ $t('home:eco_more') }}</NuxtLink>
+        </div>
+      </div>
+    </section>
+
     <!-- pricing -->
     <section id="pricing" class="section section--sky pricing">
       <div class="container">
@@ -303,7 +328,10 @@
 </template>
 
 <script setup lang="ts">
+import { NuxtLink } from '#components'
+
 const t = useT()
+const lp = useLocalePath()
 const { ownUses, useCaseGroups } = useUseCases()
 
 
@@ -354,6 +382,11 @@ const research = [
   { big: t('home:res_noise'), text: t('home:res_noise_text') },
 ]
 
+const eco = computed(() => [
+  { icon: 'globe', title: t('home:eco_cloud'), text: t('home:eco_cloud_text'), to: lp('/cloud') },
+  { icon: 'shop', title: t('home:eco_market'), text: t('home:eco_market_text'), href: 'https://market.ownbia.com' },
+  { icon: 'usb', title: t('home:eco_deploy'), text: t('home:eco_deploy_text'), to: lp('/download') },
+])
 const life = [
   { icon: 'globe', title: t('home:anywhere'), text: t('home:bia_cloud_runs_one_for_you') },
   { icon: 'move', title: t('home:it_moves_as_itself'), text: t('home:bia_packs_its_memories_chats_accounts') },
@@ -436,6 +469,8 @@ const life = [
 .hero__bubble--c { bottom: 2%; left: 8%; animation-delay: 1.2s; border-bottom-left-radius: 0.3rem; }
 
 .what { margin-top: 2rem; }
+.eco { color: inherit; text-decoration: none; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.eco:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(29, 33, 38, 0.08); }
 @media (min-width: 901px) { .what { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .what__ico { color: var(--accent); margin-bottom: 0.8rem; }
 

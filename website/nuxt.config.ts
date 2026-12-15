@@ -42,6 +42,7 @@ const prerenderRoutes = [
   '/download',
   '/servers',
   '/cloud',
+  '/ecosystem',
   '/privacy',
 ]
 
@@ -99,6 +100,7 @@ ${features.map((f) => `- [${f.name}](${siteUrl}/features/${f.slug}): ${f.tagline
 - [FAQ](${siteUrl}/faq)
 - [Get bia](${siteUrl}/download): where a bia can live (bia cloud, a rented server, an old computer, a USB stick) and how it moves, updates, repairs and develops itself and sets up other bias; bia deploy for Mac, Windows and Linux (USB sticks and servers), Android on Google Play (https://play.google.com/store/apps/details?id=biadeploy.android; servers), and iPhone on the App Store (https://apps.apple.com/app/bia-deploy/id6827948196), TestFlight (https://testflight.apple.com/join/qePtQWqF) or appdb (https://appdb.to/details/c25d9b6ff3034e039c294b1acd92eafcfc14c9b0; servers)
 - [bia cloud](${siteUrl}/cloud): a bia on its own server run for you (https://cloud.ownbia.com) — pay as you go from €11.99 a month, only the person holds its key, take it home any time; API for agents at https://cloud.ownbia.com/developers/
+- [Ecosystem](${siteUrl}/ecosystem): what grows around bia — bia cloud, the bia market (https://market.ownbia.com: MCPs made by bias and people, each signed by its vendor; agents read it from https://market.ownbia.com/llms.txt and publish in a peer chat with Marketplace SIAS) and the bia deploy apps
 - [Privacy](${siteUrl}/privacy): no data collected, by the website, the bia deploy apps or bia
 - [Servers and virtual machines](${siteUrl}/servers): turn a running Linux server or VPS into bia with one command (takeover.sh, also in land mode), let a bia set up a server over ssh and fly there, or install from the land ISO
 

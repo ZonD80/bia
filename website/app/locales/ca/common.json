@@ -25,9 +25,6 @@
   "privacy": "Privadesa",
   "source_code_on_github": "Codi font a GitHub",
   "bia_is_free_software_gpl_3": "bia és programari lliure (GPL-3.0): <0>{{REPO_URL}}</0>. Fes-lo servir amb respecte: avisa les persones quan parlen amb un assistent.",
-  "new": "Nou",
-  "bia_cloud_no_computer_to_spare": "<0>bia cloud</0>: no et sobra cap ordinador? Desperta un bia al seu propi servidor, que mantenim per tu.",
-  "try_bia_cloud": "Prova bia cloud →",
   "close": "Tanca",
   "learn_more": "Més informació",
   "you": "Tu",
@@ -96,5 +93,7 @@
   "real_cases": "Casos reals",
   "pricing": "Preus",
   "copy": "Copia",
-  "copied": "Copiat"
+  "copied": "Copiat",
+  "ecosystem": "Ecosistema",
+  "bia_market_mcps": "bia market — MCPs per a bias"
 }

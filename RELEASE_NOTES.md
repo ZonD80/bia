@@ -5,6 +5,14 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.8.0
+
+### Changes
+- bia knows the bia market (https://market.ownbia.com), where it can find MCPs made by others and publish its own.
+
+### For bia
+- MCPs to install or publish: https://market.ownbia.com.
+
 ## 2.7.4
 
 ### Changes

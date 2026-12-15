@@ -25,9 +25,6 @@
   "privacy": "Privacidad",
   "source_code_on_github": "Código fuente en GitHub",
   "bia_is_free_software_gpl_3": "bia es software libre (GPL-3.0): <0>{{REPO_URL}}</0>. Úsalo con respeto: avisa a las personas cuando hablan con un asistente.",
-  "new": "Nuevo",
-  "bia_cloud_no_computer_to_spare": "<0>bia cloud</0>: ¿no te sobra un ordenador? Despierta un bia en su propio servidor, que mantenemos por ti.",
-  "try_bia_cloud": "Prueba bia cloud →",
   "close": "Cerrar",
   "learn_more": "Saber más",
   "you": "Tú",
@@ -96,5 +93,7 @@
   "real_cases": "Casos reales",
   "pricing": "Precios",
   "copy": "Copiar",
-  "copied": "Copiado"
+  "copied": "Copiado",
+  "ecosystem": "Ecosistema",
+  "bia_market_mcps": "bia market — MCPs para bias"
 }
