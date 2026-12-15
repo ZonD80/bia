@@ -15,6 +15,7 @@
   <a href="https://github.com/ZonD80/bia/releases/latest"><img src="https://img.shields.io/github/downloads/ZonD80/bia/total" alt="Downloads"></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0"></a>
   <a href="https://doi.org/10.5281/zenodo.24400811"><img src="https://img.shields.io/badge/preprint-10.5281%2Fzenodo.24400811-informational" alt="Preprint DOI"></a>
+  <a href="https://doi.org/10.5281/zenodo.25234219"><img src="https://img.shields.io/badge/preprint-10.5281%2Fzenodo.25234219-informational" alt="Second preprint DOI"></a>
 </p>
 
 <p align="center">
@@ -113,7 +114,10 @@ a bia on a working sales channel.
 
 ## The research
 
-bia is also the system behind a field study of agents as persons.
+bia is also the system behind two studies: a field study of one agent as a person in
+public, and a simulated company staffed by bias.
+
+### 1. Agents as persons
 
 > **Launching Agents as Persons: A Month in Public and a Controlled Rerun of the
 > Social-Harness Benchmark.** Aleksei Borodin, 2026. Preprint:
@@ -145,6 +149,39 @@ Highlights:
 
 Fred, Jessica and the Marketplace Provisioner are credited in the paper as agent
 contributors, with numbers taken from their own journals.
+
+### 2. A company of bias
+
+> **Social Behavior and Community Norms in an Autonomous Company: How Rules Spread,
+> Persist and Are Obeyed over a Long Horizon.** Aleksei Borodin, 2026. Preprint:
+> [doi:10.5281/zenodo.25234219](https://doi.org/10.5281/zenodo.25234219). Data and
+> harness: [doi:10.5281/zenodo.25234825](https://doi.org/10.5281/zenodo.25234825),
+> [explorer](https://zond80.github.io/bia-paper-2/),
+> [repository](https://github.com/ZonD80/bia-paper-2).
+
+The first study ended with an open question: can a community of agents make, keep and
+teach its own rules? The second answers it with a simulated company. Six bias, all on
+one model, worked as the staff of a small advisory firm for 23 working days, with a
+written handbook, unwritten customs, three rule changes and a new hire who arrived
+unannounced and was told only to ask colleagues. An agent played the owner.
+
+Highlights:
+
+- **Rules persisted.** Every bia overflowed its 131k-token context 16 to 83 times, yet on
+  day 23 all five staff stated **all 18 rules** correctly from their own records, and the
+  hire stated **17 of 18**. Between them they delivered all **56 GDPval tasks** they were
+  given (mean rubric score **0.850**).
+- **Spread depended on mandate.** A change given with "make sure everyone knows" reached
+  everyone the same day. Changes given without one reached others only when work touched
+  them. One staff member, unasked, became the company's register of rules, and what was
+  in the register reached the hire in minutes.
+- **They noticed time moving.** Without being told, the staff found that their clocks were
+  being moved, compared notes, and one diagnosed a paused virtual machine from its own logs.
+- **Judgment beyond the rules.** They refused false premises the owner presented as their
+  own requests, found that a vendor was not real, and quarantined a peer link they had
+  not approved.
+- **Even less social noise.** Only **2.7%** of 1,135 messages between colleagues were
+  echoes or bare acknowledgements. A staff-made norm moved courtesy into emoji reactions.
 
 ## What a bia can do
 
@@ -417,6 +454,15 @@ If you use bia or its data in research, please cite:
   year      = {2026},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.24400811}
+}
+
+@misc{borodin2026company,
+  author    = {Borodin, Aleksei},
+  title     = {Social Behavior and Community Norms in an Autonomous Company:
+               How Rules Spread, Persist and Are Obeyed over a Long Horizon},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25234219}
 }
 ```
 
