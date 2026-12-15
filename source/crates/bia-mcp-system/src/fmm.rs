@@ -329,6 +329,124 @@ pub fn back() -> Result<String> {
     ))
 }
 
+fn working_file() -> PathBuf {
+    state_file().with_file_name("fmm.working.json")
+}
+
+/// The same brain as the agent counts it (remote.rs `same_brain`): provider, address, model
+/// and key; a ChatGPT plan by its account.
+fn same_brain(a: &Value, b: &Value) -> bool {
+    let f = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
+    ["provider", "base_url", "model"].iter().all(|k| f(a, k) == f(b, k))
+        && if f(a, "provider") == "chatgpt" {
+            (f(&a["chatgpt"], "client_id"), f(&a["chatgpt"], "email"))
+                == (f(&b["chatgpt"], "client_id"), f(&b["chatgpt"], "email"))
+        } else {
+            f(a, "api_key") == f(b, "api_key")
+        }
+}
+
+fn working() -> Vec<Value> {
+    fs::read(working_file())
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok())
+        .unwrap_or_default()
+}
+
+fn ago(t: u64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let s = now.saturating_sub(t);
+    match s {
+        0..=5399 => format!("{} min ago", s / 60),
+        5400..=172799 => format!("{} h ago", s / 3600),
+        _ => format!("{} days ago", s / 86400),
+    }
+}
+
+/// Every brain that ever answered (fmm.working.json, kept by the agent, newest first): the
+/// fallback tries them when the current one fails.
+pub fn brains() -> String {
+    let list = working();
+    if list.is_empty() {
+        return "No saved brains yet: a brain is saved the first time it answers.".into();
+    }
+    let cur = load().unwrap_or_default();
+    let mut out = vec![];
+    for (i, e) in list.iter().enumerate() {
+        let c = &e["config"];
+        let mut line = format!(
+            "#{} {} {}{} key {}; worked {}",
+            i + 1,
+            c["provider"].as_str().unwrap_or("?"),
+            c["model"].as_str().filter(|m| !m.is_empty()).unwrap_or("(default)"),
+            c["base_url"].as_str().filter(|b| !b.is_empty()).map(|b| format!(" at {b}")).unwrap_or_default(),
+            if c["provider"] == "chatgpt" {
+                c["chatgpt"]["email"].as_str().unwrap_or("ChatGPT sign-in").to_string()
+            } else {
+                mask(c["api_key"].as_str().unwrap_or(""))
+            },
+            ago(e["at"].as_u64().unwrap_or(0)),
+        );
+        if let Some(n) = e["fails"].as_u64().filter(|n| *n > 0) {
+            line += &format!(
+                "; failed {n} times in a row since, last {} ({})",
+                ago(e["failed_at"].as_u64().unwrap_or(0)),
+                e["last_error"].as_str().unwrap_or("")
+            );
+        }
+        if same_brain(c, &cur) {
+            line += "; in use now";
+        }
+        out.push(line);
+    }
+    out.join("\n")
+}
+
+/// Delete saved brains by their numbers in `brains()`: from fmm.working.json, and their copies
+/// as the previous (fmm.prev.json) and original (fmm.vendored.json) settings, so the fallback
+/// never tries them again. The brain in use now stays in use.
+pub fn brain_delete(numbers: &[u64]) -> Result<String> {
+    let list = working();
+    if numbers.is_empty() {
+        bail!("give the numbers of the brains to delete, as fmm_brains lists them");
+    }
+    if let Some(n) = numbers.iter().find(|n| **n == 0 || **n as usize > list.len()) {
+        bail!("no saved brain #{n}: fmm_brains lists {} of them", list.len());
+    }
+    let gone: Vec<&Value> = numbers.iter().map(|n| &list[*n as usize - 1]["config"]).collect();
+    let keep: Vec<&Value> = list.iter().enumerate().filter(|(i, _)| !numbers.contains(&(*i as u64 + 1))).map(|(_, e)| e).collect();
+    fs::write(working_file(), serde_json::to_vec_pretty(&keep)?)?;
+    let mut also = vec![];
+    for (name, what) in [("fmm.prev.json", "previous"), ("fmm.vendored.json", "original")] {
+        let p = state_file().with_file_name(name);
+        let hit = fs::read(&p)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .is_some_and(|v| gone.iter().any(|g| same_brain(g, &v)));
+        if hit && fs::remove_file(&p).is_ok() {
+            also.push(what);
+        }
+    }
+    unsafe { libc::sync() };
+    let cur = load().unwrap_or_default();
+    let in_use = gone.iter().any(|g| same_brain(g, &cur));
+    let names: Vec<String> = gone
+        .iter()
+        .map(|c| format!("{} {}", c["provider"].as_str().unwrap_or("?"), c["model"].as_str().unwrap_or("")))
+        .collect();
+    Ok(format!(
+        "Deleted {}: {}.{}{} {} saved brains left.",
+        if gone.len() == 1 { "1 saved brain" } else { "saved brains" },
+        names.join(", "),
+        if also.is_empty() { String::new() } else { format!(" Also removed as the {} settings.", also.join(" and ")) },
+        if in_use { " It is the brain in use now: it stays in use and is saved again when it answers." } else { "" },
+        keep.len()
+    ))
+}
+
 pub fn forget() -> String {
     let _ = fs::remove_file(state_file());
     unsafe { libc::sync() };
@@ -495,6 +613,27 @@ mod tests {
         assert_eq!(load().unwrap()["provider"], "deepseek");
         back().unwrap();
         assert_eq!(load().unwrap()["provider"], "chatgpt");
+
+        // saved brains: listed with failures, deleted by number with their prev copy
+        let w = |k: &str| json!({"provider": "openrouter", "api_key": k, "model": "m", "base_url": ""});
+        fs::write(
+            state_file().with_file_name("fmm.working.json"),
+            serde_json::to_vec(&json!([
+                {"at": 1, "config": w("sk-or-v1-aaaaaaaa")},
+                {"at": 1, "config": w("sk-or-v1-bbbbbbbb"), "fails": 11, "failed_at": 2, "last_error": "HTTP 401 key revoked"},
+            ]))
+            .unwrap(),
+        )
+        .unwrap();
+        fs::write(state_file().with_file_name("fmm.prev.json"), w("sk-or-v1-bbbbbbbb").to_string()).unwrap();
+        let l = brains();
+        assert!(l.contains("#2 openrouter m key sk-o…bbbb") && l.contains("failed 11 times in a row") && l.contains("HTTP 401 key revoked"), "{l}");
+        assert!(!l.contains("aaaaaaaa"), "keys stay hidden: {l}");
+        assert!(brain_delete(&[3]).is_err() && brain_delete(&[]).is_err());
+        let r = brain_delete(&[2]).unwrap();
+        assert!(r.contains("Deleted 1 saved brain") && r.contains("previous") && r.contains("1 saved brains left"), "{r}");
+        assert!(!state_file().with_file_name("fmm.prev.json").exists());
+        assert!(brains().starts_with("#1 openrouter m key sk-o…aaaa"));
 
         forget();
         assert!(configure("chatgpt", "", "", None, None).is_err());

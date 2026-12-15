@@ -218,6 +218,130 @@ pub fn vendored_path(state_path: &Path) -> std::path::PathBuf {
     state_path.with_file_name("fmm.vendored.json")
 }
 
+/// fmm.working.json beside fmm.json: every brain that ever answered (a load test at a switch
+/// or a start, or a real reply), newest first, one entry per brain (the fallback's candidates
+/// after fmm.prev.json and before fmm.vendored.json).
+pub fn working_path(state_path: &Path) -> std::path::PathBuf {
+    state_path.with_file_name("fmm.working.json")
+}
+
+/// The configs in fmm.working.json, newest first, as (number as fmm_brains lists it, fmm.json
+/// bytes).
+pub fn working_brains(state_path: &Path) -> Vec<(usize, Vec<u8>)> {
+    working_list(state_path)
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| entry_brain(e).is_some())
+        .filter_map(|(i, e)| Some((i + 1, serde_json::to_vec_pretty(e.get("config")?).ok()?)))
+        .collect()
+}
+
+/// `bytes` (fmm.json that just answered) go to the top of fmm.working.json with no failures;
+/// an older entry for the same brain is replaced; every other brain stays. Disabled or
+/// unreadable settings are not kept. True when the file changed.
+pub fn remember_working(state_path: &Path, bytes: &[u8]) -> bool {
+    let Ok(cfg) = serde_json::from_slice::<FmmConfig>(bytes) else {
+        return false;
+    };
+    let Ok(config) = serde_json::from_slice::<Value>(bytes) else {
+        return false;
+    };
+    if !cfg.enabled {
+        return false;
+    }
+    let old = working_list(state_path);
+    if old.first().is_some_and(|e| {
+        e.get("config") == Some(&config) && e.get("fails").and_then(Value::as_u64).unwrap_or(0) == 0
+    }) {
+        return false;
+    }
+    let mut list = vec![json!({"at": unix_now(), "config": config})];
+    for e in old {
+        if !entry_brain(&e).is_none_or(|c| c.same_brain(&cfg)) {
+            list.push(e);
+        }
+    }
+    write_working(state_path, &list)
+}
+
+/// After [`FAILS_TO_OFFER`] failed attempts in a row, root is offered to delete a saved brain.
+pub const FAILS_TO_OFFER: u64 = 10;
+
+/// Each of `failed` (fmm.json bytes, error) that is a saved working brain counts one more
+/// failure in a row, with its last error. One call per fallback, so a brain counts once per
+/// outage turn however many rounds it failed.
+pub fn note_brains_failed(state_path: &Path, failed: &[(Vec<u8>, String)]) {
+    let mut list = working_list(state_path);
+    let mut changed = false;
+    for (b, err) in failed {
+        let Ok(cfg) = serde_json::from_slice::<FmmConfig>(b) else {
+            continue;
+        };
+        if let Some(e) = list.iter_mut().find(|e| entry_brain(e).is_some_and(|c| c.same_brain(&cfg))) {
+            let n = e.get("fails").and_then(Value::as_u64).unwrap_or(0) + 1;
+            let flat = err.split_whitespace().collect::<Vec<_>>().join(" ");
+            let err: String = flat.chars().take(300).collect();
+            e["fails"] = json!(n);
+            e["last_error"] = json!(err);
+            e["failed_at"] = json!(unix_now());
+            changed = true;
+        }
+    }
+    if changed {
+        write_working(state_path, &list);
+    }
+}
+
+/// Saved brains that failed at least `min` times in a row: (number in fmm_brains, provider/model,
+/// failures, last error).
+pub fn failing_brains(state_path: &Path, min: u64) -> Vec<(usize, String, u64, String)> {
+    working_list(state_path)
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| {
+            let c = entry_brain(e)?;
+            let n = e.get("fails").and_then(Value::as_u64).unwrap_or(0);
+            let err = e.get("last_error").and_then(Value::as_str).unwrap_or("").to_string();
+            (n >= min).then(|| (i + 1, format!("{}/{}", c.provider, c.model), n, err))
+        })
+        .collect()
+}
+
+fn working_list(state_path: &Path) -> Vec<Value> {
+    std::fs::read(working_path(state_path))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok())
+        .unwrap_or_default()
+}
+
+fn entry_brain(e: &Value) -> Option<FmmConfig> {
+    e.get("config").and_then(|c| serde_json::from_value::<FmmConfig>(c.clone()).ok())
+}
+
+fn write_working(state_path: &Path, list: &[Value]) -> bool {
+    let path = working_path(state_path);
+    let Ok(out) = serde_json::to_vec_pretty(list) else {
+        return false;
+    };
+    let tmp = path.with_extension("json.tmp");
+    use std::os::unix::fs::PermissionsExt;
+    if std::fs::write(&tmp, &out).is_err() {
+        return false;
+    }
+    let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    // same owner as fmm.json (root-written files miss bia-run backups)
+    if let Ok(m) = std::fs::metadata(state_path) {
+        use std::os::unix::fs::MetadataExt;
+        let _ = std::os::unix::fs::chown(&tmp, Some(m.uid()), Some(m.gid()));
+    }
+    if std::fs::rename(&tmp, &path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
+    }
+    unsafe { libc::sync() };
+    true
+}
+
 /// QEMU fw_cfg item (`-fw_cfg name=opt/bia/fmm.json,file=...` in tools/run-qemu.sh).
 /// User items must start with `opt/`. The flash image is not modified.
 pub const QEMU_FMM_ITEM: &str = "opt/bia/fmm.json";
@@ -226,6 +350,20 @@ pub const QEMU_FMM_ITEM: &str = "opt/bia/fmm.json";
 pub const QEMU_FMM_FW_CFG: &str = "/sys/firmware/qemu_fw_cfg/by_name/opt/bia/fmm.json/raw";
 
 impl FmmConfig {
+    /// The same brain: provider, address, model and key. A ChatGPT plan counts by its
+    /// account, as its tokens rotate.
+    pub fn same_brain(&self, o: &FmmConfig) -> bool {
+        self.provider == o.provider
+            && self.base_url == o.base_url
+            && self.model == o.model
+            && if self.provider == "chatgpt" {
+                self.chatgpt.as_ref().map(|c| (&c.client_id, &c.email))
+                    == o.chatgpt.as_ref().map(|c| (&c.client_id, &c.email))
+            } else {
+                self.api_key == o.api_key
+            }
+    }
+
     pub fn load(path: &Path) -> Option<FmmConfig> {
         let data = std::fs::read(path).ok()?;
         serde_json::from_slice(&data).ok()
@@ -457,6 +595,83 @@ mod seed_tests {
         FmmConfig::keep_vendored(&state);
         assert_eq!(fs::read(&vendored).unwrap(), first);
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn working_brains_newest_first_one_per_brain() {
+        let tmp = std::env::temp_dir().join(format!("bia-fmm-work-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let state = tmp.join("fmm.json");
+        let cfg = |p: &str, k: &str, m: &str| {
+            format!(r#"{{"provider":"{p}","api_key":"{k}","model":"{m}","enabled":true}}"#).into_bytes()
+        };
+        let or = cfg("openrouter", "sk-or-1", "z-ai/glm-5");
+        let abacus = cfg("openai", "s2", "route-llm");
+        assert!(working_brains(&state).is_empty());
+        assert!(remember_working(&state, &or));
+        assert!(!remember_working(&state, &or), "the same settings again: no write");
+        assert!(remember_working(&state, &abacus));
+        let got: Vec<FmmConfig> = working_brains(&state)
+            .iter()
+            .map(|(_, b)| serde_json::from_slice(b).unwrap())
+            .collect();
+        assert_eq!(
+            got.iter().map(|c| c.model.as_str()).collect::<Vec<_>>(),
+            ["route-llm", "z-ai/glm-5"]
+        );
+        // the same brain with another context budget replaces its entry and moves to the top
+        let or2 = br#"{"provider":"openrouter","api_key":"sk-or-1","model":"z-ai/glm-5","enabled":true,"ctx":65536}"#;
+        assert!(remember_working(&state, or2));
+        let got: Vec<FmmConfig> = working_brains(&state)
+            .iter()
+            .map(|(_, b)| serde_json::from_slice(b).unwrap())
+            .collect();
+        assert_eq!(got.len(), 2);
+        assert_eq!((got[0].model.as_str(), got[0].ctx), ("z-ai/glm-5", 65536));
+        // another key is another brain; disabled settings and junk are not kept
+        assert!(!remember_working(
+            &state,
+            br#"{"provider":"x","api_key":"k","model":"m","enabled":false}"#
+        ));
+        assert!(!remember_working(&state, b"not json"));
+        for i in 0..10 {
+            remember_working(&state, &cfg("openrouter", &format!("k{i}"), "z-ai/glm-5"));
+        }
+        let got = working_brains(&state);
+        assert_eq!(got.len(), 12, "every brain that worked stays: 10 keys + route-llm + glm-5 sk-or-1");
+        assert!(String::from_utf8_lossy(&got[0].1).contains("k9"));
+        assert_eq!(got.iter().map(|(n, _)| *n).collect::<Vec<_>>(), (1..=12).collect::<Vec<_>>());
+        // failures in a row: counted per brain, offered at FAILS_TO_OFFER, cleared when it works
+        let k3 = cfg("openrouter", "k3", "z-ai/glm-5");
+        for _ in 0..FAILS_TO_OFFER {
+            note_brains_failed(&state, &[(k3.clone(), "HTTP 401\n  key revoked".into()), (b"junk".to_vec(), "x".into())]);
+        }
+        let bad = failing_brains(&state, FAILS_TO_OFFER);
+        assert_eq!(bad.len(), 1);
+        assert_eq!(bad[0].1, "openrouter/z-ai/glm-5");
+        assert_eq!((bad[0].2, bad[0].3.as_str()), (FAILS_TO_OFFER, "HTTP 401 key revoked"));
+        assert!(String::from_utf8_lossy(&working_brains(&state)[bad[0].0 - 1].1).contains("\"k3\""));
+        assert!(remember_working(&state, &k3), "it works again: back on top, failures cleared");
+        assert!(failing_brains(&state, 1).is_empty());
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(working_path(&state)).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn same_brain_chatgpt_by_account() {
+        let a: FmmConfig = serde_json::from_str(r#"{"provider":"chatgpt","api_key":"at1","model":"m","chatgpt":{"client_id":"c","host_id":"h","access_token":"at1","refresh_token":"r1","expires_at":1,"email":"a@x"}}"#).unwrap();
+        let mut b = a.clone();
+        b.api_key = "at2".into();
+        b.chatgpt.as_mut().unwrap().access_token = "at2".into();
+        assert!(a.same_brain(&b), "rotated tokens: the same plan");
+        b.chatgpt.as_mut().unwrap().email = "b@x".into();
+        assert!(!a.same_brain(&b));
+        let mut c = a.clone();
+        c.provider = "openrouter".into();
+        assert!(!a.same_brain(&c));
     }
 
     #[test]

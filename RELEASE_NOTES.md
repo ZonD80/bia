@@ -5,6 +5,16 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.8.2
+
+### Changes
+- bia keeps every cloud brain that ever worked. When its brain fails, or no brain could be loaded at all, it tries them in turn, up to three rounds, until one answers, and then tells you which brain failed, why, and which one answers now.
+- When no brain answers at all, bia sends you a short message itself in the chat you last wrote from, once per outage.
+- A saved brain that fails 10 times in a row is offered for deletion; bia lists saved brains and deletes them when you agree.
+
+### For bia
+- system_fmm_brains lists your saved brains (numbers, failures in a row, last error); system_fmm_brain_delete(numbers) deletes them. Ask root before deleting, unless the error shows the brain can never work again (a revoked key, a model that no longer exists).
+
 ## 2.8.1
 
 ### Changes

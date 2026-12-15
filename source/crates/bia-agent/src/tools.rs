@@ -3981,6 +3981,11 @@ impl Tools {
     }
 
     /// The automatic "still working on it" for a channel that ignored its nudges.
+    /// The agent's own message to one chat (no brain needed): `say` with these words.
+    pub fn send_plain(&mut self, identity: &str, channel: &str, text: &str) -> Result<String> {
+        self.say(&json!({"identity": identity, "channel": channel, "message": text}))
+    }
+
     pub fn send_fallback(&mut self, fb: &crate::unanswered::Fallback) -> Result<String> {
         let mut args = json!({
             "identity": fb.identity,

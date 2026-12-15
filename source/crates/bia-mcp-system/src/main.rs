@@ -39,6 +39,15 @@ fn main() {
             |_, _| Ok(fmm::status()))
         .tool("fmm_forget", "Delete the saved cloud model settings and the key.", json!({"type": "object", "properties": {}}),
             |_, _| Ok(fmm::forget()))
+        .tool("fmm_brains", "List every saved brain that ever worked (#numbers, keys hidden), with failures in a row; the fallback tries them when the brain fails.", json!({"type": "object", "properties": {}}),
+            |_, _| Ok(fmm::brains()))
+        .tool("fmm_brain_delete", "Delete saved brains by their fmm_brains numbers, so the fallback stops trying them. Ask root first, unless its error shows it can never work again (a revoked or deleted key, a model that no longer exists).",
+            json!({"type": "object", "required": ["numbers"], "properties": {
+                "numbers": {"type": "array", "items": {"type": "integer"}, "description": "the #numbers from fmm_brains, e.g. [3, 5]"}}}),
+            |_, a| {
+                let n: Vec<u64> = a["numbers"].as_array().map(|v| v.iter().filter_map(serde_json::Value::as_u64).collect()).unwrap_or_default();
+                fmm::brain_delete(&n).map_err(|e| format!("{e:#}"))
+            })
         .tool(
             "share_file",
             "Make a download link for a file under /home/bia/files. path example: out/report.pdf. Send the returned link with say. Do not change the link.",

@@ -67,10 +67,21 @@ fn is_fmm_tool(name: &str) -> bool {
 
 /// Pause before the failing cloud brain gets its one more try (repl `fall_back`).
 const FALLBACK_PAUSE_SECS: u64 = 10;
+/// Rounds of the fallback (main brain, then every earlier one) before a turn gives up.
+const FALLBACK_ROUNDS: u32 = 3;
+/// Pause between the fallback's rounds.
+const FALLBACK_ROUND_PAUSE_SECS: u64 = 30;
 
-/// System notice after the cloud brain failed and earlier settings (`kind`: previous or
-/// original (vendored)) took over; `tried` are earlier candidates that failed too.
-fn fallback_notice(kind: &str, main: &str, err: &str, tried: &[String], now: &str) -> String {
+/// System notice after the cloud brain failed and earlier settings (`kind`: previous,
+/// earlier working #n or original (vendored)) took over; `tried` are earlier candidates that failed too.
+fn fallback_notice(
+    kind: &str,
+    main: &str,
+    err: &str,
+    tried: &[String],
+    now: &str,
+    stale: &[(usize, String, u64, String)],
+) -> String {
     let flat =
         |s: &str| trunc_bytes(&s.split_whitespace().collect::<Vec<_>>().join(" "), 600).to_string();
     let also = if tried.is_empty() {
@@ -84,7 +95,45 @@ fn fallback_notice(kind: &str, main: &str, err: &str, tried: &[String], now: &st
     format!(
         "Brain switched to the {kind} configuration: the main brain {main} stopped working with error: {}.{also} Now answering: {now}. \
 Tell root right away on the channel where root last wrote to you (web if unsure), in their language: which brain failed, the error in plain words, and which brain answers now. \
-fmm_back (mcp/system) switches back to {main} once it works again (a new key, credit or plan); fmm_configure sets another one. Then carry on with the conversation.",
+fmm_back (mcp/system) switches back to {main} once it works again (a new key, credit or plan); fmm_configure sets another one.{} Then carry on with the conversation.",
+        flat(err),
+        stale_offer(stale)
+    )
+}
+
+/// The part of a switch notice about saved brains that keep failing: offer root to delete them.
+fn stale_offer(stale: &[(usize, String, u64, String)]) -> String {
+    if stale.is_empty() {
+        return String::new();
+    }
+    let flat =
+        |s: &str| trunc_bytes(&s.split_whitespace().collect::<Vec<_>>().join(" "), 200).to_string();
+    let list = stale
+        .iter()
+        .map(|(n, label, fails, e)| format!("#{n} {label} ({fails} failures in a row, last: {})", flat(e)))
+        .collect::<Vec<_>>()
+        .join("; ");
+    format!(
+        " Saved brains that keep failing: {list}. In the same message, ask root whether to delete them; on a yes call fmm_brain_delete (mcp/system) with their numbers. \
+You may delete one without asking when its error shows it can never work again (a revoked or deleted key, a model that no longer exists)."
+    )
+}
+
+/// The agent's own words to root when no brain answers at all (no model to write them).
+fn no_brain_message(main: &str, err: &str, tried: &[String]) -> String {
+    let flat =
+        |s: &str| trunc_bytes(&s.split_whitespace().collect::<Vec<_>>().join(" "), 300).to_string();
+    let also = if tried.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " Saved brains tried as well: {}.",
+            tried.iter().map(|t| flat(t)).collect::<Vec<_>>().join("; ")
+        )
+    };
+    format!(
+        "bia: no brain answers, so I cannot reply to anyone. My brain {main} fails: {}.{also} \
+I keep trying at every new message. To fix it, top up or renew that brain's key, or set a working one with /fmm on the console.",
         flat(err)
     )
 }
@@ -454,6 +503,10 @@ pub struct Repl {
     /// FMM settings from before the last switch, kept until the new provider's first real
     /// reply succeeds; if that reply fails they are restored and the turn runs again.
     pub fmm_probation: Option<Vec<u8>>,
+    /// Root was told that no brain answers (once per outage; cleared when one answers).
+    pub told_root_no_brain: bool,
+    /// Why the last load check of the cloud brain failed (cleared when one loads).
+    pub fmm_load_error: Option<String>,
 }
 
 pub enum Exit {
@@ -662,100 +715,229 @@ impl Repl {
         self.reload_fmm(true)
     }
 
-    /// The cloud brain failed a reply (`err`). Candidates, in order: the settings from before
-    /// the last switch (fmm.prev.json), then the first settings this machine ever had
-    /// (fmm.vendored.json, the last resort); ones equal to the current settings are skipped.
-    /// With any candidate, the failing brain first gets one more try after a pause (a dropped
-    /// connection, a busy server); then each candidate is loaded and must answer with this
-    /// conversation. On success the failed settings become the previous ones (so fmm_back
-    /// returns to them), the model gets a system notice naming the error and is told to tell
-    /// root, and the caller runs the turn again. When every candidate fails, the main
-    /// settings stay as they were.
-    fn fall_back(&mut self, err: &str) -> bool {
-        let Some(main) = self.remote.as_ref().map(|r| r.label()) else {
-            return false;
+    /// Where a failed brain falls back to, in order: the settings from before the last switch
+    /// (fmm.prev.json), the last brains that answered (fmm.working.json, newest first), then
+    /// the first settings this machine ever had (fmm.vendored.json, the last resort). Ones
+    /// for the same brain as `cur` or as an earlier candidate are skipped.
+    fn fallback_candidates(&self, cur: Option<&[u8]>) -> Vec<(String, Vec<u8>)> {
+        let cur = cur.and_then(|b| serde_json::from_slice::<FmmConfig>(b).ok());
+        let mut found: Vec<(String, Vec<u8>, FmmConfig)> = vec![];
+        let mut add = |kind: String, b: Vec<u8>| {
+            let Ok(c) = serde_json::from_slice::<FmmConfig>(&b) else {
+                return;
+            };
+            let dup = |o: &FmmConfig| o.enabled == c.enabled && o.same_brain(&c);
+            if cur.as_ref().is_some_and(dup) || found.iter().any(|(_, _, o)| dup(o)) {
+                return;
+            }
+            found.push((kind, b, c));
         };
-        let Ok(cur) = std::fs::read(&self.fmm_path) else {
-            return false;
+        if let Ok(b) = std::fs::read(self.fmm_prev_path()) {
+            add("previous".into(), b);
+        }
+        for (n, b) in crate::remote::working_brains(&self.fmm_path) {
+            add(format!("earlier working #{n}"), b);
+        }
+        if let Ok(b) = std::fs::read(crate::remote::vendored_path(&self.fmm_path)) {
+            add("original (vendored)".into(), b);
+        }
+        found.into_iter().map(|(k, b, _)| (k, b)).collect()
+    }
+
+    /// The brain that answered this step goes to the top of fmm.working.json (the fallback's
+    /// list of brains known to work). Only when fmm.json is what is loaded: a switch not yet
+    /// reloaded is not known to work.
+    fn note_working_brain(&self) {
+        let Some(r) = &self.remote else {
+            return;
         };
-        let mut candidates: Vec<(&str, Vec<u8>)> = vec![];
-        for (kind, path) in [
-            ("previous", self.fmm_prev_path()),
-            (
-                "original (vendored)",
-                crate::remote::vendored_path(&self.fmm_path),
-            ),
-        ] {
-            if let Ok(b) = std::fs::read(&path) {
-                if b != cur && !candidates.iter().any(|(_, c)| *c == b) {
-                    candidates.push((kind, b));
-                }
+        let Ok(b) = std::fs::read(&self.fmm_path) else {
+            return;
+        };
+        if FmmConfig::load(&self.fmm_path)
+            .is_some_and(|c| c.enabled && format!("{}/{}", c.provider, c.model) == r.label())
+        {
+            crate::remote::remember_working(&self.fmm_path, &b);
+        }
+    }
+
+    /// files/state/root_chat.json: the direct chat root last wrote from, where the agent's own
+    /// messages to root go when no brain can (kept across restarts).
+    fn root_chat_path(&self) -> PathBuf {
+        self.fmm_path.with_file_name("root_chat.json")
+    }
+
+    fn note_root_chat(&self, identity: &str, channel: &str) {
+        if channel.starts_with(crate::jobs::PREFIX) || channel == "console" {
+            return;
+        }
+        let p = self.root_chat_path();
+        let v = serde_json::json!({"identity": identity, "channel": channel});
+        if std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) == Some(v.clone()) {
+            return;
+        }
+        if std::fs::write(&p, v.to_string()).is_ok() {
+            if let Some(files) = p.parent().and_then(std::path::Path::parent) {
+                own_like_files(&p, files);
             }
         }
-        if candidates.is_empty() {
-            return false;
+    }
+
+    /// No brain answered in any round: the agent itself tells root (on the console and in the
+    /// chat root last wrote from), once per outage, as no model can.
+    fn tell_root_no_brain(&mut self, main: &str, err: &str, tried: &[String]) {
+        if self.told_root_no_brain {
+            return;
         }
-        self.con.writeln(&self.con.c(GRAY, &format!("  FMM: {main} failed; one more try in {FALLBACK_PAUSE_SECS}s before switching brains")));
-        std::thread::sleep(std::time::Duration::from_secs(FALLBACK_PAUSE_SECS));
-        if self.probe_remote().is_ok() {
-            self.con
-                .writeln(&self.con.c(GRAY, &format!("  FMM: {main} answers again")));
-            return true;
+        let text = no_brain_message(main, err, tried);
+        self.con.writeln(&self.con.c(RED, &format!("  [{text}]")));
+        self.log("system", &text);
+        // root counts as told once it reached root's chat (not yet known: the next try sends)
+        let Some((identity, channel)) = std::fs::read(self.root_chat_path())
+            .ok()
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .and_then(|v| Some((v["identity"].as_str()?.to_string(), v["channel"].as_str()?.to_string())))
+        else {
+            return;
+        };
+        let line = match self.tools.send_plain(&identity, &channel, &text) {
+            Ok(r) => {
+                self.told_root_no_brain = true;
+                format!("no-brain notice sent to root at {channel} ({r})")
+            }
+            Err(e) => format!("no-brain notice to root at {channel} failed: {e:#}"),
+        };
+        self.con.writeln(&self.con.c(GRAY, &format!("  {line}")));
+        self.log("system", &line);
+    }
+
+    /// The cloud brain failed a reply, or none is loaded at all (`err`). In rounds of
+    /// [`FALLBACK_ROUNDS`]: the main brain gets one more try after a pause (a dropped
+    /// connection, a busy server), then each candidate of [`Self::fallback_candidates`] is
+    /// loaded and must answer with this conversation. The first that does stays: the failed
+    /// settings become the previous ones (so fmm_back returns to them), the model gets a
+    /// system notice naming the error and is told to tell root, and the caller runs the turn
+    /// again. When no round finds a brain, the main settings stay as they were.
+    fn fall_back(&mut self, err: &str) -> bool {
+        let cur = std::fs::read(&self.fmm_path).ok();
+        let cur_cfg = cur
+            .as_deref()
+            .and_then(|b| serde_json::from_slice::<FmmConfig>(b).ok());
+        let main = self
+            .remote
+            .as_ref()
+            .map(|r| r.label())
+            .or_else(|| cur_cfg.as_ref().map(|c| format!("{}/{}", c.provider, c.model)))
+            .unwrap_or_else(|| "none".into());
+        let candidates = self.fallback_candidates(cur.as_deref());
+        let main_remote = cur_cfg.as_ref().is_some_and(|c| c.enabled);
+        if candidates.is_empty() && !main_remote {
+            return false;
         }
         let mut tried = vec![];
-        for (kind, b) in candidates {
-            let restored = self.restore_fmm(&b);
-            let local_intended = !matches!(FmmConfig::load(&self.fmm_path), Some(c) if c.enabled);
-            let works = match &self.remote {
-                Some(_) => match self.probe_remote() {
-                    Ok(()) => true,
-                    Err(e) => {
-                        tried.push(format!("{kind}: fails with this conversation ({e:#})"));
+        // every brain that failed in this fallback, once: (settings, last error)
+        let mut failed: Vec<(Vec<u8>, String)> = vec![];
+        fn fail(failed: &mut Vec<(Vec<u8>, String)>, b: &[u8], e: String) {
+            match failed.iter_mut().find(|(x, _)| x == b) {
+                Some(f) => f.1 = e,
+                None => failed.push((b.to_vec(), e)),
+            }
+        }
+        if let Some(b) = &cur {
+            fail(&mut failed, b, err.to_string());
+        }
+        for round in 1..=FALLBACK_ROUNDS {
+            let pause = if round == 1 {
+                self.con.writeln(&self.con.c(GRAY, &format!("  FMM: {main} failed; one more try in {FALLBACK_PAUSE_SECS}s before switching brains")));
+                FALLBACK_PAUSE_SECS
+            } else {
+                self.con.writeln(&self.con.c(GRAY, &format!("  FMM: no brain answered; round {round}/{FALLBACK_ROUNDS} in {FALLBACK_ROUND_PAUSE_SECS}s")));
+                FALLBACK_ROUND_PAUSE_SECS
+            };
+            std::thread::sleep(std::time::Duration::from_secs(pause));
+            // the main brain first: loaded as it is (a failed load test is tried again)
+            if main_remote {
+                if let Some(b) = &cur {
+                    if round > 1 || self.remote.is_none() {
+                        let _ = std::fs::write(&self.fmm_path, b);
+                        unsafe { libc::sync() };
+                        self.reload_fmm(false);
+                    }
+                }
+                if self.remote.is_some() && self.probe_remote().is_ok() {
+                    self.con
+                        .writeln(&self.con.c(GRAY, &format!("  FMM: {main} answers again")));
+                    failed.retain(|(b, _)| Some(b) != cur.as_ref());
+                    crate::remote::note_brains_failed(&self.fmm_path, &failed);
+                    return true;
+                }
+            }
+            tried.clear();
+            for (kind, b) in &candidates {
+                let restored = self.restore_fmm(b);
+                let local_intended = !matches!(FmmConfig::load(&self.fmm_path), Some(c) if c.enabled);
+                let works = match &self.remote {
+                    Some(_) => match self.probe_remote() {
+                        Ok(()) => true,
+                        Err(e) => {
+                            tried.push(format!("{kind}: fails with this conversation ({e:#})"));
+                            false
+                        }
+                    },
+                    None if local_intended && self.llm.is_some() => true,
+                    None => {
+                        tried.push(format!("{kind}: {restored}"));
                         false
                     }
-                },
-                None if local_intended && self.llm.is_some() => true,
-                None => {
-                    tried.push(format!("{kind}: {restored}"));
-                    false
+                };
+                if !works {
+                    self.con.writeln(&self.con.c(
+                        GRAY,
+                        &format!("  FMM: {}", tried.last().map(String::as_str).unwrap_or(kind)),
+                    ));
+                    fail(&mut failed, b, tried.last().cloned().unwrap_or_default());
+                    continue;
                 }
-            };
-            if !works {
+                if let Some(b) = &cur {
+                    self.save_prev_fmm(b);
+                }
+                crate::remote::note_brains_failed(&self.fmm_path, &failed);
+                let stale = crate::remote::failing_brains(&self.fmm_path, crate::remote::FAILS_TO_OFFER);
+                self.fmm_probation = None;
+                let now = match &self.remote {
+                    Some(r) => format!("cloud brain {}", r.label()),
+                    None => format!(
+                        "local model {}",
+                        self.llm
+                            .as_ref()
+                            .map(|l| l.info.name.clone())
+                            .unwrap_or_default()
+                    ),
+                };
                 self.con.writeln(&self.con.c(
                     GRAY,
-                    &format!(
-                        "  FMM: {}",
-                        tried.last().map(String::as_str).unwrap_or(kind)
-                    ),
+                    &format!("  FMM: {main} failed ({err}); switched to the {kind} brain: {now}"),
                 ));
-                continue;
+                self.system_message(&fallback_notice(kind, &main, err, &tried, &now, &stale));
+                return true;
             }
-            self.save_prev_fmm(&cur);
-            self.fmm_probation = None;
-            let now = match &self.remote {
-                Some(r) => format!("cloud brain {}", r.label()),
-                None => format!(
-                    "local model {}",
-                    self.llm
-                        .as_ref()
-                        .map(|l| l.info.name.clone())
-                        .unwrap_or_default()
-                ),
-            };
-            self.con.writeln(&self.con.c(
-                GRAY,
-                &format!("  FMM: {main} failed ({err}); switched to the {kind} brain: {now}"),
-            ));
-            self.system_message(&fallback_notice(kind, &main, err, &tried, &now));
-            return true;
         }
-        let _ = std::fs::write(&self.fmm_path, &cur);
+        match &cur {
+            Some(b) => {
+                let _ = std::fs::write(&self.fmm_path, b);
+            }
+            None => {
+                let _ = std::fs::remove_file(&self.fmm_path);
+            }
+        }
         unsafe { libc::sync() };
         let back = self.reload_fmm(false);
         self.con.writeln(&self.con.c(
             GRAY,
-            &format!("  FMM: no earlier settings work either; kept {main} ({back})"),
+            &format!("  FMM: no brain answered in {FALLBACK_ROUNDS} rounds; kept {main} ({back})"),
         ));
+        crate::remote::note_brains_failed(&self.fmm_path, &failed);
+        self.tell_root_no_brain(&main, err, &tried);
         false
     }
 
@@ -809,11 +991,17 @@ impl Repl {
                         match r.test() {
                             Ok(msg) => {
                                 let l = format!("FMM: on, {} ctx {} ({msg})", r.label(), r.ctx);
+                                self.fmm_load_error = None;
+                                // it answered the test: a brain the fallback can come back to
+                                if let Ok(b) = std::fs::read(&self.fmm_path) {
+                                    crate::remote::remember_working(&self.fmm_path, &b);
+                                }
                                 self.remote = Some(r);
                                 l
                             }
                             Err(e) => {
                                 self.remote = None;
+                                self.fmm_load_error = Some(format!("{e:#}"));
                                 format!("FMM: {} unreachable ({e:#}); local model not loaded. /fmm on to retry or /fmm off to load the GGUF", r.label())
                             }
                         }
@@ -3548,6 +3736,9 @@ now: {now}",
                         .is_some_and(|c| c.trust == "root"));
             self.asker_root = root;
             self.tools.dream.note_human(root);
+            if root && !ib.group {
+                self.note_root_chat(&ib.identity, &ib.channel);
+            }
         }
         if ib.channel.starts_with(crate::jobs::PREFIX) {
             self.on_job_envelope(ib);
@@ -3814,11 +4005,15 @@ now: {now}",
                     Ok(None) => {
                         self.fmm_probation = None;
                         self.tools.unanswered.brain_ok();
+                        self.note_working_brain();
+                        self.told_root_no_brain = false;
                         self.after_step();
                     }
                     Ok(Some(_)) => {
                         self.fmm_probation = None;
                         self.tools.unanswered.brain_ok();
+                        self.note_working_brain();
+                        self.told_root_no_brain = false;
                         self.after_step();
                         loops += 1;
                         if loops <= crate::runaway::RETRIES {
@@ -3840,9 +4035,8 @@ now: {now}",
                             let line = format!("FMM {label} failed on its first real reply ({e:#}); restored previous FMM settings ({restored})");
                             self.con.writeln(&self.con.c(GRAY, &format!("  {line}")));
                             self.system_message(&line);
-                            if self.remote.is_some() || self.llm.is_some() {
-                                continue;
-                            }
+                            // no brain left: the loop's no-brain check falls back further
+                            continue;
                         } else if !fell_back && self.fall_back(&format!("{e:#}")) {
                             // the brain that worked before answers now; this turn runs again on it
                             fell_back = true;
@@ -3909,7 +4103,20 @@ now: {now}",
                 continue;
             }
             if self.llm.is_none() {
+                // no cloud brain loaded (its load check failed) and no local model: find one
+                // that works before giving up
+                let err = match &self.fmm_load_error {
+                    Some(e) => format!("its check failed: {e}"),
+                    None => "no brain loaded and this machine has no local model".to_string(),
+                };
+                let err = err.as_str();
+                if !fell_back && self.fall_back(err) {
+                    fell_back = true;
+                    continue;
+                }
                 self.con.writeln(&self.con.c(RED, "[no local model loaded; FMM is configured. /fmm on to retry, /fmm off to load the GGUF]"));
+                self.tell_brain_error(err);
+                self.save_state(false);
                 self.set_state("idle");
                 return;
             }
@@ -4578,6 +4785,7 @@ mod channel_tests {
             "HTTP 401\n  invalid x-api-key",
             &[],
             "cloud brain openrouter z-ai/glm-5",
+            &[],
         );
         assert!(n.starts_with("Brain switched to the previous configuration: the main brain anthropic claude-opus-5-5 stopped working with error: HTTP 401 invalid x-api-key. Now answering"), "{n}");
         assert!(
@@ -4592,13 +4800,25 @@ mod channel_tests {
             "e",
             &["previous: fails\n with this conversation (429)".into()],
             "local model q",
+            &[(3, "openrouter/old".into(), 12, "HTTP 401\n key revoked".into())],
         );
         assert!(
             n.contains("to the original (vendored) configuration")
                 && n.contains("Also failed: previous: fails with this conversation (429)."),
             "{n}"
         );
-        assert!(fallback_notice("previous", "a", &"x".repeat(5000), &[], "b").len() < 1200);
+        assert!(
+            n.contains("Saved brains that keep failing: #3 openrouter/old (12 failures in a row, last: HTTP 401 key revoked)")
+                && n.contains("fmm_brain_delete"),
+            "{n}"
+        );
+        assert!(fallback_notice("previous", "a", &"x".repeat(5000), &[], "b", &[]).len() < 1200);
+        let m = no_brain_message("openai/route-llm", "HTTP 500:\n Empty response", &["previous: unreachable".into()]);
+        assert!(
+            m.contains("no brain answers") && m.contains("openai/route-llm fails: HTTP 500: Empty response")
+                && m.contains("Saved brains tried as well: previous: unreachable"),
+            "{m}"
+        );
     }
 
     #[test]

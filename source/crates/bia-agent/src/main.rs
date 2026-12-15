@@ -752,6 +752,8 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
         fmm_backups: Default::default(),
         turn_for: None,
         fmm_probation: None,
+        told_root_no_brain: false,
+        fmm_load_error: None,
     };
     for m in &mut repl.history {
         if m.id.is_empty() {
