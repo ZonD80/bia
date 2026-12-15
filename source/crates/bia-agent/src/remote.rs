@@ -736,6 +736,59 @@ data: {"type":"response.completed","response":{"usage":{}}}
         assert_eq!(items[2]["call_id"], "c1");
     }
 
+    /// An OpenRouter upstream that answers empty is ignored and the request goes again; the
+    /// second request (and later ones) carry provider.ignore.
+    #[test]
+    fn openrouter_empty_upstream_is_ignored_and_retried() {
+        use std::io::{Read, Write};
+        let srv = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = srv.local_addr().unwrap().port();
+        let (tx, rx) = std::sync::mpsc::channel::<Value>();
+        std::thread::spawn(move || {
+            let replies = [
+                "data: {\"provider\":\"BrokenCo\",\"choices\":[{\"delta\":{\"reasoning\":\"I will call say\"}}]}\n\n\
+data: {\"provider\":\"BrokenCo\",\"choices\":[{\"delta\":{\"content\":\"\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+                "data: {\"provider\":\"GoodCo\",\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"discover\",\"arguments\":\"{\\\"call\\\":\\\"say\\\"}\"}}]}}]}\n\n\
+data: {\"provider\":\"GoodCo\",\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+            ];
+            for sse in replies {
+                let (mut s, _) = srv.accept().unwrap();
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                let mut len = 0;
+                loop {
+                    let mut l = String::new();
+                    r.read_line(&mut l).unwrap();
+                    if let Some(v) = l.to_ascii_lowercase().strip_prefix("content-length:") {
+                        len = v.trim().parse().unwrap();
+                    }
+                    if l == "\r\n" {
+                        break;
+                    }
+                }
+                let mut body = vec![0; len];
+                r.read_exact(&mut body).unwrap();
+                tx.send(serde_json::from_slice(&body).unwrap()).unwrap();
+                let head = format!("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", sse.len());
+                s.write_all(head.as_bytes()).unwrap();
+                s.write_all(sse.as_bytes()).unwrap();
+            }
+        });
+        let c: FmmConfig = serde_json::from_value(json!({"provider": "openrouter", "api_key": "k", "model": "m", "base_url": format!("http://127.0.0.1:{port}")})).unwrap();
+        let r = Remote::from_config(&c).unwrap();
+        let out = r
+            .generate("sys", &[], &[Msg::user("hi".into())], &mut |_, _| true, false, Duration::from_secs(10))
+            .unwrap();
+        assert_eq!(out.calls.len(), 1);
+        assert_eq!(out.calls[0].name, "discover");
+        let first = rx.recv().unwrap();
+        let second = rx.recv().unwrap();
+        assert!(first["provider"]["ignore"]
+            .as_array()
+            .map_or(true, |a| !a.iter().any(|p| p == "BrokenCo")));
+        assert!(second["provider"]["ignore"].as_array().unwrap().iter().any(|p| p == "BrokenCo"));
+        assert!(openrouter_ignored().iter().any(|p| p == "BrokenCo"));
+    }
+
     #[test]
     fn save_keeps_newer_chatgpt_tokens() {
         let tmp = std::env::temp_dir().join(format!("bia-fmm-rot-{}", std::process::id()));
@@ -859,6 +912,33 @@ static RESPONSES_FLAT_TOOLS: AtomicBool = AtomicBool::new(false);
 /// not verified for summaries); replies then go without streamed thoughts.
 static RESPONSES_NO_REASONING: AtomicBool = AtomicBool::new(false);
 const RESPONSES_NS: &str = "bia";
+
+/// OpenRouter upstreams that answered with nothing at all (no text, no calls, finish "stop").
+/// Seen 2026-12-15: DigitalOcean's deepseek-v4.1-flash drops every call to a function that is
+/// not in tools[] (bia lists only `discover`), so the model reasons and then stops empty, turn
+/// after turn, while Fireworks/DeepInfra/Together return the call. Requests then go with
+/// provider.ignore = this list for the life of the process. Newest last, at most a few.
+static OPENROUTER_IGNORE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+const OPENROUTER_IGNORE_MAX: usize = 4;
+
+fn openrouter_ignore_add(name: &str) -> bool {
+    let mut l = OPENROUTER_IGNORE.lock().unwrap_or_else(|e| e.into_inner());
+    if l.iter().any(|p| p == name) {
+        return false;
+    }
+    l.push(name.to_string());
+    if l.len() > OPENROUTER_IGNORE_MAX {
+        l.remove(0);
+    }
+    true
+}
+
+fn openrouter_ignored() -> Vec<String> {
+    OPENROUTER_IGNORE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
 
 /// Gemini's OpenAI-compatible chat completions.
 const GEMINI_BASE: &str = "https://generativelanguage.googleapis.com/v1beta/openai";
@@ -1081,6 +1161,9 @@ impl Remote {
         msgs
     }
 
+    /// On OpenRouter an empty reply (no text, no calls, finish "stop") is a broken upstream,
+    /// not the model's answer: that upstream is ignored from now on and the request goes once
+    /// more to another one.
     fn generate_openai(
         &self,
         system: &str,
@@ -1089,6 +1172,37 @@ impl Remote {
         on_piece: &mut dyn FnMut(bool, &str) -> bool,
         timeout: Duration,
         cap: &mut Capture,
+    ) -> Result<RemoteResult> {
+        let mut served = String::new();
+        let r = self.generate_openai_once(
+            system, tools, history, on_piece, timeout, cap, &mut served,
+        )?;
+        if self.provider == "openrouter"
+            && r.stop == "stop"
+            && r.calls.is_empty()
+            && r.text.trim().is_empty()
+            && !served.is_empty()
+            && openrouter_ignore_add(&served)
+        {
+            eprintln!("openrouter: {served} answered empty; ignoring it and asking again");
+            let mut again = String::new();
+            return self.generate_openai_once(
+                system, tools, history, on_piece, timeout, cap, &mut again,
+            );
+        }
+        Ok(r)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn generate_openai_once(
+        &self,
+        system: &str,
+        tools: &[ToolSpec],
+        history: &[Msg],
+        on_piece: &mut dyn FnMut(bool, &str) -> bool,
+        timeout: Duration,
+        cap: &mut Capture,
+        served: &mut String,
     ) -> Result<RemoteResult> {
         let gemini = self.provider == "gemini";
         let mut body = json!({
@@ -1099,6 +1213,10 @@ impl Remote {
         });
         if self.provider == "openrouter" {
             body["reasoning"] = json!({"enabled": true});
+            let ignore = openrouter_ignored();
+            if !ignore.is_empty() {
+                body["provider"] = json!({"ignore": ignore});
+            }
         }
         if gemini {
             // thought summaries, streamed inside <thought>…</thought> in the content
@@ -1161,6 +1279,11 @@ impl Remote {
                         .and_then(|m| m.as_str())
                         .unwrap_or(&err.to_string())
                 );
+            }
+            if served.is_empty() {
+                if let Some(p) = v.get("provider").and_then(|p| p.as_str()) {
+                    served.push_str(p);
+                }
             }
             if let Some(u) = v.get("usage") {
                 if let Some(n) = json_u64(u, &["prompt_tokens", "input_tokens"]) {

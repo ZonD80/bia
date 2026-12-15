@@ -5,6 +5,14 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.8.1
+
+### Changes
+- bia no longer falls silent when its OpenRouter model is served by a provider that drops tool calls (seen with DeepSeek on DigitalOcean): an empty answer makes bia skip that provider and ask again.
+
+### For bia
+- Nothing to do.
+
 ## 2.8.0
 
 ### Changes
