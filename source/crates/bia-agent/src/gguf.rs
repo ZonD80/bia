@@ -12,8 +12,6 @@ pub struct Meta {
     pub n_ctx_train: u32,
     pub n_layer: u32,
     pub experts: Option<String>,
-    pub chat_template: String,
-    pub has_bos: bool,
     /// K+V bytes per token at f16, when the architecture keys are present.
     pub kv_per_token: Option<u64>,
 }
@@ -69,14 +67,6 @@ fn parse(f: &mut File) -> Option<Meta> {
             let used = arch_u64(&kv, &arch, "expert_used_count").unwrap_or(0);
             format!("{n} experts, {used} active")
         });
-    let chat_template = get("tokenizer.chat_template")
-        .and_then(Val::str)
-        .unwrap_or("")
-        .to_string();
-    let has_bos = get("tokenizer.ggml.bos_token_id")
-        .and_then(Val::i64)
-        .map(|n| n >= 0)
-        .unwrap_or(true);
     let kv_per_token = kv_bytes(&kv, &arch);
     Some(Meta {
         arch,
@@ -85,8 +75,6 @@ fn parse(f: &mut File) -> Option<Meta> {
         n_ctx_train,
         n_layer,
         experts,
-        chat_template,
-        has_bos,
         kv_per_token,
     })
 }

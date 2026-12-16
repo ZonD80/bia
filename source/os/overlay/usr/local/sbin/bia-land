@@ -361,12 +361,12 @@ pick_network() {
 # agent here, with a code on both screens. 2 backconnect land: the other bia cannot reach this
 # computer (it runs on a server, this one sits behind a router); it gave a land line (its address
 # and a land secret, from carry_fly_wait) and this computer calls it. 3 a new bia: its own agent,
-# with the cloud model key, language and name asked here.
+# with its model's API key, language and name asked here.
 pick_mode() {
   say "What should this computer become?"
   say "  1  land, direct: a bia on this network flies its agent here (both screens show a code)"
   say "  2  land, backconnect: a bia elsewhere (a server) gave you a land line; this computer calls it"
-  say "  3  a new bia with its own agent (asks for the cloud model key, language and name)"
+  say "  3  a new bia with its own agent (asks for its model's API key, language and name)"
   while true; do
     ask "Choice [1]"
     case $REPLY in
@@ -417,23 +417,26 @@ pick_agent() {
     NET_OK=0
     say "No internet on $IFACE yet: the key cannot be checked now. bia needs the internet to think."
   fi
-  say "bia thinks with a cloud model. Supported: OpenRouter, OpenAI, Anthropic (Claude), Google Gemini, xAI (Grok), DeepSeek, Qwen."
+  say "bia thinks with a model over its API: OpenRouter, OpenAI, Anthropic (Claude), Google Gemini, xAI (Grok), DeepSeek, Qwen, or any other API by its address."
   say "(A ChatGPT plan without a key: start with any key, then ask bia to switch to your ChatGPT plan.)"
   while true; do
-    ask_hidden "API key of the cloud model"
+    ask_hidden "API key of the model"
     [ -n "$REPLY" ] || { say "bia needs a key."; continue; }
     NEW_KEY=$REPLY
-    provider=
-    ask "Provider (Enter: tell from the key)"
-    provider=$REPLY
-    ask "Model (Enter: the provider's default)"
+    provider= base_url=
+    ask "Provider, or the API's address for another API (Enter: tell from the key)"
+    case $REPLY in
+      http://*|https://*) base_url=$REPLY ;;
+      *) provider=$REPLY ;;
+    esac
+    ask "Model ID (Enter: the provider's default; another API needs it)"
     model=$REPLY
-    rm -f "$NEW_FILES/state/fmm.json"*
+    rm -f "$NEW_FILES/state/models.json"*
     set +e
     if [ "$NET_OK" = 1 ]; then
-      out=$(BIA_FILES=$NEW_FILES BIA_FMM_KEY=$NEW_KEY BIA_FMM_PROVIDER=$provider BIA_FMM_MODEL=$model "$bin" --configure-fmm --check 2>&1)
+      out=$(BIA_FILES=$NEW_FILES BIA_MODEL_KEY=$NEW_KEY BIA_MODEL_PROVIDER=$provider BIA_MODEL_BASE_URL=$base_url BIA_MODEL_MODEL=$model "$bin" --configure-model --check 2>&1)
     else
-      out=$(BIA_FILES=$NEW_FILES BIA_FMM_KEY=$NEW_KEY BIA_FMM_PROVIDER=$provider BIA_FMM_MODEL=$model "$bin" --configure-fmm 2>&1)
+      out=$(BIA_FILES=$NEW_FILES BIA_MODEL_KEY=$NEW_KEY BIA_MODEL_PROVIDER=$provider BIA_MODEL_BASE_URL=$base_url BIA_MODEL_MODEL=$model "$bin" --configure-model 2>&1)
     fi
     rc=$?
     set -e
@@ -670,14 +673,14 @@ EOF
   reboot_prompt
 }
 
-# A new bia: its cloud model into its state (bia keeps it), language, name and gender on the
+# A new bia: its model into its state (bia keeps it), language, name and gender on the
 # ESP (EFI/bia/self.json, read at its first start, as from a stick or a takeover).
 install_agent() {
   local st=/run/bia-land-root/home/bia/files/state owner
   mkdir -p "$st"
-  install -m 600 "$NEW_FILES/state/fmm.json" "$st/fmm.json"
+  install -m 600 "$NEW_FILES/state/models.json" "$st/models.json"
   owner=$(stat -c %u:%g /run/bia-land-root/home/bia 2>/dev/null || echo 1000:1000)
-  chown "$owner" "$st" "$st/fmm.json" /run/bia-land-root/home/bia/files 2>/dev/null || true
+  chown "$owner" "$st" "$st/models.json" /run/bia-land-root/home/bia/files 2>/dev/null || true
   rm -rf /run/bia-land-new
   mkdir -p /run/bia-land-efi/EFI/bia
   python3 - "$NEW_LANG" "$NEW_NAME" "$NEW_GENDER" >/run/bia-land-efi/EFI/bia/self.json <<'PY'

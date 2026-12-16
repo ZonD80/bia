@@ -2,7 +2,7 @@
 # End-to-end QEMU test of agent-to-agent talk over the web API, with a certificate
 # request that a person approves later.
 #
-#   tests/e2e/peer-e2e.sh images   a.img + b.img from dist/$ARCH/root.img (FMM keys from ./fmm.json,
+#   tests/e2e/peer-e2e.sh images   a.img + b.img from dist/$ARCH/root.img (model keys from ./models.json,
 #                              current agent + system MCP from dist/$ARCH)
 #   tests/e2e/peer-e2e.sh run      bia-b is told bia-a's address and asked to get access and say
 #                              hello. It files POST /v1/pki/requests and polls the request id.

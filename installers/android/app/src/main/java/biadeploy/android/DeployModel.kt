@@ -54,6 +54,8 @@ class DeployModel : ViewModel() {
     var provider by mutableStateOf("")
     var apiKey by mutableStateOf("")
     var baseUrl by mutableStateOf("")
+    /** The key is no known provider's: its API's address and the model ID come from the person. */
+    var customKey by mutableStateOf(false)
     var model by mutableStateOf("")
     var ctx by mutableStateOf(131_072u)
     var chatgptJson by mutableStateOf<String?>(null)
@@ -103,12 +105,20 @@ class DeployModel : ViewModel() {
     fun keyChanged(k: String) {
         apiKey = k
         val key = k.trim()
-        if (key.length < 20 || key == keyChecked) return
+        if (key == keyChecked) return
+        if (key.length < 20) {
+            // too short for any provider's key: another API's (or none yet)
+            customKey = key.isNotEmpty()
+            if (customKey && provider.isNotEmpty()) { provider = ""; models.clear() }
+            return
+        }
         keyChecked = key
         work("checking the key…") {
             val info = withContext(Dispatchers.IO) { identifyKey(key) }
+            customKey = info.provider.isEmpty()
+            if (customKey && provider.isNotEmpty()) model = ""
             provider = info.provider
-            baseUrl = info.baseUrl
+            if (!customKey) baseUrl = info.baseUrl
             models.clear(); models.addAll(info.models)
             if (model.isBlank()) {
                 model = info.defaultModel

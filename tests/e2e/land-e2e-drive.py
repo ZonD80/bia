@@ -11,7 +11,7 @@ BACK=1 (backconnect): the fly VM starts while the installer asks for a land line
   asked to carry_fly_wait(address=10.77.0.3); the land line it gives is typed at the installer;
   the installed disk calls the flyer, which folds and sends itself (no code).
 NEW=1 (a new bia): only the land VM, on user-net with DHCP; the installer is given the key from
-  ./fmm.json (checked with the provider), a name, and installs a bia that starts its own agent.
+  ./models.json (checked with the provider), a name, and installs a bia that starts its own agent.
 """
 import os, re, sys, time
 
@@ -86,13 +86,14 @@ if BACK:
     land.expect("installer takes the land line", r"will call the bia at 10\.77\.0\.3", 30)
 elif NEW:
     import json
-    fmm = json.load(open(f"{ROOT}/fmm.json"))
+    fmm = json.load(open(f"{ROOT}/models.json"))
+    fmm = fmm["models"][0] if "models" in fmm else fmm  # a models.json list: its first brain
     land.expect("internet for the key check", r"Internet reachable|No internet", 300, fail=LAND_FAIL)
-    land.expect("key question", r"API key of the cloud model", 60)
+    land.expect("key question", r"API key of the model", 60)
     land.send(fmm["api_key"], secret=True)
-    land.expect("provider question", r"Provider \(Enter", 30)
+    land.expect("provider question", r"Provider, or the API", 30)
     land.send(fmm.get("provider", ""))
-    land.expect("model question", r"Model \(Enter", 30)
+    land.expect("model question", r"Model ID \(Enter", 30)
     land.send(fmm.get("model", ""))
     land.expect("key accepted", r"key accepted", 120, fail=r"refused this key|Keep this key")
     land.expect("language question", r"language, as a code", 30)

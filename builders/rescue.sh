@@ -61,7 +61,10 @@ WANT=(ext4 vfat nls_cp437 nls_ascii nls_utf8 nls_iso8859-1 efivarfs
   # (udev loads the right one when the main initramfs has it; these are the fallback)
   virtio_pci virtio_net e1000 e1000e igb ixgbe i40e vmxnet3 hv_netvsc ena gve r8169 tg3 bnxt_en xen_netfront
   # the rescue ISO: its own medium and a cloud's cidata disc (CD-ROM, USB stick)
-  isofs cdrom sr_mod virtio_scsi ata_piix ahci usb_storage uas)
+  isofs cdrom sr_mod virtio_scsi ata_piix ahci usb_storage uas
+  # the screen of a VM (UTM, QEMU on arm64): a virtio GPU is no linear framebuffer once the
+  # firmware is gone, so efifb draws nowhere ("Display output is not active") without its driver
+  virtio_gpu virtio_input)
 declare -A SEEN=()
 : > "$STAGE/bia-rescue/mod/order"
 add_mod() {

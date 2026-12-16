@@ -180,7 +180,7 @@ private fun BrainPage(m: DeployModel) {
     TextButton({ m.openKeys() }) { Text("‹  Back") }
     Card {
         Title("First, bia's brain")
-        Weak("bia thinks with a cloud AI model. Use your ChatGPT plan, or an API key from a model provider.")
+        Weak("bia thinks with a cloud AI model. Use your ChatGPT plan, an API key from a model provider, or any API by its address.")
         if (m.chatgptEmail != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Signed in to ChatGPT as ${m.chatgptEmail}", Modifier.weight(1f))
@@ -197,6 +197,11 @@ private fun BrainPage(m: DeployModel) {
             OutlinedTextField(m.apiKey, { m.keyChanged(it) }, label = { Text("API key") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
             if (m.provider.isNotEmpty()) Weak("Provider: ${m.provider}")
+            if (m.customKey && m.provider.isEmpty()) {
+                Weak("This key belongs to no provider bia knows: give its API's address and the model ID.")
+                OutlinedTextField(m.baseUrl, { m.baseUrl = it.trim() }, label = { Text("API address") },
+                    placeholder = { Text("https://llm.example.com/v1") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
             var help by remember { mutableStateOf(false) }
             TextButton({ help = !help }) { Text(if (help) "Hide" else "How do I get an API key?") }
             if (help) {
@@ -208,8 +213,8 @@ private fun BrainPage(m: DeployModel) {
                 }
             }
         }
-        if (m.provider.isNotEmpty()) {
-            OutlinedTextField(m.model, { m.model = it }, label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (m.provider.isNotEmpty() || m.customKey) {
+            OutlinedTextField(m.model, { m.model = it }, label = { Text(if (m.customKey && m.provider.isEmpty()) "Model ID" else "Model") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             if (m.models.isNotEmpty()) {
                 var query by remember { mutableStateOf("") }
                 OutlinedTextField(query, { query = it }, label = { Text("Search models") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -249,7 +254,7 @@ private fun BrainPage(m: DeployModel) {
             m.hello?.let { Bubble(it) }
             Primary("Continue  ›") { m.land = false; m.page = Page.Server }
         }
-        else -> Primary("Wake bia up", enabled = m.provider.isNotEmpty() && m.model.isNotBlank()) { m.wakeBia() }
+        else -> Primary("Wake bia up", enabled = (m.provider.isNotEmpty() || (m.customKey && m.baseUrl.isNotBlank())) && m.model.isNotBlank()) { m.wakeBia() }
     }
     TextButton({ m.land = true; m.page = Page.Server }) {
         Text("No key needed: I am preparing a server that one of my bias will fly its agent to (land)")

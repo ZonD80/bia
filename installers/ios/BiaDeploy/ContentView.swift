@@ -145,7 +145,7 @@ struct BrainPage: View {
         Button("‹  Back") { model.openKeys() }
         Card {
             Text("First, bia's brain").font(.title2.weight(.semibold))
-            Text("bia thinks with a cloud AI model. Use your ChatGPT plan, or an API key from a model provider.").foregroundStyle(.secondary)
+            Text("bia thinks with a cloud AI model. Use your ChatGPT plan, an API key from a model provider, or any API by its address.").foregroundStyle(.secondary)
             if let email = model.chatgptEmail {
                 HStack {
                     Text("Signed in to ChatGPT as \(email)")
@@ -165,6 +165,11 @@ struct BrainPage: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .onChange(of: model.apiKey) { _ in model.keyChanged() }
                 if !model.provider.isEmpty { Text("Provider: \(model.provider)").font(.subheadline).foregroundStyle(.secondary) }
+                if model.customKey && model.provider.isEmpty {
+                    Text("This key belongs to no provider bia knows: give its API's address and the model ID.").font(.footnote).foregroundStyle(.secondary)
+                    TextField("API address, e.g. https://llm.example.com/v1", text: $model.baseUrl).textFieldStyle(.roundedBorder)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                }
                 Button(help ? "Hide" : "How do I get an API key?") { help.toggle() }
                 if help {
                     ForEach(keyGuides(), id: \.provider) { g in
@@ -175,8 +180,8 @@ struct BrainPage: View {
                     }
                 }
             }
-            if !model.provider.isEmpty {
-                TextField("Model", text: $model.model).textFieldStyle(.roundedBorder)
+            if !model.provider.isEmpty || model.customKey {
+                TextField(model.customKey && model.provider.isEmpty ? "Model ID" : "Model", text: $model.model).textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 if !model.models.isEmpty {
                     TextField("Search models", text: $query).textFieldStyle(.roundedBorder)
@@ -229,7 +234,7 @@ struct BrainPage: View {
             }
             PrimaryButton(title: "Continue  ›") { model.land = false; model.page = .server }
         } else {
-            PrimaryButton(title: "Wake bia up", enabled: !model.provider.isEmpty && !model.model.isEmpty) { model.wakeBia() }
+            PrimaryButton(title: "Wake bia up", enabled: (!model.provider.isEmpty || (model.customKey && !model.baseUrl.isEmpty)) && !model.model.isEmpty) { model.wakeBia() }
         }
         Button("No key needed: I am preparing a server that one of my bias will fly its agent to (land)") {
             model.land = true; model.page = .server

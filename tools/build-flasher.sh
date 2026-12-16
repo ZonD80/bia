@@ -57,8 +57,8 @@ bia-deploy — write a bootable bia USB stick
 
 CLI:
   bia-deploy list
-  # Keys from local gitignored fmm.json (or --fmm path):
-  cp fmm.json.example fmm.json   # edit api_key
+  # Keys from local gitignored models.json (or --fmm path):
+  cp models.json.example models.json   # edit api_key
   bia-deploy write --disk /dev/… --arch x86_64 --yes      # bia image from the latest GitHub release
   bia-deploy write --disk /dev/… --os-image dist/<arch>/bia-<arch>.img --yes   # local build (tools/mkimg.sh)
   # Local model from Hugging Face (HF_TOKEN for gated repos):
@@ -71,7 +71,7 @@ GUI (if built with gui):
 
 Use your ChatGPT plan instead of a key (browser sign-in; one per stick):
   bia-deploy chatgpt                       # lists your models
-  bia-deploy chatgpt --model <id>          # saves fmm.json for write --fmm
+  bia-deploy chatgpt --model <id>          # saves models.json for write --fmm
 Where to get an API key (links per provider):
   bia-deploy keys
 List the models an FMM key can use (provider detected from the key):
@@ -79,9 +79,9 @@ List the models an FMM key can use (provider detected from the key):
 Wake bia on the FMM model (write does this first; --no-test skips):
   bia-deploy test
 
-FMM keys are written to EFI/bia/fmm.json on the FAT32 ESP. The agent seeds
-them into /home/bia/files/state/fmm.json on first boot when state is empty.
-Never commit fmm.json — see .gitignore.
+model keys are written to EFI/bia/models.json on the FAT32 ESP. The agent seeds
+them into /home/bia/files/state/models.json on first boot when state is empty.
+Never commit models.json — see .gitignore.
 
 The system partition takes the whole stick; it grows on first boot. A model is
 streamed onto the stick and moved into /home/bia/model on first boot.

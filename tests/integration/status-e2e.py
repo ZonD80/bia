@@ -241,7 +241,7 @@ json.dump({"name": "telegram", "version": "0", "description": "fake telegram for
            "boot_tool": "restore", "env": {"MCPLOG": mcplog, "INLOG": inlog, "CALLGO": callgo, "SPEECHLOG": speechlog}},
           open(os.path.join(mcp_dir, "mcp.json"), "w"))
 json.dump({"provider": "openai", "api_key": "mock-key", "model": "mock", "base_url": f"http://127.0.0.1:{port}/v1",
-           "enabled": True, "ctx": 64000}, open(os.path.join(state, "fmm.json"), "w"))
+           "enabled": True, "ctx": 64000}, open(os.path.join(state, "models.json"), "w"))
 json.dump({"name": "Milo", "gender": "male"}, open(os.path.join(state, "self.json"), "w"))
 
 agent_log = os.path.join(work, "agent.log")

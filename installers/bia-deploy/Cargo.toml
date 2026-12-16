@@ -3,7 +3,7 @@ name = "bia-deploy"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Deploys bia: writes a USB stick or takes over a server over SSH (bia disk image, FMM keys, Hugging Face GGUF)"
+description = "Deploys bia: writes a USB stick or takes over a server over SSH (bia disk image, models.json, Hugging Face GGUF)"
 default-run = "bia-deploy"
 
 [[bin]]
@@ -22,6 +22,7 @@ gui = ["eframe", "egui", "rfd", "image"]
 [dependencies]
 bia-disk = { path = "../bia-disk" }
 bia-pki = { path = "../../source/crates/bia-pki" }
+bia-models = { path = "../../source/crates/bia-models", features = ["detect"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 anyhow.workspace = true
 serde = { workspace = true, features = ["derive"] }

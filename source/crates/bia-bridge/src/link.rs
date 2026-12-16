@@ -214,9 +214,14 @@ pub struct Ws {
 }
 
 pub fn ws_connect(p: &Profile) -> Result<Ws> {
-    let (conn, tcp) = client::connect(&p.url)?;
+    ws_connect_path(&p.url, "/ws")
+}
+
+/// A WebSocket to `path` at the bia `url` (`/ws` the web bus, `/ws/brain` a brain link).
+pub fn ws_connect_path(url: &str, path: &str) -> Result<Ws> {
+    let (conn, tcp) = client::connect(url)?;
     let exporter = client::exporter(&conn)?;
-    let (host, port) = client::split_url(&p.url)?;
+    let (host, port) = client::split_url(url)?;
     let tls = SharedTls::new(conn, tcp)?;
     let k = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, rnd::<16>());
     let hosthdr = if host.contains(':') {
@@ -227,7 +232,7 @@ pub fn ws_connect(p: &Profile) -> Result<Ws> {
     let mut w = tls.clone();
     write!(
         w,
-        "GET /ws HTTP/1.1\r\nHost: {hosthdr}\r\nUser-Agent: bia-bridge\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {k}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        "GET {path} HTTP/1.1\r\nHost: {hosthdr}\r\nUser-Agent: bia-bridge\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {k}\r\nSec-WebSocket-Version: 13\r\n\r\n"
     )?;
     w.flush()?;
     let mut reader = BufReader::new(tls.clone());

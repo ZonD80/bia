@@ -1288,19 +1288,6 @@ impl Boot {
         self.con
             .update_status(|s| s.state = format!("boot {pct}% {short}"));
     }
-    /// Update the current line in place (progress bars).
-    pub fn bar(&self, pct: u32, label: &str, frac: f32) {
-        let width = 30usize;
-        let filled = ((frac.clamp(0.0, 1.0) * width as f32) as usize).min(width);
-        let bar: String = "=".repeat(filled) + &" ".repeat(width - filled);
-        self.con.write(&format!(
-            "\r{} {label} [{}] {:3}%",
-            self.con.c(BOLD, &format!("[{pct:3}%]")),
-            self.con.c(GREEN, &bar),
-            (frac * 100.0) as u32
-        ));
-        *self.inline.lock().unwrap() = true;
-    }
     pub fn end_inline(&self) {
         let mut i = self.inline.lock().unwrap();
         if *i {

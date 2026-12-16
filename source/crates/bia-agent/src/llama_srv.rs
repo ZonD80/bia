@@ -5,7 +5,7 @@
 //! CUDA/Vulkan/ROCm/SYCL backends can be swapped without relinking the agent.
 //! GPU backends are tried first; CPU is the fallback.
 use anyhow::{anyhow, Context, Result};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::os::unix::process::CommandExt;
@@ -14,7 +14,6 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::config::SamplingCfg;
 use crate::hw;
 use crate::tune::LlamaPlan;
 
@@ -41,17 +40,6 @@ pub struct Server {
     launch: Launch,
     log: Arc<Mutex<Vec<String>>>,
     live: bool,
-}
-
-pub struct Completion {
-    pub text: String,
-    pub generated: usize,
-    pub reused: usize,
-    pub prefill_secs: f64,
-    pub gen_secs: f64,
-    pub eos: bool,
-    pub truncated: bool,
-    pub interrupted: bool,
 }
 
 /// Start the best prebuilt server. GPU backends first, then the CPU build.
@@ -260,6 +248,8 @@ fn spawn_child(launch: &Launch) -> Result<(Child, u16, Arc<Mutex<Vec<String>>>)>
             "--port",
             &port.to_string(),
             "--no-webui",
+            // the chat template renders tools and parses tool calls (OpenAI-style API)
+            "--jinja",
             "--log-colors",
             "off",
             "--load-mode",
@@ -308,7 +298,12 @@ fn lib_path(dir: &Path) -> std::ffi::OsString {
     p
 }
 
+/// bia's local model port (bia_models::local_port, 4793), else the first free one after it.
 fn free_port() -> Result<u16> {
+    let first = bia_models::local_port();
+    if std::net::TcpListener::bind(("127.0.0.1", first)).is_ok() {
+        return Ok(first);
+    }
     for port in 18080..18112u16 {
         if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
             return Ok(port);
@@ -318,6 +313,10 @@ fn free_port() -> Result<u16> {
 }
 
 impl Server {
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
     fn wait_ready(&mut self, progress: &mut impl FnMut(f32) -> bool) -> Result<()> {
         let start = Instant::now();
         let mut saw = 0.0f32;
@@ -370,137 +369,6 @@ impl Server {
             .map(|n| n as u32)
     }
 
-    pub fn chat_template(&self) -> String {
-        let Ok((200, body)) = http(self.port, "GET", "/props", None, Duration::from_secs(5)) else {
-            return String::new();
-        };
-        serde_json::from_slice::<Value>(&body)
-            .ok()
-            .and_then(|v| {
-                v.get("chat_template")
-                    .and_then(|t| t.as_str())
-                    .map(|s| s.to_string())
-            })
-            .unwrap_or_default()
-    }
-
-    pub fn tokenize(&self, text: &str, add_special: bool) -> Result<Vec<i32>> {
-        let body = serde_json::to_vec(&json!({
-            "content": text,
-            "add_special": add_special,
-            "parse_special": true,
-        }))?;
-        let (status, raw) = http(
-            self.port,
-            "POST",
-            "/tokenize",
-            Some(&body),
-            Duration::from_secs(60),
-        )?;
-        if status != 200 {
-            anyhow::bail!("tokenize http {status}: {}", String::from_utf8_lossy(&raw));
-        }
-        let v: Value = serde_json::from_slice(&raw).context("tokenize json")?;
-        let toks = v
-            .get("tokens")
-            .and_then(|t| t.as_array())
-            .context("tokenize: no tokens")?;
-        Ok(toks
-            .iter()
-            .filter_map(|t| t.as_i64().map(|n| n as i32))
-            .collect())
-    }
-
-    pub fn complete(
-        &self,
-        prompt: &[i32],
-        max_new: usize,
-        sampling: &SamplingCfg,
-        mut on_prefill: impl FnMut(usize, usize) -> bool,
-        mut on_piece: impl FnMut(&str) -> bool,
-    ) -> Result<Completion> {
-        let body = serde_json::to_vec(&json!({
-            "prompt": prompt,
-            "n_predict": max_new,
-            "stream": true,
-            "cache_prompt": true,
-            "temperature": sampling.temperature,
-            "top_k": sampling.top_k,
-            "top_p": sampling.top_p,
-            "min_p": sampling.min_p,
-            "repeat_penalty": sampling.repeat_penalty,
-            "repeat_last_n": sampling.repeat_last_n,
-        }))?;
-        let t0 = Instant::now();
-        let mut prefill_secs = 0.0;
-        let mut text = String::new();
-        let mut generated = 0usize;
-        let mut reused = 0usize;
-        let mut eos = false;
-        let mut truncated = false;
-        let mut interrupted = false;
-        let mut saw_token = false;
-        let prompt_len = prompt.len();
-        stream_post(self.port, "/completion", &body, |ev| {
-            if prefill_secs == 0.0 {
-                if let Some(n) = ev.get("tokens_evaluated").and_then(|n| n.as_u64()) {
-                    if !on_prefill(n as usize, prompt_len) {
-                        interrupted = true;
-                        return false;
-                    }
-                }
-            }
-            if let Some(n) = ev.get("tokens_cached").and_then(|n| n.as_u64()) {
-                reused = n as usize;
-            }
-            if ev
-                .get("truncated")
-                .and_then(|t| t.as_bool())
-                .unwrap_or(false)
-            {
-                truncated = true;
-            }
-            let piece = ev.get("content").and_then(|c| c.as_str()).unwrap_or("");
-            if !piece.is_empty() {
-                if !saw_token {
-                    saw_token = true;
-                    prefill_secs = t0.elapsed().as_secs_f64();
-                }
-                text.push_str(piece);
-                generated += 1;
-                if !on_piece(piece) {
-                    interrupted = true;
-                    return false;
-                }
-            }
-            if ev.get("stop").and_then(|s| s.as_bool()).unwrap_or(false) {
-                if ev.get("stop_type").and_then(|s| s.as_str()).unwrap_or("") == "eos" {
-                    eos = true
-                }
-                if let Some(ms) = ev.pointer("/timings/prompt_ms").and_then(|n| n.as_f64()) {
-                    prefill_secs = ms / 1000.0;
-                }
-            }
-            true
-        })?;
-        if prefill_secs == 0.0 {
-            prefill_secs = t0.elapsed().as_secs_f64();
-        }
-        let gen_secs = t0.elapsed().as_secs_f64() - prefill_secs;
-        if max_new == 0 {
-            on_prefill(prompt_len, prompt_len);
-        }
-        Ok(Completion {
-            text,
-            generated,
-            reused,
-            prefill_secs,
-            gen_secs: gen_secs.max(0.0),
-            eos,
-            truncated,
-            interrupted,
-        })
-    }
 
     pub fn restart(&mut self, ctx: u32, progress: &mut impl FnMut(f32) -> bool) -> Result<u32> {
         let prev = self.launch.ctx;
@@ -646,90 +514,6 @@ fn http(
         buf
     };
     Ok((status, body))
-}
-
-fn stream_post(
-    port: u16,
-    path: &str,
-    body: &[u8],
-    mut on_event: impl FnMut(&Value) -> bool,
-) -> Result<()> {
-    let mut stream = TcpStream::connect_timeout(
-        &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-        Duration::from_secs(2),
-    )?;
-    stream.set_read_timeout(Some(Duration::from_secs(180)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(30)))?;
-    write_req(&mut stream, "POST", path, Some(body))?;
-    let mut reader = BufReader::new(stream);
-    let (status, headers) = read_head(&mut reader)?;
-    if status != 200 {
-        let mut err = Vec::new();
-        let _ = reader.read_to_end(&mut err);
-        anyhow::bail!(
-            "completion http {status}: {}",
-            String::from_utf8_lossy(&err)
-        );
-    }
-    let chunked = headers.iter().any(|(k, v)| {
-        k.eq_ignore_ascii_case("transfer-encoding") && v.to_ascii_lowercase().contains("chunked")
-    });
-    let mut plain = Vec::new();
-    if chunked {
-        loop {
-            let size_line = read_line_buf(&mut reader)?;
-            let size = usize::from_str_radix(size_line.trim().split(';').next().unwrap_or("0"), 16)
-                .map_err(|e| anyhow!("chunk size: {e}"))?;
-            if size == 0 {
-                break;
-            }
-            let mut chunk = vec![0u8; size];
-            reader.read_exact(&mut chunk)?;
-            let mut crlf = [0u8; 2];
-            let _ = reader.read_exact(&mut crlf);
-            plain.extend_from_slice(&chunk);
-            if !drain_sse(&mut plain, &mut on_event) {
-                break;
-            }
-        }
-    } else {
-        reader.read_to_end(&mut plain)?;
-        let _ = drain_sse(&mut plain, &mut on_event);
-        if plain.starts_with(b"{") {
-            if let Ok(v) = serde_json::from_slice::<Value>(&plain) {
-                let _ = on_event(&v);
-            }
-        }
-    }
-    Ok(())
-}
-
-fn drain_sse(buf: &mut Vec<u8>, on_event: &mut impl FnMut(&Value) -> bool) -> bool {
-    let mut go = true;
-    let mut consumed = 0usize;
-    while let Some(rel) = buf[consumed..].iter().position(|b| *b == b'\n') {
-        let end = consumed + rel;
-        let line = std::str::from_utf8(&buf[consumed..end])
-            .unwrap_or("")
-            .trim_end_matches('\r');
-        consumed = end + 1;
-        if let Some(data) = line.strip_prefix("data:") {
-            let data = data.trim();
-            if data.is_empty() || data == "[DONE]" {
-                continue;
-            }
-            if let Ok(v) = serde_json::from_str::<Value>(data) {
-                if !on_event(&v) {
-                    go = false;
-                    break;
-                }
-            }
-        }
-    }
-    if consumed > 0 {
-        buf.drain(0..consumed);
-    }
-    go
 }
 
 fn write_req(stream: &mut TcpStream, method: &str, path: &str, body: Option<&[u8]>) -> Result<()> {

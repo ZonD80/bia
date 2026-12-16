@@ -2,7 +2,7 @@
 # End-to-end QEMU test of the land ISO and carry fly/land.
 #
 #   tests/e2e/land-e2e.sh images   bia-land.iso (make iso), a blank land disk, fly.img from
-#                              dist/$ARCH/root.img with ./fmm.json, a marker and eth1
+#                              dist/$ARCH/root.img with ./models.json, a marker and eth1
 #   tests/e2e/land-e2e.sh run      VM 1 boots the ISO, installs onto its blank disk (static
 #                              address), reboots and waits in land. VM 2 (fly.img) asks
 #                              its agent to fly there; both sides confirm the code; the
@@ -16,7 +16,7 @@
 # does not take a flight until deb.debian.org is reachable.
 # BACK=1: backconnect instead: the flyer waits (carry_fly_wait), the installer is given its land
 # line and the installed disk calls the flyer. NEW=1: the installer makes a new bia (key from
-# ./fmm.json, name Nova) on user-net with DHCP; no fly VM.
+# ./models.json, name Nova) on user-net with DHCP; no fly VM.
 # Files live in dist/le-$ARCH/. Env: ARCH (default arm64), MEM (4G), CPUS (4), BACK
 set -euo pipefail
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")

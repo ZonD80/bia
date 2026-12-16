@@ -29,7 +29,7 @@ pub struct FlashOptions {
     pub image_sha256: Option<String>,
     /// Stick capacity in bytes. Required for image files; for block devices may be 0 to probe.
     pub size_bytes: u64,
-    /// Optional FMM keys written to `EFI/bia/fmm.json`.
+    /// Optional brain written to `EFI/bia/models.json`.
     pub fmm: Option<FmmInput>,
     /// Create the target as a sparse image file when it does not exist.
     pub create_image: bool,
@@ -57,7 +57,7 @@ fn model_span(model: Option<&HfModel>) -> u64 {
 /// disk, then the optional model and FMM keys. Erases the target.
 ///
 /// The image is read once, front to back (it may be xz): its ESP is kept in memory, the
-/// BIOS boot partition and BIAROOT are copied, and the ESP — with `fmm.json` and
+/// BIOS boot partition and BIAROOT are copied, and the ESP — with `models.json` and
 /// `models.txt` added — is written last, so an interrupted write never boots.
 pub fn write_stick(opts: FlashOptions, mut progress: ProgressFn) -> Result<()> {
     let mut img = ImageReader::open(&opts.image)?;
@@ -179,8 +179,8 @@ pub fn write_stick(opts: FlashOptions, mut progress: ProgressFn) -> Result<()> {
     if let Some(ref fmm) = opts.fmm {
         add_esp_file(&mut esp, ESP_FMM_REL, &fmm_config_json(fmm)?)?;
         progress(&format!(
-            "wrote ESP {ESP_FMM_REL} (provider={}, model={})",
-            fmm.provider, fmm.model
+            "wrote ESP {ESP_FMM_REL} ({} {})",
+            fmm.label(), fmm.model
         ));
     }
 
@@ -208,7 +208,7 @@ pub fn write_stick(opts: FlashOptions, mut progress: ProgressFn) -> Result<()> {
     Ok(())
 }
 
-/// Create or replace `rel` (e.g. `EFI/bia/fmm.json`) in the in-memory ESP.
+/// Create or replace `rel` (e.g. `EFI/bia/models.json`) in the in-memory ESP.
 fn add_esp_file(esp: &mut io::Cursor<Vec<u8>>, rel: &str, data: &[u8]) -> Result<()> {
     esp.set_position(0);
     let fs = FileSystem::new(&mut *esp, FsOptions::new()).context("open ESP")?;
@@ -669,7 +669,7 @@ pub(crate) mod image_tests {
         );
         assert!(esp_file(&raw, &il, "boot/grub/i386-pc/core.img").is_some());
         assert!(
-            esp_file(&raw, &il, "EFI/bia/fmm.json").is_none(),
+            esp_file(&raw, &il, "EFI/bia/models.json").is_none(),
             "no keys in the image"
         );
 
@@ -728,9 +728,9 @@ pub(crate) mod image_tests {
             &raw[il.root_start as usize..(il.root_start + il.root_len) as usize]
         );
         let keys: serde_json::Value =
-            serde_json::from_slice(&esp_file(&d, &sl, "EFI/bia/fmm.json").unwrap()).unwrap();
-        assert_eq!(keys["api_key"], "sk-or-v1-test");
-        assert_eq!(keys["enabled"], true);
+            serde_json::from_slice(&esp_file(&d, &sl, "EFI/bia/models.json").unwrap()).unwrap();
+        assert_eq!(keys["models"][0]["api_key"], "sk-or-v1-test");
+        assert_eq!(keys["models"][0]["provider"], "openrouter");
         let me: serde_json::Value =
             serde_json::from_slice(&esp_file(&d, &sl, "EFI/bia/self.json").unwrap()).unwrap();
         assert_eq!(

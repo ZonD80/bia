@@ -14,7 +14,7 @@
 #   land/direct → /etc/bia-land-mode only (rescue ISO, choice 1: wait for a bia on this
 #                 network; both screens show a code, no land secret)
 #
-# FMM keys (EFI/bia/fmm.json) and the language, name and gender (EFI/bia/self.json) stay where they are:
+# model keys (EFI/bia/models.json) and the language, name and gender (EFI/bia/self.json) stay where they are:
 # the agent seeds those itself, as on a flashed stick.
 set -u
 SEED=${BIA_SEED_DIR:-/boot/EFI/bia/seed}

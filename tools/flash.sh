@@ -14,8 +14,8 @@
 #   MODEL=unsloth/Qwen3-4B-Instruct-2507-GGUF[:file.gguf] make flash
 #                                   # download a GGUF from Hugging Face onto the stick
 #                                   # (implies ERASE=1; HF_TOKEN for gated repos)
-#   Local FMM keys (gitignored): ./fmm.json or source/flash/files/state/fmm.json
-#   Optional path: FMM=path/to/fmm.json  (path only — never put the API key in env)
+#   Local model keys (gitignored): ./models.json or source/flash/files/state/models.json
+#   Optional path: FMM=path/to/models.json  (path only — never put the API key in env)
 #   The FMM model is tested (one tool call) before anything is written; NO_TEST=1 skips that.
 # New / erased sticks use installers/bia-deploy (cross-platform). In-place refresh of an
 # existing BIAROOT stick uses the macOS diskutil path below.
@@ -209,18 +209,18 @@ if [ "$EXISTING" != 1 ]; then
   fmm_file=""
   if [ -n "${FMM:-}" ]; then
     fmm_file=$FMM
-  elif [ -f "$ROOT/fmm.json" ]; then
-    fmm_file=$ROOT/fmm.json
-  elif [ -f "$ROOT/source/flash/files/state/fmm.json" ]; then
-    fmm_file=$ROOT/source/flash/files/state/fmm.json
+  elif [ -f "$ROOT/models.json" ]; then
+    fmm_file=$ROOT/models.json
+  elif [ -f "$ROOT/source/flash/files/state/models.json" ]; then
+    fmm_file=$ROOT/source/flash/files/state/models.json
   fi
   if [ -n "$fmm_file" ]; then
-    [ -f "$fmm_file" ] || { echo "FMM file not found: $fmm_file"; exit 1; }
+    [ -f "$fmm_file" ] || { echo "model file not found: $fmm_file"; exit 1; }
     fmm_args=(--fmm "$fmm_file")
     [ "${NO_TEST:-0}" = 1 ] && fmm_args+=(--no-test)
-    echo "== FMM keys from $fmm_file -> EFI/bia/fmm.json"
+    echo "== model keys from $fmm_file -> EFI/bia/models.json"
   else
-    [ -n "$MODEL" ] || echo "note: no fmm.json (tried ./fmm.json, source/flash/files/state/fmm.json) and no MODEL — stick has no brain until one is configured"
+    [ -n "$MODEL" ] || echo "note: no models.json (tried ./models.json, source/flash/files/state/models.json) and no MODEL — stick has no brain until one is configured"
     fmm_args=(--no-fmm)
   fi
   model_args=()

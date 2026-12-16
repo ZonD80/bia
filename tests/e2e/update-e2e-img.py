@@ -10,7 +10,7 @@
   patch              copy /work overlay scripts + /work/dist/<arch> binaries into both
                      images and rebuild the rescue overlay inside each root (fast iteration)
 """
-import os, re, shutil, struct, subprocess, sys
+import json, os, re, shutil, struct, subprocess, sys
 
 UT = "/ut"
 IMAGES = {"flash": f"{UT}/flash.img", "disk": f"{UT}/disk.img"}
@@ -113,20 +113,33 @@ def grub_cfgs(esp):
 
 
 def seed_fmm(im):
-    """Test images only: run the agent on the developer's FMM model (./fmm.json,
+    """Test images only: run the agent on the developer's FMM model (./models.json,
     gitignored) instead of the slow local GGUF, and drop the GGUF. Shipped images
     never carry the keys."""
-    src = "/work/fmm.json"
+    src = "/work/models.json"
     if not os.path.isfile(src):
-        print("  no ./fmm.json: the test agent loads the local model (needs MEM=8G)")
+        print("  no ./models.json: the test agent loads the local model (needs MEM=8G)")
         return
     state = f"{im.root}/home/bia/files/state"
     os.makedirs(state, exist_ok=True)
-    dst = f"{state}/fmm.json"
-    shutil.copyfile(src, dst)
-    os.chmod(dst, 0o600)
-    os.chown(dst, 1000, 1000)
-    print(f"  FMM keys from ./fmm.json -> {dst[len(im.root):]}")
+    if os.environ.get("OLD_STATE") == "1":
+        # what a 2.8.2 bia keeps: one fmm.json object and the brains that worked
+        v = json.load(open(src))
+        e = (v.get("models") or [v])[0]
+        cfg = {k: e[k] for k in ("provider", "api_key", "model", "base_url", "ctx") if k in e} | {"enabled": True}
+        files = {"fmm.json": cfg, "fmm.working.json": [{"at": 1, "config": cfg}]}
+        for n, c in files.items():
+            d = f"{state}/{n}"
+            json.dump(c, open(d, "w"))
+            os.chmod(d, 0o600)
+            os.chown(d, 1000, 1000)
+        print(f"  model keys from ./models.json -> 2.8.2 files {', '.join(files)}")
+    else:
+        dst = f"{state}/models.json"
+        shutil.copyfile(src, dst)
+        os.chmod(dst, 0o600)
+        os.chown(dst, 1000, 1000)
+        print(f"  model keys from ./models.json -> {dst[len(im.root):]}")
     # FMM test images need no GGUF; leaving it out keeps fold and rescue copies quick.
     model = f"{im.root}/home/bia/model"
     for n in os.listdir(model) if os.path.isdir(model) else []:
@@ -222,6 +235,13 @@ def own_clean(root):
 
 
 def own_seed(root):
+    # a home with files of its own has run bia before: without files/state/version the agent's
+    # first start takes it as the image's fresh home and makes every root file in it bia's
+    st = f"{root}/home/bia/files/state"
+    os.makedirs(st, exist_ok=True)
+    if not os.path.exists(f"{st}/version"):
+        put(f"{st}/version", "2.8.2\n")
+        os.chown(f"{st}/version", 1000, 1000)
     for p, (text, mode) in OWN.items():
         put(f"{root}/{p}", text)
         os.chmod(f"{root}/{p}", mode)
@@ -430,6 +450,13 @@ def check(scen):
         bins = f"{d.root}/home/bia/MCPs"
         strays = [n for n in os.listdir(bins) if os.stat(f"{bins}/{n}").st_uid not in (0, 1000)]
         want(not strays, f"MCP folders are bia's or root's {strays or ''}")
+        if os.environ.get("OLD_STATE") == "1":
+            st = f"{d.root}/home/bia/files/state"
+            mj = f"{st}/models.json"
+            ok = os.path.isfile(mj) and json.load(open(mj)).get("models")
+            want(bool(ok), "the 2.8.2 brain files became models.json")
+            want(os.path.exists(f"{st}/fmm.json.old") and not os.path.exists(f"{st}/fmm.json"), "fmm.json was renamed fmm.json.old")
+            want(os.path.isfile(mj) and os.stat(mj).st_uid == 1000 and (os.stat(mj).st_mode & 0o777) == 0o600, "models.json is bia's and 0600")
         mk_st = os.stat(mk) if os.path.exists(mk) else None
         want(mk_st is not None and mk_st.st_uid == 1000, "the rest of the home is bia's")
         grp = [l for l in open(f"{d.root}/etc/group").read().splitlines() if l.startswith("utgrp:")]
@@ -515,7 +542,8 @@ def check_fsck():
         want(os.path.getsize(f"{d}/usr/bin/df") > 0 and open(f"{d}/usr/bin/df", "rb").read(4) == b"\x7fELF", "/usr/bin/df reads again")
         log = f"{d}/var/log/bia-fsck.log"
         want(os.path.exists(log) and "e2fsck" in open(log, errors="replace").read(), "the offline check left /var/log/bia-fsck.log")
-        want(not os.path.exists(f"{d}/bia-update"), "/bia-update cleaned up")
+        left = sorted(os.listdir(f"{d}/bia-update")) if os.path.isdir(f"{d}/bia-update") else []
+        want(left in ([], ["update.log"]), f"/bia-update cleaned up (only the log stays) {left}")
         for rd in ("bia-rescue", "EFI/bia/bia-rescue"):
             want(not os.path.exists(f"{dk.esp}/{rd}/next.cfg"), f"no rescue marker {rd}/next.cfg")
     if errs:
@@ -547,7 +575,16 @@ def check_internet():
             want(not os.path.exists(f"{d.root}/usr/local/share/ut-old-only"), "file only in the old OS was deleted")
             mk = f"{d.root}/home/bia/files/ut-agent-marker"
             want(os.path.exists(mk) and open(mk).read() == f"agent of {dst}\n", "the disk agent's files survived (fold/unfold)")
-            want(not os.path.exists(f"{d.root}/bia-update"), "/bia-update (and the download) cleaned up")
+            left = sorted(os.listdir(f"{d.root}/bia-update")) if os.path.isdir(f"{d.root}/bia-update") else []
+            want(left in ([], ["update.log"]), f"/bia-update (and the download) cleaned up (only the log stays) {left}")
+            if os.environ.get("OLD_STATE") == "1":
+                st = f"{d.root}/home/bia/files/state"
+                mj = f"{st}/models.json"
+                es = json.load(open(mj)).get("models", []) if os.path.isfile(mj) else []
+                want(bool(es) and all(e.get("api_key") for e in es), "the 2.8.2 brain files became models.json, keys kept")
+                want(any(e.get("worked_at") for e in es), "the brain answered after the update")
+                want(os.path.exists(f"{st}/fmm.json.old") and not os.path.exists(f"{st}/fmm.json"), "fmm.json was renamed fmm.json.old")
+                want(os.path.isfile(mj) and os.stat(mj).st_uid == 1000 and (os.stat(mj).st_mode & 0o777) == 0o600, "models.json is bia's and 0600")
             fstab = open(f"{d.root}/etc/fstab").read()
             want("LABEL=BIADISK" in fstab, "fstab still mounts LABEL=BIADISK")
             want(blk(d.root_dev, "LABEL") == "BIADISK", "root label still BIADISK")

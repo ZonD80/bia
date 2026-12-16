@@ -5,13 +5,13 @@
 #                             agent, carry/system MCPs from the work tree), then the stick:
 #                               MODE=flash  a local "GitHub release" (bia-os.json + .img.xz
 #                                           over HTTP) written by bia-deploy onto the whole
-#                                           stick with ./fmm.json and a Hugging Face model
+#                                           stick with ./models.json and a Hugging Face model
 #                               MODE=dd     the .img.xz decoded onto a bigger disk as Etcher,
-#                                           Rufus or dd would, plus ./fmm.json copied onto
-#                                           its ESP by hand (EFI/bia/fmm.json)
+#                                           Rufus or dd would, plus ./models.json copied onto
+#                                           its ESP by hand (EFI/bia/models.json)
 #   tests/e2e/img-e2e.sh run      boot the stick (FIRMWARE=uefi|bios): bia-grow grows BIAROOT over
 #                             the disk (dd) or moves the model in (flash); agent comes up on
-#                             the FMM keys; /poweroff
+#                             the model keys; /poweroff
 #   tests/e2e/img-e2e.sh check    inspect the stick: GPT over the whole disk, ext4 filling BIAROOT,
 #                             keys seeded, model in /home/bia/model (flash), BIOS GRUB (x86_64)
 #   tests/e2e/img-e2e.sh all      images + run + check
@@ -45,7 +45,7 @@ image_tool() {
 
 do_images() {
   pgrep -q qemu-system 2>/dev/null && { echo "QEMU is running; stop it first" >&2; exit 1; }
-  [ -f fmm.json ] || { echo "need ./fmm.json (the agent runs on its FMM keys)"; exit 1; }
+  [ -f models.json ] || { echo "need ./models.json (the agent runs on its model keys)"; exit 1; }
   [ -f "dist/$ARCH/root.img" ] || { echo "no dist/$ARCH/root.img (make ARCH=$ARCH build)"; exit 1; }
   echo "== root.img with the work tree's overlay scripts, agent and MCPs"
   cp "dist/$ARCH/root.img" "$IE/root.img"
@@ -83,7 +83,7 @@ PY
     echo "== bia-deploy write from the local release (keys + $MODEL)"
     BIA_RELEASE_URL=http://127.0.0.1:$port BIA_DEPLOY_CACHE=$IE/cache \
       "$bf" write --disk "$IE/stick.img" --image --size "$stick" --arch "$ARCH" \
-      --fmm fmm.json --model "$MODEL" --yes
+      --fmm models.json --model "$MODEL" --yes
   else
     echo "== decoding the image onto a ${STICK_GB:-8} GiB disk, as an image writer does"
     xz -dc "$IE/rel/bia-$ARCH.img.xz" >"$IE/stick.img"

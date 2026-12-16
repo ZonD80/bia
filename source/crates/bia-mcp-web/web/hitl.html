@@ -229,7 +229,7 @@
     $('done').onclick = () => finish(true);
     $('fail').onclick = () => finish(false);
 
-    // ---- Login with ChatGPT (system_fmm_chatgpt) ----
+    // ---- Login with ChatGPT (system_model_chatgpt) ----
     let gptShown = '', gptPicked = false;
     const el = (tag, props, ...kids) => {
       const e = Object.assign(document.createElement(tag), props || {});

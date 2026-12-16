@@ -330,7 +330,7 @@ CLI:
   Zip: ${CLI_ZIP_NAME}
 
 Signed with Developer ID. Notarization: $([[ "$NOTARIZE" -eq 1 ]] && echo yes || echo skipped).
-API keys: use ./fmm.json (gitignored) or --fmm path.
+API keys: use ./models.json (gitignored) or --fmm path.
 EOF
 
 echo

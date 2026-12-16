@@ -86,6 +86,10 @@ pub struct ToolSpec {
     pub parameters: Value,
 }
 
+/// Tool-call markup in assistant text. Brains answer with structured calls; markup is only
+/// in conversations saved while bia ran its local model in-process (before 2.9.0), which
+/// normalize_history turns into calls.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolFormat {
     /// LFM2: `<|tool_call_start|>[name(a='x', b=1)]<|tool_call_end|>`; only `discover` is listed in the frozen system prompt. Other functions are appended to history when a branch is enabled.
@@ -156,20 +160,7 @@ pub struct ToolCall {
 }
 
 impl ToolFormat {
-    /// Qwen3 thinking models open every turn with `<think>` and close it with `</think>`.
-    pub fn opens_think(template: &str) -> bool {
-        template.contains("<think>")
-    }
 
-    pub fn detect(template: &str) -> ToolFormat {
-        if template.contains("<function=") && template.contains("<parameter=") {
-            ToolFormat::Qwen
-        } else if template.contains("tool_list_start") || template.contains("tool_call_start") {
-            ToolFormat::Lfm2
-        } else {
-            ToolFormat::Hermes
-        }
-    }
 
     pub fn markers(&self) -> (&'static str, &'static str) {
         match self {
@@ -221,110 +212,7 @@ impl ToolFormat {
         }
     }
 
-    /// ChatML rendering; with `add_generation_prompt` a trailing assistant header is added.
-    pub fn render(
-        &self,
-        system: &str,
-        tools: &[ToolSpec],
-        history: &[Msg],
-        add_generation_prompt: bool,
-        think: bool,
-    ) -> String {
-        let mut p = String::new();
-        p.push_str("<|im_start|>system\n");
-        p.push_str(&self.system_prompt(system, tools));
-        p.push_str("<|im_end|>\n");
-        for m in history {
-            match m.role {
-                Role::User => {
-                    p.push_str("<|im_start|>user\n");
-                    p.push_str(&m.content);
-                    p.push_str("<|im_end|>\n");
-                }
-                Role::Assistant => {
-                    p.push_str("<|im_start|>assistant\n");
-                    p.push_str(m.content.trim_end());
-                    let (start, _) = self.markers();
-                    if !m.tool_calls.is_empty() && !m.content.contains(start) {
-                        p.push_str(&self.render_calls(&m.tool_calls));
-                    }
-                    p.push_str("<|im_end|>\n");
-                }
-                Role::Tool => match self {
-                    ToolFormat::Lfm2 => {
-                        p.push_str("<|im_start|>tool\n");
-                        p.push_str(&json!([{"name": m.name, "result": m.content}]).to_string());
-                        p.push_str("<|im_end|>\n");
-                    }
-                    ToolFormat::Hermes | ToolFormat::Qwen => {
-                        p.push_str("<|im_start|>user\n<tool_response>\n");
-                        p.push_str(&m.content);
-                        p.push_str("\n</tool_response><|im_end|>\n");
-                    }
-                },
-            }
-        }
-        if add_generation_prompt {
-            p.push_str("<|im_start|>assistant\n");
-            if think {
-                p.push_str("<think>\n");
-            }
-        }
-        p
-    }
 
-    /// Tool-call markup for structured calls (used when a remote model's turn is replayed to the local one).
-    pub fn render_calls(&self, calls: &[ToolCall]) -> String {
-        let (start, end) = self.markers();
-        match self {
-            ToolFormat::Lfm2 => {
-                let items: Vec<String> = calls
-                    .iter()
-                    .map(|c| {
-                        let args: Vec<String> = c
-                            .args
-                            .as_object()
-                            .map(|o| {
-                                o.iter()
-                                    .map(|(k, v)| format!("{k}={}", pythonic_value(v)))
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                        format!("{}({})", c.name, args.join(", "))
-                    })
-                    .collect();
-                format!("{start}[{}]{end}", items.join(", "))
-            }
-            ToolFormat::Hermes => calls
-                .iter()
-                .map(|c| {
-                    format!(
-                        "{start}\n{}\n{end}",
-                        json!({"name": c.name, "arguments": c.args})
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
-            ToolFormat::Qwen => calls
-                .iter()
-                .map(|c| {
-                    let mut s = format!("{start}\n<function={}>\n", c.name);
-                    if let Some(obj) = c.args.as_object() {
-                        for (k, v) in obj {
-                            let val = match v {
-                                Value::String(t) => t.clone(),
-                                other => other.to_string(),
-                            };
-                            s.push_str(&format!("<parameter={k}>\n{val}\n</parameter>\n"));
-                        }
-                    }
-                    s.push_str(&format!("</function>\n{end}"));
-                    s
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
-        }
-    }
 
     /// All tool calls in a generated text.
     pub fn parse_calls(&self, text: &str) -> Vec<ToolCall> {
@@ -346,38 +234,6 @@ impl ToolFormat {
         out
     }
 
-    /// Fallback for models that emit a call without the markers, e.g. `[network_dhcp(interface='eth0')]`
-    /// or `{"name": "...", "arguments": {...}}` as plain text. Only calls to known tools are accepted.
-    pub fn parse_bare_calls(&self, text: &str, known: &[String]) -> Vec<ToolCall> {
-        let t = text.replace("<|im_end|>", "");
-        let t = match t.rfind("</think>") {
-            Some(i) => &t[i + 8..],
-            None => t.as_str(),
-        }
-        .trim();
-        if t.contains("<function=") {
-            return parse_qwen_functions(t)
-                .into_iter()
-                .filter(|c| known.contains(&c.name))
-                .collect();
-        }
-        let looks_like_call = (t.starts_with('[') && t.ends_with(']'))
-            || (t.starts_with('{') && t.ends_with('}'))
-            || (t.ends_with(')')
-                && t.chars()
-                    .take_while(|c| c.is_alphanumeric() || *c == '_')
-                    .count()
-                    > 0
-                && t.contains('('));
-        if !looks_like_call || t.contains('\n') && !t.starts_with('{') {
-            return vec![];
-        }
-        parse_call_body(t)
-            .into_iter()
-            .filter(|c| known.contains(&c.name))
-            .collect()
-    }
-
     /// Text without tool-call markup and special tokens (for display / logs).
     pub fn display_text(&self, text: &str) -> String {
         let (start, end) = self.markers();
@@ -392,21 +248,6 @@ impl ToolFormat {
         }
         s.push_str(rest);
         s.replace("<|im_end|>", "").trim().to_string()
-    }
-}
-
-fn pythonic_value(v: &Value) -> String {
-    match v {
-        Value::String(s) => format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'")),
-        Value::Bool(b) => {
-            if *b {
-                "True".into()
-            } else {
-                "False".into()
-            }
-        }
-        Value::Null => "None".into(),
-        other => other.to_string(),
     }
 }
 
@@ -489,7 +330,7 @@ pub fn normalize_history(format: ToolFormat, history: &[Msg]) -> Vec<Msg> {
     out
 }
 
-/// Only messages to people in this round (`say`, also through discover/invoke as FMM
+/// Only messages to people in this round (`say`, also through discover/invoke as remote
 /// models call it): such rounds do not count against max_tool_rounds.
 pub fn only_say(calls: &[ToolCall]) -> bool {
     calls
@@ -1054,7 +895,7 @@ const BRANCHES: &[Branch] = &[
     Branch {
         id: "machine",
         blurb: "Context window, updating one MCP, reboot, poweroff, forget.",
-        guide: "set_model_config shows or changes how you run; only the fields you pass change: context (tokens; reloads you, restoring the old window on failure), max_tool_rounds (rounds before a status), and local sampling (temperature, top_p, top_k, min_p, repeat_penalty, repeat_last_n; cloud FMM models keep theirs). mcp_update shows a release's MCPs and updates one or all from GitHub without a system update, putting the old one back if the new one does not start. reboot, poweroff (the conversation resumes) and forget (start over) only when root asks. Use tools before asking root anything you can look up; network, packages, files, disks and your own logins need no extra confirmation.",
+        guide: "set_model_config shows or changes how you run; only the fields you pass change: context (tokens; reloads you, restoring the old window on failure), max_tool_rounds (rounds before a status), and local sampling (temperature, top_p, top_k, min_p, repeat_penalty, repeat_last_n; other brains keep theirs). mcp_update shows a release's MCPs and updates one or all from GitHub without a system update, putting the old one back if the new one does not start. reboot, poweroff (the conversation resumes) and forget (start over) only when root asks. Use tools before asking root anything you can look up; network, packages, files, disks and your own logins need no extra confirmation.",
     },
 ];
 
@@ -1149,20 +990,20 @@ impl Tools {
             recent_calls: Default::default(),
         };
         let obj = |props: Value, req: &[&str]| json!({"type": "object", "properties": props, "required": req});
-        t.add_grouped("discover", "discover", "The only tool in the list. An empty path lists the tree. path opens a branch (shell, talk, calendar, memory, jobs, machine, or mcp/<server>). enable=true appends that branch's function schemas once. Then call each function by the name in the schema, for example bash(...) or system_fmm_configure(...). Do not enable the same path again. q searches. call and arguments also run a function. The list never grows. Any function call (bash, MCP functions) also takes for_ids: the envelope ids of the human messages it works for (one task may serve several messages, also from several people); left out, it works for the open messages of whoever wrote last; [] = your own work. Those people get a status when it runs long.",
+        t.add_grouped("discover", "discover", "The only tool in the list. An empty path lists the tree. path opens a branch (shell, talk, calendar, memory, jobs, machine, or mcp/<server>). enable=true appends that branch's function schemas once. Then call each function by the name in the schema, for example bash(...) or system_model_use(...). Do not enable the same path again. q searches. call and arguments also run a function. The list never grows. Any function call (bash, MCP functions) also takes for_ids: the envelope ids of the human messages it works for (one task may serve several messages, also from several people); left out, it works for the open messages of whoever wrote last; [] = your own work. Those people get a status when it runs long.",
             obj(json!({
                 "path": {"type": "string", "description": "branch, e.g. shell or mcp/telegram or mcp/whatsapp; empty lists the top"},
                 "enable": {"type": "boolean", "description": "append this branch's function schemas"},
                 "restart": {"type": "boolean", "description": "mcp/<server> only: start a new process of it from disk (after you updated or edited it); its functions are sent again only if they changed"},
                 "q": {"type": "string", "description": "search names, descriptions and keywords"},
-                "call": {"type": "string", "description": "function to run, e.g. bash or system_fmm_configure"},
+                "call": {"type": "string", "description": "function to run, e.g. bash or system_model_use"},
                 "arguments": {"type": "object", "description": "arguments for call", "additionalProperties": true}
             }), &[]));
-        t.add_builtin("use_mcp", "Load an MCP server's functions so they become callable. Required before telegram_login / whatsapp_login / system_fmm_configure / etc. If a capability is listed in the system prompt, call this — do not say you lack the tool. MCPs live in /home/bia/MCPs. A running server is not restarted when its files change: after updating or editing one, call discover(path=\"mcp/<name>\", restart=true); its definitions come again only if they changed. Definitions are appended to the conversation; the frozen tool list is not rewritten. Then call those functions with invoke(name, arguments).",
+        t.add_builtin("use_mcp", "Load an MCP server's functions so they become callable. Required before telegram_login / whatsapp_login / system_model_use / etc. If a capability is listed in the system prompt, call this — do not say you lack the tool. MCPs live in /home/bia/MCPs. A running server is not restarted when its files change: after updating or editing one, call discover(path=\"mcp/<name>\", restart=true); its definitions come again only if they changed. Definitions are appended to the conversation; the frozen tool list is not rewritten. Then call those functions with invoke(name, arguments).",
             obj(json!({"name": {"type": "string", "description": "MCP server name, e.g. system"}}), &["name"]));
-        t.add_builtin("invoke", "Call a loaded MCP function (or any tool) by name. The frozen tool list never grows — after use_mcp, use this instead of expecting a new function in the API tool list. name is the prefixed function (e.g. telegram_login, whatsapp_login, system_fmm_status).",
+        t.add_builtin("invoke", "Call a loaded MCP function (or any tool) by name. The frozen tool list never grows — after use_mcp, use this instead of expecting a new function in the API tool list. name is the prefixed function (e.g. telegram_login, whatsapp_login, system_model_list).",
             obj(json!({
-                "name": {"type": "string", "description": "exact tool name, e.g. system_fmm_status"},
+                "name": {"type": "string", "description": "exact tool name, e.g. system_model_list"},
                 "arguments": {"type": "object", "description": "arguments for that function", "additionalProperties": true}
             }), &["name"]));
         t.add_grouped("shell", "bash", "Run a shell command on this machine as a PTY job (finished result arrives as system|job:<id>|…). Interactive prompts can be answered with job_input. A stale? notice means no output for 30s while still running — not the result. Default user is root; pass user='bia' for the unprivileged account. cwd defaults to /home/bia. Always work in /home/bia. Use this for ls/cat/tee/mkdir, lscpu/free/lsblk, fdisk/mkfs.ext4/e2label, apt-get, ifup, wpa_supplicant, docker, installing a display stack, starting x11vnc on :5900, compiling, anything the OS can do. Do not invent the output — wait for the finished job envelope (exit …).",
@@ -1233,7 +1074,7 @@ impl Tools {
             }), &[]));
         t.add_grouped("machine", "set_model_config", "Show or change how your brain runs: context tokens, tool rounds before a pause, local model sampling (temperature, top_p…). Only the fields you pass change; none shows the current settings. Changes are kept across restarts.",
             obj(json!({
-                "context": {"type": "integer", "description": "context window in tokens, 512–2000000: reloads the brain (local GGUF: new KV cache, clamped to the model's trained length; FMM: budget in fmm.json); on failure the previous window is restored"},
+                "context": {"type": "integer", "description": "context window in tokens, 512–2000000: reloads the brain (bia's own GGUF: restarted with a new KV cache, clamped to the model's trained length; other brains: the budget in models.json); on failure the previous window is restored"},
                 "max_tool_rounds": {"type": "integer", "description": "tool rounds in a row before you post a status and go on, 4–256 (bash, MCP functions and say do not count)"},
                 "temperature": {"type": "number", "description": "local model, 0–2"},
                 "top_p": {"type": "number", "description": "local model, 0–1"},
@@ -1883,7 +1724,7 @@ impl Tools {
         self.push_tools(idx, &name, tools);
     }
 
-    /// Only `discover`: the frozen system-prompt / FMM tools[] list. Other functions are appended to history when a branch is enabled.
+    /// Only `discover`: the frozen system-prompt / API tools[] list. Other functions are appended to history when a branch is enabled.
     pub fn prompt_specs(&self) -> Vec<ToolSpec> {
         self.specs
             .iter()
@@ -2180,7 +2021,7 @@ impl Tools {
         }
     }
 
-    /// Rewrite every tool call except a discover list/enable into `discover(call=…)` so FMM tools[] stays one function.
+    /// Rewrite every tool call except a discover list/enable into `discover(call=…)` so the API tools[] stays one function.
     pub fn fold_invoke_for_remote(&self, mut history: Vec<Msg>) -> Vec<Msg> {
         for m in &mut history {
             match m.role {
@@ -2958,7 +2799,7 @@ impl Tools {
         format!("[repeat] You already called {name} with these arguments ({}x); the result will not change. {next}", times + 1)
     }
 
-    /// `q` names one function exactly (system_fmm_configure, fmm_configure, lang_install): how to
+    /// `q` names one function exactly (system_model_use, model_use, lang_install): how to
     /// load and call it.
     fn next_step(&self, q: &str) -> Option<String> {
         let q = q.trim().trim_end_matches("()").to_lowercase();
@@ -3878,7 +3719,7 @@ impl Tools {
                 Ok("ok: the conversation will be forgotten after this turn".into())
             }
             "invoke" => {
-                bail!("invoke requires name (the prefixed function, e.g. system_fmm_status)")
+                bail!("invoke requires name (the prefixed function, e.g. system_model_list)")
             }
             _ => bail!("unknown builtin"),
         }

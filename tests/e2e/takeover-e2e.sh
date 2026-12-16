@@ -5,14 +5,14 @@
 #                                     (work tree overlay, agent, MCPs), the Linux bia-deploy
 #                                     tarball, bia-os.json with both; the Ubuntu cloud image
 #   tests/e2e/takeover-e2e.sh run     boot Ubuntu (UEFI, no display device) with cloud-init from
-#                                     www/; it runs takeover.sh unattended with a config (./fmm.json
+#                                     www/; it runs takeover.sh unattended with a config (./models.json
 #                                     keys, setup instructions). The driver downloads root.p12 from
 #                                     the gate page, lets it reboot, watches the rescue write bia,
 #                                     then signs in to bia with that key and checks it
 #   tests/e2e/takeover-e2e.sh all     images + run
 #
 # LAND=1: the takeover ends in land mode (--land with a land secret); a second VM (fly.img,
-# bia with ./fmm.json) is asked to fly its agent there through the host's port forward with
+# bia with ./models.json) is asked to fly its agent there through the host's port forward with
 # that secret; the server unfolds the agent and boots it (images: also builds fly.img).
 # LAND=agent: no takeover by the test: the flyer's agent gets ssh access to Ubuntu and is
 # asked in plain words to prepare it as a land and fly there (takeover.sh over ssh itself).
@@ -49,7 +49,7 @@ esac
 mkdir -p "$TE/cache" "$TE/www/rel"
 
 do_images() {
-  [ -f fmm.json ] || { echo "need ./fmm.json (bia runs on its FMM keys)"; exit 1; }
+  [ -f models.json ] || { echo "need ./models.json (bia runs on its model keys)"; exit 1; }
   [ -f "dist/$ARCH/root.img" ] || { echo "no dist/$ARCH/root.img (make ARCH=$ARCH build)"; exit 1; }
   echo "== root.img with the work tree's overlay scripts, agent and MCPs"
   cp "dist/$ARCH/root.img" "$TE/root.img"
@@ -104,7 +104,7 @@ PY
   fi
   [ -z "${LVM:-}" ] || lvm_base
   if [ -n "${LAND:-}" ]; then
-    echo "== fly.img (bia with ./fmm.json, flies to the taken-over server)"
+    echo "== fly.img (bia with ./models.json, flies to the taken-over server)"
     ARCH=$ARCH IMG="$TE/fly.img" IMAGE_MB="${IMAGE_MB:-12288}" tools/mkimage.sh
     head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$TE/token"
     rm -f "$TE/fly_key" "$TE/fly_key.pub"

@@ -159,10 +159,15 @@ fn key_info(provider: &str, base_url: String, list: Vec<bia_deploy::CloudModel>)
     }
 }
 
-/// The provider of a pasted key and its models (asks the APIs when the format is shared).
+/// The provider of a pasted key and its models (asks the APIs when the format is shared). A key
+/// no provider issues comes back with an empty provider: the app asks for its API's address
+/// and the model ID, and waking bia finds the API's style.
 #[uniffi::export]
 pub fn identify_key(key: String) -> R<KeyInfo> {
     let key = key.trim().to_string();
+    if bia_deploy::needs_base_url(&key) {
+        return Ok(KeyInfo { provider: String::new(), base_url: String::new(), models: vec![], default_model: String::new() });
+    }
     if let Some(p) = bia_deploy::provider_for_key(&key) {
         let m = bia_deploy::list_models(p, &key, "")?;
         return Ok(key_info(p, String::new(), m));
@@ -199,6 +204,7 @@ fn fmm(b: &Brain) -> R<FmmInput> {
         api_key: b.api_key.clone(),
         model: b.model.clone(),
         base_url: b.base_url.clone(),
+        api: String::new(),
         ctx: if b.ctx == 0 { 131_072 } else { b.ctx },
         enabled: Some(true),
         chatgpt,

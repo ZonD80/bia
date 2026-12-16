@@ -1,12 +1,12 @@
-//! FMM — Frontier Model Mode: chat with tool calling over HTTP against OpenRouter / OpenAI
-//! (chat completions API), Anthropic (Messages API) or a ChatGPT plan (Responses API, signed in
-//! by bia-deploy), streaming the reply. For ChatGPT, bia owns the OAuth session: it renews the
+//! The brain: chat with tool calling over HTTP with the first entry of models.json, in the
+//! API it speaks: OpenAI-style chat completions (OpenRouter, OpenAI, Gemini, xAI, DeepSeek,
+//! Qwen, root's home computer, bia's own llama-server, any other), Anthropic's Messages API or
+//! a ChatGPT plan (Responses API, signed in by bia-deploy or bia), streaming the reply. For ChatGPT, bia owns the OAuth session: it renews the
 //! one-hour access token before requests and rotates the 30-day refresh token at least daily.
 use crate::provider_log::Capture;
 use crate::tools::{Msg, Role, ToolCall, ToolSpec};
 use anyhow::{bail, Context, Result};
 use base64::Engine;
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -14,43 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct FmmConfig {
-    pub provider: String,
-    #[serde(default)]
-    pub base_url: String,
-    pub api_key: String,
-    #[serde(default)]
-    pub model: String,
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-    /// Software context budget in tokens. 0 = default (131072).
-    #[serde(default)]
-    pub ctx: u32,
-    /// Provider `chatgpt`: the sign-in from bia-deploy. `api_key` mirrors its access token.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub chatgpt: Option<ChatGptAuth>,
-}
-
-/// "Sign in with ChatGPT" token set (same shape bia-deploy writes).
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct ChatGptAuth {
-    pub client_id: String,
-    /// This machine's stable host ID (bia replaces the flasher's when seeding).
-    pub host_id: String,
-    pub access_token: String,
-    pub refresh_token: String,
-    #[serde(default)]
-    pub id_token: String,
-    /// Unix seconds.
-    pub expires_at: u64,
-    #[serde(default)]
-    pub refreshed_at: u64,
-    #[serde(default)]
-    pub email: String,
-    #[serde(default)]
-    pub scopes: Vec<String>,
-}
+pub use bia_models::{Entry, Models};
 
 const CHATGPT_TOKEN_URL: &str = "https://auth.openai.com/api/accounts/oauth/token";
 const CHATGPT_RESOURCE: &str = "https://api.openai.com/v1";
@@ -96,13 +60,14 @@ fn form_enc(s: &str) -> String {
         .collect()
 }
 
-/// Return a valid ChatGPT access token from `store` (fmm.json), refreshing it when it expires
-/// within five minutes or when `force` is set. The rotated set is saved before it is used.
+/// Return a valid ChatGPT access token from `store` (models.json's sign-in), refreshing it
+/// when it expires within five minutes or when `force` is set. The rotated set is saved
+/// before it is used.
 pub fn chatgpt_token(store: &Path, force: bool) -> Result<String> {
     let _guard = CHATGPT_REFRESH.lock().unwrap_or_else(|e| e.into_inner());
-    let mut cfg = FmmConfig::load(store).context("fmm.json missing")?;
-    let Some(auth) = cfg.chatgpt.as_mut() else {
-        bail!("fmm.json has no ChatGPT sign-in");
+    let mut models = Models::load(store).context("models.json missing")?;
+    let Some(auth) = models.chatgpt.as_mut() else {
+        bail!("models.json has no ChatGPT sign-in");
     };
     if !force && auth.expires_at > unix_now() + 300 {
         return Ok(auth.access_token.clone());
@@ -143,7 +108,7 @@ pub fn chatgpt_token(store: &Path, force: bool) -> Result<String> {
                 | "refresh_token_invalidated"
                 | "refresh_token_reused"
         ) {
-            bail!("the ChatGPT sign-in has ended ({code}); sign in again with system_fmm_chatgpt (Login with ChatGPT), or set an API key");
+            bail!("the ChatGPT sign-in has ended ({code}); sign in again with system_model_chatgpt (Login with ChatGPT), or use another model");
         }
         bail!("ChatGPT token refresh failed (HTTP {status} {code})");
     }
@@ -164,17 +129,17 @@ pub fn chatgpt_token(store: &Path, force: bool) -> Result<String> {
         auth.scopes = sc.split_whitespace().map(str::to_string).collect();
     }
     let token = auth.access_token.clone();
-    cfg.api_key = token.clone();
-    cfg.save(store).context("save rotated ChatGPT tokens")?;
+    models.save(store).context("save rotated ChatGPT tokens")?;
+    unsafe { libc::sync() };
     Ok(token)
 }
 
 /// Keep a ChatGPT sign-in alive while bia runs: refresh tokens last 30 days from their last
-/// use, so rotate once a day even when FMM is idle or the local model is in use.
+/// use, so rotate once a day even while another brain answers.
 pub fn chatgpt_keepalive(store: PathBuf) {
     std::thread::spawn(move || loop {
-        let due = FmmConfig::load(&store)
-            .and_then(|c| c.chatgpt)
+        let due = Models::load(&store)
+            .and_then(|m| m.chatgpt)
             .is_some_and(|a| unix_now().saturating_sub(a.refreshed_at) > 20 * 3600);
         if due {
             if let Err(e) = chatgpt_token(&store, true) {
@@ -185,325 +150,77 @@ pub fn chatgpt_keepalive(store: PathBuf) {
     });
 }
 
-fn default_true() -> bool {
-    true
-}
-
-fn mask_secret(k: &str) -> String {
-    let n = k.chars().count();
-    if n > 8 {
-        let head: String = k.chars().take(4).collect();
-        let tail: String = k.chars().skip(n - 4).collect();
-        format!("{head}…{tail}")
-    } else {
-        "****".into()
-    }
-}
-
-pub const DEFAULT_FMM_CTX: u32 = 131072;
-
-pub fn fmm_ctx(n: u32) -> u32 {
-    if n == 0 {
-        DEFAULT_FMM_CTX
-    } else {
-        n.max(512).min(2_000_000)
-    }
-}
-
-/// Flasher / host-editable provisioning file on the FAT32 ESP.
-pub const ESP_FMM_REL: &str = "EFI/bia/fmm.json";
-
-/// fmm.vendored.json beside fmm.json: the first FMM settings, the last-resort brain.
-pub fn vendored_path(state_path: &Path) -> std::path::PathBuf {
-    state_path.with_file_name("fmm.vendored.json")
-}
-
-/// fmm.working.json beside fmm.json: every brain that ever answered (a load test at a switch
-/// or a start, or a real reply), newest first, one entry per brain (the fallback's candidates
-/// after fmm.prev.json and before fmm.vendored.json).
-pub fn working_path(state_path: &Path) -> std::path::PathBuf {
-    state_path.with_file_name("fmm.working.json")
-}
-
-/// The configs in fmm.working.json, newest first, as (number as fmm_brains lists it, fmm.json
-/// bytes).
-pub fn working_brains(state_path: &Path) -> Vec<(usize, Vec<u8>)> {
-    working_list(state_path)
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| entry_brain(e).is_some())
-        .filter_map(|(i, e)| Some((i + 1, serde_json::to_vec_pretty(e.get("config")?).ok()?)))
-        .collect()
-}
-
-/// `bytes` (fmm.json that just answered) go to the top of fmm.working.json with no failures;
-/// an older entry for the same brain is replaced; every other brain stays. Disabled or
-/// unreadable settings are not kept. True when the file changed.
-pub fn remember_working(state_path: &Path, bytes: &[u8]) -> bool {
-    let Ok(cfg) = serde_json::from_slice::<FmmConfig>(bytes) else {
-        return false;
-    };
-    let Ok(config) = serde_json::from_slice::<Value>(bytes) else {
-        return false;
-    };
-    if !cfg.enabled {
-        return false;
-    }
-    let old = working_list(state_path);
-    if old.first().is_some_and(|e| {
-        e.get("config") == Some(&config) && e.get("fails").and_then(Value::as_u64).unwrap_or(0) == 0
-    }) {
-        return false;
-    }
-    let mut list = vec![json!({"at": unix_now(), "config": config})];
-    for e in old {
-        if !entry_brain(&e).is_none_or(|c| c.same_brain(&cfg)) {
-            list.push(e);
-        }
-    }
-    write_working(state_path, &list)
-}
-
-/// After [`FAILS_TO_OFFER`] failed attempts in a row, root is offered to delete a saved brain.
+/// After [`FAILS_TO_OFFER`] failed attempts in a row, root is offered to delete a brain.
 pub const FAILS_TO_OFFER: u64 = 10;
 
-/// Each of `failed` (fmm.json bytes, error) that is a saved working brain counts one more
-/// failure in a row, with its last error. One call per fallback, so a brain counts once per
-/// outage turn however many rounds it failed.
-pub fn note_brains_failed(state_path: &Path, failed: &[(Vec<u8>, String)]) {
-    let mut list = working_list(state_path);
-    let mut changed = false;
-    for (b, err) in failed {
-        let Ok(cfg) = serde_json::from_slice::<FmmConfig>(b) else {
-            continue;
-        };
-        if let Some(e) = list.iter_mut().find(|e| entry_brain(e).is_some_and(|c| c.same_brain(&cfg))) {
-            let n = e.get("fails").and_then(Value::as_u64).unwrap_or(0) + 1;
-            let flat = err.split_whitespace().collect::<Vec<_>>().join(" ");
-            let err: String = flat.chars().take(300).collect();
-            e["fails"] = json!(n);
-            e["last_error"] = json!(err);
-            e["failed_at"] = json!(unix_now());
-            changed = true;
-        }
-    }
-    if changed {
-        write_working(state_path, &list);
-    }
-}
-
-/// Saved brains that failed at least `min` times in a row: (number in fmm_brains, provider/model,
+/// Brains that failed at least `min` times in a row: (number in model_list, label,
 /// failures, last error).
-pub fn failing_brains(state_path: &Path, min: u64) -> Vec<(usize, String, u64, String)> {
-    working_list(state_path)
+pub fn failing_brains(m: &Models, min: u64) -> Vec<(usize, String, u64, String)> {
+    m.models
         .iter()
         .enumerate()
-        .filter_map(|(i, e)| {
-            let c = entry_brain(e)?;
-            let n = e.get("fails").and_then(Value::as_u64).unwrap_or(0);
-            let err = e.get("last_error").and_then(Value::as_str).unwrap_or("").to_string();
-            (n >= min).then(|| (i + 1, format!("{}/{}", c.provider, c.model), n, err))
-        })
+        .filter(|(_, e)| e.fails >= min)
+        .map(|(i, e)| (i + 1, e.label(), e.fails, e.last_error.clone()))
         .collect()
 }
 
-fn working_list(state_path: &Path) -> Vec<Value> {
-    std::fs::read(working_path(state_path))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok())
-        .unwrap_or_default()
+/// Guest sysfs file for [`bia_models::QEMU_ITEM`] once the `qemu_fw_cfg` module is loaded.
+pub const QEMU_FW_CFG: &str = "/sys/firmware/qemu_fw_cfg/by_name/opt/bia/models.json/raw";
+/// The item's name before 2.9.0 (old test scripts).
+const QEMU_FW_CFG_OLD: &str = "/sys/firmware/qemu_fw_cfg/by_name/opt/bia/fmm.json/raw";
+
+/// When `state_path` (models.json) is missing and the ESP has `EFI/bia/models.json` (or an
+/// older bia-deploy's `EFI/bia/fmm.json`), take it into state and delete it from the ESP, so
+/// a later change is not overwritten at the next boot.
+pub fn seed_from_esp(boot: &Path, state_path: &Path) -> Option<String> {
+    let rel = [bia_models::ESP_REL, bia_models::ESP_OLD_REL]
+        .into_iter()
+        .find(|r| boot.join(r).is_file())?;
+    seed_from(&boot.join(rel), state_path, "ESP", rel, true)
 }
 
-fn entry_brain(e: &Value) -> Option<FmmConfig> {
-    e.get("config").and_then(|c| serde_json::from_value::<FmmConfig>(c.clone()).ok())
+/// When `state_path` is missing and QEMU passed `opt/bia/models.json`, take it into state.
+/// The fw_cfg node is read-only and comes back on the next launch, so it is not removed.
+pub fn seed_from_qemu(state_path: &Path) -> Option<String> {
+    ensure_qemu_fw_cfg_sysfs();
+    let src = [QEMU_FW_CFG, QEMU_FW_CFG_OLD].into_iter().find(|p| Path::new(p).is_file())?;
+    seed_from(Path::new(src), state_path, "QEMU fw_cfg", bia_models::QEMU_ITEM, false)
 }
 
-fn write_working(state_path: &Path, list: &[Value]) -> bool {
-    let path = working_path(state_path);
-    let Ok(out) = serde_json::to_vec_pretty(list) else {
-        return false;
+fn seed_from(src: &Path, state_path: &Path, origin: &str, name: &str, remove_src: bool) -> Option<String> {
+    if state_path.is_file() || !src.is_file() {
+        return None;
+    }
+    let bytes = std::fs::read(src).ok()?;
+    let mut parsed = match Models::parse(&bytes) {
+        Ok(p) if !p.models.models.is_empty() => p,
+        Ok(p) => return Some(format!("{origin} {name}: no usable model ({}); ignored", p.skipped.join("; "))),
+        Err(e) => return Some(format!("{origin} {name}: {e}; ignored")),
     };
-    let tmp = path.with_extension("json.tmp");
-    use std::os::unix::fs::PermissionsExt;
-    if std::fs::write(&tmp, &out).is_err() {
-        return false;
+    // This machine authorizes with its own host ID from now on, not the flasher's.
+    if let Some(a) = parsed.models.chatgpt.as_mut() {
+        a.host_id = new_host_id();
     }
-    let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
-    // same owner as fmm.json (root-written files miss bia-run backups)
-    if let Ok(m) = std::fs::metadata(state_path) {
-        use std::os::unix::fs::MetadataExt;
-        let _ = std::os::unix::fs::chown(&tmp, Some(m.uid()), Some(m.gid()));
-    }
-    if std::fs::rename(&tmp, &path).is_err() {
-        let _ = std::fs::remove_file(&tmp);
-        return false;
+    if let Err(e) = parsed.models.save(state_path) {
+        return Some(format!("{origin} {name}: could not seed {}: {e:#}", state_path.display()));
     }
     unsafe { libc::sync() };
-    true
-}
-
-/// QEMU fw_cfg item (`-fw_cfg name=opt/bia/fmm.json,file=...` in tools/run-qemu.sh).
-/// User items must start with `opt/`. The flash image is not modified.
-pub const QEMU_FMM_ITEM: &str = "opt/bia/fmm.json";
-
-/// Guest sysfs file for `QEMU_FMM_ITEM` once the `qemu_fw_cfg` module is loaded.
-pub const QEMU_FMM_FW_CFG: &str = "/sys/firmware/qemu_fw_cfg/by_name/opt/bia/fmm.json/raw";
-
-impl FmmConfig {
-    /// The same brain: provider, address, model and key. A ChatGPT plan counts by its
-    /// account, as its tokens rotate.
-    pub fn same_brain(&self, o: &FmmConfig) -> bool {
-        self.provider == o.provider
-            && self.base_url == o.base_url
-            && self.model == o.model
-            && if self.provider == "chatgpt" {
-                self.chatgpt.as_ref().map(|c| (&c.client_id, &c.email))
-                    == o.chatgpt.as_ref().map(|c| (&c.client_id, &c.email))
-            } else {
-                self.api_key == o.api_key
-            }
-    }
-
-    pub fn load(path: &Path) -> Option<FmmConfig> {
-        let data = std::fs::read(path).ok()?;
-        serde_json::from_slice(&data).ok()
-    }
-    pub fn masked_key(&self) -> String {
-        mask_secret(&self.api_key)
-    }
-
-    pub fn save(&self, path: &Path) -> Result<()> {
-        if let Some(d) = path.parent() {
-            std::fs::create_dir_all(d)?;
-        }
-        // A caller may hold a copy loaded before the last refresh. Writing its older ChatGPT
-        // tokens back would reuse a rotated refresh token and end the sign-in, so keep the
-        // newer set already on disk.
-        let merged = self.chatgpt.as_ref().and_then(|mine| {
-            let disk = Self::load(path)?.chatgpt?;
-            (disk.client_id == mine.client_id && disk.refreshed_at > mine.refreshed_at).then(|| {
-                let mut c = self.clone();
-                c.api_key = disk.access_token.clone();
-                c.chatgpt = Some(disk);
-                c
-            })
-        });
-        let this = merged.as_ref().unwrap_or(self);
-        let tmp = path.with_extension("json.tmp");
-        {
-            use std::io::Write;
-            let mut f = std::fs::File::create(&tmp)?;
-            f.write_all(&serde_json::to_vec_pretty(this)?)?;
-            f.sync_all()?;
-        }
-        std::fs::rename(&tmp, path).or_else(|_| std::fs::copy(&tmp, path).map(|_| ()))?;
-        let _ = std::fs::remove_file(&tmp);
+    if remove_src {
+        let _ = std::fs::remove_file(src);
         unsafe { libc::sync() };
-        Ok(())
     }
-
-    /// If `state_path` is missing and the ESP has `EFI/bia/fmm.json`, copy it into state and
-    /// delete the ESP file so a later local `/fmm` change is not overwritten on reboot.
-    /// The first FMM settings this machine ever had, kept unchanged as fmm.vendored.json next
-    /// to `state_path`: the last resort when the current and previous brains both fail.
-    /// Written once, the first time fmm.json is seen (the ESP/deploy seed, or the first
-    /// fmm_configure); never overwritten afterwards.
-    pub fn keep_vendored(state_path: &Path) {
-        let v = vendored_path(state_path);
-        if v.exists() {
-            return;
-        }
-        let Ok(b) = std::fs::read(state_path) else {
-            return;
-        };
-        if serde_json::from_slice::<FmmConfig>(&b).is_err() {
-            return;
-        }
-        use std::os::unix::fs::PermissionsExt;
-        if std::fs::write(&v, &b).is_ok() {
-            let _ = std::fs::set_permissions(&v, std::fs::Permissions::from_mode(0o600));
-            // same owner as fmm.json (root-written files miss bia-run backups)
-            if let Ok(m) = std::fs::metadata(state_path) {
-                use std::os::unix::fs::MetadataExt;
-                let _ = std::os::unix::fs::chown(&v, Some(m.uid()), Some(m.gid()));
-            }
-            unsafe { libc::sync() };
-        }
-    }
-
-    pub fn seed_from_esp(boot: &Path, state_path: &Path) -> Option<String> {
-        Self::seed_from(
-            &boot.join(ESP_FMM_REL),
-            state_path,
-            "ESP",
-            ESP_FMM_REL,
-            true,
-        )
-    }
-
-    /// If `state_path` is missing and QEMU passed `opt/bia/fmm.json`, copy it into state.
-    /// The fw_cfg node is read-only and comes back on the next launch, so it is not removed;
-    /// an existing state file (including a rotated ChatGPT token) is left as it is.
-    pub fn seed_from_qemu(state_path: &Path) -> Option<String> {
-        ensure_qemu_fw_cfg_sysfs();
-        Self::seed_from(
-            Path::new(QEMU_FMM_FW_CFG),
-            state_path,
-            "QEMU fw_cfg",
-            QEMU_FMM_ITEM,
-            false,
-        )
-    }
-
-    fn seed_from(
-        src: &Path,
-        state_path: &Path,
-        origin: &str,
-        name: &str,
-        remove_src: bool,
-    ) -> Option<String> {
-        if state_path.is_file() || !src.is_file() {
-            return None;
-        }
-        let mut cfg = match Self::load(src) {
-            Some(c) if !c.api_key.trim().is_empty() && !c.provider.trim().is_empty() => c,
-            Some(_) => {
-                return Some(format!(
-                    "{origin} {name}: incomplete FMM config (need provider + api_key); ignored"
-                ));
-            }
-            None => return Some(format!("{origin} {name}: invalid JSON; ignored")),
-        };
-        // This machine authorizes with its own host ID from now on, not the flasher's.
-        if let Some(a) = cfg.chatgpt.as_mut() {
-            a.host_id = new_host_id();
-        }
-        if let Err(e) = cfg.save(state_path) {
-            return Some(format!(
-                "{origin} {name}: could not seed {}: {e:#}",
-                state_path.display()
-            ));
-        }
-        if remove_src {
-            let _ = std::fs::remove_file(src);
-            unsafe { libc::sync() };
-        }
-        Some(format!(
-            "FMM seeded from {origin} {name}: {} model {} key {}",
-            cfg.provider,
-            if cfg.model.is_empty() {
-                "(default)"
-            } else {
-                &cfg.model
-            },
-            cfg.masked_key()
-        ))
-    }
+    let first = &parsed.models.models[0];
+    Some(format!(
+        "models seeded from {origin} {name}: {} ({} in all), key {}",
+        first.label(),
+        parsed.models.models.len(),
+        first.masked_key()
+    ))
 }
 
 /// Load Debian's `qemu_fw_cfg` module when this machine is QEMU and sysfs is not up yet.
 fn ensure_qemu_fw_cfg_sysfs() {
-    if Path::new(QEMU_FMM_FW_CFG).is_file() || !qemu_fw_cfg_device() {
+    if Path::new(QEMU_FW_CFG).is_file() || Path::new(QEMU_FW_CFG_OLD).is_file() || !qemu_fw_cfg_device() {
         return;
     }
     let _ = std::process::Command::new("modprobe")
@@ -555,175 +272,49 @@ mod seed_tests {
 
     #[test]
     fn seeds_from_esp_when_state_missing() {
-        let tmp = std::env::temp_dir().join(format!("bia-fmm-seed-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("bia-models-seed-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let boot = tmp.join("boot");
-        let state = tmp.join("files/state/fmm.json");
+        let state = tmp.join("files/state/models.json");
         fs::create_dir_all(boot.join("EFI/bia")).unwrap();
         fs::create_dir_all(state.parent().unwrap()).unwrap();
-        let cfg = FmmConfig {
-            provider: "openrouter".into(),
-            base_url: String::new(),
-            api_key: "sk-test-abcdefgh".into(),
-            model: "x-ai/grok-4.6".into(),
-            enabled: true,
-            ctx: 131072,
-            chatgpt: None,
-        };
-        fs::write(
-            boot.join(ESP_FMM_REL),
-            serde_json::to_vec_pretty(&cfg).unwrap(),
-        )
-        .unwrap();
-        let msg = FmmConfig::seed_from_esp(&boot, &state).expect("seed msg");
+        // an older bia-deploy's file
+        fs::write(boot.join(bia_models::ESP_OLD_REL), br#"{"provider":"openrouter","api_key":"sk-test-abcdefgh","model":"x-ai/grok-4.6","enabled":true}"#).unwrap();
+        let msg = seed_from_esp(&boot, &state).expect("seed msg");
         assert!(msg.contains("seeded"), "{msg}");
-        assert!(state.is_file());
-        assert!(!boot.join(ESP_FMM_REL).is_file());
-        let loaded = FmmConfig::load(&state).unwrap();
-        assert_eq!(loaded.api_key, "sk-test-abcdefgh");
-        assert!(FmmConfig::seed_from_esp(&boot, &state).is_none());
-        // the seeded settings become the vendored copy, kept unchanged by later switches
-        let vendored = vendored_path(&state);
-        FmmConfig::keep_vendored(&state);
-        let first = fs::read(&state).unwrap();
-        assert_eq!(fs::read(&vendored).unwrap(), first);
-        fs::write(
-            &state,
-            br#"{"provider":"anthropic","api_key":"sk-ant-2","model":"m","enabled":true}"#,
-        )
-        .unwrap();
-        FmmConfig::keep_vendored(&state);
-        assert_eq!(fs::read(&vendored).unwrap(), first);
-        let _ = fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn working_brains_newest_first_one_per_brain() {
-        let tmp = std::env::temp_dir().join(format!("bia-fmm-work-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&tmp);
-        fs::create_dir_all(&tmp).unwrap();
-        let state = tmp.join("fmm.json");
-        let cfg = |p: &str, k: &str, m: &str| {
-            format!(r#"{{"provider":"{p}","api_key":"{k}","model":"{m}","enabled":true}}"#).into_bytes()
-        };
-        let or = cfg("openrouter", "sk-or-1", "z-ai/glm-5");
-        let abacus = cfg("openai", "s2", "route-llm");
-        assert!(working_brains(&state).is_empty());
-        assert!(remember_working(&state, &or));
-        assert!(!remember_working(&state, &or), "the same settings again: no write");
-        assert!(remember_working(&state, &abacus));
-        let got: Vec<FmmConfig> = working_brains(&state)
-            .iter()
-            .map(|(_, b)| serde_json::from_slice(b).unwrap())
-            .collect();
-        assert_eq!(
-            got.iter().map(|c| c.model.as_str()).collect::<Vec<_>>(),
-            ["route-llm", "z-ai/glm-5"]
-        );
-        // the same brain with another context budget replaces its entry and moves to the top
-        let or2 = br#"{"provider":"openrouter","api_key":"sk-or-1","model":"z-ai/glm-5","enabled":true,"ctx":65536}"#;
-        assert!(remember_working(&state, or2));
-        let got: Vec<FmmConfig> = working_brains(&state)
-            .iter()
-            .map(|(_, b)| serde_json::from_slice(b).unwrap())
-            .collect();
-        assert_eq!(got.len(), 2);
-        assert_eq!((got[0].model.as_str(), got[0].ctx), ("z-ai/glm-5", 65536));
-        // another key is another brain; disabled settings and junk are not kept
-        assert!(!remember_working(
-            &state,
-            br#"{"provider":"x","api_key":"k","model":"m","enabled":false}"#
-        ));
-        assert!(!remember_working(&state, b"not json"));
-        for i in 0..10 {
-            remember_working(&state, &cfg("openrouter", &format!("k{i}"), "z-ai/glm-5"));
-        }
-        let got = working_brains(&state);
-        assert_eq!(got.len(), 12, "every brain that worked stays: 10 keys + route-llm + glm-5 sk-or-1");
-        assert!(String::from_utf8_lossy(&got[0].1).contains("k9"));
-        assert_eq!(got.iter().map(|(n, _)| *n).collect::<Vec<_>>(), (1..=12).collect::<Vec<_>>());
-        // failures in a row: counted per brain, offered at FAILS_TO_OFFER, cleared when it works
-        let k3 = cfg("openrouter", "k3", "z-ai/glm-5");
-        for _ in 0..FAILS_TO_OFFER {
-            note_brains_failed(&state, &[(k3.clone(), "HTTP 401\n  key revoked".into()), (b"junk".to_vec(), "x".into())]);
-        }
-        let bad = failing_brains(&state, FAILS_TO_OFFER);
-        assert_eq!(bad.len(), 1);
-        assert_eq!(bad[0].1, "openrouter/z-ai/glm-5");
-        assert_eq!((bad[0].2, bad[0].3.as_str()), (FAILS_TO_OFFER, "HTTP 401 key revoked"));
-        assert!(String::from_utf8_lossy(&working_brains(&state)[bad[0].0 - 1].1).contains("\"k3\""));
-        assert!(remember_working(&state, &k3), "it works again: back on top, failures cleared");
-        assert!(failing_brains(&state, 1).is_empty());
-        use std::os::unix::fs::PermissionsExt;
-        let mode = fs::metadata(working_path(&state)).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
-        let _ = fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn same_brain_chatgpt_by_account() {
-        let a: FmmConfig = serde_json::from_str(r#"{"provider":"chatgpt","api_key":"at1","model":"m","chatgpt":{"client_id":"c","host_id":"h","access_token":"at1","refresh_token":"r1","expires_at":1,"email":"a@x"}}"#).unwrap();
-        let mut b = a.clone();
-        b.api_key = "at2".into();
-        b.chatgpt.as_mut().unwrap().access_token = "at2".into();
-        assert!(a.same_brain(&b), "rotated tokens: the same plan");
-        b.chatgpt.as_mut().unwrap().email = "b@x".into();
-        assert!(!a.same_brain(&b));
-        let mut c = a.clone();
-        c.provider = "openrouter".into();
-        assert!(!a.same_brain(&c));
-    }
-
-    #[test]
-    fn no_vendored_copy_without_valid_settings() {
-        let tmp = std::env::temp_dir().join(format!("bia-fmm-vend-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&tmp);
-        fs::create_dir_all(&tmp).unwrap();
-        let state = tmp.join("fmm.json");
-        FmmConfig::keep_vendored(&state);
-        fs::write(&state, b"not json").unwrap();
-        FmmConfig::keep_vendored(&state);
-        assert!(!vendored_path(&state).exists());
+        assert!(!boot.join(bia_models::ESP_OLD_REL).is_file());
+        let m = Models::load(&state).unwrap();
+        assert_eq!((m.models[0].api_key.as_str(), m.models[0].api.as_str()), ("sk-test-abcdefgh", "openai"));
+        // models.json exists: a new ESP file is not taken
+        fs::write(boot.join(bia_models::ESP_REL), br#"{"models":[{"api":"openai","base_url":"https://x/v1","api_key":"test","model":"m"}]}"#).unwrap();
+        assert!(seed_from_esp(&boot, &state).is_none());
+        fs::remove_file(&state).unwrap();
+        assert!(seed_from_esp(&boot, &state).is_some());
+        assert_eq!(Models::load(&state).unwrap().models[0].label(), "x/m");
         let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn seeds_from_qemu_file_and_leaves_the_source() {
-        let tmp = std::env::temp_dir().join(format!("bia-fmm-qemu-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("bia-models-qemu-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
-        let src = tmp.join("fmm.json");
-        let state = tmp.join("files/state/fmm.json");
+        let src = tmp.join("models.json");
+        let state = tmp.join("files/state/models.json");
         fs::create_dir_all(state.parent().unwrap()).unwrap();
-        let cfg = FmmConfig {
-            provider: "openrouter".into(),
-            base_url: String::new(),
-            api_key: "sk-test-abcdefgh".into(),
-            model: "x-ai/grok-4.6".into(),
-            enabled: true,
-            ctx: 131072,
-            chatgpt: None,
-        };
-        fs::write(&src, serde_json::to_vec_pretty(&cfg).unwrap()).unwrap();
-        let msg = FmmConfig::seed_from(&src, &state, "QEMU fw_cfg", QEMU_FMM_ITEM, false)
-            .expect("seed msg");
-        assert!(msg.contains("seeded"), "{msg}");
-        assert!(msg.contains(QEMU_FMM_ITEM), "{msg}");
+        fs::write(&src, br#"{"provider":"openrouter","api_key":"sk-test-abcdefgh"}"#).unwrap();
+        let msg = seed_from(&src, &state, "QEMU fw_cfg", bia_models::QEMU_ITEM, false).expect("seed msg");
+        assert!(msg.contains(bia_models::QEMU_ITEM), "{msg}");
         assert!(src.is_file(), "fw_cfg source stays");
-        assert_eq!(FmmConfig::load(&state).unwrap().api_key, "sk-test-abcdefgh");
-        fs::write(
-            &src,
-            b"{\"provider\":\"openrouter\",\"api_key\":\"sk-other-zzzzzzzz\"}",
-        )
-        .unwrap();
-        assert!(FmmConfig::seed_from(&src, &state, "QEMU fw_cfg", QEMU_FMM_ITEM, false).is_none());
-        assert_eq!(FmmConfig::load(&state).unwrap().api_key, "sk-test-abcdefgh");
-        assert!(QEMU_FMM_FW_CFG.contains(QEMU_FMM_ITEM));
+        fs::write(&src, br#"{"provider":"openrouter","api_key":"sk-other-zzzzzzzz"}"#).unwrap();
+        assert!(seed_from(&src, &state, "QEMU fw_cfg", bia_models::QEMU_ITEM, false).is_none());
+        assert_eq!(Models::load(&state).unwrap().models[0].api_key, "sk-test-abcdefgh");
+        assert!(QEMU_FW_CFG.contains(bia_models::QEMU_ITEM));
         let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn dt_compatible_finds_fw_cfg() {
-        let tmp = std::env::temp_dir().join(format!("bia-fmm-dt-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("bia-models-dt-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let node = tmp.join("fw-cfg@9020000");
         fs::create_dir_all(&node).unwrap();
@@ -988,8 +579,8 @@ data: {\"provider\":\"GoodCo\",\"choices\":[{\"delta\":{},\"finish_reason\":\"to
                 s.write_all(sse.as_bytes()).unwrap();
             }
         });
-        let c: FmmConfig = serde_json::from_value(json!({"provider": "openrouter", "api_key": "k", "model": "m", "base_url": format!("http://127.0.0.1:{port}")})).unwrap();
-        let r = Remote::from_config(&c).unwrap();
+        let c: Entry = serde_json::from_value(json!({"provider": "openrouter", "api_key": "k", "model": "m", "base_url": format!("http://127.0.0.1:{port}")})).unwrap();
+        let r = Remote::from_entry(&c, &Models::default()).unwrap();
         let out = r
             .generate("sys", &[], &[Msg::user("hi".into())], &mut |_, _| true, false, Duration::from_secs(10))
             .unwrap();
@@ -1002,41 +593,6 @@ data: {\"provider\":\"GoodCo\",\"choices\":[{\"delta\":{},\"finish_reason\":\"to
             .map_or(true, |a| !a.iter().any(|p| p == "BrokenCo")));
         assert!(second["provider"]["ignore"].as_array().unwrap().iter().any(|p| p == "BrokenCo"));
         assert!(openrouter_ignored().iter().any(|p| p == "BrokenCo"));
-    }
-
-    #[test]
-    fn save_keeps_newer_chatgpt_tokens() {
-        let tmp = std::env::temp_dir().join(format!("bia-fmm-rot-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&tmp);
-        fs::create_dir_all(&tmp).unwrap();
-        let path = tmp.join("fmm.json");
-        let auth = |rt: &str, at: u64| ChatGptAuth {
-            client_id: "c1".into(),
-            access_token: format!("access-{rt}"),
-            refresh_token: rt.into(),
-            refreshed_at: at,
-            ..Default::default()
-        };
-        let mut cfg = FmmConfig {
-            provider: "chatgpt".into(),
-            base_url: String::new(),
-            api_key: "access-new".into(),
-            model: "m".into(),
-            enabled: true,
-            ctx: 0,
-            chatgpt: Some(auth("new", 200)),
-        };
-        cfg.save(&path).unwrap();
-        // A stale copy (loaded before the refresh) changes ctx and saves.
-        cfg.chatgpt = Some(auth("old", 100));
-        cfg.api_key = "access-old".into();
-        cfg.ctx = 4096;
-        cfg.save(&path).unwrap();
-        let got = FmmConfig::load(&path).unwrap();
-        assert_eq!(got.ctx, 4096);
-        assert_eq!(got.chatgpt.unwrap().refresh_token, "new");
-        assert_eq!(got.api_key, "access-new");
-        let _ = fs::remove_dir_all(&tmp);
     }
 }
 
@@ -1055,8 +611,10 @@ pub struct Remote {
     pub api_key: String,
     pub model: String,
     pub ctx: u32,
-    /// fmm.json, for providers whose credentials rotate (ChatGPT).
+    /// models.json, for brains whose credentials rotate (the ChatGPT sign-in).
     pub store: Option<PathBuf>,
+    /// Fields added to each chat request (bia's own local model: its sampling).
+    pub extra: Option<Value>,
 }
 
 pub struct RemoteResult {
@@ -1083,18 +641,6 @@ fn parse_args(raw: &str, stop: &str) -> Value {
             }
         })
     })
-}
-
-pub fn default_model(provider: &str) -> &'static str {
-    match provider {
-        "anthropic" | "claude" => "claude-opus-4-6",
-        "openrouter" => "deepseek/deepseek-v4.1-flash-1017",
-        "xai" => "grok-4.6",
-        "deepseek" => "deepseek-chat",
-        "qwen" => "qwen-max",
-        "gemini" | "google" => "gemini-4-argon",
-        _ => "gpt-5",
-    }
 }
 
 /// Thinking config that streams readable reasoning. Opus/Sonnet 4.6 summarize by default;
@@ -1155,54 +701,37 @@ fn openrouter_ignored() -> Vec<String> {
         .clone()
 }
 
-/// Gemini's OpenAI-compatible chat completions.
-const GEMINI_BASE: &str = "https://generativelanguage.googleapis.com/v1beta/openai";
 /// Gemini 3+ refuses a function call sent back without the thought signature it came with.
 /// Calls that have none (made by another model, or saved before signatures were kept) carry
 /// the value Google documents for skipping that check.
 const GEMINI_NO_SIG: &str = "skip_thought_signature_validator";
 
 impl Remote {
-    pub fn from_config(c: &FmmConfig) -> Result<Remote> {
-        let provider = match c.provider.to_lowercase().as_str() {
-            "google" => "gemini".to_string(),
-            p => p.to_string(),
+    /// The brain `e` of `models` (its key, or the ChatGPT sign-in's token).
+    pub fn from_entry(e: &Entry, models: &Models) -> Result<Remote> {
+        let mut e = e.clone();
+        e.normalize().map_err(|err| anyhow::anyhow!(err))?;
+        let api = match e.api.as_str() {
+            "anthropic" => Api::Anthropic,
+            "chatgpt" => Api::Responses,
+            _ => Api::OpenAi,
         };
-        let (api, base) = match provider.as_str() {
-            "openai" => (Api::OpenAi, "https://api.openai.com/v1"),
-            "openrouter" => (Api::OpenAi, "https://openrouter.ai/api/v1"),
-            "xai" => (Api::OpenAi, "https://api.x.ai/v1"),
-            "deepseek" => (Api::OpenAi, "https://api.deepseek.com/v1"),
-            // International (Singapore) endpoint; mainland China keys carry their base_url.
-            "qwen" => (Api::OpenAi, "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
-            "gemini" => (Api::OpenAi, GEMINI_BASE),
-            "chatgpt" => (Api::Responses, CHATGPT_RESOURCE),
-            "anthropic" | "claude" => (Api::Anthropic, "https://api.anthropic.com"),
-            other => bail!("unknown provider {other}; use openrouter, openai, anthropic, gemini, xai, deepseek or qwen"),
-        };
-        if c.api_key.trim().is_empty() {
-            bail!("api_key is empty");
+        if e.api == "chatgpt" && models.chatgpt.is_none() {
+            bail!("no ChatGPT sign-in: sign in with system_model_chatgpt (Login with ChatGPT)");
         }
         Ok(Remote {
             api,
-            base_url: if c.base_url.trim().is_empty() {
-                base.to_string()
-            } else {
-                c.base_url.trim_end_matches('/').to_string()
-            },
-            api_key: c.api_key.trim().to_string(),
-            model: if c.model.trim().is_empty() {
-                default_model(&provider).to_string()
-            } else {
-                c.model.trim().to_string()
-            },
-            provider,
-            ctx: fmm_ctx(c.ctx),
+            base_url: e.url(),
+            api_key: models.key_for(&e),
+            model: e.model.clone(),
+            provider: e.kind(),
+            ctx: e.ctx(),
             store: None,
+            extra: None,
         })
     }
 
-    /// Where rotating credentials are read from and saved to (the fmm.json this came from).
+    /// Where rotating credentials are read from and saved to (the models.json this came from).
     pub fn with_store(mut self, path: &Path) -> Remote {
         self.store = Some(path.to_path_buf());
         self
@@ -1248,7 +777,7 @@ impl Remote {
     pub fn probe(&self, system: &str, tools: &[ToolSpec], history: &[Msg]) -> Result<()> {
         let mut h = history.to_vec();
         h.push(Msg::user(
-            "[FMM switch check] Reply with the single word OK. Call no tools.".into(),
+            "[brain switch check] Reply with the single word OK. Call no tools.".into(),
         ));
         self.generate(
             system,
@@ -1431,6 +960,12 @@ impl Remote {
             let ignore = openrouter_ignored();
             if !ignore.is_empty() {
                 body["provider"] = json!({"ignore": ignore});
+            }
+        }
+        // bia's own local model: its sampling (set_model_config)
+        if let Some(Value::Object(extra)) = &self.extra {
+            for (k, v) in extra {
+                body[k] = v.clone();
             }
         }
         if gemini {

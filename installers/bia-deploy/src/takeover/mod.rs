@@ -736,24 +736,63 @@ fn takeover(a: Args) -> Result<()> {
         }
         if key.trim().is_empty() {
             if !ask.interactive() {
-                bail!("an FMM API key is required (fmm.api_key in a config, --key or --fmm); see `bia-deploy keys`");
+                bail!("an API key for bia's model is required (fmm.api_key in a config, --key or --fmm); see `bia-deploy keys`");
             }
-            key = ask.secret("API key for bia's model (OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek, Qwen; not shown as you type)")?;
+            key = ask.secret("API key for bia's model (OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek, Qwen, or any API by its address; not shown as you type)")?;
             if key.is_empty() {
                 bail!("an API key is required; see `bia-deploy keys`");
             }
         }
-        let mut fmm = FmmInput {
-            provider: fc.provider.clone().unwrap_or_default(),
-            api_key: key,
-            model: fc.model.clone().unwrap_or_default(),
-            base_url: fc.base_url.clone().unwrap_or_default(),
-            ctx: fc.ctx.unwrap_or(131_072),
-            enabled: Some(true),
-            chatgpt: fc.chatgpt.clone(),
-        }
-        .resolve()?;
-        if fc.model.as_deref().unwrap_or("").is_empty() && ask.interactive() {
+        let typed = fc.api_key.as_deref().unwrap_or("").trim().is_empty() && fc.chatgpt.is_none();
+        let mut base_url = fc.base_url.clone().unwrap_or_default();
+        let mut model = fc.model.clone().unwrap_or_default();
+        let provider = fc.provider.clone().unwrap_or_default();
+        let mut custom = false;
+        let mut fmm = loop {
+            // a key no provider's format matches: its API's address and the model, then the
+            // first request there tells OpenAI style from Anthropic style
+            if provider.trim().is_empty()
+                && base_url.trim().is_empty()
+                && crate::fmm::needs_base_url(&key)
+                && ask.interactive()
+            {
+                say!("This key belongs to no provider bia knows (OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek, Qwen): give its API.");
+                base_url = ask.line("API base URL (e.g. https://llm.example.com/v1)", "")?;
+                model = ask.line("Model ID", &model)?;
+                custom = true;
+            }
+            if custom {
+                say!("Trying {} at {} …", model.trim(), base_url.trim());
+            }
+            let input = FmmInput {
+                provider: provider.clone(),
+                api_key: key.clone(),
+                model: model.clone(),
+                base_url: base_url.clone(),
+                api: fc.api.clone().unwrap_or_default(),
+                ctx: fc.ctx.unwrap_or(131_072),
+                enabled: Some(true),
+                chatgpt: fc.chatgpt.clone(),
+            };
+            match input.resolve() {
+                Ok(f) => {
+                    if custom {
+                        say!("{} speaks the {} API", f.base_url, if f.api == "anthropic" { "Anthropic" } else { "OpenAI" });
+                    }
+                    break f;
+                }
+                // typed here: say why and ask again, never end the installer over it
+                Err(e) if typed && ask.interactive() => {
+                    say!("{e:#}");
+                    key = ask.secret("API key for bia's model (not shown as you type)")?;
+                    base_url.clear();
+                    model = fc.model.clone().unwrap_or_default();
+                    custom = false;
+                }
+                Err(e) => return Err(e),
+            }
+        };
+        if fc.model.as_deref().unwrap_or("").is_empty() && ask.interactive() && !custom {
             fmm.model = ask.line(
                 &format!(
                     "Model ({} ids; `bia-deploy models` lists them)",
@@ -766,7 +805,7 @@ fn takeover(a: Args) -> Result<()> {
             "fmm".into(),
             format!(
                 "{} {} key {}",
-                fmm.provider,
+                fmm.label(),
                 fmm.model,
                 config::mask(&fmm.api_key)
             ),
@@ -1249,7 +1288,7 @@ fn takeover(a: Args) -> Result<()> {
                 json!({
                     "lang": ag.lang, "setup": ag.setup,
                     "self": {"name": ag.persona.name, "gender": ag.persona.gender},
-                    "fmm": {"provider": ag.fmm.provider, "api_key": ag.fmm.api_key, "model": ag.fmm.model},
+                    "fmm": {"provider": ag.fmm.provider, "api": ag.fmm.api, "api_key": ag.fmm.api_key, "model": ag.fmm.model, "base_url": ag.fmm.base_url},
                     "pki": {"names": names, "ips": ips.iter().map(|i| i.to_string()).collect::<Vec<_>>()},
                 }),
             );
@@ -1292,7 +1331,7 @@ fn takeover(a: Args) -> Result<()> {
     if let Some(ag) = agent.as_mut().filter(|_| !a.no_test) {
         // a ChatGPT refresh token rotates: the seed must get the tokens after the refresh
         ag.fmm.refresh_chatgpt()?;
-        say!("== waking {} {} …", ag.fmm.provider, ag.fmm.model);
+        say!("== waking {} {} …", ag.fmm.label(), ag.fmm.model);
         let g = crate::test_model(&ag.fmm)
             .context("the model did not answer (fix the key or model, or --no-test)")?;
         say!("\n  bia: {}\n", g.hello);
@@ -1400,7 +1439,7 @@ fn takeover(a: Args) -> Result<()> {
         )?;
         copy_tree(&sd.dir, &seed.join("pki"))?;
         stage::write_file(
-            &esp.join("EFI/bia/fmm.json"),
+            &esp.join(crate::ESP_FMM_REL),
             &crate::fmm_config_json(&ag.fmm)?,
         )?;
         if let Some(j) = crate::lang::self_json(Some(&ag.lang), &ag.persona) {

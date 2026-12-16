@@ -2,11 +2,17 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// Same relative path the agent seeds from (`remote::ESP_FMM_REL`).
-pub const ESP_FMM_REL: &str = "EFI/bia/fmm.json";
+/// Same relative path the agent seeds its brains from (`bia_models::ESP_REL`).
+pub const ESP_FMM_REL: &str = bia_models::ESP_REL;
 
-/// Host-local lookup order for test / flash keys (never commit these).
-pub const LOCAL_FMM_CANDIDATES: &[&str] = &["fmm.json", "source/flash/files/state/fmm.json"];
+/// Host-local lookup order for test / flash keys (never commit these): models.json, else the
+/// older single-brain files.
+pub const LOCAL_FMM_CANDIDATES: &[&str] = &[
+    "models.json",
+    "source/flash/files/state/models.json",
+    "remote_models.json",
+    "fmm.json",
+];
 
 /// Where a non-technical user gets a key, for the flasher's help (GUI panel, `bia-deploy keys`).
 pub struct KeyGuide {
@@ -89,40 +95,10 @@ pub const PROVIDERS: &[&str] = &[
     "qwen",
 ];
 
-/// Provider implied by an API key's format, when the format alone settles it:
-/// OpenRouter `sk-or-`, Anthropic `sk-ant-`, Gemini `AIza`, xAI `xai-`, OpenAI `sk-proj-` /
-/// `sk-svcacct-` / `sk-admin-` or the `T3BlbkFJ` marker every OpenAI key carries.
-/// DeepSeek and Qwen (DashScope) keys are both `sk-` + 32 hex: see [`probe_key`].
-pub fn provider_for_key(key: &str) -> Option<&'static str> {
-    let k = key.trim();
-    if k.starts_with("sk-or-") {
-        Some("openrouter")
-    } else if k.starts_with("sk-ant-") {
-        Some("anthropic")
-    } else if k.starts_with("xai-") {
-        Some("xai")
-    } else if k.starts_with("AIza") {
-        Some("gemini")
-    } else if ["sk-proj-", "sk-svcacct-", "sk-admin-"]
-        .iter()
-        .any(|p| k.starts_with(p))
-        || (k.starts_with("sk-") && k.contains("T3BlbkFJ"))
-    {
-        Some("openai")
-    } else {
-        None
-    }
-}
-
-/// `sk-` + 32 hex: a DeepSeek or a Qwen (DashScope) key; only the APIs can tell.
-pub fn is_deepseek_or_qwen_key(key: &str) -> bool {
-    key.trim()
-        .strip_prefix("sk-")
-        .is_some_and(|h| h.len() == 32 && h.bytes().all(|b| b.is_ascii_hexdigit()))
-}
+pub use bia_models::{is_deepseek_or_qwen_key, provider_for_key};
 
 /// Qwen keys from the mainland China region only work against this address.
-const QWEN_CN: &str = "https://dashscope.aliyuncs.com/compatible-mode/v1";
+const QWEN_CN: &str = bia_models::detect::QWEN_CN;
 
 /// Ask DeepSeek, then Qwen international, then Qwen mainland China, which one accepts
 /// `key`. Returns the provider, its base_url (set only for a China key) and its models.
@@ -133,6 +109,17 @@ pub fn probe_key(key: &str) -> Result<(&'static str, String, Vec<CloudModel>)> {
         }
     }
     bail!("neither DeepSeek nor Qwen (DashScope) accepts this key; set provider")
+}
+
+/// A key whose format names no provider needs the address of its API (and the model ID).
+pub fn needs_base_url(key: &str) -> bool {
+    bia_models::needs_address(key)
+}
+
+/// The API at `base` (a proxy, Strata, vLLM, LiteLLM, a self-hosted server), found by its
+/// first answer to a one-token chat request for `model`: (`openai` or `anthropic`, base_url).
+pub fn detect_api(base: &str, key: &str, model: &str) -> Result<(&'static str, String)> {
+    bia_models::detect::detect_api(base, key, model).map_err(anyhow::Error::msg)
 }
 
 /// API root for `provider` (the agent's defaults in `remote::Remote::from_config`).
@@ -277,6 +264,10 @@ pub struct FmmInput {
     pub model: String,
     #[serde(default)]
     pub base_url: String,
+    /// The API's wire format: `openai`, `anthropic` or `chatgpt`. Empty: the provider's, or
+    /// found by asking `base_url` for a key no provider issues.
+    #[serde(default)]
+    pub api: String,
     #[serde(default = "default_ctx")]
     pub ctx: u32,
     /// Accepted from agent-shaped files; always written as true onto the stick.
@@ -292,24 +283,74 @@ fn default_ctx() -> u32 {
 }
 
 impl FmmInput {
+    /// A models.json (its first brain), or an older single-brain fmm.json / remote_models.json.
     pub fn load(path: &Path) -> Result<FmmInput> {
         let data = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
-        let c: FmmInput =
-            serde_json::from_slice(&data).with_context(|| format!("parse {}", path.display()))?;
+        let p = bia_models::Models::parse(&data)
+            .map_err(anyhow::Error::msg)
+            .with_context(|| format!("parse {}", path.display()))?;
+        let Some(e) = p.models.first() else {
+            bail!("{} lists no brain{}", path.display(), p.skipped.first().map(|s| format!(" ({s})")).unwrap_or_default());
+        };
+        let mut c = FmmInput::from_entry(e);
+        if e.api == "chatgpt" {
+            if let Some(a) = &p.models.chatgpt {
+                c.chatgpt = serde_json::from_value(serde_json::to_value(a)?).ok();
+                c.api_key = a.access_token.clone();
+            }
+        }
         c.resolve()
     }
 
-    /// Validate and normalize, asking the APIs when only they can name the provider.
+    pub fn from_entry(e: &bia_models::Entry) -> FmmInput {
+        FmmInput {
+            provider: e.provider.clone(),
+            api_key: e.api_key.clone(),
+            model: e.model.clone(),
+            base_url: e.base_url.clone(),
+            api: e.api.clone(),
+            ctx: e.ctx,
+            enabled: Some(true),
+            chatgpt: None,
+        }
+    }
+
+    /// The models.json entry (the ChatGPT tokens go beside it, in `chatgpt`).
+    pub fn to_entry(&self) -> bia_models::Entry {
+        let chatgpt = self.provider == "chatgpt";
+        bia_models::Entry {
+            provider: self.provider.clone(),
+            api: if chatgpt { "chatgpt".into() } else { self.api.clone() },
+            base_url: self.base_url.clone(),
+            api_key: if chatgpt { String::new() } else { self.api_key.clone() },
+            model: self.model.clone(),
+            ctx: self.ctx,
+            ..Default::default()
+        }
+    }
+
+    /// Validate and normalize, asking the APIs when only they can name the provider or the
+    /// API (bia_models::detect::resolve: the same rules as bia's model_use).
     pub fn resolve(mut self) -> Result<FmmInput> {
         self.validate()?;
-        if self.provider.trim().is_empty() && provider_for_key(&self.api_key).is_none() {
-            let (provider, base, _) = probe_key(&self.api_key)?;
-            self.provider = provider.into();
-            if self.base_url.trim().is_empty() {
-                self.base_url = base;
-            }
+        if self.provider.trim() == "chatgpt" {
+            return Ok(self.normalize());
         }
+        let e = bia_models::detect::resolve(self.to_entry()).map_err(anyhow::Error::msg)?;
+        self.provider = e.provider.clone();
+        self.api = e.api.clone();
+        self.base_url = e.base_url.clone();
+        self.model = e.model.clone();
         Ok(self.normalize())
+    }
+
+    /// What it is, for lines like "openrouter x-ai/grok-4.6": the provider, else the API's host.
+    pub fn label(&self) -> String {
+        if self.provider.is_empty() {
+            self.to_entry().kind()
+        } else {
+            self.provider.clone()
+        }
     }
 
     /// FMM settings for a ChatGPT sign-in: the user's plan pays, bia rotates the tokens.
@@ -319,6 +360,7 @@ impl FmmInput {
             api_key: auth.access_token.clone(),
             model: model.trim().to_string(),
             base_url: String::new(),
+            api: "chatgpt".into(),
             ctx,
             enabled: Some(true),
             chatgpt: Some(auth),
@@ -375,12 +417,7 @@ impl FmmInput {
         }
         let detected = provider_for_key(&self.api_key);
         if p.is_empty() {
-            if detected.is_none() && !is_deepseek_or_qwen_key(&self.api_key) {
-                bail!(
-                    "cannot tell the provider from this key; set provider ({})",
-                    PROVIDERS.join(", ")
-                );
-            }
+            // a key whose format names no provider: resolve() asks them all
             return Ok(());
         }
         if !PROVIDERS.contains(&p.as_str()) {
@@ -417,21 +454,15 @@ impl FmmInput {
     }
 }
 
-/// Pretty JSON matching agent `FmmConfig` (`enabled: true`).
+/// models.json for the stick or the server: one brain (and the ChatGPT tokens, if any).
 pub fn fmm_config_json(input: &FmmInput) -> Result<Vec<u8>> {
     let c = input.clone().resolve()?;
-    let mut v = serde_json::json!({
-        "provider": c.provider,
-        "api_key": c.api_key,
-        "model": c.model,
-        "base_url": c.base_url,
-        "enabled": true,
-        "ctx": c.ctx,
-    });
+    let mut m = bia_models::Models::default();
+    m.models.push(c.to_entry());
     if let Some(a) = &c.chatgpt {
-        v["chatgpt"] = serde_json::to_value(a)?;
+        m.chatgpt = Some(serde_json::from_value(serde_json::to_value(a)?)?);
     }
-    Ok(serde_json::to_vec_pretty(&v)?)
+    Ok(m.to_bytes())
 }
 
 #[cfg(test)]
@@ -463,15 +494,17 @@ mod tests {
             api_key: "sk-or-test".into(),
             model: "x-ai/grok-4.6".into(),
             base_url: String::new(),
+            api: String::new(),
             ctx: 0,
             enabled: None,
             chatgpt: None,
         })
         .unwrap();
         let v: serde_json::Value = serde_json::from_slice(&j).unwrap();
-        assert_eq!(v["provider"], "openrouter");
-        assert_eq!(v["enabled"], true);
-        assert_eq!(v["ctx"], 131072);
+        let e = &v["models"][0];
+        assert_eq!(e["provider"], "openrouter");
+        assert_eq!(e["api_key"], "sk-or-test");
+        assert_eq!(bia_models::ctx_or_default(e["ctx"].as_u64().unwrap_or(0) as u32), 131072);
     }
 
     #[test]
@@ -481,6 +514,7 @@ mod tests {
             api_key: key.into(),
             model: String::new(),
             base_url: String::new(),
+            api: String::new(),
             ctx: 0,
             enabled: None,
             chatgpt: None,
@@ -506,10 +540,88 @@ mod tests {
         let v: serde_json::Value =
             serde_json::from_slice(&fmm_config_json(&input("", "sk-ant-api03-x")).unwrap())
                 .unwrap();
-        assert_eq!(v["provider"], "anthropic");
-        assert_eq!(v["model"], "claude-opus-4-6");
+        assert_eq!(v["models"][0]["provider"], "anthropic");
+        assert_eq!(v["models"][0]["model"], "claude-opus-4-6");
         assert!(input("openrouter", "sk-ant-api03-x").validate().is_err());
-        assert!(input("", "abc").validate().is_err());
+        // unknown formats are not refused here: resolve() asks the providers
+        assert!(input("", "abc").validate().is_ok());
         assert!(input("openai", "abc").validate().is_ok());
     }
+
+    /// A server that answers `ok_path` with 200 (when the key is right) and anything else 404.
+    fn fake_api(ok_path: &'static str, key_header: &'static str) -> String {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                let mut r = BufReader::new(c.try_clone().unwrap());
+                let mut line = String::new();
+                r.read_line(&mut line).unwrap();
+                let path = line.split_whitespace().nth(1).unwrap_or("").to_string();
+                let (mut len, mut keyed) = (0usize, false);
+                loop {
+                    let mut h = String::new();
+                    if r.read_line(&mut h).unwrap_or(0) == 0 || h.trim().is_empty() {
+                        break;
+                    }
+                    let lower = h.to_ascii_lowercase();
+                    if let Some(v) = lower.strip_prefix("content-length:") {
+                        len = v.trim().parse().unwrap_or(0);
+                    }
+                    if lower.starts_with(key_header) && h.contains("test") {
+                        keyed = true;
+                    }
+                }
+                let mut body = vec![0u8; len];
+                let _ = r.read_exact(&mut body);
+                let (st, b) = if path == ok_path && keyed {
+                    (200, r#"{"ok":true}"#)
+                } else if path == ok_path {
+                    (401, r#"{"error":"bad key"}"#)
+                } else {
+                    (404, "no")
+                };
+                let mut c = c;
+                let _ = write!(c, "HTTP/1.1 {st} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len());
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    #[test]
+    fn unknown_keys_find_their_api() {
+        let oa = fake_api("/v1/chat/completions", "authorization:");
+        assert_eq!(detect_api(&oa, "test", "m").unwrap(), ("openai", format!("{oa}/v1")));
+        assert_eq!(detect_api(&format!("{oa}/v1/"), "test", "m").unwrap(), ("openai", format!("{oa}/v1")));
+        let an = fake_api("/v1/messages", "x-api-key:");
+        assert_eq!(detect_api(&format!("{an}/v1"), "test", "m").unwrap(), ("anthropic", an.clone()));
+        let e = detect_api(&oa, "wrong", "m").unwrap_err().to_string();
+        assert!(e.contains("HTTP 401"), "{e}");
+        assert!(detect_api(&oa, "test", "").is_err());
+        // resolve: an unknown key needs the address, and then takes the API's provider
+        let i = |base: &str| FmmInput {
+            provider: String::new(),
+            api_key: "test".into(),
+            model: "m".into(),
+            base_url: base.into(),
+            api: String::new(),
+            ctx: 0,
+            enabled: Some(true),
+            chatgpt: None,
+        };
+        assert!(i("").resolve().unwrap_err().to_string().contains("base URL"));
+        let r = i(&oa).resolve().unwrap();
+        assert_eq!((r.api.as_str(), r.base_url.clone(), r.model.as_str()), ("openai", format!("{oa}/v1"), "m"));
+        assert_eq!(i(&an).resolve().unwrap().api, "anthropic");
+        // written as models.json, read back the same
+        let j = fmm_config_json(&i(&oa)).unwrap();
+        let dir = std::env::temp_dir().join(format!("bia-deploy-models-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("models.json"), &j).unwrap();
+        let back = FmmInput::load(&dir.join("models.json")).unwrap();
+        assert_eq!((back.api.as_str(), back.base_url, back.api_key.as_str()), ("openai", format!("{oa}/v1"), "test"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
 }

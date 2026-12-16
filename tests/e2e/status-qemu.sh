@@ -1,5 +1,5 @@
 #!/bin/bash
-# Statuses while bia works, in QEMU with the real image and a real cloud model (./fmm.json):
+# Statuses while bia works, in QEMU with the real image and a real cloud model (./models.json):
 # the work tree's agent in dist/<arch>/root.img, a fake telegram bus with slow tools in place of
 # the real one (status-qemu-fake.py), a group with two people and a Spanish voice call.
 #
@@ -27,7 +27,7 @@ image_tool() {
 
 do_images() {
   pgrep -q qemu-system 2>/dev/null && { echo "QEMU is running; stop it first" >&2; exit 1; }
-  [ -f fmm.json ] || { echo "need ./fmm.json (a real cloud model)"; exit 1; }
+  [ -f models.json ] || { echo "need ./models.json (a real cloud model)"; exit 1; }
   [ -f "dist/$ARCH/root.img" ] || { echo "no dist/$ARCH/root.img (make ARCH=$ARCH build)"; exit 1; }
   echo "== the work tree's agent (release)"
   docker run --rm --platform "$PLATFORM" -v "$ROOT":/work -v "bia-cache-$ARCH":/cache -w /work \

@@ -4,7 +4,7 @@
   prep      /se/root.img: the work tree's agent (/se/bin/bia-agent) and overlay scripts, the fake
             telegram MCP (tests/e2e/status-qemu-fake.py) in place of the real one, bia's name
             (Milo) and a log folder for the fake bus
-  keys      /se/stick.img: ./fmm.json onto the ESP as EFI/bia/fmm.json (never into root.img)
+  keys      /se/stick.img: ./models.json onto the ESP as EFI/bia/models.json (never into root.img)
   extract   /se/stick.img after the run: the fake bus's logs and the agent's state to /se/out
 """
 import json, os, shutil, struct, subprocess, sys, uuid
@@ -68,8 +68,8 @@ def prep():
                    "boot_tool": "restore"}, open(f"{tg}/mcp.json", "w"))
         state = f"{r}/home/bia/files/state"
         os.makedirs(state, exist_ok=True)
-        if os.path.exists(f"{state}/fmm.json"):
-            sys.exit("root.img holds files/state/fmm.json; keys must never be in the image")
+        if os.path.exists(f"{state}/models.json"):
+            sys.exit("root.img holds files/state/models.json; keys must never be in the image")
         json.dump({"name": "Milo", "gender": "male"}, open(f"{state}/self.json", "w"))
         # a session on disk makes the agent start the bus at boot, as a logged-in telegram
         tgf = f"{r}/home/bia/files/telegram"
@@ -90,8 +90,8 @@ def keys():
     esp = parts(STICK)[0]
     with Mount(STICK, "vfat", esp[0], esp[1]) as m:
         os.makedirs(f"{m}/EFI/bia", exist_ok=True)
-        shutil.copy("/work/fmm.json", f"{m}/EFI/bia/fmm.json")
-    print("stick: ./fmm.json on the ESP as EFI/bia/fmm.json")
+        shutil.copy("/work/models.json", f"{m}/EFI/bia/models.json")
+    print("stick: ./models.json on the ESP as EFI/bia/models.json")
 
 
 def extract():
@@ -109,7 +109,7 @@ def extract():
         logs = f"{m}/home/bia/files/logs"
         if os.path.isdir(logs):
             shutil.copytree(logs, "/se/out/logs", dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.gguf"))
-    # the keys stay on the stick (deleted with it); nothing of fmm.json is copied out
+    # the keys stay on the stick (deleted with it); nothing of models.json is copied out
     sh("chmod", "-R", "a+rX", "/se/out")
     print("extracted to /se/out")
 

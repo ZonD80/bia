@@ -218,15 +218,17 @@ SECRETS="$OUT/.secrets"
 python3 - "$SECRETS" <<'PY'
 import json, os, sys
 out = set()
-for p in ("fmm.json", "source/flash/files/state/fmm.json"):
+for p in ("models.json", "source/flash/files/state/models.json", "models.old-shape.json", "remote_models.json", "fmm.json"):
     try:
         d = json.load(open(p))
     except Exception:
         continue
-    for k in ("api_key",):
-        if isinstance(d.get(k), str) and len(d[k]) >= 12:
-            out.add(d[k])
-    c = d.get("chatgpt") or {}
+    # models.json lists its brains; older files were one object
+    entries = d.get("models") if isinstance(d, dict) and isinstance(d.get("models"), list) else [d]
+    for e in entries:
+        if isinstance(e, dict) and isinstance(e.get("api_key"), str) and len(e["api_key"]) >= 12:
+            out.add(e["api_key"])
+    c = (d.get("chatgpt") if isinstance(d, dict) else None) or {}
     for k in ("access_token", "refresh_token"):
         if isinstance(c.get(k), str) and len(c[k]) >= 12:
             out.add(c[k])

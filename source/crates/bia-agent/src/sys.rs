@@ -227,7 +227,7 @@ fn bia_ids() -> Option<(u32, u32)> {
     Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
 }
 
-/// Create `/home/bia/files/state` and prove the home directory is writable so conversation, FMM and
+/// Create `/home/bia/files/state` and prove the home directory is writable so conversation, models and
 /// network settings can be resumed after reboot from the same media.
 pub fn ensure_volume_writable() -> Result<()> {
     let dir = Path::new("/home/bia/files/state");
@@ -462,7 +462,7 @@ pub fn dns_resolves(host: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Hostname to probe for FMM DNS readiness (from base URL or provider default).
+/// Hostname to probe for the brain's DNS readiness (from base URL or provider default).
 pub fn fmm_dns_host(provider: &str, base_url: &str) -> String {
     let b = base_url.trim();
     if let Some(rest) = b

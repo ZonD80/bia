@@ -1,0 +1,15 @@
+{
+  "models": [
+    {
+      "provider": "openrouter",
+      "api_key": "sk-or-v1-REPLACE_ME",
+      "model": "x-ai/grok-4.6"
+    },
+    {
+      "api": "openai",
+      "base_url": "https://llm.example.com/v1",
+      "api_key": "REPLACE_ME",
+      "model": "qwen3-coder"
+    }
+  ]
+}

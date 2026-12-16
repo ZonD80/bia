@@ -9,13 +9,13 @@
 //! Chrome the tool fails and sends the agent to chrome_install (mcp/chrome), which says how
 //! to get the official Google Chrome; a sign-in in the
 //! person's own browser is not offered. Then the page (and the redirect tab on bia) offers the
-//! account's models; the chosen one goes into fmm.json with the token set, and the agent
+//! account's models; the chosen one goes into models.json with the token set, and the agent
 //! switches to it. From then on the agent owns the tokens (`remote::chatgpt_token` refreshes
 //! and rotates them); this process never refreshes.
 //!
 //! The web console task page finishes the task with `<id>.result` (`{status, model}`) next to
 //! `<id>.json` in state/hitl, as for `ask_human`.
-use crate::{fmm, hitl};
+use crate::{hitl, models};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use bia_mcp::Ctx;
@@ -135,7 +135,7 @@ fn html_escape(s: &str) -> String {
 // ---------------- this machine's registration ----------------
 
 /// bia's own client registration: its host ID and, per account, the issued client ID and last
-/// ID token (for `id_token_hint`). Tokens live in fmm.json only.
+/// ID token (for `id_token_hint`). Tokens live in models.json only.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Local {
     host_id: String,
@@ -155,29 +155,27 @@ struct Account {
 }
 
 fn local_path() -> PathBuf {
-    fmm::state_file().with_file_name("chatgpt-client.json")
+    models::state_file().with_file_name("chatgpt-client.json")
 }
 
 /// Load the registration. A stick flashed with a ChatGPT sign-in already has a host ID and a
-/// client (in fmm.json); signing in again reuses them.
-fn load_local(fmm_cfg: Option<&Value>) -> Local {
+/// client (in models.json); signing in again reuses them.
+fn load_local(saved: Option<&bia_models::ChatGptAuth>) -> Local {
     let mut l: Local = fs::read(local_path())
         .ok()
         .and_then(|d| serde_json::from_slice(&d).ok())
         .unwrap_or_default();
-    let flashed = fmm_cfg.map(|c| &c["chatgpt"]).filter(|a| a.is_object());
     if l.host_id.is_empty() {
-        l.host_id = flashed
-            .and_then(|a| a["host_id"].as_str())
+        l.host_id = saved
+            .map(|a| a.host_id.clone())
             .filter(|s| !s.is_empty())
-            .map(str::to_string)
             .unwrap_or_else(uuid_urn);
     }
-    if let Some(a) = flashed {
+    if let Some(a) = saved {
         let acc = Account {
-            email: a["email"].as_str().unwrap_or("").into(),
-            client_id: a["client_id"].as_str().unwrap_or("").into(),
-            id_token: a["id_token"].as_str().unwrap_or("").into(),
+            email: a.email.clone(),
+            client_id: a.client_id.clone(),
+            id_token: a.id_token.clone(),
         };
         if !acc.client_id.is_empty() && !l.accounts.iter().any(|x| x.client_id == acc.client_id) {
             l.accounts.push(acc);
@@ -303,7 +301,7 @@ fn jwt_claims(jwt: &str) -> Option<Value> {
     serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?).ok()
 }
 
-/// A finished sign-in: the token set as fmm.json stores it (`chatgpt`), plus the account.
+/// A finished sign-in: the token set as models.json stores it (`chatgpt`), plus the account.
 struct Signed {
     auth: Value,
     email: String,
@@ -705,7 +703,7 @@ fn respond(sock: &mut TcpStream, status: &str, html: &str) {
     );
 }
 
-/// `fmm_chatgpt`: run the sign-in as a human task and switch FMM to the chosen model.
+/// `model_chatgpt`: run the sign-in as a human task and make the chosen model the brain.
 pub fn login(ctx: &Ctx, args: Value) -> Result<String, String> {
     let wanted_model = bia_mcp::arg_str_opt(&args, "model")
         .unwrap_or("")
@@ -716,7 +714,7 @@ pub fn login(ctx: &Ctx, args: Value) -> Result<String, String> {
         .filter(|s| !s.is_empty());
     let timeout = bia_mcp::arg_u32_opt(&args, "timeout_secs").unwrap_or(1800);
     if !browser_here() {
-        return Err("Google Chrome is not installed on bia, and the ChatGPT sign-in runs only in bia's own browser. Set it up first: discover(path='mcp/chrome', enable=true), then chrome_install and do what it says to get the official Google Chrome. Then call system_fmm_chatgpt again.".into());
+        return Err("Google Chrome is not installed on bia, and the ChatGPT sign-in runs only in bia's own browser. Set it up first: discover(path='mcp/chrome', enable=true), then chrome_install and do what it says to get the official Google Chrome. Then call system_model_chatgpt again.".into());
     }
 
     // The listener is up before any browser can be sent to it. 1455 is the documented port;
@@ -728,14 +726,14 @@ pub fn login(ctx: &Ctx, args: Value) -> Result<String, String> {
     let redirect = format!("http://127.0.0.1:{port}{CALLBACK_PATH}");
     let server = Server::start(listener)?;
 
-    let prev = fmm::load();
-    let mut local = load_local(prev.as_ref());
+    let prev = models::load();
+    let mut local = load_local(prev.chatgpt.as_ref());
     let current_model = prev
-        .as_ref()
-        .filter(|c| c["provider"] == "chatgpt")
-        .and_then(|c| c["model"].as_str())
-        .unwrap_or("")
-        .to_string();
+        .models
+        .iter()
+        .find(|e| e.api == "chatgpt")
+        .map(|e| e.model.clone())
+        .unwrap_or_default();
     let known = |local: &Local| -> Option<Account> {
         login_hint
             .and_then(|e| local.accounts.iter().find(|a| a.email == e).cloned())
@@ -787,9 +785,9 @@ pub fn login(ctx: &Ctx, args: Value) -> Result<String, String> {
     // page and sends the person to Chrome while the tool waits.
     ctx.inbound(
         "system",
-        "fmm",
+        "model",
         "",
-        &format!("Login with ChatGPT is waiting at {start_url}. Now: 1) open it in Chrome on bia's screen with mcp/chrome: chrome_new_page(url='{start_url}') (chrome_start first if Chrome is not running); 2) tell root with say to switch to Chrome, press Login with ChatGPT, sign in, then pick the model. From another computer the same screen is on the web console task page: {links}. Do not press the button or sign in yourself. The result of system_fmm_chatgpt arrives as its job when they are done."),
+        &format!("Login with ChatGPT is waiting at {start_url}. Now: 1) open it in Chrome on bia's screen with mcp/chrome: chrome_new_page(url='{start_url}') (chrome_start first if Chrome is not running); 2) tell root with say to switch to Chrome, press Login with ChatGPT, sign in, then pick the model. From another computer the same screen is on the web console task page: {links}. Do not press the button or sign in yourself. The result of system_model_chatgpt arrives as its job when they are done."),
     );
 
     let start = Instant::now();
@@ -944,27 +942,28 @@ pub fn login(ctx: &Ctx, args: Value) -> Result<String, String> {
     };
     let model_ctx = models.iter().find(|m| m.id == model).map_or(0, |m| m.ctx);
     let ctx_val = if model_ctx > 0 {
-        model_ctx.clamp(512, 2_000_000)
+        // 128K at most by default: a bigger window costs more per turn; root may raise it
+        model_ctx.clamp(512, 131072)
     } else {
-        prev.as_ref()
-            .and_then(|c| c["ctx"].as_u64())
-            .filter(|n| *n > 0)
-            .unwrap_or(131072)
+        bia_models::DEFAULT_CTX as u64
     };
-    let cfg = json!({
-        "provider": "chatgpt",
-        "api_key": signed.access,
-        "model": model,
-        "base_url": "",
-        "enabled": true,
-        "ctx": ctx_val,
-        "chatgpt": signed.auth,
+    let auth: Result<bia_models::ChatGptAuth, String> =
+        serde_json::from_value(signed.auth.clone()).map_err(|e| format!("ChatGPT sign-in: {e}"));
+    let mut m = models::load();
+    m.chatgpt = Some(auth?);
+    m.put_first(bia_models::Entry {
+        provider: "chatgpt".into(),
+        api: "chatgpt".into(),
+        base_url: bia_models::preset("chatgpt").map(|p| p.base_url.to_string()).unwrap_or_default(),
+        model: model.clone(),
+        ctx: ctx_val as u32,
+        ..Default::default()
     });
-    let saved = fmm::save(&cfg).map_err(|e| format!("save fmm.json: {e:#}"));
+    let saved = models::save(&m).map_err(|e| format!("save models.json: {e:#}"));
     task.cleanup();
     saved?;
     Ok(format!(
-        "FMM configured: ChatGPT plan of {}, model {model}, context {ctx_val} tokens. You now test it and switch to it if it answers; conversation history continues (streamed). Previous settings are restored if the switch fails. bia keeps the sign-in alive and it is used again after every boot.",
+        "Brain set: ChatGPT plan of {}, model {model}, context {ctx_val} tokens. You now test it and think with it if it answers; the conversation continues. The brain before comes back if the switch fails. bia keeps the sign-in alive and it is used again after every boot.",
         signed.email
     ))
 }

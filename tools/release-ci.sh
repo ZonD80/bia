@@ -45,7 +45,7 @@ fi
 CHANGES=$(git status --porcelain)
 if [[ -n "$CHANGES" ]]; then
   # keys and credentials never go in, even when a .gitignore misses them
-  bad=$(git status --porcelain --untracked-files=all | cut -c4- | grep -E '(^|/)(\.env|fmm\.json|keystore\.properties|chatgpt-client\.json)$|\.(p12|pfx|jks|keystore|mobileprovision|pem|key)$' || true)
+  bad=$(git status --porcelain --untracked-files=all | cut -c4- | grep -E '(^|/)(\.env|fmm\.json|models\.json|keystore\.properties|chatgpt-client\.json)$|\.(p12|pfx|jks|keystore|mobileprovision|pem|key)$' || true)
   [[ -z "$bad" ]] || die "these look like keys or credentials; ignore or remove them first:
 $bad"
 fi

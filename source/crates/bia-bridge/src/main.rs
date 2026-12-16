@@ -6,6 +6,7 @@
 //! says, sends what was written while offline and renews the certificate. Use it from a
 //! shell (`send`, `wait`, `read`) or as an MCP server (`mcp`) for Claude Code, Claude
 //! Desktop, Cursor and others. Chat only: no root features.
+mod brain;
 mod chat;
 mod daemon;
 mod ipc;
@@ -49,6 +50,16 @@ const HELP: &str = "bia-bridge — talk to a bia from a terminal, any agent or s
                        MCP server on stdio (tools: connect, import, status, send, wait, read, history);
                        without --agent or BIA_BRIDGE_AGENT the agent is the MCP client's own name
   bia-bridge update    replace this program with the bia's own build of it (matching versions)
+
+  Lend a bia this computer's local model (bllm; for a bia that cannot reach this computer):
+  bia-bridge brain <https://address> --code <code> --ca-sha256 <hex> [--name <this computer>]
+                     [--to http://127.0.0.1:<port>] [--upstream-key <key>] [--as <bia name>] [--no-run]
+                       pair with the code bia gave (web_bllm_pair), then stay connected: bia's
+                       model requests go to the local server (Strata, Ollama, LM Studio,
+                       llama-server; found on ports 8080, 11434, 1234 unless --to)
+  bia-bridge brain run [--bia <name>]   stay connected (every paired bia, or one)
+  bia-bridge brain install | uninstall   start it at every login (launchd, systemd --user, Task Scheduler)
+  bia-bridge brain status | forget [--bia <name>]
   bia-bridge profiles | stop | forget | daemon
 
   --agent <name>   who you are, your identity on the bia; or BIA_BRIDGE_AGENT. Needed by every
@@ -90,6 +101,10 @@ const VALUED: &[&str] = &[
     "--p12",
     "--password",
     "--ca",
+    "--code",
+    "--to",
+    "--upstream-key",
+    "--name",
 ];
 
 fn parse() -> Args {
@@ -332,6 +347,44 @@ fn run(a: &Args) -> Result<()> {
             out(a, &json!({"ok": true, "text": text}), text);
             Ok(())
         }
+        "brain" => match a.pos.first().map(String::as_str) {
+            None | Some("run") => brain::run(bia),
+            Some("status") => {
+                println!("{}", brain::status_text());
+                Ok(())
+            }
+            Some("install") => {
+                println!("{}", brain::install()?);
+                Ok(())
+            }
+            Some("uninstall") => {
+                println!("{}", brain::uninstall()?);
+                Ok(())
+            }
+            Some("forget") => {
+                println!("{}", brain::forget(bia)?);
+                Ok(())
+            }
+            Some(url) => {
+                let c = brain::setup(brain::PairArgs {
+                    url,
+                    code: a.opt("--code").unwrap_or(""),
+                    ca_sha256: a.opt("--ca-sha256").unwrap_or(""),
+                    name: a.opt("--as"),
+                    computer: a.opt("--name"),
+                    to: a.opt("--to"),
+                    upstream_key: a.opt("--upstream-key"),
+                })?;
+                println!(
+                    "set up for {}; pairing on the first connection. `bia-bridge brain install` starts it at every login.",
+                    c.url
+                );
+                if a.flag("--no-run") {
+                    return Ok(());
+                }
+                brain::run(Some(&c.name))
+            }
+        },
         "status" => {
             let p = Profile::pick(&a.agent()?, bia)?;
             let s = if a.flag("--no-daemon") {

@@ -1,4 +1,4 @@
-//! Pre-flash FMM check, done as bia's first words: one real request to the chosen model,
+//! Pre-flash brain check, done as bia's first words: one real request to the chosen model,
 //! the way the agent makes it (streamed chat completions, or Anthropic Messages), asking it
 //! to greet the user through a `say` tool. bia drives everything through tool calls, so a
 //! model that only answers in text fails. The two lines it says are shown while flashing.
@@ -36,6 +36,16 @@ pub fn test_model(input: &FmmInput) -> Result<Greeting> {
         "" => api_base(&c.provider).to_string(),
         b => b.to_string(),
     };
+    // the wire format: the provider's, or what the API's address answered in
+    let api = match c.api.as_str() {
+        "" => c.to_entry().api,
+        a => a.to_string(),
+    };
+    let api = if api.is_empty() {
+        bia_models::preset(&c.provider).map_or("openai", |p| p.api).to_string()
+    } else {
+        api
+    };
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(120)))
         .http_status_as_error(false)
@@ -43,7 +53,7 @@ pub fn test_model(input: &FmmInput) -> Result<Greeting> {
         .build()
         .into();
     let start = Instant::now();
-    let (args, text) = if c.provider == "anthropic" {
+    let (args, text) = if api == "anthropic" {
         anthropic(&agent, &base, &c)?
     } else if c.provider == "chatgpt" {
         responses(&agent, &base, &c)?
@@ -55,7 +65,7 @@ pub fn test_model(input: &FmmInput) -> Result<Greeting> {
         let said: String = text.trim().chars().take(160).collect();
         bail!(
             "{} {} answered but did not call the tool; bia needs a model with tool calling{}",
-            c.provider,
+            c.label(),
             c.model,
             if said.is_empty() {
                 String::new()
@@ -82,7 +92,7 @@ pub fn test_model(input: &FmmInput) -> Result<Greeting> {
     Ok(Greeting {
         hello: line("hello", "Hi! I'm bia. Let's prepare my new home."),
         ready: line("ready", "My home is ready. Plug me in and boot!"),
-        summary: format!("{} {}, {secs:.1}s", c.provider, c.model),
+        summary: format!("{} {}, {secs:.1}s", c.label(), c.model),
     })
 }
 

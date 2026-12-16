@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 bia-mcp = { path = "../bia-mcp" }
+bia-models = { path = "../bia-models" }
 bia-pki = { path = "../bia-pki" }
 bia-speech = { path = "../bia-speech" }
 serde.workspace = true

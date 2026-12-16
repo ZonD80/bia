@@ -22,7 +22,7 @@ ERASE ?=
 MODEL ?=
 # The owner's language on the stick: BIA_LANG=ru (code or English name; default: host locale).
 BIA_LANG ?=
-# Optional path to local FMM JSON (default: ./fmm.json or source/flash/files/state/fmm.json). Never commit keys.
+# Optional path to local FMM JSON (default: ./models.json or source/flash/files/state/models.json). Never commit keys.
 FMM ?=
 # What make flash writes: usb (a stick, default) or sd (an SD card in the built-in reader).
 MEDIA ?=

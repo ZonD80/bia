@@ -869,6 +869,11 @@ impl Links {
             return;
         };
         let id = match verify_auth(&pki, &auth, &nonce, &exporter, ip) {
+            // a home computer's brain key opens /ws/brain only
+            Ok(id) if id.role == crate::brain::ROLE => {
+                refuse("role");
+                return;
+            }
             Ok(id) => id,
             Err(kind) => {
                 self.bus
@@ -3109,7 +3114,8 @@ pub fn verify_auth(
             let id = pki
                 .verify_auth(&chain, nonce, ts, &[], &sig, now, peer)
                 .map_err(|p| p.kind)?;
-            if id.role == "agent" {
+            // only a browser cannot read the exporter: bias, bridges and brains bind
+            if id.role != "user" {
                 return Err("unbound");
             }
             Ok(id)

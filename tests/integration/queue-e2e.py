@@ -203,7 +203,7 @@ json.dump({"name": "telegram", "version": "0", "description": "fake telegram for
            "boot_tool": "restore", "env": {"FLOOD": str(FLOOD), "PHASE2": phase2, "READLOG": readlog, "IDLOG": idlog}}, open(os.path.join(mcp_dir, "mcp.json"), "w"))
 
 json.dump({"provider": "openai", "api_key": "mock-key", "model": "mock", "base_url": f"http://127.0.0.1:{port}/v1",
-           "enabled": True, "ctx": CTX}, open(os.path.join(state, "fmm.json"), "w"))
+           "enabled": True, "ctx": CTX}, open(os.path.join(state, "models.json"), "w"))
 json.dump({"name": "Milo", "gender": "male"}, open(os.path.join(state, "self.json"), "w"))
 json.dump({"contacts": [
     {"id": "boss", "name": "Boss", "trust": "root", "channels": ["telegram:1"]},

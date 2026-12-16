@@ -1,15 +1,25 @@
 {
   "name": "system",
-  "version": "2.8.2",
-  "description": "The cloud model (system_fmm_*: an API key, or a ChatGPT plan with system_fmm_chatgpt), download links for files (system_share_file), asking the person for a step you cannot do (system_ask_human), and links that open bia's pages in the bia deploy phone app (system_app_link). The web address and certificates are mcp/web; disks, network and packages are bash.",
+  "version": "2.9.0",
+  "description": "bia's brains in models.json (system_model_*: any API key, any API's address with a model ID, or a ChatGPT plan with system_model_chatgpt; the others are fallbacks), download links for files (system_share_file), asking the person for a step you cannot do (system_ask_human), and links that open bia's pages in the bia deploy phone app (system_app_link). The web address and certificates are mcp/web; disks, network and packages are bash.",
   "command": {
     "aarch64": "bin/aarch64/bia-mcp-system",
     "x86_64": "bin/x86_64/bia-mcp-system"
   },
   "args": [],
   "keywords": [
-    "fmm",
-    "frontier",
+    "model",
+    "models",
+    "brain",
+    "llm",
+    "base_url",
+    "endpoint",
+    "proxy",
+    "local",
+    "ollama",
+    "strata",
+    "vllm",
+    "litellm",
     "openrouter",
     "openai",
     "chatgpt",
@@ -48,13 +58,16 @@
     "link"
   ],
   "examples": [
-    "root|console|<issued>|<delivered>|use deepseek via openrouter with key sk-or-... -> system_fmm_configure(provider='openrouter', api_key='sk-or-...', model='deepseek/deepseek-v4.1-flash-1017')",
-    "root|console|<issued>|<delivered>|here is my deepseek key sk-... -> system_fmm_configure(api_key='sk-...')",
-    "root|console|<issued>|<delivered>|use gemini, key AIza... -> system_fmm_configure(api_key='AIza...')",
-    "root|console|<issued>|<delivered>|use my chatgpt plus subscription -> system_fmm_chatgpt()",
-    "root|console|<issued>|<delivered>|log in to chatgpt, I want gpt-5 -> system_fmm_chatgpt(model='gpt-5'); on system|fmm: chrome_new_page(url='http://127.0.0.1:1455/'); say: switch to Chrome and press Login with ChatGPT",
-    "root|console|<issued>|<delivered>|the new model does not work, go back to the previous one -> system_fmm_back()",
-    "root|web|<issued>|<delivered>|yes, delete the brains that keep failing -> system_fmm_brains(); system_fmm_brain_delete(numbers=[3, 5])",
+    "root|console|<issued>|<delivered>|use deepseek via openrouter with key sk-or-... -> system_model_use(api_key='sk-or-...', model='deepseek/deepseek-v4.1-flash-1017')",
+    "root|console|<issued>|<delivered>|here is my deepseek key sk-... -> system_model_use(api_key='sk-...')",
+    "root|console|<issued>|<delivered>|use gemini, key AIza... -> system_model_use(api_key='AIza...')",
+    "root|web|<issued>|<delivered>|our LLM gateway is https://llm.acme.com/v1, key test, model qwen3-coder -> system_model_use(base_url='https://llm.acme.com/v1', api_key='test', model='qwen3-coder')",
+    "root|web|<issued>|<delivered>|switch to claude-sonnet-5 -> system_model_use(model='claude-sonnet-5')",
+    "root|console|<issued>|<delivered>|use my chatgpt plus subscription -> system_model_chatgpt()",
+    "root|console|<issued>|<delivered>|log in to chatgpt, I want gpt-5 -> system_model_chatgpt(model='gpt-5'); on system|model: chrome_new_page(url='http://127.0.0.1:1455/'); say: switch to Chrome and press Login with ChatGPT",
+    "root|console|<issued>|<delivered>|the new model does not work, go back to the previous one -> system_model_back()",
+    "root|web|<issued>|<delivered>|which models do you have? use the second one -> system_model_list(); system_model_pick(number=2)",
+    "root|web|<issued>|<delivered>|yes, delete the brains that keep failing -> system_model_list(); system_model_delete(numbers=[3, 5])",
     "root|console|<issued>|<delivered>|the browser is stuck on a captcha -> system_ask_human(title='solve captcha', message='finish it on the screen, then press Done')",
     "root|console|<issued>|<delivered>|send me the pdf you wrote -> system_share_file(path='out/report.pdf')"
   ]

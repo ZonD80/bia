@@ -7,7 +7,7 @@ A VM with a blank 16 GB disk boots the ISO on its serial console, answers the in
 the rescue downloads bia from the test release ($TE/www, tests/e2e/takeover-e2e.sh images)
 straight onto the disk, seeds it and boots it. Cases:
 
-  new     DHCP (QEMU user net); choice 3, a new bia with ./fmm.json's key (checked with the
+  new     DHCP (QEMU user net); choice 3, a new bia with ./models.json's key (checked with the
           provider), named Nova; root's certificate is fetched from the gate; the installed
           bia's agent answers with its name.
   cidata  a CubePath-style NoCloud disc (static 10.0.2.16/32, on-link gateway, MAC match) is
@@ -183,7 +183,8 @@ else:
 # ---- a new bia: key, model, language, name ----
 fmm = None
 if CASE == "new":
-    fmm = json.load(open(f"{ROOT}/fmm.json"))
+    fmm = json.load(open(f"{ROOT}/models.json"))
+    fmm = fmm["models"][0] if "models" in fmm else fmm  # a models.json list: its first brain
     vm.expect("key question", r"API key for bia's model", 60, fail=FAIL)
     vm.send(fmm["api_key"], secret=True)
     vm.expect("model question", r"Model \(", 60, fail=FAIL)

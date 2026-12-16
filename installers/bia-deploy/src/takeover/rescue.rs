@@ -36,7 +36,7 @@ pub fn pick_mode(ask: &mut Ask) -> Result<Mode> {
         "  1  land, direct: a bia on this network flies its agent here (both screens show a code)"
     );
     say!("  2  land, backconnect: a bia elsewhere (a server) gave you a land line; this computer calls it");
-    say!("  3  a new bia with its own agent (asks for the cloud model key, language and name)");
+    say!("  3  a new bia with its own agent (asks for its model's API key, language and name)");
     loop {
         match ask.line("Choice", "1")?.as_str() {
             "1" => {

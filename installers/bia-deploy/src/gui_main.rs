@@ -119,6 +119,8 @@ struct FlashApp {
     /// Key the provider was last detected for (avoids probing on every frame).
     detected_key: String,
     base_url: String,
+    /// The API's wire format (`openai`, `anthropic`), when a loaded file or the address said.
+    api: String,
     model: String,
     /// Someone picked, typed or loaded it: the key's list no longer replaces it.
     model_chosen: bool,
@@ -158,7 +160,7 @@ impl FlashApp {
         let (hf_tx, hf_rx) = mpsc::channel();
         let default_fmm = FmmInput::find_local(None)
             .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "fmm.json".into());
+            .unwrap_or_else(|| "models.json".into());
         let mut app = Self {
             page: Page::Brain,
             verified: None,
@@ -186,6 +188,7 @@ impl FlashApp {
             api_key: String::new(),
             detected_key: String::new(),
             base_url: String::new(),
+            api: String::new(),
             cloud_models: Vec::new(),
             model_query: String::new(),
             said: String::new(),
@@ -280,18 +283,18 @@ impl FlashApp {
         }
     }
 
-    /// "Load…": native file dialog for fmm.json.
+    /// "Load…": native file dialog for models.json.
     fn pick_fmm_file(&mut self) {
         let mut dialog = rfd::FileDialog::new()
-            .set_title("Choose fmm.json")
-            .add_filter("fmm.json", &["json"]);
+            .set_title("Choose models.json")
+            .add_filter("models.json", &["json"]);
         let current = PathBuf::from(self.fmm_path.trim());
         if let Some(dir) = current.parent().filter(|d| d.is_dir()) {
             dialog = dialog.set_directory(dir);
         } else if let Ok(cwd) = std::env::current_dir() {
             dialog = dialog.set_directory(cwd);
         }
-        if let Some(p) = dialog.set_file_name("fmm.json").pick_file() {
+        if let Some(p) = dialog.set_file_name("models.json").pick_file() {
             self.fmm_path = p.display().to_string();
             self.load_fmm_file();
         }
@@ -308,11 +311,12 @@ impl FlashApp {
                 self.api_key = c.api_key;
                 self.detected_key = self.api_key.clone();
                 self.base_url = c.base_url;
+                self.api = c.api;
                 self.model_chosen = !c.model.trim().is_empty();
                 self.model = c.model;
                 self.ctx = c.ctx.to_string();
                 self.use_fmm = true;
-                self.append_log(&format!("loaded FMM from {}", path.display()));
+                self.append_log(&format!("loaded the brain from {}", path.display()));
                 self.fetch_models();
             }
             Err(e) => {
@@ -380,6 +384,12 @@ impl FlashApp {
         }
         self.provider = provider.into();
         self.base_url = base_url;
+        self.api.clear();
+    }
+
+    /// The key is no provider's: bia needs its API's address and the model ID.
+    fn custom_key(&self) -> bool {
+        self.chatgpt.is_none() && bia_deploy::needs_base_url(&self.api_key) && !self.api_key.trim().is_empty()
     }
 
     fn fmm_input(&self) -> FmmInput {
@@ -388,6 +398,7 @@ impl FlashApp {
             api_key: self.api_key.clone(),
             model: self.model.clone(),
             base_url: self.base_url.clone(),
+            api: self.api.clone(),
             ctx: self.ctx.trim().parse().unwrap_or(131_072),
             enabled: Some(true),
             chatgpt: self.chatgpt.clone(),
@@ -482,6 +493,16 @@ impl FlashApp {
                     .map_err(|e| format!("{e:#}"));
                 let _ = tx.send(NetMsg::Probe(key, r));
             });
+        } else if !key.is_empty() {
+            // no provider's key: its API's address and model ID come from the person
+            if PROVIDERS.contains(&self.provider.trim()) && self.model.trim() == default_model(self.provider.trim()) {
+                self.model.clear();
+                self.model_chosen = false;
+            }
+            self.provider.clear();
+            self.api.clear();
+            self.cloud_models.clear();
+            self.append_log("this key is no known provider's: give its API's address and the model ID");
         }
     }
 
@@ -1292,16 +1313,38 @@ impl FlashApp {
                         ui.label(egui::RichText::new(&self.provider).strong());
                         ui.end_row();
                     }
+                    if self.custom_key() && self.provider.trim().is_empty() {
+                        ui.label("API address");
+                        if ui
+                            .add(
+                                egui::TextEdit::singleline(&mut self.base_url)
+                                    .hint_text("e.g. https://llm.example.com/v1")
+                                    .desired_width(360.0),
+                            )
+                            .on_hover_text("Any API in OpenAI or Anthropic style: a proxy, LiteLLM, vLLM, Strata, Ollama. bia finds which one by asking it.")
+                            .changed()
+                        {
+                            self.api.clear();
+                        }
+                        ui.end_row();
+                    }
                 });
+            if self.custom_key() && self.provider.trim().is_empty() {
+                ui.label(
+                    egui::RichText::new("This key belongs to no provider bia knows: give its API's address and the model ID below.")
+                        .small()
+                        .weak(),
+                );
+            }
         }
         if self.use_fmm {
             egui::Grid::new("model")
                 .num_columns(2)
                 .spacing([12.0, 10.0])
                 .show(ui, |ui| {
-                    ui.label("Model");
+                    ui.label(if self.custom_key() { "Model ID" } else { "Model" });
                     if ui
-                        .add(egui::TextEdit::singleline(&mut self.model).desired_width(360.0))
+                        .add(egui::TextEdit::singleline(&mut self.model).hint_text("the model's ID at that API").desired_width(360.0))
                         .changed()
                     {
                         self.model_chosen = true;
@@ -1344,13 +1387,13 @@ impl FlashApp {
                     self.model_chosen = true;
                     self.model = id;
                     if ctx > 0 {
-                        self.ctx = ctx.min(2_000_000).to_string();
+                        self.ctx = ctx.min(131_072).to_string();
                     }
                 }
             }
             egui::CollapsingHeader::new(egui::RichText::new("Advanced").weak()).id_salt("fmm-advanced").show(ui, |ui| {
                 egui::Grid::new("fmm-adv").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                    ui.label("fmm.json");
+                    ui.label("models.json");
                     ui.horizontal(|ui| {
                         let r = ui.add(egui::TextEdit::singleline(&mut self.fmm_path).desired_width(260.0));
                         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -1370,6 +1413,12 @@ impl FlashApp {
                             self.fetch_models();
                         }
                         ui.end_row();
+                        if !self.custom_key() {
+                            ui.label("API address");
+                            ui.add(egui::TextEdit::singleline(&mut self.base_url).hint_text("the provider's own").desired_width(260.0))
+                                .on_hover_text("Another address for this provider's API, e.g. a proxy; empty: the provider's own");
+                            ui.end_row();
+                        }
                     }
                     ui.label("Context");
                     ui.add(egui::TextEdit::singleline(&mut self.ctx).desired_width(100.0)).on_hover_text("How many tokens the model reads at once");
@@ -1525,7 +1574,7 @@ impl eframe::App for FlashApp {
                         if let Some(d) = starting_model(self.provider.trim(), &models) {
                             self.model = d.id.clone();
                             if d.ctx > 0 {
-                                self.ctx = d.ctx.min(2_000_000).to_string();
+                                self.ctx = d.ctx.min(131_072).to_string();
                             }
                         }
                     }
@@ -1533,7 +1582,7 @@ impl eframe::App for FlashApp {
                         if let Some(d) = chatgpt::default_model(&models) {
                             self.model = d.id.clone();
                             if d.ctx > 0 {
-                                self.ctx = d.ctx.min(2_000_000).to_string();
+                                self.ctx = d.ctx.min(131_072).to_string();
                             }
                         }
                     }

@@ -5,6 +5,20 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.9.0
+
+### Changes
+- One list of brains for everything: files/state/models.json. Every brain is an API entry (OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek, Qwen, a ChatGPT plan, any other API by its address and model ID, a home computer, or bia's own downloaded model, which bia serves itself on this computer). The first one thinks; when it fails, the others are tried in order. There is no "FMM on/off" any more: bia's own model is just another entry. bia moves the old fmm*.json files into the list by itself.
+- bia can think on the local model of a computer at home (Strata, Ollama, LM Studio, llama-server), even when that computer is behind a router: it connects out to bia with `bia-bridge brain`. Ask bia to use your home computer; it gives you one command to run there. When that computer is off, the next brain in the list answers, and bia offers switching back when it returns.
+- bia-deploy (command line, desktop app, phone apps), the installer ISO and the land ISO take a key from any API: when the key is not OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek or Qwen, they ask for the API's address and the model ID, then find out from its first answer whether it speaks the OpenAI or the Anthropic API. A wrong key no longer stops the installer: it asks again.
+- A model picked from a provider's list (bia-deploy, Login with ChatGPT) starts with a 128K context, not the model's full window (e.g. 400K): cheaper turns. Ask bia for more if you want it.
+- The installer shows its screen in virtual machines with a virtio GPU (UTM, Apple Silicon).
+
+### For bia
+- The brain tools are renamed: system_model_use(api_key, model, base_url) sets a brain (any of them optional: only a model switches the model; a key no provider issues needs base_url and model), system_model_chatgpt (was fmm_chatgpt), system_model_list (was fmm_brains), system_model_pick(number), system_model_back (was fmm_back), system_model_delete(numbers) (was fmm_brain_delete). There is no fmm_enable/fmm_disable: bia's own downloaded model is an entry of system_model_list, picked like any other. On the console: /model, /model <n>, /model back.
+- web_bllm_pair(name) makes a one-time pairing code and the steps for root's home computer; web_bllm_status shows the link. Switch with system_model_use(provider="bllm") once root wants it; unpair with web_pki_revoke(serial).
+- If your notes name files/state/fmm.json (or fmm.prev, fmm.working, fmm.vendored), or the system_fmm_* tools, they are now files/state/models.json and the system_model_* tools: update the notes.
+
 ## 2.8.2
 
 ### Changes

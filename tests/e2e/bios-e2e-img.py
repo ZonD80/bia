@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Image side of tests/e2e/bios-e2e.sh. Runs in the bia-build:x86_64 container.
 
-  prep    flash.img: FMM keys, current agent + MCPs + overlay scripts from dist/ and /work
+  prep    flash.img: model keys, current agent + MCPs + overlay scripts from dist/ and /work
   check   internal.img after the install: GPT, BIOS GRUB in the MBR and BIOS boot
           partition, ESP grub.cfg for BIADISK, fstab, the agent's files
 """
@@ -18,7 +18,7 @@ def prep():
     with ut.Img("flash") as f:
         f.mount()
         r = f.root
-        # FMM keys come from bia-deploy (EFI/bia/fmm.json, seeded on first boot).
+        # model keys come from bia-deploy (EFI/bia/models.json, seeded on first boot).
         out = "/work/dist/x86_64"
         if os.path.exists(f"{out}/bia-agent"):
             shutil.copy2(f"{out}/bia-agent", f"{r}/usr/local/sbin/bia-agent")
@@ -83,7 +83,7 @@ def check():
         want(os.path.exists(f"{d.esp}/vmlinuz-lts") and os.path.exists(f"{d.esp}/initramfs-lts"), "ESP has kernel + initramfs")
         want("LABEL=BIADISK" in read(f"{d.root}/etc/fstab"), "fstab mounts LABEL=BIADISK")
         want(os.path.isfile(f"{d.root}/home/bia/bia.toml"), "/home/bia/bia.toml on the disk")
-        want(os.path.isfile(f"{d.root}/home/bia/files/state/fmm.json"), "the agent's FMM config came along")
+        want(os.path.isfile(f"{d.root}/home/bia/files/state/models.json"), "the agent's FMM config came along")
     if errs:
         sys.exit(f"CHECK bios: {len(errs)} failure(s)")
     print("CHECK bios: all good")

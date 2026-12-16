@@ -202,7 +202,9 @@ Highlights:
 - **Any brain.** It runs on a cloud model (OpenRouter, OpenAI, Anthropic, Gemini, xAI,
   DeepSeek or Qwen) with bia's own key, or on a ChatGPT Plus/Pro plan. DeepSeek V4.1 is
   the cheapest good option today. A local GGUF through llama.cpp is optional and needs
-  a high-end GPU or unified memory with at least 64 GB.
+  a high-end GPU or unified memory with at least 64 GB. A bia on a server can also think
+  on the model of a computer at home (Strata, Ollama, LM Studio): `bia-bridge brain` there
+  connects out to the bia, so the router needs no open port.
 
 ## Get a bia
 
@@ -278,17 +280,17 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the internals.
 ├── Makefile                   every build/run entry point (see below)
 ├── ARCHITECTURE.md            design notes
 ├── RELEASE_NOTES.md           per-version changes and steps for bia itself
-├── fmm.json.example           template for local FMM keys  (copy → fmm.json, gitignored)
+├── models.json.example           template for local model keys  (copy → models.json, gitignored)
 ├── .env.example               Apple codesign/notarize vars (copy → .env, gitignored)
 │
 ├── source/
 │   ├── crates/
 │   │   ├── bia-agent/         the agent: console UI, REPL, tool registry, llama-server
-│   │   │                      supervisor, FMM client, memory, schedules
+│   │   │                      supervisor, brain client, memory, schedules
 │   │   ├── bia-bridge/        client for agents and people: access request, chat daemon, CLI + MCP, terminal chat
 │   │   ├── bia-mcp/           tiny MCP-over-stdio server library used by every MCP
 │   │   ├── bia-pki/           agent-owned CA, client identities, signed sign-in, requests
-│   │   ├── bia-mcp-system/    FMM config, human-in-the-loop, file links
+│   │   ├── bia-mcp-system/    brains (models.json), human-in-the-loop, file links
 │   │   ├── bia-mcp-web/       the web bus: HTTPS app (chats, calls, files, shell, display), PKI, ACME
 │   │   ├── bia-mcp-secrets/   passwords, TOTP/HOTP, WebAuthn passkeys, 1Password import
 │   │   ├── bia-mcp-chrome/    Google Chrome lifecycle, passkey extension, devtools MCP, voice in web calls
@@ -340,7 +342,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the internals.
   Docker Desktop (or another Docker engine) with `linux/arm64` and `linux/amd64`.
 - QEMU with EDK2 firmware for `make run`.
 - A host Rust toolchain for `bia-mkimage` / `bia-deploy`.
-- An FMM key for a cloud brain, or, for local inference, a GGUF from Hugging Face
+- An API key for bia's brain (any provider, or any API by its address), or, for local inference, a GGUF from Hugging Face
   picked when flashing (`MODEL=repo[:file.gguf] make flash`, or the deploy GUI).
   Images never contain a model.
 
@@ -378,10 +380,10 @@ Two local files are gitignored and never committed:
 
 | File | Used by | Contents |
 |---|---|---|
-| `fmm.json` (from `fmm.json.example`) | `make flash`, `bia-deploy --fmm` | cloud model provider, API key, model |
+| `models.json` (from `models.json.example`) | `make flash`, `bia-deploy --fmm` | bia's brains: provider or API address, API key, model |
 | `.env` (from `.env.example`) | `make flasher` on macOS; `make build` | Apple ID / app password for notarization; Telegram `BIA_TG_API_ID` / `BIA_TG_API_HASH` (required for the telegram MCP, compiled into it) |
 
-FMM keys are written onto the stick's ESP (`EFI/bia/fmm.json`) only when flashing with
+model keys are written onto the stick's ESP (`EFI/bia/models.json`) only when flashing with
 them. They are never baked into `root.img`, `bia.img` or an ISO. Runtime data that bia
 creates (`files/state/`: conversation, vault, messenger sessions, PKI) lives on its own
 machine only.
@@ -395,8 +397,8 @@ cyan after `<-`, and tool calls yellow.
 ```
 -> /help                               list console commands
 -> which disks are here?               bash: lsblk
--> use openrouter with key sk-or-…     system_fmm_configure
--> use my ChatGPT Plus subscription    system_fmm_chatgpt (Login with ChatGPT page)
+-> use openrouter with key sk-or-…     system_model_use
+-> use my ChatGPT Plus subscription    system_model_chatgpt (Login with ChatGPT page)
 -> log into telegram                   asks for bia's own account; telegram_login (QR)
 -> every morning at 8 send me the news schedule_create
 -> /update                             OS update through the rescue image

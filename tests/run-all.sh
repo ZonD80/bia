@@ -15,7 +15,7 @@
 #     (no stage = unit integration e2e takeover)
 #
 # Needs a current build for the QEMU stages: make build img iso ARCH=… (and for bios:
-# ARCH=x86_64). ./fmm.json gives the test agents a cloud model (peer and land need one).
+# ARCH=x86_64). ./models.json gives the test agents a cloud model (peer and land need one).
 # Env: ARCH (arm64), ONLY="name …" to run a subset of the e2e tests.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -72,6 +72,11 @@ peer_link() {
 # bia-bridge (CLI, daemon, MCP mode) against the real web MCP
 bridge() {
   builder 'cargo build -q -p bia-mcp-web -p bia-bridge && python3 -I tests/integration/bridge-e2e.py "$CARGO_TARGET_DIR/debug/bia-mcp-web" "$CARGO_TARGET_DIR/debug/bia-bridge"'
+}
+
+# bllm: a home computer lending its local model (bia-bridge brain) through the real web MCP
+bllm() {
+  builder 'cargo build -q -p bia-mcp-web -p bia-bridge && python3 -I tests/integration/bllm-e2e.py "$CARGO_TARGET_DIR/debug/bia-mcp-web" "$CARGO_TARGET_DIR/debug/bia-bridge"'
 }
 
 # messenger + instagram MCPs with the real bia-meta, no Meta account (builds bia-meta with the cached Go)
@@ -165,7 +170,7 @@ ticker_agent() {
   builder 'cargo build -q -p bia-agent && python3 -I tests/integration/ticker-e2e.py "$CARGO_TARGET_DIR/debug"'
 }
 
-# the brain fallback: dead at start (no brain loaded) and dying mid-session, rounds over fmm.working.json
+# the brain fallback over the models.json list: dead at start, dying mid-session, none answers, bllm, 2.8.2 files migrated
 fallback_agent() {
   builder 'cargo build -q -p bia-agent && python3 -I tests/integration/fallback-e2e.py "$CARGO_TARGET_DIR/debug"'
 }
@@ -183,6 +188,7 @@ for stage in "$@"; do
       run web-mcp-https web_mcp
       run peer-link peer_link
       run bia-bridge bridge
+      run bllm bllm
       run meta-mcp meta_mcp
       run ignore-mcp ignore_mcp
       run members-mcp members_mcp

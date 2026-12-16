@@ -316,11 +316,11 @@ data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"\"},\"finish_reas
             s.write_all(head.as_bytes()).unwrap();
             s.write_all(sse.as_bytes()).unwrap();
         });
-        let c: crate::remote::FmmConfig = serde_json::from_value(
+        let c: crate::remote::Entry = serde_json::from_value(
             json!({"provider": "openai", "api_key": "k", "model": "m1", "base_url": format!("http://127.0.0.1:{port}")}),
         )
         .unwrap();
-        let r = crate::remote::Remote::from_config(&c).unwrap();
+        let r = crate::remote::Remote::from_entry(&c, &crate::remote::Models::default()).unwrap();
         let out = r
             .generate(
                 "sys",

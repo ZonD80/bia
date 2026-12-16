@@ -20,6 +20,8 @@ final class DeployModel: ObservableObject {
     @Published var provider = ""
     @Published var apiKey = ""
     @Published var baseUrl = ""
+    /// The key is no known provider's: its API's address and the model ID come from the person.
+    @Published var customKey = false
     @Published var model = ""
     @Published var ctx: UInt32 = 131_072
     @Published var chatgptJson: String?
@@ -66,12 +68,20 @@ final class DeployModel: ObservableObject {
 
     func keyChanged() {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard key.count >= 20, key != keyChecked else { return }
+        guard key != keyChecked else { return }
+        if key.count < 20 {
+            // too short for any provider's key: another API's (or none yet)
+            customKey = !key.isEmpty
+            if customKey && !provider.isEmpty { provider = ""; models = [] }
+            return
+        }
         keyChecked = key
         work("checking the key…") {
             let info = try await Task.detached { try identifyKey(key: key) }.value
+            self.customKey = info.provider.isEmpty
+            if self.customKey && !self.provider.isEmpty { self.model = "" }
             self.provider = info.provider
-            self.baseUrl = info.baseUrl
+            if !self.customKey { self.baseUrl = info.baseUrl }
             self.models = info.models
             if self.model.isEmpty {
                 self.model = info.defaultModel

@@ -15,7 +15,7 @@ agent is the only user-facing program; everything else is there to serve it.
  │    vmlinuz-lts, initramfs-lts           Debian kernel + initramfs      │
  │    bia-rescue/rescue.cpio.gz            offline update overlay         │
  │    bia-rescue/next.cfg                  present only while updating    │
- │    EFI/bia/fmm.json                     optional, seeded by bia-deploy  │
+ │    EFI/bia/models.json                     optional, seeded by bia-deploy  │
  │    EFI/bia/self.json                    language, name, gender (deploy) │
  │    EFI/bia/models.txt                   until bia-grow moved the model │
  │ p2 BIABIOS  1 MiB BIOS boot (x86_64 legacy, GRUB core.img)             │
@@ -129,12 +129,12 @@ One Rust binary, dynamically linked against glibc. Main modules:
 
 | Module | Role |
 |---|---|
-| `main.rs`, `sys.rs` | startup: `/home/bia` checks, memory tuning (swap, THP, mlock), model, MCPs (the web MCP always), resume, FMM |
+| `main.rs`, `sys.rs` | startup: `/home/bia` checks, memory tuning (swap, THP, mlock), brains (models.json), MCPs (the web MCP always), resume |
 | `console.rs` | the physical console: writes to every kernel console at once; pinned 3-line status header (DECSTBM scroll region); input from all consoles; status also published to `files/state/status.json` |
 | `repl.rs` | the loop: slash commands, chat turns, tool rounds, streaming, interruption, autosave |
 | `tools.rs` | tool registry (built-ins + MCP), prompt rendering, tool-call parsing (Qwen/Hermes JSON and LFM2 pythonic) |
 | `llama_srv.rs`, `llm.rs`, `tune.rs`, `gguf.rs` | supervise prebuilt `llama-server`; pick backend (CUDA → ROCm → SYCL → Vulkan → CPU), threads, ctx and KV from sysfs + GGUF header |
-| `remote.rs` | FMM: streaming tool-calling client for chat completions (OpenRouter, OpenAI, Gemini, xAI, DeepSeek, Qwen/DashScope), Anthropic Messages, and the Responses API for a ChatGPT plan (token refresh/rotation). Gemini goes through Google's OpenAI-compatible endpoint: each tool call keeps its thought signature (`ToolCall.sig`, saved with the conversation), `<thought>` text streams as reasoning, and screenshots go in a user message |
+| `remote.rs` | the brain client: streaming tool-calling client for chat completions (OpenRouter, OpenAI, Gemini, xAI, DeepSeek, Qwen/DashScope), Anthropic Messages, and the Responses API for a ChatGPT plan (token refresh/rotation). Gemini goes through Google's OpenAI-compatible endpoint: each tool call keeps its thought signature (`ToolCall.sig`, saved with the conversation), `<thought>` text streams as reasoning, and screenshots go in a user message |
 | `mcp.rs` | MCP client over stdio, discovery of `/home/bia/MCPs/*/mcp.json`, `boot_tool` |
 | `jobs.rs`, `bash.rs` | every MCP call and shell command is a job; results return as `system|job:<id>|…` envelopes; PTY shells as root or `bia` |
 | `outbox.rs` | telegram/whatsapp sends, edits, reactions and deletes: per-chat FIFO worker threads, local `o<n>` ids mapped to platform ids |
@@ -160,11 +160,68 @@ optionally mlocked); KV and heap spill to `/swapfile`. The image ships it at 256
 least 2 GiB and 10% free afterwards (counting what the old file gives back), shrinks it
 when there is less RAM than before, and otherwise leaves it alone.
 
-FMM replaces the local model with a cloud one. Configuration lives in
-`files/state/fmm.json` (written by `system_fmm_configure`, or seeded at first
-boot from `EFI/bia/fmm.json` when the stick was flashed with keys; the ESP copy
-is deleted once seeded). The agent
-waits for DNS before enabling it and can switch back with `/fmm off`.
+Brains: `files/state/models.json` (crate `bia-models`) is one ordered list of API entries,
+`{"models": [{provider?, api, base_url, api_key, model, ctx, gguf?, fails, last_error,
+failed_at, worked_at}], "chatgpt": {tokens}?, "gguf_seen": [...]}`. `api` is `openai`
+(chat completions), `anthropic` (Messages) or `chatgpt` (Responses with the shared ChatGPT
+sign-in); `provider` is only a preset label (openrouter, openai, anthropic, gemini, xai,
+deepseek, qwen, chatgpt, bllm, local) that fills base_url and the default model. The first
+entry thinks; when it fails, `repl::fall_back` promotes the next one that answers (up to
+three rounds), so the old brain becomes #2 and `model_back` swaps them. There is no
+FMM on/off: bia's own GGUF is an entry too (`gguf` set, base_url
+`http://127.0.0.1:4793/v1`, `BIA_LOCAL_PORT`); the agent starts llama-server (`--jinja`,
+tool calls over the OpenAI API) only while that entry is first. A newly found GGUF is
+added once (`gguf_seen`): first when the list is empty, else last.
+Written by the system MCP (`system_model_use`, `_chatgpt`, `_pick`, `_back`, `_delete`;
+`bia_models::detect::resolve` finds the provider from the key, or for a key no provider
+issues asks `base_url` with a one-token chat request whether it speaks OpenAI or
+Anthropic), or seeded at first boot from `EFI/bia/models.json` (bia-deploy; the ESP copy
+is deleted once seeded; an older `EFI/bia/fmm.json` too) or QEMU fw_cfg
+`opt/bia/models.json`. The agent waits for DNS unless the first entry is on loopback.
+Before 2.9.0 the files were `fmm.json` (with `enabled`), `fmm.prev.json`,
+`fmm.working.json` and `fmm.vendored.json`: `bia_models::migrate` folds them into the list
+in fallback order and renames them `*.old`; an old `enabled: false` puts the local GGUF
+first. A brain's context defaults to 131072 tokens (128K); a model picked from a
+provider's list (bia-deploy, ChatGPT sign-in) gets its own window only when that is smaller.
+
+#### bllm: a home computer's model (provider `bllm`)
+
+A bia on a server cannot reach a computer at home (behind a router), so the home computer
+dials in. It runs a local model server with an OpenAI-style API (Strata, Ollama, LM Studio,
+llama-server) and `bia-bridge brain`, which keeps a WebSocket to the bia's `/ws/brain`
+(port 443, nothing opened at home). The web MCP (`bia-mcp-web/src/brain.rs`) serves that
+brain to the agent on `127.0.0.1:4792` (`BIA_BLLM_PORT`), and the agent treats provider
+`bllm` like any OpenAI-style brain at that address: no key, model `default` = the home
+computer's first model. Everything else (fallback order, `/model back`) is the same as
+for cloud brains.
+
+- Pairing: `web_bllm_pair(name)` makes a one-time code (24 h, only its SHA-256 kept in
+  `files/state/web/bllm-pair.json`) and the command for root:
+  `bia-bridge brain https://<bia> --code <code> --ca-sha256 <CA fingerprint>`. The bridge
+  pins the CA, and on `/ws/brain` it sends the code only after the bia's CA has signed this
+  TLS channel (`bind`, as in the web bus sign-in). The bia then issues a certificate with
+  role `brain` (identity `brain-<name>`) for the key made at home. A brain key opens
+  `/ws/brain` and renews itself (`/v1/pki/renew`), nothing else: the web bus, the cookie
+  sign-in and every other HTTP route refuse it, and it must bind its signature like any
+  non-browser client. Revoking it (`web_pki_revoke`) cuts the link and stops the bridge.
+- The link (text frames JSON, server = bia): C `hello{proto:1}`, S `challenge{nonce,bind}`,
+  C `auth{chain,ts,sig}` or `pair{code,csr,name}`, S `ready{bia,identity,cert?}`,
+  C `models{models:[{id,ctx}],upstream}` (again when they change), S `req{id,method,path,body}`,
+  C `head{id,status,ctype}`, binary `[id u64 BE][bytes]` as the local server streams, C
+  `end{id,error?}`, S `cancel{id}`; `ping` every 5 s both ways, 15 s of silence ends it.
+  One home brain at a time: a new link replaces the old (`bye replaced`).
+- The home side passes only `POST /v1/chat/completions` and `GET /v1/models` to the one
+  local address (`--to`, else the first of 127.0.0.1:8080/11434/1234 that lists models),
+  with its own `--upstream-key`. It reads the context window from the model list
+  (`context_length`, `max_model_len`, `meta.n_ctx_train`, …).
+- No home computer: the proxy answers 503 at once (never waits), so the brain fallback
+  takes over. When a brain that was used before connects again while another one thinks,
+  the agent gets a `[bllm]` notice (at most hourly) to switch back with
+  `system_model_use(provider="bllm")`; a first pairing gets one too.
+- `bia-bridge brain install` starts it at login (launchd agent, systemd --user unit,
+  Task Scheduler). Files: `<bridge home>/brain/<bia>/`.
+- Test: `tests/integration/bllm-e2e.py` (pairing, streaming, key gates, down/up, revoke);
+  `fallback-e2e.py` scenario 4 runs the agent on provider bllm and loses it.
 
 ### Protocol
 
@@ -663,7 +720,7 @@ into `/home/bia/MCPs`.
 
 | MCP | What it does |
 |---|---|
-| `system` | FMM configure/disable, human-in-the-loop, file links. Disks and network are plain Debian tools through `bash`. |
+| `system` | the brains in models.json (`model_*`), human-in-the-loop, file links. Disks and network are plain Debian tools through `bash`. |
 | `web` | the web bus: HTTPS app (Let's Encrypt or its own certificate, `acme.rs`; signed sign-in, `session.rs`) with Telegram-style chats and calls for people, root shell, files, display, human tasks; client certificates and agent requests (`web_pki_*`), hostnames and public addresses (`web_hostname`, `web_public_ip`) |
 | `secrets` | passwords, TOTP/HOTP, WebAuthn passkeys (ES256) in `files/state/passwords.json`; 1Password CSV/JSON import, CXF export |
 | `chrome` | Google Chrome on profile `~/.config/bia-chrome` with remote debugging; force-installed CRX extension proxies WebAuthn, and nothing is signed or created until the model answers: each request waits in `bridge.rs`/`passkey.rs`, a `[passkey request <id>]` line on `system|chrome` says what is asked (site words quoted and cleaned, since the line is a system line) and `chrome_passkey_answer(request, answer=approve|deny, passkey?)` decides, once; a page's abort or timeout, a lost extension or 10 minutes retire it, and a site gets 5 notices a minute (test: `tests/integration/chrome-passkey-e2e.py`); page automation through Google's `chrome-devtools-mcp` (vendored Node); `tabs.rs` keeps tabs few: `chrome_new_page` returns an `[open tabs]` line with the ids of the others to close, `chrome_close_pages(pageIds)` replaces `close_page`, and `[tab opened]` says how many are open; Chrome runs in a systemd scope `bia-chrome-*` (MemoryMax 60 % of the RAM, MemorySwapMax 1/8, OOMPolicy=continue so one page goes, not all of Chrome; PartOf=bia.service), and `bia-memguard.service` (`bia-agent --memguard`, `memguard.rs`) ends the largest page when the machine itself runs out, logs to `files/state/memguard/memory.log` and reports through `/run/bia/memguard.jsonl` as `[memory]` lines; native GTK file dialogs are announced (`[file dialog opened]`) and answered with `chrome_choose_files` (xdotool on :0; for a folder it waits for Chrome's in-window "Upload N files?" prompt and returns its words with x,y for the model to click; test: `tests/integration/chrome-dialog-test.sh`) |
@@ -1034,7 +1091,7 @@ The OS ships as one minimal disk image per architecture, `bia-<arch>.img.xz`
 (`tools/mkimg.sh` → `bia-deploy image`): GPT, ESP (shim, GRUB, kernel,
 initramfs, rescue image), the BIOS boot partition with GRUB core.img and
 boot.img in the MBR (x86_64), and BIAROOT holding `root.img`, only as large as
-the system needs. No FMM keys and no model. One x86_64 image boots on both UEFI
+the system needs. No model keys and no model. One x86_64 image boots on both UEFI
 and legacy BIOS; arm64 is UEFI only.
 
 Any image writer (Etcher, Rufus, Raspberry Pi Imager, `dd`) can put it on a
@@ -1042,14 +1099,14 @@ stick as it is. Then the GPT only covers the image: on first boot `bia-grow`
 moves the backup GPT to the end of the disk (`sfdisk --relocate`), grows
 BIAROOT over the rest (`sfdisk -N`, `partx -u`) and ext4 with it. It only does
 that to a partition named BIAROOT, never to an installed BIADISK. Keys go into
-`EFI/bia/fmm.json` on the ESP by hand; without keys or a model the agent does
+`EFI/bia/models.json` on the ESP by hand; without keys or a model the agent does
 not start.
 
 `bia-deploy write` reads the same image (`--os-image`, or downloaded) front to
 back, xz-decoded on the fly: it writes a GPT for the whole stick (same
 partition starts as the image's), keeps the image's MBR boot code, copies the
 BIOS boot partition and BIAROOT, streams a Hugging Face model onto the end of
-BIAROOT, checks the image's SHA-256, and writes the ESP last with `fmm.json`,
+BIAROOT, checks the image's SHA-256, and writes the ESP last with `models.json`,
 `models.txt` and `self.json` added. A damaged download therefore leaves the stick unbootable,
 never half-written.
 
@@ -1060,7 +1117,7 @@ also decodes multi-threaded), the land ISOs, the Mac flasher (universal,
 Developer ID signed and notarized by `installers/macos/release.sh
 --universal`), and the Linux and Windows flashers (built in `bia-build:x86_64`,
 Windows with MinGW). Every built file, the raw image included, is scanned for
-FMM keys, the Apple app password, `HF_TOKEN` and the home path first.
+model keys, the Apple app password, `HF_TOKEN` and the home path first.
 `bia-os.json` lists each image with its download and raw size and SHA-256; the
 release must be a pushed, clean commit. Asset names carry no version, so
 `releases/latest/download/<name>` always works (website download buttons).
@@ -1227,7 +1284,8 @@ deletes its secret and line and the flyer's wait that came along in the fold.
 computer becomes: 1 a direct land (default, below), 2 a backconnect land (it asks for the
 land line of a bia that waits with `carry_fly_wait`, see above) or 3 a new bia: the cloud
 model key (provider detected and the key checked with the provider by
-`bia-mcp-system --configure-fmm --check`, which writes `files/state/fmm.json`; key and
+`bia-mcp-system --configure-model --check`, which writes `files/state/models.json`; a key no
+provider issues takes the API's address and the model ID; key and
 Wi-Fi password are read without echo), language, name and gender (`EFI/bia/self.json`), and
 no land mode, so `bia.service` starts at the first boot and shows the root setup code. Then
 the network: a Wi-Fi interface (`/sys/class/net/*/wireless`; firmware from Debian
@@ -1281,9 +1339,9 @@ bia-agent, bia-mcp-*}`, `dist/bia.img`, `installers/dist/<os>-<arch>/`.
   stick" or "On my server" (`gui_server.rs`, over `remote/`, see "Taking over a running
   Linux"). For sticks it probes the stick's
   size and writes the GPT over all of it, `root.img`, the ESP (via `fatfs`) and
-  BIOS boot; can seed `EFI/bia/fmm.json` and `EFI/bia/self.json` (`--lang`, `--bia-name`, `--gender`,
+  BIOS boot; can seed `EFI/bia/models.json` and `EFI/bia/self.json` (`--lang`, `--bia-name`, `--gender`,
   `bia-deploy langs`) and put a Hugging Face GGUF on the
-  stick (`bia-deploy search` / `files` / `write --model repo[:file]`). The FMM
+  stick (`bia-deploy search` / `files` / `write --model repo[:file]`). The brain
   provider is detected from the pasted key (prefixes `sk-or-`, `sk-ant-`, `AIza` (Gemini), `xai-`,
   OpenAI `sk-proj-`/`T3BlbkFJ`; `sk-`+32 hex is DeepSeek or Qwen, settled by
   asking each API), then the provider's `/models` list is offered with search
@@ -1295,12 +1353,12 @@ bia-agent, bia-mcp-*}`, `dist/bia.img`, `installers/dist/<os>-<arch>/`.
   The hello is shown before anything is written, the ready line when the stick
   is done; if the model doesn't answer with the tool call, nothing is written
   (`bia-deploy test` alone; `--no-test` / `NO_TEST=1` to flash offline).
-  `system_fmm_configure` detects the provider the same way.
+  `system_model_use` detects the provider the same way (`bia_models::detect`).
 - ChatGPT plan ("Continue with ChatGPT", `installers/bia-deploy/src/chatgpt.rs`):
   OpenAI's Sign in with ChatGPT for open-source apps. The flasher does the
   browser sign-in (PKCE, loopback `127.0.0.1:1455`, dynamic client registration
   with a per-computer `ext_agent_host_id`, scope `chatgpt.tokens.use.direct`) and
-  writes the token set into the stick's `fmm.json` (`provider: chatgpt`,
+  writes the token set into the stick's `models.json` (`provider: chatgpt`,
   `chatgpt: {client_id, host_id, access_token, refresh_token, expires_at, …}`).
   One sign-in serves one stick: after writing, the flasher drops its copy. On
   the stick the agent owns the session: `remote::chatgpt_token` renews the
@@ -1311,18 +1369,18 @@ bia-agent, bia-mcp-*}`, `dist/bia.img`, `installers/dist/<os>-<arch>/`.
   `instructions` instead of a system item, no sampling fields, function tools in
   a `bia` namespace with a fallback to top-level tools). Terminal refresh errors
   (`invalid_grant`, `refresh_token_reused`, …) end the sign-in; network errors
-  keep the tokens. The stick takes its own host ID when it seeds `fmm.json`.
-  On a running bia, `system_fmm_chatgpt` (`bia-mcp-system` `chatgpt.rs`) does
+  keep the tokens. The stick takes its own host ID when it seeds `models.json`.
+  On a running bia, `system_model_chatgpt` (`bia-mcp-system` `chatgpt.rs`) does
   the same sign-in as a human task, all on bia: the MCP serves a page with a
   "Login with ChatGPT" button on its `127.0.0.1:1455` listener and sends the
-  agent a `system|fmm` message to open it in Chrome with mcp/chrome
+  agent a `system|model` message to open it in Chrome with mcp/chrome
   (`chrome_new_page`) and to tell the person to switch to Chrome. The web
   console task page `/hitl/<id>` shows the same screen through `/gui`. Without
   Chrome the tool fails and sends the agent to `chrome_install`, which says how
   to get the official Chrome; signing in in the person's own browser is not
   offered.
   Chrome (and the task page) then lists the account's models (`GET /v1/models`) and the chosen one
-  is written to `fmm.json` with the tokens; the agent tests it and switches, or
+  is written to `models.json` with the tokens; the agent tests it and switches, or
   restores the previous settings. The task page answers through `<id>.result`
   (with `model`); these tasks are root-only. bia keeps its own registration (host ID, client per
   account) in `files/state/chatgpt-client.json`.
@@ -1354,18 +1412,18 @@ bia-agent, bia-mcp-*}`, `dist/bia.img`, `installers/dist/<os>-<arch>/`.
 ## Security and private data
 
 - **Repository.** Secrets are gitignored: `.env`, `.env.*` (except
-  `.env.example`), `fmm.json`, any `files/state/`, `*.key`, `*.p12`, `*.pfx`,
+  `.env.example`), `models.json`, any `files/state/`, `*.key`, `*.p12`, `*.pfx`,
   `*.pem` (except the public extension key above), `cache/`, `dist/`,
   `installers/dist/`, build logs, `website/.output`/`.nuxt`/`node_modules`.
 - **Images.** `rootfs.sh` packs `source/flash` into `/home/bia` but excludes
   `files/state/*` and `files/inbox/*/*` (and macOS `.DS_Store`/`._*`), so a
-  developer's local FMM key, conversation, passwords or messenger sessions in
-  the working tree never land in `root.img`, `bia.img` or an ISO. FMM keys
+  developer's local model key, conversation, passwords or messenger sessions in
+  the working tree never land in `root.img`, `bia.img` or an ISO. model keys
   reach a stick only through `bia-deploy --fmm` (explicit, per-stick).
 - **Host binaries.** The macOS flasher is built with `--remap-path-prefix`
   and without debuginfo, so it carries no builder paths.
 - **Runtime.** All user state (`files/state`: conversation, `passwords.json`,
-  PKI, FMM, Telegram/WhatsApp sessions, Chrome profile) lives on the target's
+  PKI, models.json, Telegram/WhatsApp sessions, Chrome profile) lives on the target's
   ext4 root. The web app (web MCP) requires a sign-in with a certificate from the machine's CA;
   the GUI/VNC bridge listens on loopback only.
 - **Telegram app credentials.** `api_id`/`api_hash` live in the gitignored

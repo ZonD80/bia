@@ -1,7 +1,7 @@
-//! "system" MCP: FMM (with Login with ChatGPT), HITL tasks, file links and phone app links. Disks, network, curl and ss are Debian via bash.
+//! "system" MCP: the brains in models.json (with Login with ChatGPT), HITL tasks, file links and phone app links. Disks, network, curl and ss are Debian via bash.
 //! The web server, its certificates and chats are the web MCP.
 mod chatgpt;
-mod fmm;
+mod models;
 mod hitl;
 #[path = "../../listen.rs"]
 mod listen;
@@ -11,42 +11,40 @@ use serde_json::json;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) == Some("--configure-fmm") {
-        std::process::exit(fmm::cli(args.iter().any(|a| a == "--check")));
+    // the land ISO's new-bia install (--configure-fmm: its name before 2.9.0)
+    if matches!(args.first().map(String::as_str), Some("--configure-model" | "--configure-fmm")) {
+        std::process::exit(models::cli(args.iter().any(|a| a == "--check")));
     }
     Server::new("system", env!("CARGO_PKG_VERSION"))
-        .tool("fmm_configure", "Turn on a cloud model instead of the local one. api_key is required, except provider=chatgpt without a key, which switches back to the ChatGPT sign-in kept from fmm_chatgpt (no new sign-in). provider is openrouter, openai, anthropic, gemini, xai, deepseek, qwen or chatgpt; leave it out and it is detected from the key. model is that provider's id, for example deepseek/deepseek-v4.1-flash-1017, gpt-5, claude-opus-4-6, gemini-4-argon, grok-4.6, deepseek-chat, or qwen-max; leave it out for the provider's default. The new model is tested with this conversation before the switch; if that fails, or its first real reply fails, the old settings come back. Settings are saved and used again at next boot.",
+        .tool("model_use", "Set the brain bia thinks with and put it first in models.json: an API key of any provider, or any API's address with its model ID. Leave out what root did not give: the provider comes from the key (OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek, Qwen); a key no provider issues needs base_url (e.g. https://llm.example.com/v1) and model, and the API's first answer tells OpenAI style from Anthropic. Only model: the same API and key as the brain, another model. provider=chatgpt (no key) thinks with the ChatGPT sign-in kept from model_chatgpt; provider=bllm (no key) with root's home computer paired with web_bllm_pair (model: one of its models, default its first). The new brain is tested with this conversation before it thinks; if that fails, or its first real reply fails, the brain before comes back. models.json keeps every brain: the others are the fallbacks, tried in order.",
             json!({"type": "object", "properties": {
-                "provider": {"type": "string", "description": "optional: openrouter, openai, anthropic, gemini, xai, deepseek, qwen, or chatgpt (saved sign-in, no key). Detected from the key when left out."},
-                "api_key": {"type": "string", "description": "the provider's secret key (not for provider=chatgpt)"},
-                "model": {"type": "string", "description": "optional: the provider's model id, for example deepseek/deepseek-v4.1-flash-1017"},
-                "base_url": {"type": "string", "description": "optional. Only if the API address is not the default."},
-                "ctx": {"type": "integer", "description": "optional. How many tokens of context. Default 131072."}}}),
-            |_, a| fmm::configure(arg_str_opt(&a, "provider").unwrap_or(""), arg_str_opt(&a, "api_key").unwrap_or(""), arg_str_opt(&a, "model").unwrap_or(""), arg_str_opt(&a, "base_url"), arg_u32_opt(&a, "ctx")).map_err(|e| format!("{e:#}")))
-        .tool("fmm_chatgpt", "Let the owner switch the cloud model to their ChatGPT plan (Plus, Pro, Business) with a Login with ChatGPT button: no API key. Serves a page with the button on bia (127.0.0.1) and a web console task page that shows bia's screen. You get a job id now and, right after, a system|fmm message: then open that page in Chrome with chrome_new_page (mcp/chrome) and tell the person with say to switch to Chrome and press Login with ChatGPT. After the sign-in the page lists the account's models and they press Continue; the result arrives as system|job:<id>. Never press the button or sign in yourself. Needs Chrome on bia: if it is missing the call fails: enable mcp/chrome, run chrome_install and follow it, then call again. Only when root asks.",
+                "api_key": {"type": "string", "description": "the API's secret key (none for provider=chatgpt or bllm, or a local server without one)"},
+                "model": {"type": "string", "description": "the model ID at that API, e.g. deepseek/deepseek-v4.1-flash-1017, gpt-5, claude-opus-4-6, gemini-4-argon, grok-4.6, deepseek-chat, qwen-max; optional for a known provider (its default)"},
+                "base_url": {"type": "string", "description": "the API's address, e.g. https://llm.example.com/v1 or http://127.0.0.1:8080/v1; needed for a key no known provider issues"},
+                "provider": {"type": "string", "description": "optional: openrouter, openai, anthropic, gemini, xai, deepseek, qwen, chatgpt (the saved sign-in) or bllm (root's home computer). Detected from the key when left out."},
+                "api": {"type": "string", "description": "optional: openai or anthropic, the API's wire format, when known; else found by asking it"},
+                "ctx": {"type": "integer", "description": "optional: context budget in tokens. Default 131072, or what this brain had before."}}}),
+            |_, a| models::use_model(arg_str_opt(&a, "provider").unwrap_or(""), arg_str_opt(&a, "api_key").unwrap_or(""), arg_str_opt(&a, "model").unwrap_or(""), arg_str_opt(&a, "base_url").unwrap_or(""), arg_str_opt(&a, "api").unwrap_or(""), arg_u32_opt(&a, "ctx")).map_err(|e| format!("{e:#}")))
+        .tool("model_chatgpt", "Let root make their ChatGPT plan (Plus, Pro, Business) bia's brain with a Login with ChatGPT button: no API key. Serves a page with the button on bia (127.0.0.1) and a web console task page that shows bia's screen. You get a job id now and, right after, a system|model message: then open that page in Chrome with chrome_new_page (mcp/chrome) and tell the person with say to switch to Chrome and press Login with ChatGPT. After the sign-in the page lists the account's models and they press Continue; the result arrives as system|job:<id>. Never press the button or sign in yourself. Needs Chrome on bia: if it is missing the call fails: enable mcp/chrome, run chrome_install and follow it, then call again. Only when root asks.",
             json!({"type": "object", "properties": {
                 "model": {"type": "string", "description": "optional: model to preselect, only if the user named one. Default: the gpt-6.1-sol model. The person can still pick another."},
                 "email": {"type": "string", "description": "optional: the ChatGPT account's email, if the user said it"},
                 "timeout_secs": {"type": "integer", "description": "optional: give up after this many seconds. Default 1800, 0 waits forever."}}}),
             chatgpt::login)
-        .tool("fmm_back", "Go back to the cloud model settings from before the last switch (provider, key, model). Calling it again swaps back. Use it when a new model does not work.", json!({"type": "object", "properties": {}}),
-            |_, _| fmm::back().map_err(|e| format!("{e:#}")))
-        .tool("fmm_enable", "Turn the saved cloud model back on.", json!({"type": "object", "properties": {}}),
-            |_, _| fmm::set_enabled(true).map_err(|e| format!("{e:#}")))
-        .tool("fmm_disable", "Go back to the local model. The saved cloud settings stay.", json!({"type": "object", "properties": {}}),
-            |_, _| fmm::set_enabled(false).map_err(|e| format!("{e:#}")))
-        .tool("fmm_status", "Show the cloud model settings. The key is hidden.", json!({"type": "object", "properties": {}}),
-            |_, _| Ok(fmm::status()))
-        .tool("fmm_forget", "Delete the saved cloud model settings and the key.", json!({"type": "object", "properties": {}}),
-            |_, _| Ok(fmm::forget()))
-        .tool("fmm_brains", "List every saved brain that ever worked (#numbers, keys hidden), with failures in a row; the fallback tries them when the brain fails.", json!({"type": "object", "properties": {}}),
-            |_, _| Ok(fmm::brains()))
-        .tool("fmm_brain_delete", "Delete saved brains by their fmm_brains numbers, so the fallback stops trying them. Ask root first, unless its error shows it can never work again (a revoked or deleted key, a model that no longer exists).",
+        .tool("model_list", "List every brain in models.json, numbered: the first thinks, the others are the fallbacks in the order they are tried. Keys hidden; failures in a row and when each last answered.", json!({"type": "object", "properties": {}}),
+            |_, _| Ok(models::list()))
+        .tool("model_pick", "Think with brain #number from model_list (it moves to the top). Tested like model_use: the brain before comes back if it fails.",
+            json!({"type": "object", "required": ["number"], "properties": {
+                "number": {"type": "integer", "description": "the #number from model_list"}}}),
+            |_, a| models::pick(a["number"].as_u64().unwrap_or(0)).map_err(|e| format!("{e:#}")))
+        .tool("model_back", "Think again with the brain from before the last switch (the second in models.json). Calling it again swaps back.", json!({"type": "object", "properties": {}}),
+            |_, _| models::back().map_err(|e| format!("{e:#}")))
+        .tool("model_delete", "Delete brains by their model_list numbers, so the fallback stops trying them. Ask root first, unless its error shows it can never work again (a revoked or deleted key, a model that no longer exists).",
             json!({"type": "object", "required": ["numbers"], "properties": {
-                "numbers": {"type": "array", "items": {"type": "integer"}, "description": "the #numbers from fmm_brains, e.g. [3, 5]"}}}),
+                "numbers": {"type": "array", "items": {"type": "integer"}, "description": "the #numbers from model_list, e.g. [3, 5]"}}}),
             |_, a| {
                 let n: Vec<u64> = a["numbers"].as_array().map(|v| v.iter().filter_map(serde_json::Value::as_u64).collect()).unwrap_or_default();
-                fmm::brain_delete(&n).map_err(|e| format!("{e:#}"))
+                models::delete(&n).map_err(|e| format!("{e:#}"))
             })
         .tool(
             "share_file",

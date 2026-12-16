@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "source/crates/bia-agent",
     "source/crates/bia-pki",
+    "source/crates/bia-models",
     "source/crates/bia-mcp",
     "source/crates/bia-ocr",
     "source/crates/bia-ort",
@@ -26,7 +27,7 @@ members = [
 ]
 
 [workspace.package]
-version = "2.8.2"
+version = "2.9.0"
 edition = "2021"
 license = "GPL-3.0-only"
 

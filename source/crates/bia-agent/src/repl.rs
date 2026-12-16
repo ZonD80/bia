@@ -2,8 +2,8 @@
 use crate::console::{
     Console, Inbound, BCYAN, BGREEN, BOLD, CYAN, GRAY, GREEN, RED, RESET, YELLOW,
 };
-use crate::llm::{LlamaToken, Llm, LocalSpec, Stop};
-use crate::remote::{fmm_ctx, FmmConfig, Remote};
+use crate::llm::{Llm, LocalSpec};
+use crate::remote::{Entry, Models, Remote};
 use crate::state;
 use crate::tools::{
     envelope, human, normalize_history, Msg, Role, ToolCall, ToolFormat, Tools, CH_CONSOLE,
@@ -52,17 +52,70 @@ fn run_bia_update(args: &[&str], mut on_line: impl FnMut(&str)) -> Result<(), St
     }
 }
 
-/// MCP functions that change fmm.json; the agent reloads (and tests) the model after them.
-fn is_fmm_tool(name: &str) -> bool {
+/// MCP functions that change models.json; the agent reloads (and tests) the brain after them.
+fn is_model_tool(name: &str) -> bool {
     matches!(
         name,
-        "system_fmm_configure"
-            | "system_fmm_chatgpt"
-            | "system_fmm_back"
-            | "system_fmm_enable"
-            | "system_fmm_disable"
-            | "system_fmm_forget"
+        "system_model_use"
+            | "system_model_chatgpt"
+            | "system_model_back"
+            | "system_model_pick"
+            | "system_model_delete"
     )
+}
+
+/// bia's own GGUF (`spec`) gets a models.json entry the first time it is seen: the brain
+/// when the list is empty, else the last fallback. One that was removed on purpose is not
+/// added back (models.json remembers the files it has seen). Returns a boot line when added.
+pub fn offer_local(models_path: &std::path::Path, spec: &crate::llm::LocalSpec) -> Option<String> {
+    let mut m = Models::load(models_path).unwrap_or_default();
+    let gguf = spec.path.to_string_lossy().to_string();
+    if m.gguf_seen.contains(&gguf) {
+        return None;
+    }
+    m.gguf_seen.push(gguf.clone());
+    let name = spec
+        .path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "local".into());
+    let e = Entry {
+        provider: "local".into(),
+        api: "openai".into(),
+        base_url: bia_models::local_url(),
+        model: name,
+        gguf,
+        ..Default::default()
+    };
+    let label = e.label();
+    let first = m.models.is_empty();
+    if first {
+        m.put_first(e);
+    } else if !m.push_last(e) {
+        let _ = m.save(models_path);
+        return None;
+    }
+    if let Some(files) = models_path.parent().and_then(std::path::Path::parent) {
+        let _ = m.save(models_path);
+        own_like_files(models_path, files);
+    }
+    unsafe { libc::sync() };
+    Some(format!(
+        "models.json: bia's own model {label} added {}",
+        if first { "as the brain" } else { "as the last fallback" }
+    ))
+}
+
+/// Sampling of bia's own local model, as llama-server takes it in a chat request.
+fn sampling_json(s: &crate::config::SamplingCfg) -> Value {
+    serde_json::json!({
+        "temperature": s.temperature,
+        "top_k": s.top_k,
+        "top_p": s.top_p,
+        "min_p": s.min_p,
+        "repeat_penalty": s.repeat_penalty,
+        "repeat_last_n": s.repeat_last_n,
+    })
 }
 
 /// Pause before the failing cloud brain gets its one more try (repl `fall_back`).
@@ -72,8 +125,8 @@ const FALLBACK_ROUNDS: u32 = 3;
 /// Pause between the fallback's rounds.
 const FALLBACK_ROUND_PAUSE_SECS: u64 = 30;
 
-/// System notice after the cloud brain failed and earlier settings (`kind`: previous,
-/// earlier working #n or original (vendored)) took over; `tried` are earlier candidates that failed too.
+/// System notice after the brain failed and another entry of models.json (`kind`: `#n label`)
+/// took over; `tried` are entries before it that failed too.
 fn fallback_notice(
     kind: &str,
     main: &str,
@@ -93,9 +146,9 @@ fn fallback_notice(
         )
     };
     format!(
-        "Brain switched to the {kind} configuration: the main brain {main} stopped working with error: {}.{also} Now answering: {now}. \
+        "Brain switched to {kind}: the brain {main} stopped working with error: {}.{also} Now answering: {now}. \
 Tell root right away on the channel where root last wrote to you (web if unsure), in their language: which brain failed, the error in plain words, and which brain answers now. \
-fmm_back (mcp/system) switches back to {main} once it works again (a new key, credit or plan); fmm_configure sets another one.{} Then carry on with the conversation.",
+model_back (mcp/system) switches back to {main} once it works again (a new key, credit or plan); model_use sets another one.{} Then carry on with the conversation.",
         flat(err),
         stale_offer(stale)
     )
@@ -114,7 +167,7 @@ fn stale_offer(stale: &[(usize, String, u64, String)]) -> String {
         .collect::<Vec<_>>()
         .join("; ");
     format!(
-        " Saved brains that keep failing: {list}. In the same message, ask root whether to delete them; on a yes call fmm_brain_delete (mcp/system) with their numbers. \
+        " Brains that keep failing: {list}. In the same message, ask root whether to delete them; on a yes call model_delete (mcp/system) with their numbers. \
 You may delete one without asking when its error shows it can never work again (a revoked or deleted key, a model that no longer exists)."
     )
 }
@@ -133,7 +186,7 @@ fn no_brain_message(main: &str, err: &str, tried: &[String]) -> String {
     };
     format!(
         "bia: no brain answers, so I cannot reply to anyone. My brain {main} fails: {}.{also} \
-I keep trying at every new message. To fix it, top up or renew that brain's key, or set a working one with /fmm on the console.",
+I keep trying at every new message. To fix it, top up or renew that brain's key, or pick a working one with /model on the console.",
         flat(err)
     )
 }
@@ -449,8 +502,6 @@ pub struct Repl {
     pub local_spec: Option<LocalSpec>,
     pub tools: Tools,
     pub format: ToolFormat,
-    /// Chat template opens the assistant turn with `<think>`.
-    pub think: bool,
     pub system: String,
     /// The system prompt without its first line (who this bia is, crate::me), so self_set
     /// can put a new one in front.
@@ -488,25 +539,25 @@ pub struct Repl {
     /// chat messages handed to the model since the last read receipts: (channel, id, sender)
     pub to_read: Vec<(String, String, String)>,
     pub show_thinking: bool,
-    /// Frontier Model Mode: the remote brain, when configured and enabled
+    /// The brain: the first entry of models.json that loaded (bia's own local model too)
     pub remote: Option<Remote>,
-    pub fmm_path: PathBuf,
+    pub models_path: PathBuf,
     pub memory: crate::memory::Store,
-    /// last known FMM prompt+completion tokens (header ctx meter; 0 until the first remote reply)
-    pub fmm_ctx_used: usize,
+    /// last known prompt+completion tokens (header ctx meter; 0 until the first remote reply)
+    pub api_ctx_used: usize,
     /// tokens the provider counted beyond the history at the last reply (system prompt, tools)
-    pub fmm_overhead: usize,
-    pub fmm_backups: std::collections::HashMap<String, Vec<u8>>,
+    pub api_overhead: usize,
+    pub models_backups: std::collections::HashMap<String, Vec<u8>>,
     /// Who the work of this turn is for, when a call leaves out for_ids: the person who
     /// wrote last, or the messages of the job whose result came in.
     pub turn_for: Option<TurnFor>,
-    /// FMM settings from before the last switch, kept until the new provider's first real
+    /// models.json from before the last switch, kept until the new brain's first real
     /// reply succeeds; if that reply fails they are restored and the turn runs again.
-    pub fmm_probation: Option<Vec<u8>>,
+    pub probation: Option<Vec<u8>>,
     /// Root was told that no brain answers (once per outage; cleared when one answers).
     pub told_root_no_brain: bool,
     /// Why the last load check of the cloud brain failed (cleared when one loads).
-    pub fmm_load_error: Option<String>,
+    pub load_error: Option<String>,
 }
 
 pub enum Exit {
@@ -653,11 +704,11 @@ impl Repl {
         let msgs = self.history.len();
         let total = self.ctx_budget();
         let used = if self.remote.is_some() {
-            self.fmm_ctx_used
+            self.api_ctx_used
                 .max(self.history_token_estimate())
                 .min(total)
         } else {
-            self.llm.as_ref().map(|l| l.cached_tokens()).unwrap_or(0)
+            0
         };
         self.con.update_status(|s| {
             s.state = st.to_string();
@@ -674,97 +725,69 @@ impl Repl {
             .sum()
     }
 
-    /// Where the settings from before the last FMM switch are kept (`/fmm back`).
-    fn fmm_prev_path(&self) -> PathBuf {
-        self.fmm_path.with_file_name("fmm.prev.json")
+    /// models.json as it is now (empty when missing or unreadable).
+    fn models(&self) -> Models {
+        Models::load(&self.models_path).unwrap_or_default()
     }
 
-    fn save_prev_fmm(&self, backup: &[u8]) {
-        let p = self.fmm_prev_path();
-        if std::fs::write(&p, backup).is_ok() {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
-            if let Some(files) = p.parent().and_then(std::path::Path::parent) {
-                own_like_files(&p, files);
-            }
-            unsafe { libc::sync() };
-        }
-    }
-
-    /// Put back FMM settings saved before a switch and reload them (tested). A ChatGPT
-    /// sign-in renewed since the backup is taken from the current file: its tokens rotate,
-    /// so the one in the backup may no longer work.
-    fn restore_fmm(&mut self, backup: &[u8]) -> String {
-        let mut bytes = backup.to_vec();
-        if let (Ok(mut old), Some(cur)) = (
-            serde_json::from_slice::<FmmConfig>(backup),
-            FmmConfig::load(&self.fmm_path),
-        ) {
-            if let (Some(o), Some(c)) = (&old.chatgpt, &cur.chatgpt) {
-                if c.expires_at > o.expires_at {
-                    if old.provider == "chatgpt" {
-                        old.api_key = c.access_token.clone();
-                    }
-                    old.chatgpt = cur.chatgpt.clone();
-                    bytes = serde_json::to_vec_pretty(&old).unwrap_or(bytes);
-                }
+    fn save_models(&self, m: &Models) {
+        if m.save(&self.models_path).is_ok() {
+            if let Some(files) = self.models_path.parent().and_then(std::path::Path::parent) {
+                own_like_files(&self.models_path, files);
             }
         }
-        let _ = std::fs::write(&self.fmm_path, &bytes);
         unsafe { libc::sync() };
-        self.reload_fmm(true)
     }
 
-    /// Where a failed brain falls back to, in order: the settings from before the last switch
-    /// (fmm.prev.json), the last brains that answered (fmm.working.json, newest first), then
-    /// the first settings this machine ever had (fmm.vendored.json, the last resort). Ones
-    /// for the same brain as `cur` or as an earlier candidate are skipped.
-    fn fallback_candidates(&self, cur: Option<&[u8]>) -> Vec<(String, Vec<u8>)> {
-        let cur = cur.and_then(|b| serde_json::from_slice::<FmmConfig>(b).ok());
-        let mut found: Vec<(String, Vec<u8>, FmmConfig)> = vec![];
-        let mut add = |kind: String, b: Vec<u8>| {
-            let Ok(c) = serde_json::from_slice::<FmmConfig>(&b) else {
-                return;
-            };
-            let dup = |o: &FmmConfig| o.enabled == c.enabled && o.same_brain(&c);
-            if cur.as_ref().is_some_and(dup) || found.iter().any(|(_, _, o)| dup(o)) {
-                return;
+    /// Put models.json back as it was before a switch (whole-file bytes) and reload it,
+    /// tested. A ChatGPT sign-in renewed since is kept (see `Models::save`).
+    fn restore_models(&mut self, backup: &[u8]) -> String {
+        match Models::parse(backup) {
+            Ok(p) => self.save_models(&p.models),
+            Err(_) => {
+                let _ = std::fs::write(&self.models_path, backup);
+                unsafe { libc::sync() };
             }
-            found.push((kind, b, c));
-        };
-        if let Ok(b) = std::fs::read(self.fmm_prev_path()) {
-            add("previous".into(), b);
         }
-        for (n, b) in crate::remote::working_brains(&self.fmm_path) {
-            add(format!("earlier working #{n}"), b);
-        }
-        if let Ok(b) = std::fs::read(crate::remote::vendored_path(&self.fmm_path)) {
-            add("original (vendored)".into(), b);
-        }
-        found.into_iter().map(|(k, b, _)| (k, b)).collect()
+        self.reload_models(true)
     }
 
-    /// The brain that answered this step goes to the top of fmm.working.json (the fallback's
-    /// list of brains known to work). Only when fmm.json is what is loaded: a switch not yet
-    /// reloaded is not known to work.
+    /// The brain answered this step: its entry counts no failures and when it last worked
+    /// (written at most hourly while all is well).
     fn note_working_brain(&self) {
         let Some(r) = &self.remote else {
             return;
         };
-        let Ok(b) = std::fs::read(&self.fmm_path) else {
+        let mut m = self.models();
+        let Some(e) = m.first() else {
             return;
         };
-        if FmmConfig::load(&self.fmm_path)
-            .is_some_and(|c| c.enabled && format!("{}/{}", c.provider, c.model) == r.label())
-        {
-            crate::remote::remember_working(&self.fmm_path, &b);
+        let now = crate::clock::unix(crate::clock::now());
+        if e.label() == r.label() && (e.fails > 0 || now.saturating_sub(e.worked_at) > 3600) {
+            m.note_worked(0, now);
+            self.save_models(&m);
         }
+    }
+
+    /// One more failure in a row for each brain in `failed` (settings, error) still listed.
+    fn note_brains_failed(&self, failed: &[(Entry, String)]) {
+        if failed.is_empty() {
+            return;
+        }
+        let mut m = self.models();
+        let now = crate::clock::unix(crate::clock::now());
+        for (e, err) in failed {
+            if let Some(i) = m.find(e) {
+                m.note_failed(i, err, now);
+            }
+        }
+        self.save_models(&m);
     }
 
     /// files/state/root_chat.json: the direct chat root last wrote from, where the agent's own
     /// messages to root go when no brain can (kept across restarts).
     fn root_chat_path(&self) -> PathBuf {
-        self.fmm_path.with_file_name("root_chat.json")
+        self.models_path.with_file_name("root_chat.json")
     }
 
     fn note_root_chat(&self, identity: &str, channel: &str) {
@@ -811,71 +834,66 @@ impl Repl {
         self.log("system", &line);
     }
 
-    /// The cloud brain failed a reply, or none is loaded at all (`err`). In rounds of
-    /// [`FALLBACK_ROUNDS`]: the main brain gets one more try after a pause (a dropped
-    /// connection, a busy server), then each candidate of [`Self::fallback_candidates`] is
-    /// loaded and must answer with this conversation. The first that does stays: the failed
-    /// settings become the previous ones (so fmm_back returns to them), the model gets a
-    /// system notice naming the error and is told to tell root, and the caller runs the turn
-    /// again. When no round finds a brain, the main settings stay as they were.
+    /// The brain failed a reply, or none is loaded at all (`err`). In rounds of
+    /// [`FALLBACK_ROUNDS`]: the brain gets one more try after a pause (a dropped connection,
+    /// a busy server), then each other entry of models.json in order is moved to the top,
+    /// loaded and must answer with this conversation. The first that does stays first (the
+    /// failed one is now second, so model_back returns to it); the model gets a system notice
+    /// naming the error and is told to tell root, and the caller runs the turn again. When no
+    /// round finds a brain, models.json stays as it was.
     fn fall_back(&mut self, err: &str) -> bool {
-        let cur = std::fs::read(&self.fmm_path).ok();
-        let cur_cfg = cur
-            .as_deref()
-            .and_then(|b| serde_json::from_slice::<FmmConfig>(b).ok());
+        let cur = std::fs::read(&self.models_path).ok();
+        let models = self.models();
+        let Some(main_entry) = models.first().cloned() else {
+            return false;
+        };
         let main = self
             .remote
             .as_ref()
             .map(|r| r.label())
-            .or_else(|| cur_cfg.as_ref().map(|c| format!("{}/{}", c.provider, c.model)))
-            .unwrap_or_else(|| "none".into());
-        let candidates = self.fallback_candidates(cur.as_deref());
-        let main_remote = cur_cfg.as_ref().is_some_and(|c| c.enabled);
-        if candidates.is_empty() && !main_remote {
-            return false;
-        }
+            .unwrap_or_else(|| main_entry.label());
         let mut tried = vec![];
         // every brain that failed in this fallback, once: (settings, last error)
-        let mut failed: Vec<(Vec<u8>, String)> = vec![];
-        fn fail(failed: &mut Vec<(Vec<u8>, String)>, b: &[u8], e: String) {
-            match failed.iter_mut().find(|(x, _)| x == b) {
-                Some(f) => f.1 = e,
-                None => failed.push((b.to_vec(), e)),
+        let mut failed: Vec<(Entry, String)> = vec![];
+        fn fail(failed: &mut Vec<(Entry, String)>, e: &Entry, err: String) {
+            match failed.iter_mut().find(|(x, _)| x.same(e)) {
+                Some(f) => f.1 = err,
+                None => failed.push((e.settings(), err)),
             }
         }
-        if let Some(b) = &cur {
-            fail(&mut failed, b, err.to_string());
-        }
+        fail(&mut failed, &main_entry, err.to_string());
         for round in 1..=FALLBACK_ROUNDS {
             let pause = if round == 1 {
-                self.con.writeln(&self.con.c(GRAY, &format!("  FMM: {main} failed; one more try in {FALLBACK_PAUSE_SECS}s before switching brains")));
+                self.con.writeln(&self.con.c(GRAY, &format!("  brain: {main} failed; one more try in {FALLBACK_PAUSE_SECS}s before switching brains")));
                 FALLBACK_PAUSE_SECS
             } else {
-                self.con.writeln(&self.con.c(GRAY, &format!("  FMM: no brain answered; round {round}/{FALLBACK_ROUNDS} in {FALLBACK_ROUND_PAUSE_SECS}s")));
+                self.con.writeln(&self.con.c(GRAY, &format!("  brain: none answered; round {round}/{FALLBACK_ROUNDS} in {FALLBACK_ROUND_PAUSE_SECS}s")));
                 FALLBACK_ROUND_PAUSE_SECS
             };
             std::thread::sleep(std::time::Duration::from_secs(pause));
-            // the main brain first: loaded as it is (a failed load test is tried again)
-            if main_remote {
+            // the brain first, loaded as it is (a failed load test is tried again)
+            if round > 1 || self.remote.is_none() {
                 if let Some(b) = &cur {
-                    if round > 1 || self.remote.is_none() {
-                        let _ = std::fs::write(&self.fmm_path, b);
-                        unsafe { libc::sync() };
-                        self.reload_fmm(false);
-                    }
+                    let _ = std::fs::write(&self.models_path, b);
+                    unsafe { libc::sync() };
                 }
-                if self.remote.is_some() && self.probe_remote().is_ok() {
-                    self.con
-                        .writeln(&self.con.c(GRAY, &format!("  FMM: {main} answers again")));
-                    failed.retain(|(b, _)| Some(b) != cur.as_ref());
-                    crate::remote::note_brains_failed(&self.fmm_path, &failed);
-                    return true;
-                }
+                self.reload_models(false);
+            }
+            if self.remote.is_some() && self.probe_remote().is_ok() {
+                self.con
+                    .writeln(&self.con.c(GRAY, &format!("  brain: {main} answers again")));
+                failed.retain(|(e, _)| !e.same(&main_entry));
+                self.note_brains_failed(&failed);
+                return true;
             }
             tried.clear();
-            for (kind, b) in &candidates {
-                let restored = self.restore_fmm(b);
-                let local_intended = !matches!(FmmConfig::load(&self.fmm_path), Some(c) if c.enabled);
+            for i in 1..models.models.len() {
+                let cand = models.models[i].clone();
+                let kind = format!("#{} {}", i + 1, cand.label());
+                let mut m = models.clone();
+                m.promote(i);
+                self.save_models(&m);
+                let loaded = self.reload_models(true);
                 let works = match &self.remote {
                     Some(_) => match self.probe_remote() {
                         Ok(()) => true,
@@ -884,59 +902,46 @@ impl Repl {
                             false
                         }
                     },
-                    None if local_intended && self.llm.is_some() => true,
                     None => {
-                        tried.push(format!("{kind}: {restored}"));
+                        tried.push(format!("{kind}: {loaded}"));
                         false
                     }
                 };
                 if !works {
                     self.con.writeln(&self.con.c(
                         GRAY,
-                        &format!("  FMM: {}", tried.last().map(String::as_str).unwrap_or(kind)),
+                        &format!("  brain: {}", tried.last().map(String::as_str).unwrap_or(&kind)),
                     ));
-                    fail(&mut failed, b, tried.last().cloned().unwrap_or_default());
+                    fail(&mut failed, &cand, tried.last().cloned().unwrap_or_default());
                     continue;
                 }
-                if let Some(b) = &cur {
-                    self.save_prev_fmm(b);
-                }
-                crate::remote::note_brains_failed(&self.fmm_path, &failed);
-                let stale = crate::remote::failing_brains(&self.fmm_path, crate::remote::FAILS_TO_OFFER);
-                self.fmm_probation = None;
-                let now = match &self.remote {
-                    Some(r) => format!("cloud brain {}", r.label()),
-                    None => format!(
-                        "local model {}",
-                        self.llm
-                            .as_ref()
-                            .map(|l| l.info.name.clone())
-                            .unwrap_or_default()
-                    ),
-                };
+                self.note_brains_failed(&failed);
+                let stale = crate::remote::failing_brains(&self.models(), crate::remote::FAILS_TO_OFFER);
+                self.probation = None;
+                let now = self.remote.as_ref().map(|r| r.label()).unwrap_or_default();
                 self.con.writeln(&self.con.c(
                     GRAY,
-                    &format!("  FMM: {main} failed ({err}); switched to the {kind} brain: {now}"),
+                    &format!("  brain: {main} failed ({err}); switched to {kind}"),
                 ));
-                self.system_message(&fallback_notice(kind, &main, err, &tried, &now, &stale));
+                self.system_message(&fallback_notice(&kind, &main, err, &tried, &now, &stale));
                 return true;
             }
         }
         match &cur {
             Some(b) => {
-                let _ = std::fs::write(&self.fmm_path, b);
+                let _ = std::fs::write(&self.models_path, b);
             }
             None => {
-                let _ = std::fs::remove_file(&self.fmm_path);
+                let _ = std::fs::remove_file(&self.models_path);
             }
         }
         unsafe { libc::sync() };
-        let back = self.reload_fmm(false);
+        let back = self.reload_models(false);
         self.con.writeln(&self.con.c(
             GRAY,
-            &format!("  FMM: no brain answered in {FALLBACK_ROUNDS} rounds; kept {main} ({back})"),
+            &format!("  brain: none answered in {FALLBACK_ROUNDS} rounds; kept {main} ({back})"),
         ));
-        crate::remote::note_brains_failed(&self.fmm_path, &failed);
+        self.note_brains_failed(&failed);
         self.tell_root_no_brain(&main, err, &tried);
         false
     }
@@ -967,78 +972,125 @@ impl Repl {
         r.probe(&self.system, &self.tools.prompt_specs(), &history[start..])
     }
 
-    /// Read files/state/fmm.json and switch brains accordingly. Returns a status line.
-    pub fn reload_fmm(&mut self, test: bool) -> String {
-        let was_remote = self.remote.is_some();
-        FmmConfig::keep_vendored(&self.fmm_path);
-        let cfg = FmmConfig::load(&self.fmm_path);
-        let line = match cfg {
-            None => {
-                self.remote = None;
-                "FMM: not configured, local model".to_string()
-            }
-            Some(c) if !c.enabled => {
-                self.remote = None;
-                "FMM: disabled, local model".to_string()
-            }
-            Some(c) => match Remote::from_config(&c).map(|r| r.with_store(&self.fmm_path)) {
-                Err(e) => {
-                    self.remote = None;
-                    format!("FMM: invalid configuration ({e}); local model")
-                }
-                Ok(r) => {
-                    if test {
-                        match r.test() {
-                            Ok(msg) => {
-                                let l = format!("FMM: on, {} ctx {} ({msg})", r.label(), r.ctx);
-                                self.fmm_load_error = None;
-                                // it answered the test: a brain the fallback can come back to
-                                if let Ok(b) = std::fs::read(&self.fmm_path) {
-                                    crate::remote::remember_working(&self.fmm_path, &b);
-                                }
-                                self.remote = Some(r);
-                                l
-                            }
-                            Err(e) => {
-                                self.remote = None;
-                                self.fmm_load_error = Some(format!("{e:#}"));
-                                format!("FMM: {} unreachable ({e:#}); local model not loaded. /fmm on to retry or /fmm off to load the GGUF", r.label())
-                            }
-                        }
-                    } else {
-                        let l = format!("FMM: on, {} ctx {}", r.label(), r.ctx);
-                        self.remote = Some(r);
-                        l
-                    }
-                }
-            },
-        };
-        let want_local = self.remote.is_none()
-            && !matches!(FmmConfig::load(&self.fmm_path), Some(c) if c.enabled);
-        if want_local {
-            if let Err(e) = self.ensure_local() {
-                return format!("{line} ({e})");
+    /// Start bia's own llama-server for the GGUF of entry `e` (or keep the one running for
+    /// it). Returns its address and context window.
+    fn ensure_engine(&mut self, e: &Entry) -> Result<(String, u32), String> {
+        let path = PathBuf::from(&e.gguf);
+        if let Some(l) = &self.llm {
+            if l.path == path {
+                return Ok((l.url(), l.n_ctx as u32));
             }
         }
-        if was_remote && self.remote.is_none() {
-            if let Some(l) = self.llm.as_mut() {
-                l.reset();
-            }
+        // one local model at a time: its RAM goes first
+        self.llm = None;
+        if !path.is_file() {
+            return Err(format!("{} is missing", path.display()));
         }
-        let model = match &self.remote {
-            Some(r) => format!("FMM {}", r.label()),
-            None => self
-                .llm
-                .as_ref()
-                .map(|l| l.info.name.clone())
-                .unwrap_or_else(|| "none".into()),
+        let mut spec = match self.local_spec.clone() {
+            Some(s) if s.path == path => s,
+            Some(s) => {
+                let plan = crate::tune::plan(&s.cfg, &path);
+                crate::llm::LocalSpec { path: path.clone(), plan, ..s }
+            }
+            None => return Err("no local model settings".into()),
         };
-        let detail = if self.remote.is_some() {
-            String::new()
-        } else if let Some(l) = &self.llm {
-            format!("{} {}", human_count(l.info.n_params), l.info.arch)
+        if e.ctx > 0 {
+            spec.cfg.ctx = e.ctx;
+        }
+        self.con.writeln(&self.con.c(
+            GRAY,
+            &format!("  starting local model {}…", path.file_name().unwrap_or_default().to_string_lossy()),
+        ));
+        let llm = Llm::load(&spec.path, &spec.cfg, &spec.sampling, &spec.plan, |_| true)
+            .map_err(|e| format!("{e:#}"))?;
+        for n in &llm.notes {
+            self.con.writeln(&self.con.c(GRAY, &format!("  {n}")));
+        }
+        self.con.writeln(&self.con.c(
+            GRAY,
+            &format!(
+                "  local model {} on {} ({} gen / {} prefill threads{}), context {}, at {}",
+                llm.info.name,
+                llm.device,
+                llm.threads,
+                llm.threads_batch,
+                if llm.mlock { ", weights locked in RAM" } else { "" },
+                llm.n_ctx,
+                llm.url()
+            ),
+        ));
+        let out = (llm.url(), llm.n_ctx as u32);
+        self.llm = Some(llm);
+        Ok(out)
+    }
+
+    /// Read files/state/models.json and think with its first entry. Returns a status line.
+    pub fn reload_models(&mut self, test: bool) -> String {
+        let m = self.models();
+        let Some(e) = m.first().cloned() else {
+            self.remote = None;
+            self.llm = None;
+            self.con.update_status(|st| {
+                st.model = "none".into();
+                st.model_detail = String::new();
+                st.ctx_total = 0;
+            });
+            return "brain: none (models.json lists no model). Give bia an API key, or set one with /call system_model_use".into();
+        };
+        let mut live = e.clone();
+        if e.gguf.is_empty() {
+            self.llm = None;
         } else {
-            String::new()
+            match self.ensure_engine(&e) {
+                Ok((url, n_ctx)) => {
+                    live.base_url = url;
+                    live.ctx = n_ctx;
+                }
+                Err(err) => {
+                    self.remote = None;
+                    self.load_error = Some(err.clone());
+                    return format!("brain: {} did not start ({err})", e.label());
+                }
+            }
+        }
+        let line = match Remote::from_entry(&live, &m).map(|r| r.with_store(&self.models_path)) {
+            Err(err) => {
+                self.remote = None;
+                self.load_error = Some(format!("{err:#}"));
+                format!("brain: {} is invalid ({err:#})", e.label())
+            }
+            Ok(mut r) => {
+                if !e.gguf.is_empty() {
+                    r.extra = self.local_spec.as_ref().map(|s| sampling_json(&s.sampling));
+                }
+                if test {
+                    match r.test() {
+                        Ok(msg) => {
+                            let l = format!("brain: {} ctx {} ({msg})", r.label(), r.ctx);
+                            self.load_error = None;
+                            let mut m = m.clone();
+                            m.note_worked(0, crate::clock::unix(crate::clock::now()));
+                            self.save_models(&m);
+                            self.remote = Some(r);
+                            l
+                        }
+                        Err(err) => {
+                            self.remote = None;
+                            self.load_error = Some(format!("{err:#}"));
+                            format!("brain: {} unreachable ({err:#})", r.label())
+                        }
+                    }
+                } else {
+                    let l = format!("brain: {} ctx {}", r.label(), r.ctx);
+                    self.remote = Some(r);
+                    l
+                }
+            }
+        };
+        let model = self.remote.as_ref().map(|r| r.label()).unwrap_or_else(|| "none".into());
+        let detail = match &self.llm {
+            Some(l) if self.remote.is_some() => format!("{} {}", human_count(l.info.n_params), l.info.arch),
+            _ => String::new(),
         };
         let ctx_total = self.ctx_budget();
         self.con.update_status(|st| {
@@ -1050,19 +1102,7 @@ impl Repl {
     }
 
     fn ctx_budget(&self) -> usize {
-        if let Some(r) = &self.remote {
-            r.ctx as usize
-        } else {
-            self.llm.as_ref().map(|l| l.n_ctx).unwrap_or(0)
-        }
-    }
-
-    fn persist_local_ctx(&self, n: u32) {
-        let p = self.state_path.with_file_name("local.json");
-        let mut rt = crate::config::LocalRuntime::load(&p);
-        rt.ctx = Some(n);
-        let _ = rt.save(&p);
-        unsafe { libc::sync() };
+        self.remote.as_ref().map(|r| r.ctx as usize).unwrap_or(0)
     }
 
     fn push_history(&mut self, mut m: crate::tools::Msg) {
@@ -1081,19 +1121,8 @@ impl Repl {
     }
 
     fn live_tokens(&self) -> usize {
-        if self.remote.is_some() {
-            // FMM: prefer last API-reported usage. Local ChatML char/4 is not the
-            // OpenAI/Anthropic token count and was missing the watermark entirely.
-            return self.fmm_ctx_used.max(self.history_token_estimate());
-        }
-        let prompt = self.render_prompt(true);
-        if let Some(l) = &self.llm {
-            l.tokenize(&prompt, l.info.has_bos)
-                .map(|t| t.len())
-                .unwrap_or(prompt.len() / 4)
-        } else {
-            prompt.len() / 4
-        }
+        // the last API-reported usage, else an estimate (char/4)
+        self.api_ctx_used.max(self.history_token_estimate())
     }
 
     fn spine_len(&self) -> usize {
@@ -1321,11 +1350,8 @@ impl Repl {
         self.history.extend(tail);
         // function schemas sent in the compacted span are gone from the model's view
         self.tools.forget_schemas();
-        if let Some(l) = self.llm.as_mut() {
-            l.reset();
-        }
         // Drop stale API usage so the next watermark check sees the compacted window.
-        self.fmm_ctx_used = self.history_token_estimate();
+        self.api_ctx_used = self.history_token_estimate();
         self.tools.pending_reflect.set(false);
         self.note_reflection();
         self.save_state(false);
@@ -1366,8 +1392,8 @@ impl Repl {
     fn used_tokens(&self) -> usize {
         if self.remote.is_some() {
             // measured at the last reply; before any, estimated from the prompt and tools
-            let overhead = if self.fmm_overhead > 0 {
-                self.fmm_overhead
+            let overhead = if self.api_overhead > 0 {
+                self.api_overhead
             } else {
                 (self.system.chars().count()
                     + self
@@ -1381,7 +1407,7 @@ impl Repl {
                 .div_ceil(4)
             };
             return self
-                .fmm_ctx_used
+                .api_ctx_used
                 .max(self.history_token_estimate() + overhead);
         }
         self.live_tokens()
@@ -1724,44 +1750,6 @@ impl Repl {
                     Some(String::new())
                 }
             }
-        } else if self.llm.is_some() {
-            let prompt = self.fit_history();
-            let con = self.con.clone();
-            let mut shown = Printer::new(con.clone(), "\u{0}never", self.show_thinking, false);
-            let con2 = self.con.clone();
-            match self.llm.as_mut().unwrap().generate(
-                &prompt,
-                1536,
-                |done, total| {
-                    if total > 256 {
-                        con2.write(&format!(
-                            "\r{}",
-                            con2.c(GRAY, &format!("[reading {done}/{total} tokens]"))
-                        ));
-                    }
-                    keep_generating(&con, &queued, false)
-                },
-                |piece| {
-                    shown.push(piece);
-                    keep_generating(&con, &queued, false)
-                },
-            ) {
-                Ok((text, stats)) => {
-                    shown.flush();
-                    con.write("\r                                        \r");
-                    if stats.stop == Stop::Interrupted {
-                        None
-                    } else {
-                        Some(text)
-                    }
-                }
-                Err(e) => {
-                    shown.flush();
-                    self.con
-                        .writeln(&self.con.c(RED, &format!("  [reflect: {e}]")));
-                    Some(String::new())
-                }
-            }
         } else {
             Some(String::new())
         };
@@ -1769,130 +1757,48 @@ impl Repl {
         out
     }
 
-    /// Apply a context-window change to the active brain. Unloads then reloads; restores the previous settings on failure.
+    /// Apply a context-window change to the brain (its models.json entry). bia's own local
+    /// model restarts with the new window; the previous one comes back on failure.
     fn apply_context(&mut self, tokens: u32) -> String {
-        if self.remote.is_some() {
-            let prev = FmmConfig::load(&self.fmm_path);
-            let Some(mut c) = prev.clone() else {
-                return "FMM is on but fmm.json is missing; context not changed".into();
+        let mut m = self.models();
+        let Some(e) = m.models.first().cloned() else {
+            return "no brain in models.json; context not changed".into();
+        };
+        let old = self.ctx_budget() as u32;
+        if !e.gguf.is_empty() {
+            let Some(l) = self.llm.as_mut() else {
+                return "the local model is not running; context not changed".into();
             };
-            let old = fmm_ctx(c.ctx);
-            let want = fmm_ctx(tokens);
-            c.ctx = want;
-            if let Err(e) = c.save(&self.fmm_path) {
-                return format!("could not save FMM context {want}: {e:#}; kept {old}");
-            }
-            match Remote::from_config(&c).map(|r| r.with_store(&self.fmm_path)) {
-                Ok(r) => {
-                    self.remote = Some(r);
-                    self.con.update_status(|s| s.ctx_total = want as usize);
-                    format!("FMM context {want} tokens (was {old})")
+            self.con.writeln(&self.con.c(GRAY, &format!("  restarting the local model with context {tokens} (was {old})…")));
+            match l.reload_ctx(tokens) {
+                Ok(live) => {
+                    m.models[0].ctx = live;
+                    self.save_models(&m);
+                    let line = self.reload_models(false);
+                    if live != tokens {
+                        format!("local context {live} tokens (asked {tokens}, clamped to the trained window; was {old}); {line}")
+                    } else {
+                        format!("local context {live} tokens (was {old}); {line}")
+                    }
                 }
                 Err(e) => {
-                    if let Some(old_c) = prev {
-                        let _ = old_c.save(&self.fmm_path);
-                        if let Ok(r) =
-                            Remote::from_config(&old_c).map(|r| r.with_store(&self.fmm_path))
-                        {
-                            self.remote = Some(r);
-                        }
-                    }
-                    format!("FMM context {want} failed ({e:#}); restored {old}")
+                    let _ = self.reload_models(false);
+                    format!("local context {tokens} failed ({e:#}); kept {old}")
                 }
             }
         } else {
-            let old = {
-                let Some(spec) = self.local_spec.as_mut() else {
-                    return "no local model path".into();
-                };
-                let old = spec.cfg.ctx;
-                spec.cfg.ctx = tokens;
-                old
-            };
-            self.con.writeln(&self.con.c(
-                GRAY,
-                &format!("  unloading context {old}, loading {tokens}…"),
-            ));
-            if self.llm.is_none() {
-                match self.ensure_local() {
-                    Ok(()) => {
-                        let live = self.llm.as_ref().map(|l| l.n_ctx as u32).unwrap_or(tokens);
-                        self.persist_local_ctx(live);
-                        if let Some(s) = self.local_spec.as_mut() {
-                            s.cfg.ctx = live;
-                        }
-                        self.con.update_status(|s| s.ctx_total = live as usize);
-                        format!("local context {live} tokens (was {old})")
-                    }
-                    Err(e) => {
-                        if let Some(s) = self.local_spec.as_mut() {
-                            s.cfg.ctx = old;
-                        }
-                        format!("local context {tokens} failed ({e}); restored {old}")
-                    }
-                }
+            let want = bia_models::ctx_or_default(tokens);
+            m.models[0].ctx = want;
+            self.save_models(&m);
+            let line = self.reload_models(false);
+            if self.remote.is_some() {
+                format!("context {want} tokens (was {old})")
             } else {
-                match self.llm.as_mut().unwrap().reload_ctx(tokens) {
-                    Ok(live) => {
-                        if let Some(s) = self.local_spec.as_mut() {
-                            s.cfg.ctx = live;
-                        }
-                        self.persist_local_ctx(live);
-                        self.con.update_status(|s| s.ctx_total = live as usize);
-                        let fit = {
-                            let prompt = self.render_prompt(true);
-                            match self
-                                .llm
-                                .as_ref()
-                                .and_then(|l| l.tokenize(&prompt, l.info.has_bos).ok())
-                            {
-                                Some(t) if t.len() + 16 > live as usize => {
-                                    format!("; live prompt is {} tokens and will not fit until it is compacted", t.len())
-                                }
-                                _ => String::new(),
-                            }
-                        };
-                        if live != tokens {
-                            format!("local context {live} tokens (asked {tokens}, clamped to trained window; was {old}){fit}")
-                        } else {
-                            format!("local context {live} tokens (was {old}){fit}")
-                        }
-                    }
-                    Err(e) => {
-                        if let Some(s) = self.local_spec.as_mut() {
-                            s.cfg.ctx = old;
-                        }
-                        self.persist_local_ctx(old);
-                        self.con.update_status(|s| {
-                            s.ctx_total = self.llm.as_ref().map(|l| l.n_ctx).unwrap_or(old as usize)
-                        });
-                        format!("{e}")
-                    }
-                }
+                m.models[0].ctx = old;
+                self.save_models(&m);
+                format!("context {want} failed ({line}); restored {old}: {}", self.reload_models(false))
             }
         }
-    }
-
-    fn ensure_local(&mut self) -> Result<(), String> {
-        if self.llm.is_some() {
-            return Ok(());
-        }
-        let Some(spec) = self.local_spec.clone() else {
-            return Err("no local model path".into());
-        };
-        self.con.writeln(&self.con.c(
-            GRAY,
-            &format!(
-                "  loading local model {}…",
-                spec.path.file_name().unwrap_or_default().to_string_lossy()
-            ),
-        ));
-        let llm = Llm::load(&spec.path, &spec.cfg, &spec.sampling, &spec.plan, |_| true)
-            .map_err(|e| format!("{e:#}"))?;
-        self.format = ToolFormat::detect(&llm.info.chat_template);
-        self.think = ToolFormat::opens_think(&llm.info.chat_template);
-        self.llm = Some(llm);
-        Ok(())
     }
 
     /// This machine's CA (files/state/pki): client certificates for the web MCP.
@@ -1973,10 +1879,7 @@ impl Repl {
         ));
         self.push_history(m);
         self.tools.forget_schemas();
-        if let Some(l) = self.llm.as_mut() {
-            l.reset();
-        }
-        self.fmm_ctx_used = self.history_token_estimate();
+        self.api_ctx_used = self.history_token_estimate();
         self.save_state(false);
     }
 
@@ -2016,10 +1919,7 @@ impl Repl {
         self.history = fresh;
         self.history.extend(tail);
         self.tools.forget_schemas();
-        if let Some(l) = self.llm.as_mut() {
-            l.reset();
-        }
-        self.fmm_ctx_used = self.history_token_estimate();
+        self.api_ctx_used = self.history_token_estimate();
         self.save_state(false);
         self.con.writeln(&self.con.c(
             GRAY,
@@ -2063,9 +1963,6 @@ impl Repl {
         self.job_ready.clear();
         self.tools.unanswered.clear();
         self.tools.loaded.clear();
-        if let Some(l) = self.llm.as_mut() {
-            l.reset();
-        }
         state::forget(&self.state_path);
         let _ = std::fs::remove_file(self.state_path.with_extension("json.bak"));
         self.memory.forget();
@@ -2082,8 +1979,7 @@ impl Repl {
         let name = self
             .remote
             .as_ref()
-            .map(|r| format!("FMM {}", r.label()))
-            .or_else(|| self.llm.as_ref().map(|l| l.info.name.clone()))
+            .map(|r| r.label())
             .unwrap_or_else(|| "none".into());
         match state::save(
             &self.state_path,
@@ -2116,7 +2012,7 @@ impl Repl {
         let mut it = cmd.split_whitespace();
         match it.next().unwrap_or("") {
             "help" | "?" => self.con.writeln(&self.con.c(GRAY,
-                "/tools     list tools (built-in and from MCPs)\n/status    memory, context usage, model\n/ctx [n]   show or set the active brain's context window (unload/reload; previous restored on failure)\n/reflect   compact the live window into dated categorized memories now\n/dream [now|on|off|time HH:MM|time auto]  when bia dreams (works on long-term memory at night); now starts it at once\n/memory [status|rebuild|rebuild yes|pause|resume|rollback]  long-term memory: re-reflect the whole journal (rebuild shows the estimate, rebuild yes starts it)\n/save      save the conversation now (it is also autosaved after every turn)\n/call <function>  run any tool yourself: asks for each argument, then runs it (e.g. /call system_fmm_configure to fix the cloud model)\n/fmm [on|off|back]  Frontier Model Mode status / switch (configured via the system MCP); back restores the settings from before the last switch\n/update [force] [backups] [/dev/…|internet]  update this OS via the rescue image: from the attached bia system (flash or disk), else the newest GitHub release over the internet; backups carries earlier backups in files/ along\n/rescue [/dev/…]  from the flash: rewrite the internal disk with this system (keeps the disk's agent)\n/fsck      check and repair this disk offline: reboots into the rescue image (e2fsck -f -y), then back here\n/web       show the web app's HTTPS address and CA path (the web MCP)\n/pki issue <id> [user|agent] [root|normal]  issue client cert + one-time pickup URL\n/pki requests [on|off] | approve <id> | deny <id>  certificate requests from other agents (off: refuse new ones)\n/pki peers | connect https://<address> [ca-sha256]  mutual trust with other bias\n/peer [list] | connect|disconnect|ban|unban <name>  live links with other bias (root's ban outranks the agent's)\n/channels  buses and channels\n/contacts  addressbook\n/schedules calendar (tasks and reminders)\n/jobs      in-flight MCP jobs (not calendar)\n/unanswered  human messages the agent has not closed yet\n/prompt    show the frozen system prompt and builtin tool list\n/history [n]  show the last n raw messages (envelopes with timestamps)\n/forget    start from scratch: forget the conversation, context, queue and saved state\n/reboot    reboot the machine (conversation and queue are saved and resumed)\n/poweroff  power off (same)\n/exit      quit (systemd restarts the agent; use /reboot to reboot the machine)",
+                "/tools     list tools (built-in and from MCPs)\n/status    memory, context usage, model\n/ctx [n]   show or set the active brain's context window (unload/reload; previous restored on failure)\n/reflect   compact the live window into dated categorized memories now\n/dream [now|on|off|time HH:MM|time auto]  when bia dreams (works on long-term memory at night); now starts it at once\n/memory [status|rebuild|rebuild yes|pause|resume|rollback]  long-term memory: re-reflect the whole journal (rebuild shows the estimate, rebuild yes starts it)\n/save      save the conversation now (it is also autosaved after every turn)\n/call <function>  run any tool yourself: asks for each argument, then runs it (e.g. /call system_model_use to set a brain)\n/model [n|back]  the brains in models.json; n thinks with #n, back swaps the first two\n/update [force] [backups] [/dev/…|internet]  update this OS via the rescue image: from the attached bia system (flash or disk), else the newest GitHub release over the internet; backups carries earlier backups in files/ along\n/rescue [/dev/…]  from the flash: rewrite the internal disk with this system (keeps the disk's agent)\n/fsck      check and repair this disk offline: reboots into the rescue image (e2fsck -f -y), then back here\n/web       show the web app's HTTPS address and CA path (the web MCP)\n/pki issue <id> [user|agent] [root|normal]  issue client cert + one-time pickup URL\n/pki requests [on|off] | approve <id> | deny <id>  certificate requests from other agents (off: refuse new ones)\n/pki peers | connect https://<address> [ca-sha256]  mutual trust with other bias\n/peer [list] | connect|disconnect|ban|unban <name>  live links with other bias (root's ban outranks the agent's)\n/channels  buses and channels\n/contacts  addressbook\n/schedules calendar (tasks and reminders)\n/jobs      in-flight MCP jobs (not calendar)\n/unanswered  human messages the agent has not closed yet\n/prompt    show the frozen system prompt and builtin tool list\n/history [n]  show the last n raw messages (envelopes with timestamps)\n/forget    start from scratch: forget the conversation, context, queue and saved state\n/reboot    reboot the machine (conversation and queue are saved and resumed)\n/poweroff  power off (same)\n/exit      quit (systemd restarts the agent; use /reboot to reboot the machine)",
             )),
             "dream" => {
                 let action = it.next().unwrap_or("status");
@@ -2167,36 +2063,31 @@ impl Repl {
             }
             "status" => {
                 let m = crate::sys::meminfo();
-                if let Some(i) = self.llm.as_ref().map(|l| &l.info) {
-                    self.con.writeln(&format!(
-                        "machine   {}\ntime      {}  tz {}  ntp {}\nmodel     {} ({}, {} params, {}){}\ncontext   {} / {} tokens in KV cache (trained max {})\nRAM       {} total, {} used (anonymous), {} page cache (mmap'd weights and files; reclaimable), {} available\nswap      {} total, {} free\nhistory   {} messages{}\nmemory    {} reflections, {} journal\nunanswered {} open ({} muted)\nconsoles  {}",
-                        crate::hw::summary(),
-                        crate::clock::rfc3339_now(),
-                        crate::clock::timezone_name(),
-                        if crate::clock::snapshot().ntp { "on" } else { "off" },
-                        i.name, i.arch, human_count(i.n_params), human(i.size_bytes),
-                        i.experts.as_ref().map(|e| format!(", {e}")).unwrap_or_default(),
-                        self.llm.as_ref().map(|l| l.cached_tokens()).unwrap_or(0), self.llm.as_ref().map(|l| l.n_ctx).unwrap_or(0), i.n_ctx_train,
-                        human(m.total), human(m.total.saturating_sub(m.available)), human(m.cached), human(m.available), human(m.swap_total), human(m.swap_free),
-                        self.history.len(), if self.state_path.exists() { " (saved)" } else { "" },
-                        self.memory.stats().1, self.memory.stats().0,
-                        self.tools.unanswered.len(), self.tools.unanswered.muted_len(),
-                        self.con.devices.join(", ")
-                    ));
-                } else {
-                    let brain = self.remote.as_ref().map(|r| format!("FMM {}", r.label())).unwrap_or_else(|| "none (FMM configured, local GGUF not loaded)".into());
-                    self.con.writeln(&format!(
-                        "machine   {}\ntime      {}  tz {}  ntp {}\nmodel     {}\ncontext   {} tokens (FMM budget)\nRAM       {} total, {} available\nhistory   {} messages{}\nmemory    {} reflections, {} journal\nunanswered {} open ({} muted)\nconsoles  {}",
-                        crate::hw::summary(),
-                        crate::clock::rfc3339_now(),
-                        crate::clock::timezone_name(),
-                        if crate::clock::snapshot().ntp { "on" } else { "off" }, brain, self.ctx_budget(), human(m.total), human(m.available),
-                        self.history.len(), if self.state_path.exists() { " (saved)" } else { "" },
-                        self.memory.stats().1, self.memory.stats().0,
-                        self.tools.unanswered.len(), self.tools.unanswered.muted_len(),
-                        self.con.devices.join(", ")
-                    ));
-                }
+                let brain = match (&self.remote, self.llm.as_ref().map(|l| &l.info)) {
+                    (Some(r), Some(i)) => format!(
+                        "{} (local: {}, {}, {} params, {}{})",
+                        r.label(), i.name, i.arch, human_count(i.n_params), human(i.size_bytes),
+                        i.experts.as_ref().map(|e| format!(", {e}")).unwrap_or_default()
+                    ),
+                    (Some(r), None) => r.label(),
+                    (None, _) => format!(
+                        "none ({})",
+                        self.load_error.clone().unwrap_or_else(|| "models.json lists no model".into())
+                    ),
+                };
+                self.con.writeln(&format!(
+                    "machine   {}\ntime      {}  tz {}  ntp {}\nmodel     {}\ncontext   {} / {} tokens\nRAM       {} total, {} used (anonymous), {} page cache, {} available\nswap      {} total, {} free\nhistory   {} messages{}\nmemory    {} reflections, {} journal\nunanswered {} open ({} muted)\nconsoles  {}",
+                    crate::hw::summary(),
+                    crate::clock::rfc3339_now(),
+                    crate::clock::timezone_name(),
+                    if crate::clock::snapshot().ntp { "on" } else { "off" },
+                    brain, self.live_tokens(), self.ctx_budget(),
+                    human(m.total), human(m.total.saturating_sub(m.available)), human(m.cached), human(m.available), human(m.swap_total), human(m.swap_free),
+                    self.history.len(), if self.state_path.exists() { " (saved)" } else { "" },
+                    self.memory.stats().1, self.memory.stats().0,
+                    self.tools.unanswered.len(), self.tools.unanswered.muted_len(),
+                    self.con.devices.join(", ")
+                ));
             }
             "save" => self.save_state(true),
             "unanswered" => {
@@ -2215,7 +2106,7 @@ impl Repl {
             "ctx" | "context" => {
                 match it.next() {
                     None => {
-                        let train = self.llm.as_ref().map(|l| format!(" (trained max {})", l.info.n_ctx_train)).unwrap_or_default();
+                        let train = self.llm.as_ref().filter(|_| self.remote.is_some()).map(|l| format!(" (trained max {})", l.info.n_ctx_train)).unwrap_or_default();
                         self.con.writeln(&format!("context {} tokens{}", self.ctx_budget(), train));
                     }
                     Some(v) => match v.parse::<u32>() {
@@ -2228,43 +2119,57 @@ impl Repl {
                 }
             }
             "call" => self.console_call(it.next().unwrap_or("")),
-            "fmm" => {
+            "model" | "models" | "fmm" => {
                 let sub = it.next().unwrap_or("");
                 let line = match sub {
-                    "on" => {
-                        if let Some(mut c) = FmmConfig::load(&self.fmm_path) {
-                            c.enabled = true;
-                            let _ = std::fs::write(&self.fmm_path, serde_json::to_vec_pretty(&c).unwrap_or_default());
+                    "back" => {
+                        let mut m = self.models();
+                        if m.back() {
+                            self.save_models(&m);
+                            self.probation = None;
+                            format!("{} (the brain before; /model back again swaps them)", self.reload_models(true))
+                        } else {
+                            "brain: no other model listed".to_string()
                         }
-                        self.reload_fmm(true)
                     }
-                    "back" => match std::fs::read(self.fmm_prev_path()) {
-                        Ok(prev) => {
-                            let cur = std::fs::read(&self.fmm_path).ok();
-                            let line = self.restore_fmm(&prev);
-                            if let Some(c) = cur {
-                                self.save_prev_fmm(&c);
+                    n if n.parse::<usize>().is_ok() => {
+                        let i = n.parse::<usize>().unwrap_or(0);
+                        let mut m = self.models();
+                        if i >= 1 && i <= m.models.len() {
+                            let backup = std::fs::read(&self.models_path).ok();
+                            m.promote(i - 1);
+                            self.save_models(&m);
+                            let line = self.reload_models(true);
+                            match (&self.remote, backup) {
+                                (None, Some(b)) => format!("{line}; kept the brain before ({})", self.restore_models(&b)),
+                                _ => line,
                             }
-                            self.fmm_probation = None;
-                            format!("{line} (settings before the last switch; /fmm back again swaps them)")
+                        } else {
+                            format!("no model #{n}; /model lists them")
                         }
-                        Err(_) => "FMM: no previous settings saved".to_string(),
-                    },
-                    "off" => {
-                        if let Some(mut c) = FmmConfig::load(&self.fmm_path) {
-                            c.enabled = false;
-                            let _ = std::fs::write(&self.fmm_path, serde_json::to_vec_pretty(&c).unwrap_or_default());
-                        }
-                        self.reload_fmm(false)
                     }
-                    _ => match (&self.remote, FmmConfig::load(&self.fmm_path)) {
-                        (Some(r), _) => format!("FMM: on, {} (/fmm off to use the local model)", r.label()),
-                        (None, Some(c)) => format!("FMM: off; configured {} model {} key {} (/fmm on to enable)", c.provider, if c.model.is_empty() { "(default)".into() } else { c.model.clone() }, c.masked_key()),
-                        (None, None) => "FMM: not configured. Paste an API key to the agent (OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek or Qwen); the provider is detected from it.".to_string(),
-                    },
+                    _ => {
+                        let m = self.models();
+                        let mut out = match &self.remote {
+                            Some(r) => format!("brain: {} ctx {}", r.label(), r.ctx),
+                            None => format!("brain: none ({})", self.load_error.clone().unwrap_or_else(|| "models.json lists no model".into())),
+                        };
+                        for (i, e) in m.models.iter().enumerate() {
+                            out.push_str(&format!(
+                                "\n  #{} {}  {}  key {}{}",
+                                i + 1,
+                                e.label(),
+                                e.url(),
+                                e.masked_key(),
+                                if e.fails > 0 { format!("  ({} failures in a row: {})", e.fails, e.last_error) } else { String::new() }
+                            ));
+                        }
+                        out.push_str("\n/model <n> thinks with #n; /model back swaps the first two; /call system_model_use adds one");
+                        out
+                    }
                 };
                 self.con.writeln(&line);
-                if matches!(sub, "on" | "off") {
+                if sub == "back" || sub.parse::<usize>().is_ok() {
                     self.system_message(&format!("{line} Same conversation continues; replies stream."));
                 }
             }
@@ -2511,32 +2416,6 @@ impl Repl {
         }
     }
 
-    fn render_prompt(&self, add_generation_prompt: bool) -> String {
-        self.format.render(
-            &self.system,
-            &self.tools.prompt_specs(),
-            &self.history,
-            add_generation_prompt,
-            self.think,
-        )
-    }
-
-    fn fit_history(&mut self) -> Vec<LlamaToken> {
-        // append-only: never rewrite the prefix. Reflection (later) will compact when the context fills.
-        let prompt = self.render_prompt(true);
-        let llm = match self.llm.as_ref() {
-            Some(l) => l,
-            None => return vec![],
-        };
-        let toks = llm.tokenize(&prompt, llm.info.has_bos).unwrap_or_default();
-        if let Some(p) = &self.session_log {
-            if let Some(dir) = p.parent() {
-                let _ = std::fs::write(dir.join("last-prompt.txt"), &prompt);
-            }
-        }
-        toks
-    }
-
     /// The tool round limit was reached. The chain of tool calls ends here: the model answers
     /// with a plain reply (a note to itself: what is done, what is next; no tool call), then
     /// finish_status's system message lets it go on with a fresh budget, posting a status to
@@ -2597,10 +2476,7 @@ impl Repl {
         match crate::cut::cut_message(&files, &mut self.history, &id) {
             Ok(report) => {
                 self.tools.forget_schemas();
-                if let Some(l) = self.llm.as_mut() {
-                    l.reset();
-                }
-                self.fmm_ctx_used = self.history_token_estimate();
+                self.api_ctx_used = self.history_token_estimate();
                 self.save_state(false);
                 self.save_state(false);
                 crate::cut::zero(old);
@@ -2670,8 +2546,8 @@ impl Repl {
                     let mut new = old.clone();
                     ch.apply_sampling(&mut new);
                     self.set_local_sampling(&new);
-                    // the cloud brain does not use it; test it on the local model when it runs
-                    let check = if self.remote.is_none() {
+                    // only bia's own local model uses it; test it when that is the brain
+                    let check = if self.llm.is_some() && self.remote.is_some() {
                         self.check_brain()
                     } else {
                         Ok(String::new())
@@ -2686,7 +2562,7 @@ impl Repl {
                                 "local sampling {}{}",
                                 sampling_line(&new),
                                 if how.is_empty() {
-                                    " (for the local model; the cloud brain keeps its own)"
+                                    " (for bia's own local model; other brains keep their own)"
                                         .to_string()
                                 } else {
                                     format!("; test request ok, {how}")
@@ -2703,10 +2579,7 @@ impl Repl {
             }
         }
         if let Some(n) = ch.context {
-            let old = match &self.remote {
-                Some(r) => r.ctx,
-                None => self.local_spec.as_ref().map(|s| s.cfg.ctx).unwrap_or(0),
-            };
+            let old = self.ctx_budget() as u32;
             let line = self.apply_context(n);
             self.con.writeln(&self.con.c(GRAY, &format!("  {line}")));
             match self.check_brain() {
@@ -2754,21 +2627,19 @@ now: {now}",
         if let Some(spec) = self.local_spec.as_mut() {
             spec.sampling = s.clone();
         }
-        if let Some(l) = self.llm.as_mut() {
-            l.set_sampling(s.clone());
+        if self.llm.is_some() {
+            if let Some(r) = self.remote.as_mut() {
+                r.extra = Some(sampling_json(s));
+            }
         }
     }
 
     /// The current settings, as set_model_config shows them.
     fn model_settings(&self) -> String {
         let brain = match &self.remote {
-            Some(r) => format!("cloud {} (FMM)", r.label()),
-            None => self
-                .local_spec
-                .as_ref()
-                .and_then(|s| s.path.file_name())
-                .map(|f| format!("local {}", f.to_string_lossy()))
-                .unwrap_or_else(|| "none".into()),
+            Some(r) if self.llm.is_some() => format!("{} (bia's own local model)", r.label()),
+            Some(r) => r.label(),
+            None => "none".into(),
         };
         let sampling = self
             .local_spec
@@ -2782,54 +2653,14 @@ now: {now}",
         )
     }
 
-    /// A short real request after a settings change: does the brain still answer? The local
-    /// model gets the live prompt (its cached prefix is reused) plus a check message, or the
-    /// system prompt alone when the conversation no longer fits; FMM gets probe_remote.
+    /// A short real request after a settings change: does the brain still answer?
     fn check_brain(&mut self) -> Result<String, String> {
-        if self.remote.is_some() {
-            return self
-                .probe_remote()
-                .map(|_| "the cloud brain answered".into())
-                .map_err(|e| format!("{e:#}"));
+        if self.remote.is_none() {
+            return Err("no brain is loaded".into());
         }
-        if self.llm.is_none() {
-            return Ok("local model not loaded yet".into());
-        }
-        let check =
-            Msg::user("[settings check] Reply with the single word OK. Call no tools.".into());
-        let mut h = self.history.clone();
-        h.push(check.clone());
-        let full = self.format.render(
-            &self.system,
-            &self.tools.prompt_specs(),
-            &h,
-            true,
-            self.think,
-        );
-        let small = self.format.render(
-            &self.system,
-            &self.tools.prompt_specs(),
-            &[check],
-            true,
-            self.think,
-        );
-        let llm = self.llm.as_mut().unwrap();
-        let bos = llm.info.has_bos;
-        let mut toks = llm.tokenize(&full, bos).map_err(|e| format!("{e:#}"))?;
-        if toks.len() + 64 > llm.n_ctx {
-            toks = llm.tokenize(&small, bos).map_err(|e| format!("{e:#}"))?;
-        }
-        let (text, _) = llm
-            .generate(&toks, 32, |_, _| true, |_| true)
-            .map_err(|e| format!("{e:#}"))?;
-        let text = text.trim();
-        if text.is_empty() {
-            return Err("the local model answered nothing".into());
-        }
-        Ok(format!(
-            "the local model answered \"{}\"",
-            text.chars().take(30).collect::<String>()
-        ))
+        self.probe_remote()
+            .map(|_| "the brain answered".into())
+            .map_err(|e| format!("{e:#}"))
     }
 
     /// Calls stored but not run: each still needs its result, or the next request is refused
@@ -3046,29 +2877,29 @@ now: {now}",
         )
     }
 
-    /// Fire an MCP function as a job. FMM calls keep the current fmm.json, restored when the
+    /// Fire an MCP function as a job. Calls that change the brain keep the current models.json, restored when the
     /// new settings fail their test.
     fn fire_mcp_job(&mut self, name: &str, args: &Value, call_id: &str) -> Result<String, String> {
-        let backup = if is_fmm_tool(name) {
-            std::fs::read(&self.fmm_path).ok()
+        let backup = if is_model_tool(name) {
+            std::fs::read(&self.models_path).ok()
         } else {
             None
         };
         let jid = self.tools.fire_mcp(name, args, call_id)?;
         if let Some(b) = backup {
-            self.fmm_backups.insert(jid.clone(), b);
+            self.models_backups.insert(jid.clone(), b);
         }
         Ok(jid)
     }
 
     /// `/call <function>`: ask for each argument on the console, then run the function the
-    /// way a model call runs (MCP functions as jobs, with FMM backup and test). Lets the
+    /// way a model call runs (MCP functions as jobs, with models.json backup and test). Lets the
     /// person at the machine fix things, such as a cloud model that stopped answering,
     /// without the model.
     fn console_call(&mut self, name: &str) {
         let say = |con: &Console, color: &str, s: &str| con.writeln(&con.c(color, s));
         if name.is_empty() {
-            say(&self.con, GRAY, "  /call <function> asks for its arguments, then runs it. /tools lists functions, e.g. /call system_fmm_configure or /call system_fmm_back.");
+            say(&self.con, GRAY, "  /call <function> asks for its arguments, then runs it. /tools lists functions, e.g. /call system_model_use or /call system_model_back.");
             return;
         }
         if matches!(name, "discover" | "use_mcp" | "invoke" | "say" | "react") {
@@ -3244,48 +3075,34 @@ now: {now}",
             return;
         }
         let ok = job.state == "ok";
-        if is_fmm_tool(&job.tool) {
-            let want_on = matches!(
-                job.tool.as_str(),
-                "system_fmm_configure"
-                    | "system_fmm_chatgpt"
-                    | "system_fmm_back"
-                    | "system_fmm_enable"
-            );
-            let backup = self.fmm_backups.remove(id);
+        if is_model_tool(&job.tool) {
+            // a switch: the new brain must answer this conversation, else the old one is back
+            let switch = job.tool != "system_model_delete";
+            let backup = self.models_backups.remove(id);
             if ok {
-                let mut line = self.reload_fmm(true);
-                if want_on {
+                let mut line = self.reload_models(true);
+                if switch {
                     if let Some(label) = self.remote.as_ref().map(|r| r.label()) {
                         self.con.writeln(&self.con.c(
                             GRAY,
-                            &format!("  FMM: checking {label} with this conversation…"),
+                            &format!("  brain: checking {label} with this conversation…"),
                         ));
                         if let Err(e) = self.probe_remote() {
-                            line = format!("FMM: {label} answers a short test but fails with this conversation ({e:#})");
+                            line = format!("brain: {label} answers a short test but fails with this conversation ({e:#})");
                             self.remote = None;
                         }
                     }
                 }
-                let line = if want_on && self.remote.is_none() {
-                    match backup {
-                        Some(b) => {
-                            let restored = self.restore_fmm(&b);
-                            format!("{line} — restored previous FMM settings ({restored})")
-                        }
-                        None => {
-                            let _ = std::fs::remove_file(&self.fmm_path);
-                            unsafe { libc::sync() };
-                            let _ = self.ensure_local();
-                            format!("{line} — no previous FMM; local model")
-                        }
+                let line = match backup {
+                    Some(b) if self.remote.is_none() => {
+                        let restored = self.restore_models(&b);
+                        format!("{line} — the brain before is back ({restored})")
                     }
-                } else {
-                    if let Some(b) = backup.filter(|_| want_on) {
-                        self.save_prev_fmm(&b);
-                        self.fmm_probation = Some(b);
+                    Some(b) if switch => {
+                        self.probation = Some(b);
+                        line
                     }
-                    line
+                    _ => line,
                 };
                 self.con.writeln(&self.con.c(GRAY, &format!("  {line}")));
                 self.system_message(&format!(
@@ -3295,7 +3112,7 @@ now: {now}",
         }
     }
 
-    /// One remote (FMM) generation: streams the text, appends the assistant message with its calls.
+    /// One generation by the brain: streams the text, appends the assistant message with its calls.
     /// `Some(_)` when the reply needs another try: it kept repeating (cut, runaway.rs), or it
     /// wrote a tool call as text so nothing ran.
     fn remote_step(&mut self) -> anyhow::Result<Option<String>> {
@@ -3312,7 +3129,7 @@ now: {now}",
         let t0 = std::time::Instant::now();
         let out_chars = std::cell::Cell::new(0usize);
         let prompt_hist_est = self.history_token_estimate();
-        let prompt_est = self.fmm_ctx_used.max(prompt_hist_est);
+        let prompt_est = self.api_ctx_used.max(prompt_hist_est);
         let ctx_total = self.ctx_budget();
         let guard = std::cell::RefCell::new(crate::runaway::Guard::default());
         let r = remote.generate(
@@ -3364,11 +3181,11 @@ now: {now}",
             0.0
         };
         let used = (input_tokens + output_tokens) as usize;
-        self.fmm_ctx_used = used;
+        self.api_ctx_used = used;
         // what the provider counts beyond the history (system prompt, tool list): kept, so the
-        // queue still counts it after a reflection resets fmm_ctx_used to the history alone
+        // queue still counts it after a reflection resets api_ctx_used to the history alone
         if r.input_tokens > 0 {
-            self.fmm_overhead = (r.input_tokens as usize).saturating_sub(prompt_hist_est);
+            self.api_overhead = (r.input_tokens as usize).saturating_sub(prompt_hist_est);
         }
         let msgs = self.history.len() + 1; // include the assistant reply about to be stored
         self.con.update_status(|s| {
@@ -3428,34 +3245,6 @@ now: {now}",
         };
         self.push_history(Msg::assistant(r.text, calls));
         Ok(None)
-    }
-
-    /// Re-feed a restored conversation into the KV cache so the first answer is fast.
-    pub fn warm(&mut self, mut on_progress: impl FnMut(usize, usize)) {
-        if self.history.is_empty() {
-            return;
-        }
-        if self.llm.is_none() {
-            return;
-        }
-        let prompt = self.render_prompt(false);
-        let llm = self.llm.as_mut().unwrap();
-        let Ok(toks) = llm.tokenize(&prompt, llm.info.has_bos) else {
-            return;
-        };
-        if toks.len() + 16 > llm.n_ctx {
-            return; // reflection (later) will compact; do not rewrite history
-        }
-        let _ = llm.generate(
-            &toks,
-            0,
-            |d, t| {
-                on_progress(d, t);
-                true
-            },
-            |_| true,
-        );
-        self.set_state("idle");
     }
 
     /// Run slash commands that arrived while the model was busy, before another turn or a reflection.
@@ -3983,7 +3772,6 @@ now: {now}",
         self.collect_inbound();
         let _ = self.deliver_queued();
         self.flush_reads();
-        let (start_marker, _) = self.format.markers();
         let mut round = 0;
         let mut seen = self.human_seq;
         // the next reply is the model's note after a round limit (after_round_limit)
@@ -4003,14 +3791,14 @@ now: {now}",
             if self.remote.is_some() {
                 match self.remote_step() {
                     Ok(None) => {
-                        self.fmm_probation = None;
+                        self.probation = None;
                         self.tools.unanswered.brain_ok();
                         self.note_working_brain();
                         self.told_root_no_brain = false;
                         self.after_step();
                     }
                     Ok(Some(_)) => {
-                        self.fmm_probation = None;
+                        self.probation = None;
                         self.tools.unanswered.brain_ok();
                         self.note_working_brain();
                         self.told_root_no_brain = false;
@@ -4027,12 +3815,12 @@ now: {now}",
                     }
                     Err(e) => {
                         self.con
-                            .writeln(&self.con.c(RED, &format!("\n[FMM error: {e:#}]")));
+                            .writeln(&self.con.c(RED, &format!("\n[brain error: {e:#}]")));
                         // First real reply after a switch failed: go back and run the turn again.
-                        if let Some(b) = self.fmm_probation.take() {
+                        if let Some(b) = self.probation.take() {
                             let label = self.remote.as_ref().map(|r| r.label()).unwrap_or_default();
-                            let restored = self.restore_fmm(&b);
-                            let line = format!("FMM {label} failed on its first real reply ({e:#}); restored previous FMM settings ({restored})");
+                            let restored = self.restore_models(&b);
+                            let line = format!("brain {label} failed on its first real reply ({e:#}); the brain before is back ({restored})");
                             self.con.writeln(&self.con.c(GRAY, &format!("  {line}")));
                             self.system_message(&line);
                             // no brain left: the loop's no-brain check falls back further
@@ -4102,199 +3890,22 @@ now: {now}",
                 }
                 continue;
             }
-            if self.llm.is_none() {
-                // no cloud brain loaded (its load check failed) and no local model: find one
-                // that works before giving up
-                let err = match &self.fmm_load_error {
-                    Some(e) => format!("its check failed: {e}"),
-                    None => "no brain loaded and this machine has no local model".to_string(),
-                };
-                let err = err.as_str();
-                if !fell_back && self.fall_back(err) {
-                    fell_back = true;
-                    continue;
-                }
-                self.con.writeln(&self.con.c(RED, "[no local model loaded; FMM is configured. /fmm on to retry, /fmm off to load the GGUF]"));
-                self.tell_brain_error(err);
-                self.save_state(false);
-                self.set_state("idle");
-                return;
-            }
-            let prompt = self.fit_history();
-            self.con.drain();
-            self.set_state("thinking");
-            let con = self.con.clone();
-            let mut shown = Printer::new(con.clone(), start_marker, self.show_thinking, self.think);
-            let con2 = self.con.clone();
-            let prefill_shown = std::cell::Cell::new(false);
-            let queued: std::cell::RefCell<Vec<Inbound>> = std::cell::RefCell::new(vec![]);
-            let mut guard = crate::runaway::Guard::default();
-            let res = self.llm.as_mut().unwrap().generate(
-                &prompt,
-                4096,
-                |done, total| {
-                    if total > 256 {
-                        con2.write(&format!(
-                            "\r{}",
-                            con2.c(GRAY, &format!("[reading {done}/{total} tokens]"))
-                        ));
-                        prefill_shown.set(true);
-                    }
-                    keep_generating(&con, &queued, true)
-                },
-                |piece| {
-                    if prefill_shown.get() {
-                        con.write("\r                                        \r");
-                        prefill_shown.set(false);
-                    }
-                    if !guard.push(false, piece) {
-                        return false;
-                    }
-                    shown.push(piece);
-                    keep_generating(&con, &queued, true)
-                },
-            );
-            shown.flush();
-            self.stash_busy(queued.into_inner());
-            let (text, stats) = match res {
-                Ok(r) => r,
-                Err(e) => {
-                    self.con
-                        .writeln(&self.con.c(RED, &format!("\n[error: {e}]")));
-                    self.history.pop();
-                    self.set_state("idle");
-                    return;
-                }
+            // no brain loaded (its load check failed, or models.json lists none): find one
+            // that works before giving up
+            let err = match &self.load_error {
+                Some(e) => format!("its check failed: {e}"),
+                None => "models.json lists no brain".to_string(),
             };
-            self.con.writeln("");
-            let tps = if stats.gen_secs > 0.0 {
-                stats.generated as f64 / stats.gen_secs
-            } else {
-                0.0
-            };
-            let pps = if stats.prefill_secs > 0.0 {
-                (stats.prompt_tokens - stats.reused_tokens) as f64 / stats.prefill_secs
-            } else {
-                0.0
-            };
-            let ctx_used = self
-                .llm
-                .as_ref()
-                .map(|l| l.cached_tokens())
-                .unwrap_or(stats.prompt_tokens + stats.generated);
-            let ctx_total = self
-                .llm
-                .as_ref()
-                .map(|l| l.n_ctx)
-                .unwrap_or(self.ctx_budget());
-            let msgs = self.history.len() + 1;
-            self.con.writeln(&self.con.c(
-                GRAY,
-                &format!(
-                    "  [{} tokens, {:.1} tok/s | prompt {} (+{} new @ {:.0} tok/s) | ctx {}/{} | msgs {}{}]",
-                    stats.generated,
-                    tps,
-                    stats.prompt_tokens,
-                    stats.prompt_tokens - stats.reused_tokens,
-                    pps,
-                    ctx_used.min(ctx_total),
-                    ctx_total,
-                    msgs,
-                    match stats.stop {
-                        Stop::Interrupted => " | interrupted",
-                        Stop::ContextFull => " | context full",
-                        Stop::MaxTokens => " | max tokens",
-                        Stop::Eos => "",
-                    }
-                ),
-            ));
-            self.con.update_status(|s| {
-                s.tps = tps as f32;
-                s.ctx_used = ctx_used.min(ctx_total);
-                s.ctx_total = ctx_total;
-                s.messages = msgs;
-            });
-            if let Some(tail) = guard.tripped().map(str::to_string) {
-                self.log("assistant", &text);
-                self.con
-                    .writeln(&self.con.c(RED, "  [stopped: the reply kept repeating]"));
-                self.push_history(Msg::assistant(crate::runaway::cut(&text), vec![]));
-                self.after_step();
-                self.system_message(&crate::runaway::notice(&tail));
-                loops += 1;
-                if loops <= crate::runaway::RETRIES {
-                    continue;
-                }
-                self.con.writeln(
-                    &self
-                        .con
-                        .c(RED, "  [the model keeps repeating itself; turn stopped]"),
-                );
-                break;
-            }
-            // keep the raw text (thinking included) so the next prompt extends the cached sequence exactly
-            let mut calls = self.format.parse_calls(&text);
-            if calls.is_empty() {
-                let known: Vec<String> = self.tools.specs.iter().map(|t| t.name.clone()).collect();
-                calls = self.format.parse_bare_calls(&text, &known);
-                if !calls.is_empty() {
-                    self.con
-                        .writeln(&self.con.c(GRAY, "  (bare tool call recognized)"));
-                }
-            }
-            for (k, c) in calls.iter_mut().enumerate() {
-                c.id = format!("local_{}_{k}", self.history.len());
-            }
-            self.push_history(Msg::assistant(text.clone(), calls.clone()));
-            self.after_step();
-            self.log("assistant", &text);
-            if stats.stop == Stop::Interrupted {
-                break;
-            }
-            if status_pending {
-                status_pending = false;
-                self.finish_status(&calls);
-                let _ = self.deliver_ready(true);
+            let err = err.as_str();
+            if !fell_back && self.fall_back(err) {
+                fell_back = true;
                 continue;
             }
-            if calls.is_empty() {
-                if self.deliver_ready(true) > 0 {
-                    continue;
-                }
-                break;
-            }
-            // conversation (say) does not count against the tool budget
-            if self.human_seq != seen {
-                seen = self.human_seq;
-                round = 0;
-            }
-            if !crate::tools::only_say(&calls) {
-                round += 1;
-                if round > self.max_tool_rounds {
-                    self.after_round_limit(&calls);
-                    status_pending = true;
-                    round = 0;
-                    let _ = self.deliver_ready(true);
-                    continue;
-                }
-            }
-            self.run_calls(&calls);
-            if self.tools.fired_job.get() {
-                if self.deliver_ready(false) > 0 {
-                    let _ = self.deliver_queued();
-                    continue;
-                }
-                if self.tools.pending_exit.get().is_some() {
-                    break;
-                }
-                break;
-            }
-            if self.deliver_ready(true) > 0 {
-                continue;
-            }
-            if self.tools.pending_exit.get().is_some() {
-                break;
-            }
+            self.con.writeln(&self.con.c(RED, "[no brain answers; /model lists them, /call system_model_use sets one]"));
+            self.tell_brain_error(err);
+            self.save_state(false);
+            self.set_state("idle");
+            return;
         }
         if !self.job_ready.is_empty() {
             let jobs = std::mem::take(&mut self.job_ready);
@@ -4778,24 +4389,24 @@ mod channel_tests {
         let m =
             masked_args(&serde_json::json!({"provider": "openrouter", "api_key": "sk-or-secret"}));
         assert!(m.contains("openrouter") && !m.contains("secret"), "{m}");
-        assert!(is_fmm_tool("system_fmm_back") && !is_fmm_tool("system_share_file"));
+        assert!(is_model_tool("system_model_back") && !is_model_tool("system_share_file"));
         let n = fallback_notice(
-            "previous",
+            "#2 openrouter/z-ai/glm-5",
             "anthropic claude-opus-5-5",
             "HTTP 401\n  invalid x-api-key",
             &[],
             "cloud brain openrouter z-ai/glm-5",
             &[],
         );
-        assert!(n.starts_with("Brain switched to the previous configuration: the main brain anthropic claude-opus-5-5 stopped working with error: HTTP 401 invalid x-api-key. Now answering"), "{n}");
+        assert!(n.starts_with("Brain switched to #2 openrouter/z-ai/glm-5: the brain anthropic claude-opus-5-5 stopped working with error: HTTP 401 invalid x-api-key. Now answering"), "{n}");
         assert!(
             n.contains("Now answering: cloud brain openrouter z-ai/glm-5.")
                 && n.contains("Tell root")
-                && n.contains("fmm_back"),
+                && n.contains("model_back"),
             "{n}"
         );
         let n = fallback_notice(
-            "original (vendored)",
+            "#4 deepseek/deepseek-chat",
             "a",
             "e",
             &["previous: fails\n with this conversation (429)".into()],
@@ -4803,13 +4414,13 @@ mod channel_tests {
             &[(3, "openrouter/old".into(), 12, "HTTP 401\n key revoked".into())],
         );
         assert!(
-            n.contains("to the original (vendored) configuration")
+            n.contains("to #4 deepseek/deepseek-chat:")
                 && n.contains("Also failed: previous: fails with this conversation (429)."),
             "{n}"
         );
         assert!(
-            n.contains("Saved brains that keep failing: #3 openrouter/old (12 failures in a row, last: HTTP 401 key revoked)")
-                && n.contains("fmm_brain_delete"),
+            n.contains("Brains that keep failing: #3 openrouter/old (12 failures in a row, last: HTTP 401 key revoked)")
+                && n.contains("model_delete"),
             "{n}"
         );
         assert!(fallback_notice("previous", "a", &"x".repeat(5000), &[], "b", &[]).len() < 1200);

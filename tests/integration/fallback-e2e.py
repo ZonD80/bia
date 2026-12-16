@@ -1,17 +1,23 @@
 """The brain fallback end to end: the real bia-agent (dev mode) with scripted cloud brains and a
 fake telegram bus, no real accounts.
 
-Three brains on one mock server: GOOD always answers, BAD always fails ("RetryRequest: Empty
-response", as Abacus RouteLLM did), FLAKY answers until the test breaks it.
+Brains on one mock server: GOOD always answers, BAD always fails ("RetryRequest: Empty
+response", as Abacus RouteLLM did), FLAKY answers until the test breaks it. models.json lists
+the brains in order: the first thinks, the others are the fallbacks.
 
-1. dead at start (bia #11, 2026-12-15): fmm.json is BAD, so its load check fails at boot and
-   no brain is loaded; fmm.prev.json is another bad brain, fmm.vendored.json points nowhere;
-   only fmm.working.json still lists GOOD (it answered before). Checks: the agent falls back
-   on its own, GOOD gets the switch notice and answers the chat, fmm.json becomes GOOD and
-   fmm.prev.json BAD, and fmm.working.json now starts with GOOD.
-2. dies mid-session: fmm.json is FLAKY (also the vendored copy) and fmm.working.json lists
-   GOOD from before. FLAKY answers the first message and goes to the top of fmm.working.json;
-   then it breaks, and the second message is answered by GOOD after the switch.
+1. dead at start (bia #11, 2026-12-15): models.json is [BAD (9 failures), BAD-2, GOOD,
+   NOWHERE]: BAD's load check fails at boot and no brain is loaded. Checks: the agent falls back
+   on its own (BAD again, BAD-2, then GOOD), GOOD gets the switch notice and answers the chat,
+   models.json becomes [GOOD, BAD, BAD-2, NOWHERE] (model_back returns to BAD), BAD counts 10
+   failures in a row and the notice offers deleting it.
+2. dies mid-session: [FLAKY, GOOD]. FLAKY answers the first message; then it breaks, and the
+   second message is answered by GOOD after the switch; models.json is [GOOD, FLAKY].
+3. no brain answers: [FLAKY], broken after its first step: the agent itself tells root, once.
+4. bllm: [BLLM, GOOD]: root's home computer answers (no key); when it is off, GOOD does.
+5. update from 2.8.2: no models.json, only the old fmm.json (GOOD, enabled), fmm.prev.json
+   (BAD-2), fmm.working.json ([BAD with 3 failures, GOOD]) and fmm.vendored.json (VEND).
+   The agent folds them into models.json in fallback order [GOOD, BAD-2, BAD, VEND] with
+   BAD's failures kept, renames the old files *.old, and GOOD answers.
 
   cargo build -p bia-agent
   python3 -I tests/integration/fallback-e2e.py <dir with bia-agent>
@@ -30,7 +36,7 @@ check.failed = False
 work = tempfile.mkdtemp(prefix="bia-fallback-e2e-work-")
 reqlog = os.path.join(work, "requests.jsonl")
 lock = threading.Lock()
-st = {"flaky_ok": True, "said": {}, "enabled": False}
+st = {"flaky_ok": True, "said": {}, "enabled": False, "bllm_ok": True}
 
 def content_of(m):
     c = m.get("content")
@@ -65,8 +71,10 @@ class LLM(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b'{"data": []}')
 
+    BRAIN = None
+
     def do_POST(self):
-        brain = self.path.strip("/").split("/")[0]
+        brain = self.BRAIN or self.path.strip("/").split("/")[0]
         n = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(n) or b"{}")
         msgs = body.get("messages", [])
@@ -76,11 +84,13 @@ class LLM(BaseHTTPRequestHandler):
         last_user = next((content_of(m) for m in reversed(msgs) if m.get("role") == "user"), "")
         reflect = "REFLECT. Do not call tools." in last_user
         # a load test or a switch check only wants a short answer: no scripted call
-        check_only = "[FMM switch check]" in last_user or last_user.strip() == "Reply with the single word OK."
-        ok = brain == "good" or (brain == "flaky" and st["flaky_ok"])
+        check_only = "[brain switch check]" in last_user or last_user.strip() == "Reply with the single word OK."
+        ok = brain == "good" or (brain == "flaky" and st["flaky_ok"]) or (brain == "bllm" and st["bllm_ok"])
         with lock:
             open(reqlog, "a").write(json.dumps({"t": time.time(), "brain": brain, "ok": ok,
-                                                "notice": "Brain switched to the" in new,
+                                                "path": self.path, "model": body.get("model"),
+                                                "auth": self.headers.get("Authorization"),
+                                                "notice": "Brain switched to" in new,
                                                 "new": new[-4000:]}) + "\n")
         if not ok:
             self.fail()
@@ -116,9 +126,20 @@ srv = ThreadingHTTPServer(("127.0.0.1", 0), LLM)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 port = srv.server_address[1]
 
+# stands in for the web MCP's bllm proxy (the home computer's model) on 127.0.0.1:<BIA_BLLM_PORT>
+class Home(LLM):
+    BRAIN = "bllm"
+
+home_srv = ThreadingHTTPServer(("127.0.0.1", 0), Home)
+threading.Thread(target=home_srv.serve_forever, daemon=True).start()
+BLLM_PORT = home_srv.server_address[1]
+
 def brain(name, key=None):
-    return {"provider": "openai", "api_key": key or f"key-{name}", "model": f"mock-{name}",
-            "base_url": f"http://127.0.0.1:{port}/{name}/v1", "enabled": True, "ctx": 64000}
+    return {"provider": "openai", "api": "openai", "api_key": key or f"key-{name}", "model": f"mock-{name}",
+            "base_url": f"http://127.0.0.1:{port}/{name}/v1", "ctx": 64000}
+
+def models_in(state):
+    return (jload(os.path.join(state, "models.json")) or {}).get("models", [])
 
 # ---- the fake telegram MCP: MSG-ONE at start, MSG-TWO once the trigger file appears ----
 FAKE = r'''#!/usr/bin/env python3
@@ -166,7 +187,7 @@ for line in sys.stdin:
         out({"jsonrpc": "2.0", "id": rid, "result": {}})
 '''
 
-def setup(name, fmm, prev=None, vendored=None, working=(), who="Friend (5)", chat="telegram:5"):
+def setup(name, models, who="Friend (5)", chat="telegram:5", old=None):
     vol = tempfile.mkdtemp(prefix=f"bia-fallback-e2e-{name}-")
     state = os.path.join(vol, "files", "state")
     os.makedirs(state)
@@ -179,13 +200,10 @@ def setup(name, fmm, prev=None, vendored=None, working=(), who="Friend (5)", cha
     json.dump({"name": "telegram", "version": "0", "description": "fake telegram", "command": "fake.py",
                "boot_tool": "restore", "env": {"SENDLOG": sendlog, "TRIGGER": trigger, "WHO": who, "CHAT": chat}},
               open(os.path.join(mcp_dir, "mcp.json"), "w"))
-    # the vendored copy first: the agent keeps the first fmm.json it sees as vendored
-    json.dump(vendored or fmm, open(os.path.join(state, "fmm.vendored.json"), "w"))
-    json.dump(fmm, open(os.path.join(state, "fmm.json"), "w"))
-    if prev:
-        json.dump(prev, open(os.path.join(state, "fmm.prev.json"), "w"))
-    if working:
-        json.dump([c if "config" in c else {"at": 1, "config": c} for c in working], open(os.path.join(state, "fmm.working.json"), "w"))
+    if models is not None:
+        json.dump({"models": models}, open(os.path.join(state, "models.json"), "w"))
+    for fname, content in (old or {}).items():
+        json.dump(content, open(os.path.join(state, fname), "w"))
     json.dump({"name": "Milo", "gender": "male"}, open(os.path.join(state, "self.json"), "w"))
     json.dump({"contacts": [
         {"id": "boss", "name": "Boss", "trust": "root", "channels": ["telegram:1"]},
@@ -196,7 +214,8 @@ def setup(name, fmm, prev=None, vendored=None, working=(), who="Friend (5)", cha
 def start(vol, name):
     log = os.path.join(work, f"{name}-agent.log")
     p = subprocess.Popen([os.path.join(bins, "bia-agent"), "--volume", vol], stdin=subprocess.PIPE,
-                         stdout=open(log, "w"), stderr=subprocess.STDOUT, cwd=vol, env=dict(os.environ, NO_COLOR="1"))
+                         stdout=open(log, "w"), stderr=subprocess.STDOUT, cwd=vol,
+                         env=dict(os.environ, NO_COLOR="1", BIA_BLLM_PORT=str(BLLM_PORT)))
     return p, log
 
 def stop(p):
@@ -231,11 +250,11 @@ def tail(log):
     print("".join(open(log, errors="replace").readlines()[-60:]))
 
 # ---- 1. dead at start ----
-print("1. the main brain fails its check at start; only fmm.working.json knows a good one")
+print("1. the brain fails its check at start; the third in models.json is good")
 GOOD, BAD = brain("good"), brain("bad")
-vol, state, sendlog, _ = setup("dead", BAD, prev=brain("bad", "key-bad-2") | {"model": "mock-bad-2"},
-                               vendored={**brain("nowhere"), "base_url": "http://127.0.0.1:9/v1"},
-                               working=[{"at": 1, "config": BAD, "fails": 9}, GOOD])
+BAD2 = brain("bad", "key-bad-2") | {"model": "mock-bad-2"}
+NOWHERE = {**brain("nowhere"), "base_url": "http://127.0.0.1:9/v1"}
+vol, state, sendlog, _ = setup("dead", [BAD | {"fails": 9}, BAD2, GOOD, NOWHERE])
 t0 = time.time()
 p, log = start(vol, "dead")
 ok = wait_for(lambda: any("MSG-ONE-REPLY" in str(s.get("text", "")) for s in sends(sendlog)), 240, p)
@@ -244,20 +263,19 @@ stop(p)
 check(ok, f"the chat got an answer without anyone at the console ({took:.0f}s)")
 check(any(s.get("chat_id") == "5" and "from good" in str(s.get("text", "")) for s in sends(sendlog)), "GOOD answered it")
 note = next((r["new"] for r in reqs() if r["brain"] == "good" and r["notice"]), "")
-check("Brain switched to the earlier working #2 configuration: the main brain openai/mock-bad stopped working" in note
-      and "its check failed: HTTP 500" in note and "Empty response" in note and "Now answering: cloud brain openai/mock-good" in note and "Tell root" in note,
+check("Brain switched to #3 openai/mock-good: the brain openai/mock-bad stopped working" in note
+      and "its check failed: HTTP 500" in note and "Empty response" in note and "Now answering: openai/mock-good" in note and "Tell root" in note,
       f"GOOD got the system notice: failed brain, error, new brain, tell root ({note[-300:]!r})")
-check((jload(os.path.join(state, "fmm.json")) or {}).get("model") == "mock-good", "fmm.json is GOOD now")
-check((jload(os.path.join(state, "fmm.prev.json")) or {}).get("model") == "mock-bad", "fmm.prev.json is the failed brain (fmm_back returns to it)")
-w = jload(os.path.join(state, "fmm.working.json")) or []
-check(bool(w) and w[0]["config"].get("model") == "mock-good", "GOOD is at the top of fmm.working.json")
-check([e["config"].get("model") for e in w] == ["mock-good", "mock-bad"], f"the failed brain stays in the list: every brain that worked is kept ({[e['config'].get('model') for e in w]})")
-check(len(w) == 2 and w[1].get("fails") == 10 and "Empty response" in w[1].get("last_error", ""), f"its failures in a row are counted, with the last error ({w[1:] and {k: w[1].get(k) for k in ('fails', 'last_error')}})")
-check("Saved brains that keep failing: #2 openai/mock-bad (10 failures in a row" in note and "fmm_brain_delete" in note,
+m = models_in(state)
+check([e.get("model") for e in m] == ["mock-good", "mock-bad", "mock-bad-2", "mock-nowhere"],
+      f"models.json: GOOD first, the failed brain second (model_back returns to it), the rest in order ({[e.get('model') for e in m]})")
+check(len(m) == 4 and m[1].get("fails") == 10 and "Empty response" in m[1].get("last_error", ""), f"its failures in a row are counted, with the last error ({m[1:2] and {k: m[1].get(k) for k in ('fails', 'last_error')}})")
+check(len(m) == 4 and m[0].get("worked_at", 0) > 0 and not m[0].get("fails"), "GOOD is marked as answering")
+check("Brains that keep failing: #2 openai/mock-bad (10 failures in a row" in note and "model_delete" in note,
       "at 10 failures the notice tells bia to offer root deleting it")
-check(oct(os.stat(os.path.join(state, "fmm.working.json")).st_mode & 0o777) == "0o600", "fmm.working.json is 0600")
+check(oct(os.stat(os.path.join(state, "models.json")).st_mode & 0o777) == "0o600", "models.json is 0600")
 text = open(log, errors="replace").read()
-check("switched to the earlier working #2 brain" in text, "the console names the earlier working brain")
+check("switched to #3 openai/mock-good" in text, "the console names the brain that took over")
 if check.failed:
     tail(log)
 
@@ -268,21 +286,19 @@ open(reqlog, "w").close()
 st["enabled"] = False
 st["said"] = {}
 FLAKY = brain("flaky")
-vol, state, sendlog, trigger = setup("flaky", FLAKY, working=[GOOD])
+vol, state, sendlog, trigger = setup("flaky", [FLAKY, GOOD])
 p, log = start(vol, "flaky")
 ok1 = wait_for(lambda: any("MSG-ONE-REPLY" in str(s.get("text", "")) for s in sends(sendlog)), 90, p)
 check(ok1 and any("MSG-ONE-REPLY from flaky" in str(s.get("text", "")) for s in sends(sendlog)), "FLAKY answered the first message")
-w = jload(os.path.join(state, "fmm.working.json")) or []
-check([e["config"].get("model") for e in w] == ["mock-flaky", "mock-good"], f"FLAKY went to the top of fmm.working.json ({[e['config'].get('model') for e in w]})")
 st["flaky_ok"] = False
 open(trigger, "w").close()
 ok2 = wait_for(lambda: any("MSG-TWO-REPLY" in str(s.get("text", "")) for s in sends(sendlog)), 120, p)
 stop(p)
 check(ok2 and any("MSG-TWO-REPLY from good" in str(s.get("text", "")) for s in sends(sendlog)), "after FLAKY broke, GOOD answered the second message")
-check((jload(os.path.join(state, "fmm.json")) or {}).get("model") == "mock-good", "fmm.json is GOOD now")
+check([e.get("model") for e in models_in(state)] == ["mock-good", "mock-flaky"], f"models.json is [GOOD, FLAKY] ({[e.get('model') for e in models_in(state)]})")
 note = next((r["new"] for r in reqs() if r["brain"] == "good" and r["notice"]), "")
-check("Brain switched to the earlier working #2 configuration: the main brain openai/mock-flaky stopped working" in note
-      and "RetryRequest: Empty response" in note and "Now answering: cloud brain openai/mock-good" in note and "Tell root" in note,
+check("Brain switched to #2 openai/mock-good: the brain openai/mock-flaky stopped working" in note
+      and "RetryRequest: Empty response" in note and "Now answering: openai/mock-good" in note and "Tell root" in note,
       f"the system notice names the failed brain, the error and the new one, and says to tell root ({note[-300:]!r})")
 if check.failed and not failed_before:
     tail(log)
@@ -294,19 +310,77 @@ open(reqlog, "w").close()
 st["enabled"] = False
 st["said"] = {}
 st["flaky_ok"], st["break_after_enable"] = True, True
-vol, state, sendlog, trigger = setup("none", FLAKY, who="Boss (1)", chat="telegram:1")
+vol, state, sendlog, trigger = setup("none", [FLAKY], who="Boss (1)", chat="telegram:1")
 p, log = start(vol, "none")
 told = lambda: [x for x in sends(sendlog) if x.get("chat_id") == "1" and "no brain answers" in str(x.get("text", ""))]
 ok = wait_for(lambda: told(), 240, p)
 check(ok, "root got the agent's own message in the chat root wrote from")
 t = str(told()[0].get("text", "")) if ok else ""
-check("openai/mock-flaky fails" in t and "Empty response" in t and "/fmm" in t, f"it names the brain, its error and the fix ({t!r})")
+check("openai/mock-flaky fails" in t and "Empty response" in t and "/model" in t, f"it names the brain, its error and the fix ({t!r})")
 open(trigger, "w").close()
-wait_for(lambda: "FMM: no brain answered in 3 rounds" in open(log, errors="replace").read().split("MSG-TWO")[-1], 240, p)
+wait_for(lambda: "brain: none answered in 3 rounds" in open(log, errors="replace").read().split("MSG-TWO")[-1], 240, p)
 stop(p)
 check(len(told()) == 1, f"only once per outage, though a second message failed too ({len(told())})")
 check(not any(r["ok"] for r in reqs() if "MSG-" in r["new"]), "no brain answered the messages")
 if check.failed:
+    tail(log)
+
+# ---- 4. bllm: the home computer's model; it goes off ----
+print("4. provider bllm (no key) thinks on the home computer; when it is off, the next brain answers")
+failed_before = check.failed
+open(reqlog, "w").close()
+st["enabled"] = False
+st["said"] = {}
+st["break_after_enable"] = False
+BLLM = {"provider": "bllm", "model": "default", "ctx": 32000}
+vol, state, sendlog, trigger = setup("bllm", [BLLM, GOOD])
+p, log = start(vol, "bllm")
+ok1 = wait_for(lambda: any("MSG-ONE-REPLY" in str(s.get("text", "")) for s in sends(sendlog)), 90, p)
+check(ok1 and any("MSG-ONE-REPLY from bllm" in str(s.get("text", "")) for s in sends(sendlog)), "the home computer's model answered (no key needed, no local GGUF)")
+hr = [r for r in reqs() if r["brain"] == "bllm"]
+check(bool(hr) and all(r["path"] == "/v1/chat/completions" and r["model"] == "default" for r in hr),
+      f"requests go to 127.0.0.1:<bllm port>/v1/chat/completions, model left to the home side ({hr and {k: hr[0][k] for k in ('path', 'model')}})")
+st["bllm_ok"] = False
+open(trigger, "w").close()
+ok2 = wait_for(lambda: any("MSG-TWO-REPLY" in str(s.get("text", "")) for s in sends(sendlog)), 120, p)
+stop(p)
+check(ok2 and any("MSG-TWO-REPLY from good" in str(s.get("text", "")) for s in sends(sendlog)), "home computer off: the next brain answered")
+m = models_in(state)
+check([e.get("provider") for e in m] == ["openai", "bllm"], f"models.json: GOOD first, bllm second: model_back returns to it ({[e.get('provider') for e in m]})")
+if check.failed and not failed_before:
+    tail(log)
+
+# ---- 5. a 2.8.2 bia's old brain files ----
+print("5. updated from 2.8.2: the old fmm*.json files become models.json")
+failed_before = check.failed
+open(reqlog, "w").close()
+st["enabled"] = False
+st["said"] = {}
+st["bllm_ok"] = True
+old = lambda b: {k: v for k, v in b.items() if k != "api"} | {"enabled": True}
+VEND = brain("vend")
+vol, state, sendlog, trigger = setup("old", None, old={
+    "fmm.json": old(GOOD),
+    "fmm.prev.json": old(BAD2),
+    "fmm.working.json": [{"at": 100, "config": old(BAD), "fails": 3, "last_error": "HTTP 500 old", "failed_at": 90},
+                         {"at": 200, "config": old(GOOD)}],
+    "fmm.vendored.json": old(VEND),
+})
+p, log = start(vol, "old")
+ok = wait_for(lambda: any("MSG-ONE-REPLY" in str(s.get("text", "")) for s in sends(sendlog)), 90, p)
+stop(p)
+check(ok and any("MSG-ONE-REPLY from good" in str(s.get("text", "")) for s in sends(sendlog)), "GOOD (the old fmm.json) answered")
+m = models_in(state)
+check([e.get("model") for e in m] == ["mock-good", "mock-bad-2", "mock-bad", "mock-vend"],
+      f"models.json in fallback order: fmm.json, prev, working, vendored ({[e.get('model') for e in m]})")
+bad = next((e for e in m if e.get("model") == "mock-bad"), {})
+check(bad.get("fails") == 3 and bad.get("last_error") == "HTTP 500 old", f"failures from fmm.working.json kept ({ {k: bad.get(k) for k in ('fails', 'last_error')} })")
+check(all(e.get("api") == "openai" and e.get("api_key") for e in m), "every entry has its API and key")
+names = sorted(os.listdir(state))
+check(not any(n.startswith("fmm") and n.endswith(".json") for n in names) and "fmm.json.old" in names,
+      f"old files renamed *.old ({[n for n in names if n.startswith('fmm')]})")
+check(oct(os.stat(os.path.join(state, "models.json")).st_mode & 0o777) == "0o600", "models.json is 0600")
+if check.failed and not failed_before:
     tail(log)
 
 if check.failed:

@@ -3,8 +3,8 @@
 //! Layout matches `bia-mkimage`: ESP (FAT32 BIABOOT) + BIOS boot + one ext4 BIAROOT.
 //! The system comes as a minimal disk image (`image.rs`, `bia-<arch>.img.xz` in releases);
 //! the writer lays its partitions over the whole stick.
-//! Optional FMM keys go on the ESP as `EFI/bia/fmm.json` for the agent to seed
-//! into `/home/bia/files/state/fmm.json` on first boot; the owner's language goes there
+//! Optional brain (models.json) goes on the ESP as `EFI/bia/models.json` for the agent to seed
+//! into `/home/bia/files/state/models.json` on first boot; the owner's language goes there
 //! in `EFI/bia/self.json` (with bia's name and gender).
 //! An optional GGUF from Hugging Face is streamed raw onto the end of BIAROOT and listed in
 //! `EFI/bia/models.txt`; on first boot `bia-grow` moves it into `/home/bia/model` and grows
@@ -28,7 +28,7 @@ mod write;
 pub use check::{test_model, Greeting};
 pub use disk::{list_removable, DiskInfo};
 pub use fmm::{
-    api_base, default_model, filter_models, fmm_config_json, is_deepseek_or_qwen_key, list_models,
+    api_base, default_model, detect_api, filter_models, fmm_config_json, is_deepseek_or_qwen_key, list_models, needs_base_url,
     probe_key, provider_for_key, starting_model, CloudModel, FmmInput, KeyGuide, ESP_FMM_REL,
     KEY_GUIDES, KEY_STEPS, LOCAL_FMM_CANDIDATES, PROVIDERS,
 };

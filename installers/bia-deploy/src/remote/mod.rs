@@ -106,6 +106,9 @@ fn config(d: &Deploy, wipe: Option<&str>) -> Result<Value> {
             setup,
         } => {
             let mut f = json!({"provider": fmm.provider, "api_key": fmm.api_key, "model": fmm.model, "ctx": fmm.ctx});
+            if !fmm.api.trim().is_empty() {
+                f["api"] = fmm.api.clone().into();
+            }
             if !fmm.base_url.trim().is_empty() {
                 f["base_url"] = fmm.base_url.clone().into();
             }

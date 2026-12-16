@@ -132,6 +132,7 @@ pub fn revoked(serial: &str) -> usize {
     if let Some(links) = crate::link::links() {
         n += links.close_serial(serial);
     }
+    n += crate::brain::close_serial(serial);
     n
 }
 

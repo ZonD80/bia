@@ -8,6 +8,7 @@
 //! Apart from root's console mirror (`/ws/term`, relayed from the agent's socket) it has
 //! nothing to do with the agent's console.
 mod acme;
+mod brain;
 mod bridge;
 mod bus;
 mod call;
@@ -77,6 +78,7 @@ fn main() {
         bus.log(&format!("  web push off: {e}"));
     }
     link::init(&files, bus.clone());
+    brain::init(&files, bus.clone());
     on_terminate(files.clone());
     let b = bus.clone();
     Server::new("web", env!("CARGO_PKG_VERSION"))
@@ -219,6 +221,12 @@ fn main() {
             link::tool_root)
         .tool("peer_remove", "Forget a peer (only when root asks): close its link and revoke the certificate this bia gave it.",
             obj(json!({"peer": {"type": "string"}}), &["peer"]), pki::peer_remove)
+        .tool("bllm_pair", "Let a computer bia cannot reach (root's home PC behind a router) lend bia its local model as a brain (provider bllm): makes a one-time pairing code (24 h) and returns the steps for root to run there. name = what to call that computer (e.g. home-pc); address = how it reaches this bia (default: this machine's first address); cancel=true drops a waiting code.",
+            obj(json!({"name": {"type": "string", "description": "that computer's name, e.g. home-pc"},
+                       "address": {"type": "string", "description": "optional https address the home computer uses to reach this bia"},
+                       "cancel": {"type": "boolean", "description": "drop the waiting pairing code"}}), &[]), brain::tool_pair)
+        .tool("bllm_status", "The home computer that lends bia its local model (bllm): connected or not, its models and their context, a waiting pairing code, paired computers (unpair with web_pki_revoke).",
+            obj(json!({}), &[]), brain::tool_status)
         .tool("restore", "Report whether the web server is listening (run at boot).", obj(json!({}), &[]), tools::status)
         .run_with(move |ctx| {
             b.attach(ctx);

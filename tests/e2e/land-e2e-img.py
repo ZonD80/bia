@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Image side of tests/e2e/land-e2e.sh. Runs in the bia-build container (root, loop devices).
 
-  prep-fly    fly.img: FMM keys, a marker file to carry over, eth1 static on the test link
+  prep-fly    fly.img: model keys, a marker file to carry over, eth1 static on the test link
   check       land.img after the flight: the flyer's agent is there, land identity kept
 """
 import re, glob, importlib.util, os, shutil, sys
@@ -85,7 +85,7 @@ def check(token):
             want(not os.path.exists(f"{r}/etc/bia-land-mode"), "no land mode: a bia of its own")
             want(re.fullmatch(r"bia(-[0-9a-f]{6})?", read(f"{r}/etc/hostname").strip()) is not None,
                  "hostname bia, made bia-<machine-id> by bia-hostname at the first boot")
-            want('"api_key"' in read(f"{r}/home/bia/files/state/fmm.json"), "cloud model in files/state/fmm.json")
+            want('"api_key"' in read(f"{r}/home/bia/files/state/models.json"), "cloud model in files/state/models.json")
             want("Nova" in read(f"{r}/home/bia/files/state/self.json") + read(f"{d.esp}/EFI/bia/self.json"),
                  "name from the installer in self.json (the agent's, or still on the ESP)")
             want("wpa-conf" not in read(f"{r}/etc/network/interfaces"), "cable: no Wi-Fi stanza")
@@ -99,7 +99,7 @@ def check(token):
         want(ut.blk(d.root_dev, "LABEL") == "BIALAND", "root label BIALAND")
         want(not os.path.exists(f"{r}/etc/bia-land-mode"), "/etc/bia-land-mode removed (agent starts)")
         want(read(f"{r}/{MARKER}").strip() == token, "flyer's files arrived (marker token)")
-        want(os.path.isfile(f"{r}/home/bia/files/state/fmm.json"), "flyer's FMM config arrived")
+        want(os.path.isfile(f"{r}/home/bia/files/state/models.json"), "flyer's FMM config arrived")
         want(os.path.isfile(f"{r}/home/bia/bia.toml"), "/home/bia/bia.toml present")
         want(read(f"{r}/etc/hostname").strip() == "bia-land", "hostname kept (bia-land)")
         ifs = read(f"{r}/etc/network/interfaces")

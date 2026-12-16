@@ -1,0 +1,15 @@
+[package]
+name = "bia-models"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "models.json: every brain bia can think with, one ordered list (shared by the agent, its MCPs and bia-deploy)"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
+
+[features]
+# Ask APIs: which provider takes a key, which API an address speaks (bia-deploy, the system MCP)
+detect = ["dep:ureq"]

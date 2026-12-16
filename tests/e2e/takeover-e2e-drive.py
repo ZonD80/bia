@@ -1,7 +1,7 @@
 """Drive the takeover e2e (tests/e2e/takeover-e2e.sh run).
 
 Ubuntu boots under UEFI with no display device; cloud-init (NoCloud over HTTP from
-$TE/www) runs takeover.sh unattended with a config holding ./fmm.json's keys and setup
+$TE/www) runs takeover.sh unattended with a config holding ./models.json's keys and setup
 instructions. The driver downloads root.p12 from the gate page (hostfwd), lets the VM
 reboot, watches bia's rescue write the disk, waits for bia's web app and checks it
 with that certificate: identity root, the CA the takeover printed, the bootstrap route
@@ -160,7 +160,8 @@ for f in ("go",):
         pass
 # takeover.sh lives next to the release files, as in a real release
 shutil.copyfile(f"{WWW}/takeover.sh", f"{WWW}/rel/takeover.sh")
-fmm = json.load(open(f"{ROOT}/fmm.json"))
+fmm = json.load(open(f"{ROOT}/models.json"))
+fmm = fmm["models"][0] if "models" in fmm else fmm  # a models.json list: its first brain
 config = {
     "fmm": {k: v for k, v in fmm.items() if k in ("provider", "api_key", "model", "base_url", "ctx")},
     "wipe": "/dev/vda",
@@ -335,7 +336,7 @@ def deploy_run():
     shutil.rmtree(home, ignore_errors=True)
     env = dict(os.environ, BIA_DEPLOY_HOME=home, BIA_RELEASE_URL=f"{host}/rel", BIA_SSH_PASSWORD="ubuntu")
     cmd = [f"{ROOT}/target/release/bia-deploy", "server", "127.0.0.1", "--port", "2222", "--user", "ubuntu",
-           "--fmm", f"{ROOT}/fmm.json", "--lang", "en", "--yes", "--no-test", "--no-trust", "--no-wait"]
+           "--fmm", f"{ROOT}/models.json", "--lang", "en", "--yes", "--no-test", "--no-trust", "--no-wait"]
     # first contact needs no confirmation: a wrong password gets as far as the login
     r = subprocess.run(cmd, env={**env, "BIA_SSH_PASSWORD": "wrong"}, capture_output=True, text=True, timeout=180)
     if r.returncode == 0 or "did not let ubuntu in" not in r.stderr:
@@ -458,7 +459,7 @@ def restore_stage(proc, shell, get, fsget, want):
 
 
 def dream_stage(shell, get, fsget, want, cctx):
-    """DREAM: night memory work on the running bia (real brain from ./fmm.json). `cctx` is
+    """DREAM: night memory work on the running bia (real brain from ./models.json). `cctx` is
     root's signed-in credentials (webbus.Cred)."""
     import datetime
 
@@ -853,8 +854,8 @@ try:
     want(st == 200, "network seed keyed by the VM's MAC")
     st, _ = fsget("/boot/EFI/bia/seed/setup.md")
     want(st != 200, "seeds were removed from the ESP")
-    st, _ = fsget("/home/bia/files/state/fmm.json")
-    want(st == 200, "FMM keys seeded")
+    st, _ = fsget("/home/bia/files/state/models.json")
+    want(st == 200, "model keys seeded")
     if DEPLOY:
         st, _ = fsget("/home/bia/files/state/setup.md")
         want(st != 200, "bia-deploy hands over no setup instructions")

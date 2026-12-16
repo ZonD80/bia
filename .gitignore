@@ -51,11 +51,12 @@ source/flash/MCPs/chrome/extension.packstamp
 !source/flash/MCPs/chrome/extension.pem
 id_rsa
 id_rsa.pub
-# FMM API keys for local flash/tests (copy from fmm.json.example). Never commit.
-/fmm.json
-/fmm.local.json
-source/flash/files/state/fmm.json
-**/files/state/fmm.json
+# Model keys for local flash/tests (copy from models.json.example). Never commit.
+/models.json
+/models.local.json
+/models.*.json
+!/models.json.example
+**/files/state/models.json
 
 # --- OS / editors -------------------------------------------------------
 .DS_Store

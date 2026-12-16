@@ -96,6 +96,9 @@ pub struct FmmConf {
     pub model: Option<String>,
     #[serde(default)]
     pub base_url: Option<String>,
+    /// `openai` or `anthropic`, when known; else found by asking base_url.
+    #[serde(default)]
+    pub api: Option<String>,
     #[serde(default)]
     pub ctx: Option<u32>,
     /// Provider `chatgpt`: the tokens of a "Continue with ChatGPT" sign-in (one bia only).

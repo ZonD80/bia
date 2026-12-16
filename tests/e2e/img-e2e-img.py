@@ -2,10 +2,10 @@
 """Image side of tests/e2e/img-e2e.sh. Runs in the bia-build:<arch> container.
 
   patch          /ie/root.img: overlay scripts and tmpfiles, agent and the MCPs in dist/<arch> from the work tree
-  keys           /ie/stick.img (MODE=dd): ./fmm.json onto the ESP as EFI/bia/fmm.json, the way
+  keys           /ie/stick.img (MODE=dd): ./models.json onto the ESP as EFI/bia/models.json, the way
                  a user who wrote the image with Etcher would add their keys
   check [MODEL]  /ie/stick.img after the boot: GPT over the whole disk, ext4 filling BIAROOT,
-                 FMM keys seeded, the model moved in (MODE=flash), BIOS GRUB (x86_64)
+                 model keys seeded, the model moved in (MODE=flash), BIOS GRUB (x86_64)
 """
 import os, shutil, struct, subprocess, sys, uuid
 
@@ -83,9 +83,9 @@ def patch():
             if os.path.isfile(f"{units}/{n}"):
                 shutil.copy2(f"{units}/{n}", f"{r}/etc/systemd/system/{n}")
         state = f"{r}/home/bia/files/state"
-        leaked = [n for n in os.listdir(state) if n == "fmm.json"] if os.path.isdir(state) else []
+        leaked = [n for n in os.listdir(state) if n == "models.json"] if os.path.isdir(state) else []
         if leaked:
-            sys.exit("root.img holds files/state/fmm.json; keys must never be in the image")
+            sys.exit("root.img holds files/state/models.json; keys must never be in the image")
         print("root.img: agent + MCPs + overlay scripts from the work tree")
     finally:
         subprocess.run(["umount", "/mnt/ie-root"])
@@ -96,11 +96,11 @@ def keys():
     _, parts = gpt(STICK)
     esp = parts[0]
     with Part(esp[2], esp[3], "vfat") as p:
-        if os.path.exists(f"{p.mnt}/EFI/bia/fmm.json"):
-            sys.exit("the released image already has EFI/bia/fmm.json")
+        if os.path.exists(f"{p.mnt}/EFI/bia/models.json"):
+            sys.exit("the released image already has EFI/bia/models.json")
         os.makedirs(f"{p.mnt}/EFI/bia", exist_ok=True)
-        shutil.copy("/work/fmm.json", f"{p.mnt}/EFI/bia/fmm.json")
-    print("stick: ./fmm.json copied to the ESP as EFI/bia/fmm.json")
+        shutil.copy("/work/models.json", f"{p.mnt}/EFI/bia/models.json")
+    print("stick: ./models.json copied to the ESP as EFI/bia/models.json")
 
 
 def check(model):
@@ -135,7 +135,7 @@ def check(model):
         f = dict(l.split(":", 1) for l in out.splitlines() if ":" in l)
         fs = int(f["Block count"]) * int(f["Block size"])
         want(root[3] - fs < 8 << 20, f"ext4 fills BIAROOT ({fs >> 20} of {root[3] >> 20} MiB)")
-        want(os.path.isfile(f"{p.mnt}/home/bia/files/state/fmm.json"), "FMM keys seeded into /home/bia/files/state")
+        want(os.path.isfile(f"{p.mnt}/home/bia/files/state/models.json"), "model keys seeded into /home/bia/files/state")
         if MODE == "flash":
             name = model.split(":", 1)[1] if ":" in model else ""
             got = os.listdir(f"{p.mnt}/home/bia/model") if os.path.isdir(f"{p.mnt}/home/bia/model") else []

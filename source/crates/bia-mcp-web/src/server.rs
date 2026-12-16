@@ -801,7 +801,7 @@ impl Web {
         self.write_state();
     }
 
-    fn origins(&self) -> Vec<String> {
+    pub(crate) fn origins(&self) -> Vec<String> {
         // root's hostnames with a working certificate first: no warning there
         let mut out: Vec<String> = crate::acme::hostnames(&self.files)
             .into_iter()
@@ -929,6 +929,18 @@ impl Web {
             peer: peer.clone(),
         };
 
+        // ---- bllm: a home computer lending its local model; sign-in happens inside ----
+        if req.method == "GET" && req.path == "/ws/brain" {
+            let Some(key) = req.header("sec-websocket-key") else {
+                respond(&mut stream, 400, "text/plain", b"not a websocket request", None);
+                return;
+            };
+            let _ = stream.write_all(ws_accept(key).as_bytes());
+            let _ = stream.flush();
+            crate::brain::accept(stream, reader, exporter, &peer);
+            return;
+        }
+
         // ---- the web bus: anyone's live session; sign-in happens inside ----
         if req.method == "GET" && req.path == "/ws" {
             let Some(links) = crate::link::links() else {
@@ -999,7 +1011,7 @@ impl Web {
             }
             // cookies are for browsers; another bia or bia-bridge signs each request
             match crate::link::verify_auth(&self.pki, &auth, &nonce, &[], &peer) {
-                Ok(id) if id.role == "agent" => respond(
+                Ok(id) if id.role == "agent" || id.role == crate::brain::ROLE => respond(
                     &mut stream,
                     403,
                     "text/plain",
@@ -1154,6 +1166,11 @@ impl Web {
             );
             return;
         };
+        // a home computer's brain key: its link (/ws/brain) and its own renewal, nothing else
+        if id.role == crate::brain::ROLE && !(req.method == "POST" && req.path == "/v1/pki/renew") {
+            respond(&mut stream, 403, "text/plain", b"a brain key only opens /ws/brain", None);
+            return;
+        }
         // root options (shell, console, screen, files, tasks, certificates) go by the
         // certificate's trust, not its name: any identity root issued with trust root
         let root = id.trust == "root";

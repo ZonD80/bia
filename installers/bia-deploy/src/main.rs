@@ -43,21 +43,21 @@ enum Cmd {
         #[arg(long)]
         email: Option<String>,
         /// Where to save the FMM file (owner-only permissions).
-        #[arg(long, default_value = "fmm.json")]
+        #[arg(long, default_value = "models.json")]
         out: PathBuf,
     },
     /// List the cloud models an FMM key can use. The provider comes from the key
-    /// (DeepSeek/Qwen keys are tried against both APIs). Put the chosen id in fmm.json `model`.
+    /// (DeepSeek/Qwen keys are tried against both APIs). Put the chosen id in models.json `model`.
     Models {
         /// Words that must all appear in the id or name, e.g. `claude opus`.
         query: Vec<String>,
-        /// FMM JSON with at least `api_key` (default: fmm.json, then source/flash/files/state/fmm.json).
+        /// FMM JSON with at least `api_key` (default: models.json, then source/flash/files/state/models.json).
         #[arg(long)]
         fmm: Option<PathBuf>,
     },
     /// Let the FMM model say hello (one tool-calling request, the way the agent makes it).
     Test {
-        /// FMM JSON (default: fmm.json, then source/flash/files/state/fmm.json).
+        /// FMM JSON (default: models.json, then source/flash/files/state/models.json).
         #[arg(long)]
         fmm: Option<PathBuf>,
     },
@@ -145,10 +145,10 @@ enum Cmd {
         #[arg(long)]
         yes: bool,
         /// Local FMM config JSON (provider, api_key, model, …). Prefer this over env vars.
-        /// If omitted, tries `fmm.json` then `source/flash/files/state/fmm.json`.
+        /// If omitted, tries `models.json` then `source/flash/files/state/models.json`.
         #[arg(long)]
         fmm: Option<PathBuf>,
-        /// Do not auto-load a local fmm.json when `--fmm` is omitted.
+        /// Do not auto-load a local models.json when `--fmm` is omitted.
         #[arg(long)]
         no_fmm: bool,
         /// Write even if the FMM model test fails (e.g. flashing offline).
@@ -291,12 +291,16 @@ enum Cmd {
         /// FMM JSON file (provider, api_key, model, …).
         #[arg(long)]
         fmm: Option<PathBuf>,
-        /// FMM API key (provider from its format).
+        /// API key of bia's model (provider from its format; another API needs --base-url and --model).
         #[arg(long)]
         key: Option<String>,
-        /// Model id for the key's provider.
+        /// Model ID at that API.
         #[arg(long)]
         model: Option<String>,
+        /// The API's address for a key no known provider issues (e.g. https://llm.example.com/v1);
+        /// its first answer tells OpenAI style from Anthropic.
+        #[arg(long)]
+        base_url: Option<String>,
         /// Setup instructions for bia's model (read once at its first boot).
         #[arg(long)]
         setup: Option<String>,
@@ -402,9 +406,7 @@ fn run() -> Result<()> {
                     LOCAL_FMM_CANDIDATES.join(", ")
                 )
             })?;
-            let data = std::fs::read(&path).with_context(|| format!("read {}", path.display()))?;
-            let c: FmmInput = serde_json::from_slice(&data)
-                .with_context(|| format!("parse {}", path.display()))?;
+            let c = FmmInput::load(&path)?;
             if c.provider.trim() == "chatgpt" {
                 let mut c = c;
                 c.refresh_chatgpt()?;
@@ -420,7 +422,11 @@ fn run() -> Result<()> {
             c.validate()?;
             let mut provider = c.provider.trim().to_lowercase();
             let mut base = c.base_url.trim().to_string();
-            let models = if provider.is_empty() {
+            let models = if provider.is_empty() && !base.is_empty() {
+                // another API by its address: its list in its own style
+                provider = c.label();
+                list_models(if c.api == "anthropic" { "anthropic" } else { "openai" }, &c.api_key, &base)?
+            } else if provider.is_empty() {
                 match provider_for_key(&c.api_key) {
                     Some(p) => {
                         provider = p.into();
@@ -464,11 +470,10 @@ fn run() -> Result<()> {
         Cmd::Chatgpt { model, email, out } => {
             // Never replace someone's API-key file with a ChatGPT sign-in.
             if let Ok(d) = std::fs::read(&out) {
-                let provider = serde_json::from_slice::<serde_json::Value>(&d)
-                    .ok()
-                    .and_then(|v| v["provider"].as_str().map(str::to_string))
-                    .unwrap_or_default();
-                if provider != "chatgpt" {
+                let chatgpt_only = bia_models::Models::parse(&d)
+                    .map(|p| p.models.models.iter().all(|e| e.api == "chatgpt"))
+                    .unwrap_or(false);
+                if !chatgpt_only {
                     bail!(
                         "{} already holds other FMM settings; pass --out another.json",
                         out.display()
@@ -538,7 +543,7 @@ fn run() -> Result<()> {
                 "\nHave ChatGPT Plus or Pro? No key needed: run `bia-deploy chatgpt` to use your plan."
             );
             println!(
-                "Put the key in fmm.json (copy fmm.json.example); provider and model can be left out."
+                "Put the key in models.json (copy models.json.example); provider and model can be left out."
             );
             Ok(())
         }
@@ -683,6 +688,7 @@ fn run() -> Result<()> {
             fmm,
             key,
             model,
+            base_url,
             setup,
             setup_file,
             lang,
@@ -728,7 +734,18 @@ fn run() -> Result<()> {
                     &std::fs::read(&p).with_context(|| format!("read {}", p.display()))?,
                 )
                 .with_context(|| format!("parse {}", p.display()))?;
-                if let Some(o) = v.as_object() {
+                // a models.json: its first brain (and the ChatGPT sign-in beside it)
+                let one = match v.get("models").and_then(|m| m.as_array()) {
+                    Some(list) => {
+                        let mut e = list.first().cloned().unwrap_or_default();
+                        if let (Some(o), Some(a)) = (e.as_object_mut(), v.get("chatgpt").filter(|a| a.is_object())) {
+                            o.insert("chatgpt".into(), a.clone());
+                        }
+                        e
+                    }
+                    None => v,
+                };
+                if let Some(o) = one.as_object() {
                     fm.extend(o.clone());
                 }
             }
@@ -737,6 +754,9 @@ fn run() -> Result<()> {
             }
             if let Some(m) = model {
                 fm.insert("model".into(), m.into());
+            }
+            if let Some(b) = base_url {
+                fm.insert("base_url".into(), b.into());
             }
             if !fm.is_empty() {
                 put("fmm", fm.into());
@@ -923,7 +943,7 @@ fn run() -> Result<()> {
                             cfg.model
                         );
                         eprintln!(
-                            "note: API key will be stored plaintext on the stick at EFI/bia/fmm.json"
+                            "note: API key will be stored plaintext on the stick at EFI/bia/models.json"
                         );
                         Some(cfg)
                     }
@@ -932,7 +952,7 @@ fn run() -> Result<()> {
                     }
                     None => {
                         eprintln!(
-                            "note: no local fmm.json (looked for {}); stick will have no cloud keys",
+                            "note: no local models.json (looked for {}); stick will have no cloud keys",
                             LOCAL_FMM_CANDIDATES.join(", ")
                         );
                         None
@@ -944,7 +964,7 @@ fn run() -> Result<()> {
                 Some(cfg) => {
                     eprintln!("== waking {} {} …", cfg.provider, cfg.model);
                     let g = test_model(cfg)
-                        .context("FMM model test failed (fix fmm.json, or --no-test)")?;
+                        .context("FMM model test failed (fix models.json, or --no-test)")?;
                     eprintln!("\n  bia: {}\n", g.hello);
                     Some(g)
                 }

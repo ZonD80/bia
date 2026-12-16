@@ -319,8 +319,8 @@ mkdir -p "$MNT/proc" "$MNT/sys" "$MNT/dev/pts" "$MNT/run/lock" "$MNT/tmp" "$MNT/
 chmod 1777 "$MNT/tmp"
 if [ -d /work/source/flash ]; then
   echo "== /home/bia from flash/ (MCPs, files; no model)"
-  # files/state and files/inbox are machine-local (FMM keys, sessions, conversation):
-  # ship the empty folders only. Keys reach a stick through bia-deploy --fmm, never the image.
+  # files/state and files/inbox are machine-local (model keys, sessions, conversation):
+  # ship the empty folders only. Keys reach a stick through bia-deploy (EFI/bia/models.json), never the image.
   tar_ex=(--exclude=./EFI --exclude=./boot --exclude=./lost+found
     --exclude='./files/state/*' --exclude='./files/inbox/*/*'
     --exclude='.DS_Store' --exclude='._*' --exclude='*.gguf')

@@ -683,8 +683,8 @@ impl Pki {
     ) -> Result<(rcgen::Certificate, IssuedMeta, String)> {
         let identity = sanitize_id(identity)?;
         let role = match role {
-            "user" | "agent" => role,
-            _ => bail!("role must be user or agent"),
+            "user" | "agent" | "brain" => role,
+            _ => bail!("role must be user, agent or brain"),
         };
         let trust = match trust {
             "root" | "normal" => trust,

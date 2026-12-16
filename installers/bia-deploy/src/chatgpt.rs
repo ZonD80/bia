@@ -2,7 +2,7 @@
 //! ChatGPT plan pays for bia's cloud brain (developers.openai.com/siwc/token-sharing-open-source).
 //!
 //! The flasher runs the browser sign-in (PKCE, loopback callback on 127.0.0.1) and writes the
-//! tokens into the stick's fmm.json. bia then owns them: it refreshes the one-hour access token
+//! tokens into the stick's models.json. bia then owns them: it refreshes the one-hour access token
 //! and rotates the 30-day refresh token itself (`bia-agent` `remote.rs`). A sign-in is used for
 //! one stick only; two copies of a rotating refresh token would invalidate each other.
 
@@ -27,7 +27,7 @@ pub const PLAN_SCOPE: &str = "chatgpt.tokens.use.direct";
 const ISSUER: &str = "https://auth.openai.com";
 const CALLBACK_PATH: &str = "/auth/callback";
 
-/// Token set as stored in fmm.json (`chatgpt` object); the agent reads the same shape.
+/// Token set as stored in models.json (`chatgpt` object); the agent reads the same shape.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ChatGptAuth {
     /// Client ID issued at first registration (never `dynamic_agent_client`).

@@ -45,7 +45,7 @@ mod consock;
 #[path = "../../listen.rs"]
 mod listen;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use console::{Boot, Console};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -338,16 +338,25 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
     if let Err(e) = con.serve_mirror(consock::path(&paths.files)) {
         boot.warn(&format!("console mirror: {e}"));
     }
-    let fmm_path = paths.files.join("state").join("fmm.json");
-    // QEMU tests pass the repo fmm.json via fw_cfg. A real stick still seeds from the ESP.
-    // Either one runs only while files/state/fmm.json is missing.
-    if let Some(msg) = remote::FmmConfig::seed_from_qemu(&fmm_path) {
+    // Every brain is one entry of files/state/models.json (cloud APIs, root's home computer,
+    // bia's own GGUF); the first one thinks. Older bias kept them in fmm*.json.
+    let models_path = paths.files.join("state").join(bia_models::FILE);
+    if let Some(m) = bia_models::migrate(&paths.files.join("state")) {
+        boot.note(&format!(
+            "brains: {} entr{} from {} → models.json",
+            m.entries,
+            if m.entries == 1 { "y" } else { "ies" },
+            m.files.join(", ")
+        ));
+    }
+    // QEMU tests pass the repo models.json via fw_cfg. A real disk seeds from the ESP.
+    // Either one runs only while files/state/models.json is missing.
+    if let Some(msg) = remote::seed_from_qemu(&models_path) {
         boot.note(&msg);
     }
-    if let Some(msg) = remote::FmmConfig::seed_from_esp(&paths.boot, &fmm_path) {
+    if let Some(msg) = remote::seed_from_esp(&paths.boot, &models_path) {
         boot.note(&msg);
     }
-    remote::FmmConfig::keep_vendored(&fmm_path);
     for msg in seed_language(&paths.boot, &paths.files) {
         boot.note(&msg);
     }
@@ -358,188 +367,45 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
             boot.note(&msg);
         }
     }
-    remote::chatgpt_keepalive(fmm_path.clone());
-    let skip_local = remote::FmmConfig::load(&fmm_path)
-        .map(|c| c.enabled && !c.api_key.trim().is_empty())
-        .unwrap_or(false);
-    let model_path = match sys::find_model(&paths.model, &cfg.model.file) {
-        Ok(p) => Some(p),
-        Err(e) if skip_local => {
-            boot.note(&format!("no local GGUF ({e:#})"));
-            None
-        }
-        Err(e) => return Err(e),
-    };
-    let size = model_path
-        .as_ref()
-        .and_then(|p| std::fs::metadata(p).ok())
-        .map(|m| m.len())
-        .unwrap_or(0);
+    remote::chatgpt_keepalive(models_path.clone());
+    // bia's own GGUF (downloaded by bia-deploy into the model folder): llama-server runs it
+    // on 127.0.0.1 while its models.json entry is the one in use.
     let local_rt = config::LocalRuntime::load(&config::LocalRuntime::path(&paths.files));
     // what the model set with set_model_config wins over bia.toml
     let sampling = local_rt
         .sampling
         .clone()
         .unwrap_or_else(|| cfg.sampling.clone());
-    let mut model_cfg = cfg.model.clone();
-    if let Some(ctx) = local_rt.ctx {
-        model_cfg.ctx = ctx;
-    }
-    let plan = model_path.as_ref().map(|p| tune::plan(&model_cfg, p));
-    if let Some(plan) = &plan {
-        model_cfg.ctx = plan.ctx;
-        if system_mode && plan.mlock {
-            // weights are pinned; do not swap KV/heap in preference to keeping file cache
-            let _ = std::fs::write("/proc/sys/vm/swappiness", "10");
-        }
-        boot.note(&plan.summary);
-    }
-    let mut local_spec =
-        model_path
-            .as_ref()
-            .zip(plan.as_ref())
-            .map(|(path, plan)| llm::LocalSpec {
-                path: path.clone(),
-                cfg: model_cfg.clone(),
-                sampling: sampling.clone(),
-                plan: plan.clone(),
-            });
-    let llm = if skip_local {
-        boot.step(
-            80,
-            &match model_path.as_ref().and_then(|p| p.file_name()) {
-                Some(n) => format!(
-                    "FMM is configured; not loading local model {}",
-                    n.to_string_lossy()
-                ),
-                None => "FMM is configured; no local model on disk".into(),
-            },
-        );
-        con.update_status(|s| {
-            s.model = "FMM".into();
-            s.model_detail = "local GGUF skipped".into();
-            s.ctx_total = remote::FmmConfig::load(&fmm_path)
-                .map(|c| remote::fmm_ctx(c.ctx) as usize)
-                .unwrap_or(0);
-        });
-        None
-    } else {
-        let model_path = model_path.as_ref().context("local model path")?;
-        let plan = plan.as_ref().context("local model plan")?;
-        boot.step(
-            20,
-            &format!(
-                "model file: {} ({})",
-                model_path.file_name().unwrap_or_default().to_string_lossy(),
-                human(size)
-            ),
-        );
-        let t0 = std::time::Instant::now();
-        let load = |mctx: &config::ModelCfg| {
-            let b = boot.clone();
-            let mut last = -1i32;
-            llm::Llm::load(model_path, mctx, &sampling, plan, move |f| {
-                let pct = (f * 100.0) as i32;
-                if pct != last {
-                    last = pct;
-                    b.bar(20 + (f * 60.0) as u32, "loading model", f);
-                }
-                true
-            })
-        };
-        let llm = match load(&model_cfg) {
-            Ok(l) => l,
-            Err(e) if local_rt.ctx.is_some() && local_rt.ctx != Some(cfg.model.ctx) => {
-                boot.warn(&format!(
-                    "context {} failed ({e:#}); reloading previous ctx {}",
-                    model_cfg.ctx, cfg.model.ctx
-                ));
-                let l = load(&cfg.model).context("model load after context rollback")?;
-                let live = l.n_ctx as u32;
-                let mut rt = local_rt;
-                rt.ctx = Some(live);
-                let _ = rt.save(&config::LocalRuntime::path(&paths.files));
-                if let Some(s) = local_spec.as_mut() {
-                    s.cfg.ctx = live;
-                }
-                l
+    let local_spec = match sys::find_model(&paths.model, &cfg.model.file) {
+        Ok(path) => {
+            let mut model_cfg = cfg.model.clone();
+            if let Some(ctx) = local_rt.ctx {
+                model_cfg.ctx = ctx;
             }
-            Err(e) => return Err(e).context("model load"),
-        };
-        if let Some(s) = local_spec.as_mut() {
-            s.cfg.ctx = llm.n_ctx as u32;
+            let plan = tune::plan(&model_cfg, &path);
+            model_cfg.ctx = plan.ctx;
+            if system_mode && plan.mlock {
+                // weights are pinned; do not swap KV/heap in preference to keeping file cache
+                let _ = std::fs::write("/proc/sys/vm/swappiness", "10");
+            }
+            let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            boot.note(&format!(
+                "local model {} ({}); {}",
+                path.file_name().unwrap_or_default().to_string_lossy(),
+                human(size),
+                plan.summary
+            ));
+            Some(llm::LocalSpec { path, cfg: model_cfg, sampling, plan })
         }
-        boot.end_inline();
-        let i = &llm.info;
-        for n in &llm.notes {
-            boot.note(n);
+        Err(e) => {
+            boot.note(&format!("no local GGUF ({e:#})"));
+            None
         }
-        boot.step(80, &format!("model: {} [{}] {} params, {} layers{}, trained ctx {}; loaded in {:.1}s on {} ({} gen / {} prefill threads)",
-            i.name, i.arch, repl::human_count(i.n_params), i.n_layer,
-            i.experts.as_ref().map(|e| format!(", {e}")).unwrap_or_default(), i.n_ctx_train, t0.elapsed().as_secs_f64(),
-            llm.device, llm.threads, llm.threads_batch));
-        boot.step(
-            85,
-            &format!(
-                "context: {} tokens, {}",
-                llm.n_ctx,
-                match (llm.device.as_str(), plan.mmap, llm.mlock) {
-                    (dev, _, true) if dev != "cpu" =>
-                        "weights on GPU, pinned when they spill to RAM",
-                    (_, _, true) => "weights locked in RAM",
-                    (_, true, false) => "weights mmap'd (page cache = RAM+SSD)",
-                    (_, false, false) => "weights copied into RAM",
-                }
-            ),
-        );
-        {
-            let experts = i
-                .experts
-                .as_ref()
-                .map(|e| {
-                    let nums: Vec<&str> = e
-                        .split(|c: char| !c.is_ascii_digit())
-                        .filter(|x| !x.is_empty())
-                        .collect();
-                    if nums.len() >= 2 {
-                        format!(" {}x{}", nums[0], nums[1])
-                    } else {
-                        String::new()
-                    }
-                })
-                .unwrap_or_default();
-            let (name, detail, n_ctx) = (
-                i.name.clone(),
-                format!("{} {}{}", repl::human_count(i.n_params), i.arch, experts),
-                llm.n_ctx,
-            );
-            con.update_status(|s| {
-                s.model = name;
-                s.model_detail = detail;
-                s.ctx_total = n_ctx;
-            });
-        }
-        Some(llm)
     };
-    let (format, think) = llm
-        .as_ref()
-        .map(|l| {
-            (
-                tools::ToolFormat::detect(&l.info.chat_template),
-                tools::ToolFormat::opens_think(&l.info.chat_template),
-            )
-        })
-        .unwrap_or((tools::ToolFormat::Hermes, false));
-    if let Some(l) = &llm {
-        boot.note(&format!(
-            "tool-call format: {:?}{}",
-            tools::ToolFormat::detect(&l.info.chat_template),
-            if tools::ToolFormat::opens_think(&l.info.chat_template) {
-                ", thinking"
-            } else {
-                ""
-            }
-        ));
+    if let Some(spec) = &local_spec {
+        if let Some(line) = repl::offer_local(&models_path, spec) {
+            boot.note(&line);
+        }
     }
 
     // ---- MCPs ----
@@ -625,12 +491,10 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
                         "resuming conversation: {} messages, saved {} ago{}",
                         h.len(),
                         clock::ago(saved.saved_at),
-                        match llm.as_ref() {
-                            Some(l) if saved.model != l.info.name =>
-                                format!(" (with a different model: {})", saved.model),
-                            None if !saved.model.is_empty() =>
-                                format!(" (saved with {})", saved.model),
-                            _ => String::new(),
+                        if saved.model.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" (saved with {})", saved.model)
                         }
                     ),
                 );
@@ -717,11 +581,10 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
     let system = me::with_self(&system_base, &me);
     let mut repl = repl::Repl {
         con: con.clone(),
-        llm,
+        llm: None,
         local_spec,
         tools,
-        format,
-        think,
+        format: tools::ToolFormat::Hermes,
         system,
         system_base,
         asker_root: false,
@@ -745,15 +608,15 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
         to_read: Vec::new(),
         show_thinking: cfg.agent.show_thinking,
         remote: None,
-        fmm_path,
+        models_path,
         memory: crate::memory::Store::open(&paths.files.join("state")),
-        fmm_ctx_used: 0,
-        fmm_overhead: 0,
-        fmm_backups: Default::default(),
+        api_ctx_used: 0,
+        api_overhead: 0,
+        models_backups: Default::default(),
         turn_for: None,
-        fmm_probation: None,
+        probation: None,
         told_root_no_brain: false,
-        fmm_load_error: None,
+        load_error: None,
     };
     for m in &mut repl.history {
         if m.id.is_empty() {
@@ -777,33 +640,31 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
         })
         .collect();
     repl.memory.backfill(&rows);
-    // Frontier Model Mode: wait for DHCP/DNS, then enable (avoids "temporary failure
-    // in name resolution" that forced a manual /fmm on).
-    if repl.fmm_path.exists() {
-        let (provider, base) = remote::FmmConfig::load(&repl.fmm_path)
-            .map(|c| (c.provider, c.base_url))
-            .unwrap_or_else(|| ("openrouter".into(), String::new()));
-        let host = sys::fmm_dns_host(&provider, &base);
-        boot.note(&format!(
-            "FMM: waiting for network before enabling ({host})"
-        ));
-        let ready = sys::wait_network(Duration::from_secs(90), Some(&host), |msg| {
-            boot.note(msg);
-        });
-        let mut line = repl.reload_fmm(true);
-        // Brief retries: route/DNS can be up a moment before the API path works.
-        if ready && line.contains("unreachable") {
-            for attempt in 2..=6 {
-                boot.note(&format!("FMM: still unreachable; retry {attempt}/6 in 5s"));
-                std::thread::sleep(Duration::from_secs(5));
-                line = repl.reload_fmm(true);
-                if !line.contains("unreachable") {
-                    break;
-                }
+    // The brain: wait for DHCP/DNS when it is on the internet, then load and test it
+    // (avoids a "temporary failure in name resolution" at boot).
+    let first = bia_models::Models::load(&repl.models_path).and_then(|m| m.models.first().cloned());
+    if let Some(e) = first {
+        if !bia_models::is_loopback(&e.url()) {
+            let host = sys::fmm_dns_host(&e.kind(), &e.url());
+            boot.note(&format!("brain {}: waiting for network ({host})", e.label()));
+            sys::wait_network(Duration::from_secs(90), Some(&host), |msg| {
+                boot.note(msg);
+            });
+        }
+    }
+    let mut line = repl.reload_models(true);
+    // Brief retries: route/DNS can be up a moment before the API path works.
+    if line.contains("unreachable") {
+        for attempt in 2..=6 {
+            boot.note(&format!("brain still unreachable; retry {attempt}/6 in 5s"));
+            std::thread::sleep(Duration::from_secs(5));
+            line = repl.reload_models(true);
+            if !line.contains("unreachable") {
+                break;
             }
         }
-        boot.note(&line);
     }
+    boot.note(&line);
     if cfg.web.enabled {
         boot.note(&weblink::info_line(&paths.files));
     }
@@ -1018,18 +879,6 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
             "{} inbound message(s) waiting (chat-app catch-up / schedules / queued)",
             repl.pending.len()
         ));
-    }
-    if resumed {
-        let b = boot.clone();
-        let mut last = 0;
-        repl.warm(|done, total| {
-            let pct = (done * 100 / total.max(1)) as i32;
-            if pct != last {
-                last = pct;
-                b.bar(100, "restoring context", done as f32 / total.max(1) as f32);
-            }
-        });
-        boot.end_inline();
     }
     let exit = repl.run();
     // The MCPs stop when repl drops (SIGTERM first): the web MCP tells its peers why in

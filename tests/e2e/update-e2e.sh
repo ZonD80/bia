@@ -24,8 +24,12 @@
 #             newer; /update internet). Needs dist/$ARCH/bia-$ARCH.img (make img).
 #
 # Images live in dist/ut-$ARCH/ (separate from bia.img / internal.img).
-# The test images get ./fmm.json (if present) so the agent uses FMM, not the local model.
-# Env: ARCH (default arm64), MEM (4G), CPUS (4), TIMEOUT (minutes per phase, 20)
+# The test images get ./models.json (if present) so the agent uses FMM, not the local model.
+# Env: ARCH (default arm64), MEM (4G), CPUS (4), TIMEOUT (minutes per phase, 20),
+#      OLD_STATE=1 (images: a 2.8.2 bia's brain files, fmm*.json, instead of models.json;
+#      check: the agent moved them into models.json),
+#      DISK_ROOTIMG (images: the disk from that root.img, e.g. the published 2.8.2 one, so
+#      `all internet` updates an old bia to this build)
 set -euo pipefail
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 cd "$(dirname "$SELF")/../.."
@@ -45,16 +49,17 @@ mkdir -p "$UT"
 
 # Run the python image tool in the builder (loop devices, ext4/vfat tools).
 image_tool() {
-  docker run --rm -i --privileged --platform "$PLATFORM" -e ARCH="$ARCH" \
+  docker run --rm -i --privileged --platform "$PLATFORM" -e ARCH="$ARCH" -e OLD_STATE="${OLD_STATE:-0}" \
     -v "$UT":/ut:rw -v "$ROOT":/work:ro -v "$ROOT/tests/e2e/update-e2e-img.py":/img.py:ro \
     "$BUILDER" python3 /img.py "$@"
 }
 
 do_images() {
   pgrep -q qemu-system 2>/dev/null && { echo "QEMU is running; stop it first" >&2; exit 1; }
-  for img in "$FLASH" "$DISK"; do
-    ARCH=$ARCH IMG=$img IMAGE_MB=$IMAGE_MB tools/mkimage.sh
-  done
+  ARCH=$ARCH IMG=$FLASH IMAGE_MB=$IMAGE_MB tools/mkimage.sh
+  # DISK_ROOTIMG: the disk from another root (e.g. a published release's), to update an
+  # older bia to this build (scenario internet)
+  env ARCH=$ARCH IMG=$DISK IMAGE_MB=$IMAGE_MB ${DISK_ROOTIMG:+ROOTIMG=$DISK_ROOTIMG} tools/mkimage.sh
   image_tool make-disk
 }
 

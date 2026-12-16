@@ -3,10 +3,11 @@ name = "bia-mcp-system"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "MCP: FMM, HITL tasks, file links"
+description = "MCP: the brains (models.json), HITL tasks, file links"
 
 [dependencies]
 bia-mcp = { path = "../bia-mcp" }
+bia-models = { path = "../bia-models", features = ["detect"] }
 serde_json.workspace = true
 serde.workspace = true
 libc.workspace = true

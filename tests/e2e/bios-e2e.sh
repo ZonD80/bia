@@ -3,7 +3,7 @@
 # agent install onto the internal disk, then boot that disk with the stick removed.
 #
 #   tests/e2e/bios-e2e.sh images   flash.img written by bia-deploy from dist/x86_64/bia-x86_64.img
-#                              (./fmm.json; current dist binaries patched in) + a blank internal disk
+#                              (./models.json; current dist binaries patched in) + a blank internal disk
 #   tests/e2e/bios-e2e.sh run      SeaBIOS boots the stick -> agent asked to install onto the
 #                              internal disk (carry_to_disk) -> powers off (BIOS cannot be
 #                              told to boot the disk) -> QEMU restarted without the stick ->
@@ -33,7 +33,7 @@ do_images() {
   tools/mkimg.sh "$ARCH"
   rm -f "$BE/flash.img"
   target/release/bia-deploy write --disk "$BE/flash.img" --image --size $(( ${STICK_GB:-16} << 30 )) \
-    --os-image "dist/$ARCH/bia-$ARCH.img" --fmm fmm.json --yes
+    --os-image "dist/$ARCH/bia-$ARCH.img" --fmm models.json --yes
   rm -f "$BE/internal.img"
   qemu-img create -f raw "$BE/internal.img" "${INTERNAL_GB:-20}G" >/dev/null
   image_tool prep
