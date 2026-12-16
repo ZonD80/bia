@@ -161,7 +161,7 @@
         <h3 class="h3">{{ $t('download:choose_how_bia_should_think') }}</h3>
         <div class="grid grid--2">
           <div class="card mode">
-            <AppIcon name="globe" size="2rem" class="ico" />
+            <AppIcon name="cloud" size="2rem" class="ico" />
             <h3>{{ $t('download:cloud_brain_recommended') }}</h3>
             <p>
               {{ $t('download:the_smartest_answers_using_an_ai') }}
@@ -250,7 +250,7 @@ function buttonText(host: Host): string {
 }
 
 const homes = [
-  { icon: 'globe', title: t('download:bia_cloud'), text: t('download:a_server_we_keep_running_and') },
+  { icon: 'cloud', title: t('download:bia_cloud'), text: t('download:a_server_we_keep_running_and') },
   { icon: 'link', title: t('download:a_server_you_rent'), text: t('download:any_linux_server_or_vps_bia') },
   { icon: 'terminal', title: t('download:an_old_pc_or_laptop'), text: t('download:almost_any_intel_or_amd_machine') },
   { icon: 'stick', title: t('download:a_usb_stick'), text: t('download:bia_can_stay_on_the_stick') },
@@ -262,7 +262,7 @@ const lives = [
   { icon: 'refresh', title: t('download:it_updates_and_repairs_itself'), text: t('download:it_installs_its_own_system_updates'), to: '/features/updates', more: t('download:how_updates_work') },
   { icon: 'clock', title: t('download:it_acts_on_its_own'), text: t('download:bia_has_a_clock_and_a'), to: '/features/calendar', more: t('download:time_and_reminders') },
   { icon: 'puzzle', title: t('download:it_develops_itself'), text: t('download:when_a_tool_is_missing_bia'), to: '/features/develops-itself', more: t('download:how_it_grows') },
-  { icon: 'people', title: t('download:it_sets_up_new_bias'), text: t('download:give_a_bia_the_login_of'), to: '/servers', more: t('download:bias_and_servers') },
+  { icon: 'link', title: t('download:it_sets_up_new_bias'), text: t('download:give_a_bia_the_login_of'), to: '/servers', more: t('download:bias_and_servers') },
   { icon: 'brain', title: t('download:it_chooses_how_to_think'), text: t('download:its_brain_is_an_ai_model'), to: '/features/brain', more: t('download:about_the_brain') },
   { icon: 'key', title: t('download:it_keeps_its_own_keys'), text: t('download:passwords_one_time_codes_and_passkeys'), to: '/features/vault', more: t('download:the_safe') },
   { icon: 'shield', title: t('download:it_stays_separate'), text: t('download:bia_never_asks_for_the_keys'), to: '/features/privacy', more: t('download:privacy') },

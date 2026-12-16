@@ -77,7 +77,7 @@ usePageSeo({ title: t('ecosystem:seo_title'), description: t('ecosystem:seo_desc
 
 const parts = computed(() => [
   { key: 'bia', icon: 'power', to: lp('/download'), external: false },
-  { key: 'cloud', icon: 'globe', to: lp('/cloud'), external: false },
+  { key: 'cloud', icon: 'cloud', to: lp('/cloud'), external: false },
   { key: 'market', icon: 'shop', to: MARKET, external: true },
   { key: 'deploy', icon: 'usb', to: lp('/download'), external: false },
 ])

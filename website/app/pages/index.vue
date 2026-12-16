@@ -383,12 +383,12 @@ const research = [
 ]
 
 const eco = computed(() => [
-  { icon: 'globe', title: t('home:eco_cloud'), text: t('home:eco_cloud_text'), to: lp('/cloud') },
+  { icon: 'cloud', title: t('home:eco_cloud'), text: t('home:eco_cloud_text'), to: lp('/cloud') },
   { icon: 'shop', title: t('home:eco_market'), text: t('home:eco_market_text'), href: 'https://market.ownbia.com' },
   { icon: 'usb', title: t('home:eco_deploy'), text: t('home:eco_deploy_text'), to: lp('/download') },
 ])
 const life = [
-  { icon: 'globe', title: t('home:anywhere'), text: t('home:bia_cloud_runs_one_for_you') },
+  { icon: 'cloud', title: t('home:anywhere'), text: t('home:bia_cloud_runs_one_for_you') },
   { icon: 'move', title: t('home:it_moves_as_itself'), text: t('home:bia_packs_its_memories_chats_accounts') },
   { icon: 'refresh', title: t('home:it_updates_and_repairs_itself'), text: t('home:it_installs_its_own_updates_checks') },
   { icon: 'puzzle', title: t('home:it_develops_itself'), text: t('home:when_a_tool_is_missing_bia') },
