@@ -815,7 +815,7 @@ fn takeover(a: Args) -> Result<()> {
         let lang_in = match &cfg.lang {
             Some(l) => l.clone(),
             None => ask.line(
-                "Owner's language (code or name)",
+                "Owner's language (tag such as es-ES, or a name)",
                 &crate::lang::host_default(),
             )?,
         };

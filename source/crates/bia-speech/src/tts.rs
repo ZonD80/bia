@@ -159,9 +159,12 @@ impl Engine {
             },
         )
         .map_err(|e| format!("Phonon voice at {}: {e}", v.dir))?;
-        let mut synth = ck
-            .builder(lang)
-            .device(DeviceKind::Cpu)
+        let mut b = ck.builder(lang).device(DeviceKind::Cpu);
+        // bia's own speaker (its gender, its country) instead of the checkpoint's default voice
+        if !v.speaker.is_empty() && Path::new(&v.speaker).exists() {
+            b = b.add_voice("bia", &v.speaker).voice("bia");
+        }
+        let mut synth = b
             .build()
             .map_err(|e| format!("Phonon voice at {}: {e}", v.dir))?;
         ck.register_voices(&mut synth);
@@ -249,7 +252,7 @@ fn engines() -> &'static Mutex<Vec<(String, Shared)>> {
 pub fn engine(id: &str, v: &Voice, lang: &str) -> Result<Shared, String> {
     crate::idle::touch();
     let key = if v.kind == "phonon" {
-        format!("{id}|{}|{lang}", v.model)
+        format!("{id}|{}|{lang}|{}", v.model, v.speaker)
     } else {
         format!("{id}|{}", v.model)
     };
@@ -321,9 +324,9 @@ pub fn plan(reg: &Registry, text: &str, lang: &str) -> Result<Vec<(Span, String,
                 }
             };
             let (id, v) = reg
-                .voice_for(&want)
+                .speaking_voice(&want)
                 .ok_or_else(|| missing_voice(&sp.lang))?;
-            Ok((sp, id.to_string(), v.clone()))
+            Ok((sp, id, v))
         })
         .collect()
 }
@@ -550,11 +553,11 @@ pub fn warm_now() {
 pub fn warm_langs(list: &[String]) {
     let reg = registry::current();
     for l in list {
-        if let Some((id, v)) = reg.voice_for(&langs::Lang {
+        if let Some((id, v)) = reg.speaking_voice(&langs::Lang {
             code: l.clone(),
             region: None,
         }) {
-            let _ = engine(id, v, l);
+            let _ = engine(&id, &v, l);
         }
     }
 }

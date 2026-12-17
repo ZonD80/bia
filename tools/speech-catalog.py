@@ -48,6 +48,112 @@ PREFERRED_VOICE = {
     "en": "phonon-31m-en", "ru": "piper-ru_RU-irina-medium",
     "de": "phonon-40m-de", "fr": "phonon-40m-fr", "es": "phonon-40m-es", "pt": "phonon-40m-pt",
 }
+# Gradium Phonon speakers (gradium/phonon-voices, Apache 2.0), one female and one male per country:
+# a Phonon voice speaks with the one of bia's gender (registry phonon_speaker), downloaded on demand.
+PHONON_SPEAKERS = {
+ "phonon-speaker-en_US-female": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Zoey (female, Adult), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/NbpkqMVS3CJeq2j8.safetensors",
+  "size": 256136,
+  "sha256": "97c7f8c253413574406ab80dd23f49c3ebb2517163b00a9bf86b9c4cf43e7e23"
+ },
+ "phonon-speaker-en_US-male": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Russell (male, Adult), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/_6Aslh2DxfmnRLmP.safetensors",
+  "size": 256136,
+  "sha256": "beae9e4030efce0a935fcb0f807dc0784d598bcaa87ad4aacb047436b1eaa411"
+ },
+ "phonon-speaker-en_GB-female": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Maeve (female, Adult), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/6PWnV0Nq4wu7RVBT.safetensors",
+  "size": 256136,
+  "sha256": "56494ee67d533ad227ff0dfd0b1c13ff5aa91f1ad6e596e66c2986ba3005e844"
+ },
+ "phonon-speaker-en_GB-male": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Toby (male, Adult), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/dME3IWyZBvmh1n1q.safetensors",
+  "size": 256136,
+  "sha256": "09ab315c7f4b72b4d71e66cb756184cedfb1f14d222d096e115bf95bfe7b29dc"
+ },
+ "phonon-speaker-es_ES-female": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Celia (female, Young Adult), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/rmLBOdHrfkFym9MM.safetensors",
+  "size": 256136,
+  "sha256": "6ed37f47fe59674b0c9f2c099ab983d4a847ca14d09aedf80f1608a11148c757"
+ },
+ "phonon-speaker-es_ES-male": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Marcos (male, Adult), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/jvPx8j8zLGQ3utZz.safetensors",
+  "size": 256136,
+  "sha256": "be8c5f329070f40c39007bea13cee9503fe71599704cfe55c67d6eb51f5e6eb2"
+ },
+ "phonon-speaker-es_MX-female": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Regina (female, Adult), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/s58clrg2fe0MO7Y-.safetensors",
+  "size": 256136,
+  "sha256": "ab923d4fd9ed09954e3a91c61780bcd536f5bb5787e1d0541cb6ff56dd7ff531"
+ },
+ "phonon-speaker-es_MX-male": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Lalo (male, Young Adult), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/F05gqkzX7WhKVpSL.safetensors",
+  "size": 256136,
+  "sha256": "08159aad0d92cb391361abaf8c4bf6ac0d8358ab1514cce8cf5c89b448395ce5"
+ },
+ "phonon-speaker-fr_FR-female": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Tiphaine (female, Middle-age), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/0fvH6XAKvA748v2v.safetensors",
+  "size": 256136,
+  "sha256": "5646677e9cf4a517e8cc316f94a34e18fa987e224925d916d6fe13396579b95b"
+ },
+ "phonon-speaker-fr_FR-male": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Augustin (male, Adult), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/Tek4tJXiX6_yvXq7.safetensors",
+  "size": 256136,
+  "sha256": "0106f9a0d53685471695a76827f7912e6c890f21fea10b5e5160379da38ffe5b"
+ },
+ "phonon-speaker-de_DE-female": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Annika (female, Adult), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/p6Uutkyi3j2iNAUu.safetensors",
+  "size": 256136,
+  "sha256": "0a4ec738c4222645f175dca1015686b0a628f100650a5e0ab26e88d0a9b60fd4"
+ },
+ "phonon-speaker-de_DE-male": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Anton (male, Adult), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/3ZKKapPOvuWFcw9f.safetensors",
+  "size": 256136,
+  "sha256": "b645c79148a02f6cd2ef7a6b3658373166e19a9a1c49fb81408be5d79667e6cb"
+ },
+ "phonon-speaker-pt_BR-female": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Débora (female, Middle-age), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/K8mj96kYHMy8q3Hb.safetensors",
+  "size": 256136,
+  "sha256": "00d4323db427bb68d8b6eed15b1294840e2037bcabc1d6fe6385191efae414b0"
+ },
+ "phonon-speaker-pt_BR-male": {
+  "kind": "phonon-speaker",
+  "note": "Gradium Phonon voice Davi (male, Adult), Apache 2.0",
+  "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/NuUr_x5V90hSHzCJ.safetensors",
+  "size": 256136,
+  "sha256": "593c8c56619008116b30d7ad1bae5433d6834060b5b757e51799574601badd99"
+ }
+}
+
+# Measured voice genders (tools/piper-genders.json: sample pitch, else a clear name).
+GENDERS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "piper-genders.json")))["genders"]
+
 # Gradium Phonon voices (kind "phonon", streaming). Files pinned to a commit with their
 # sha256 (tools: download at the commit and hash; the 40m models are gated on the Hub).
 PHONON_VOICES = {
@@ -301,6 +407,12 @@ def main():
             **file_entry(h, spk["wespeaker_en_voxceleb_CAM++.onnx"]),
         },
     }
+
+    extras.update(PHONON_SPEAKERS)
+    for vid, v in voices.items():
+        g = GENDERS.get(vid) or (v.get("speaker") if v.get("speaker") in ("male", "female") else "")
+        if g:
+            v["gender"] = g
 
     out = {
         "version": 1,

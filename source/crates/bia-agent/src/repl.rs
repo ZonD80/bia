@@ -2514,7 +2514,16 @@ impl Repl {
                 Err(e) => (format!("error: not saved: {e}"), true),
                 Ok(()) => {
                     self.system = crate::me::with_self(&self.system_base, &me);
-                    (format!("{done}. Kept, and the first line of your system prompt now says it. The web app and new certificates use the name."), false)
+                    // its voice follows: every language it speaks gets a voice of this gender
+                    let voice = if args.get("gender").is_some() {
+                        match bia_speech::learn::set_gender(&me.gender) {
+                            Ok(m) => format!(" {m}."),
+                            Err(e) => format!(" (voices: {e})"),
+                        }
+                    } else {
+                        String::new()
+                    };
+                    (format!("{done}. Kept, and the first line of your system prompt now says it. The web app and new certificates use the name.{voice}"), false)
                 }
             },
         }

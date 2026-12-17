@@ -32,6 +32,8 @@ pub struct Voice {
     pub langs: Vec<String>,
     pub locale: String,
     pub speaker: String,
+    /// male or female, measured (tools/piper-genders.json); "" unknown or many speakers.
+    pub gender: String,
     pub quality: String,
     pub note: String,
     pub url: String,

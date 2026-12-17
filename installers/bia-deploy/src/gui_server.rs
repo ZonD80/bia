@@ -147,7 +147,7 @@ impl Server {
                     "fmm",
                     "openrouter deepseek/deepseek-v4.1-flash-1017 key sk-or-…9f2c",
                 ),
-                row("lang", "English (en)"),
+                row("lang", "English (United States) (en-US)"),
                 row("self", "Fred, male"),
                 row("network", "eth0 52:54:00:12:34:56 dhcp"),
                 row("disk", "/dev/sda 40960 MiB"),

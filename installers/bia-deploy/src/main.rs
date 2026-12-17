@@ -161,7 +161,7 @@ enum Cmd {
         /// Hugging Face token for gated or private repos (default: $HF_TOKEN).
         #[arg(long)]
         hf_token: Option<String>,
-        /// The owner's language (code or English name, see `langs`): bia speaks it from the
+        /// The owner's language (BCP 47 tag such as es-ES, or an English name, see `langs`): bia speaks it from the
         /// first boot, with its voice and keyboard. Default: the host's locale, else English.
         #[arg(long)]
         lang: Option<String>,
@@ -227,7 +227,7 @@ enum Cmd {
         /// FMM file (provider, api_key, model, or a ChatGPT sign-in from `chatgpt`).
         #[arg(long)]
         fmm: Option<PathBuf>,
-        /// The owner's language (code or name; default: this computer's).
+        /// The owner's language (BCP 47 tag such as es-ES, or a name; default: this computer's).
         #[arg(long)]
         lang: Option<String>,
         /// bia's name, the first thing in its system prompt (default: bia asks on first start).
@@ -306,7 +306,7 @@ enum Cmd {
         setup: Option<String>,
         #[arg(long)]
         setup_file: Option<PathBuf>,
-        /// The owner's language (code or name).
+        /// The owner's language (BCP 47 tag such as es-ES, or a name).
         #[arg(long)]
         lang: Option<String>,
         /// bia's name, the first thing in its system prompt (default: bia asks on first start).
@@ -516,7 +516,7 @@ fn run() -> Result<()> {
         Cmd::Langs => {
             for l in bia_deploy::lang::languages() {
                 println!(
-                    "{:<4} {}{}",
+                    "{:<7} {}{}",
                     l.code,
                     l.name,
                     if l.voice {

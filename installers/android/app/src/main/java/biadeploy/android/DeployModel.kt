@@ -61,7 +61,7 @@ class DeployModel : ViewModel() {
     var chatgptJson by mutableStateOf<String?>(null)
     var chatgptEmail by mutableStateOf<String?>(null)
     val models = mutableStateListOf<CloudModel>()
-    var lang by mutableStateOf(java.util.Locale.getDefault().language.ifEmpty { "en" })
+    var lang by mutableStateOf(defaultLang())
     /** bia's name and gender (male, female, neutral); empty: bia asks on its first start. */
     var biaName by mutableStateOf("")
     /** Debug demo only: show the end of the page (Demo.kt scene "name"). */
@@ -455,4 +455,15 @@ private fun java.io.InputStream.readNBytesCompat(n: Int): ByteArray {
         out.write(buf, 0, got)
     }
     return out.toByteArray()
+}
+
+/** The phone's locale as one of the language list's entries (BCP 47, es-ES): the exact tag,
+ *  else the language without a region, else its usual country variant, else English. */
+fun defaultLang(): String {
+    val loc = java.util.Locale.getDefault()
+    val all = uniffi.bia_deploy_mobile.languages().map { it.code }
+    val base = loc.language.ifEmpty { "en" }
+    val tag = if (loc.country.isEmpty()) base else "$base-${loc.country}"
+    return all.firstOrNull { it == tag } ?: all.firstOrNull { it == base }
+        ?: all.firstOrNull { it.startsWith("$base-") } ?: all.firstOrNull() ?: "en-US"
 }

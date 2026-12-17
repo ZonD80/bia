@@ -41,6 +41,13 @@ pub struct Voice {
     pub dict_dir: String,
     pub sid: i32,
     pub bundled: bool,
+    /// male or female when the catalog knows the speaker ("" unknown): bia speaks with a voice
+    /// of its own gender.
+    pub gender: String,
+    /// A Phonon speaker embedding (.safetensors) to speak with instead of the checkpoint's
+    /// default voice; chosen per request (`Registry::dress`), never stored.
+    #[serde(skip)]
+    pub speaker: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -107,6 +114,12 @@ impl Default for Settings {
 #[serde(default)]
 pub struct Registry {
     pub default_lang: String,
+    /// bia's own gender (male, female, neutral; "" not set), kept in step with self.json by
+    /// the agent: its voices speak in it.
+    pub gender: String,
+    /// Region of the home language (ISO 3166-1, "ES"): with default_lang the owner's locale
+    /// (es-ES). "" = not given; `home()` then takes the timezone's country.
+    pub region: String,
     /// Languages speech is routed to (what bia has "learned").
     pub enabled: Vec<String>,
     /// Heard-but-declined languages: no discovery notice for these.
@@ -201,6 +214,8 @@ impl Default for Registry {
         extras.insert("gtcrn".into(), s(&b.join("gtcrn/gtcrn_simple.onnx")));
         Self {
             default_lang: "en".into(),
+            region: String::new(),
+            gender: String::new(),
             enabled: vec!["en".into()],
             ignored: vec![],
             voice: [("en".to_string(), BUNDLED_PHONON.to_string())].into(),
@@ -297,12 +312,71 @@ impl Registry {
         Ok(())
     }
 
+    /// The owner's locale: the home language with its region, or the machine timezone's
+    /// country when that is a variant of the language (es + Europe/Madrid → es-ES).
+    pub fn home(&self) -> crate::langs::Lang {
+        let code = if self.default_lang.is_empty() { "en".to_string() } else { self.default_lang.clone() };
+        let region = crate::langs::region_code(&self.region).or_else(|| {
+            crate::langs::machine_zone().and_then(|z| crate::langs::region_from_zone(&code, &z))
+        });
+        crate::langs::Lang { code, region }
+    }
+
+    /// The Phonon speaker for bia's gender in `loc` (es_ES), else in another country of the
+    /// same language: a right voice from the wrong country beats the wrong voice.
+    pub fn phonon_speaker(&self, code: &str, loc: Option<&str>) -> Option<String> {
+        let g = self.gender.as_str();
+        if g != "male" && g != "female" {
+            return None;
+        }
+        let exact = loc.and_then(|l| self.extra(&format!("phonon-speaker-{l}-{g}")));
+        exact
+            .or_else(|| {
+                self.extras
+                    .iter()
+                    .filter(|(k, _)| {
+                        k.starts_with(&format!("phonon-speaker-{code}_")) && k.ends_with(&format!("-{g}"))
+                    })
+                    .find_map(|(k, _)| self.extra(k))
+            })
+            .map(str::to_string)
+    }
+
+    /// `voice_for` with what makes it bia's own: a Phonon voice gets the speaker of bia's
+    /// gender and the wanted country.
+    pub fn speaking_voice(&self, lang: &crate::langs::Lang) -> Option<(String, Voice)> {
+        let (id, v) = self.voice_for(lang)?;
+        let mut v = v.clone();
+        if v.kind == "phonon" {
+            let home;
+            let l = if lang.region.is_none() && lang.code == self.default_lang {
+                home = self.home();
+                &home
+            } else {
+                lang
+            };
+            let loc = l.locale().unwrap_or_else(|| v.locale.clone());
+            v.speaker = self
+                .phonon_speaker(&lang.code, Some(&loc))
+                .unwrap_or_default();
+        }
+        Some((id.to_string(), v))
+    }
+
     pub fn is_enabled(&self, lang: &str) -> bool {
         self.enabled.iter().any(|l| l == lang)
     }
 
     /// Voice for `lang`; a voice for the exact locale wins when one is installed.
     pub fn voice_for(&self, lang: &crate::langs::Lang) -> Option<(&str, &Voice)> {
+        // the home language without a region is spoken in the owner's variety
+        let home;
+        let lang = if lang.region.is_none() && lang.code == self.default_lang {
+            home = self.home();
+            &home
+        } else {
+            lang
+        };
         if let Some(loc) = lang.locale() {
             let exact = self
                 .voices

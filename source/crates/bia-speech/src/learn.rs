@@ -127,7 +127,8 @@ pub fn ensure_voice(
         res?;
     }
     store::own_like_parent(&dir);
-    let v = store::resolve_voice(&dir, &cv.kind, &cv.langs, &cv.locale)?;
+    let mut v = store::resolve_voice(&dir, &cv.kind, &cv.langs, &cv.locale)?;
+    v.gender = cv.gender.clone();
     // Load it and let it read a sentence now: a broken voice fails here, not in a call.
     let lang = cv.langs.first().cloned().unwrap_or_default();
     if let Err(e) = self_test(&v, &lang) {
@@ -327,23 +328,9 @@ pub fn install(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<Stri
             Some(v.to_string())
         }
         None => {
-            let exact = l.locale().and_then(|loc| {
-                info.voices
-                    .iter()
-                    .filter(|id| {
-                        cat.voices
-                            .get(*id)
-                            .is_some_and(|v| v.locale == loc && v.kind == "vits")
-                    })
-                    .min_by_key(|id| quality_rank(&cat.voices[*id].quality))
-                    .cloned()
-            });
-            exact
-                .or_else(|| {
-                    kept = reg.voice.get(&l.code).cloned();
-                    kept.clone()
-                })
-                .or_else(|| Some(info.default_voice.clone()).filter(|v| !v.is_empty()))
+            let (picked, k) = pick_voice(&cat, &info, &l, &reg);
+            kept = k;
+            picked
         }
     };
     let can_hear = langs::can_hear(&l.code);
@@ -396,6 +383,16 @@ pub fn install(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<Stri
         }
         Ok(())
     })?;
+    // a Phonon voice speaks in a speaker of bia's gender: fetch it (small) with the voice
+    if voice_id.as_ref().and_then(|v| cat.voices.get(v)).is_some_and(|v| v.kind == "phonon") {
+        let loc = l.locale().or_else(|| {
+            let r = registry::current();
+            (l.code == r.default_lang).then(|| r.home().locale()).flatten()
+        });
+        if let Err(e) = ensure_speakers(ctx, &cat, &l.code, loc.as_deref()) {
+            ctx.log(&format!("speaker of bia's gender for {}: {e}", l.code));
+        }
+    }
     ctx.progress(100, &format!("{} ready", label(&l.code)));
     let hear = if can_hear {
         "hear: yes (Whisper)"
@@ -487,6 +484,200 @@ pub fn install(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<Stri
     Ok(out)
 }
 
+/// The voice to learn `l` with when none is named: bia's own gender first (a female bia never
+/// answers in a man's voice), then the wanted country, then quality. A Phonon voice speaks in
+/// a speaker of bia's gender (its catalog speakers), so it wins where it has the country.
+/// Also returns the voice the language had, when that is the one kept.
+fn pick_voice(
+    cat: &Catalog,
+    info: &catalog::LangInfo,
+    l: &langs::Lang,
+    reg: &registry::Registry,
+) -> (Option<String>, Option<String>) {
+    let g = reg.gender.as_str();
+    let want_g = g == "male" || g == "female";
+    let loc = l.locale().or_else(|| {
+        (l.code == reg.default_lang).then(|| reg.home().locale()).flatten()
+    });
+    let phonon = cat
+        .voices
+        .get(&info.default_voice)
+        .filter(|v| v.kind == "phonon")
+        .map(|_| info.default_voice.clone());
+    let speaker_for = |loc: &str| {
+        cat.extras
+            .keys()
+            .any(|k| k.starts_with(&format!("phonon-speaker-{loc}-")))
+    };
+    if let Some(p) = &phonon {
+        if loc.as_deref().is_none_or(speaker_for) {
+            return (Some(p.clone()), None);
+        }
+    }
+    // how well a voice fits: (wrong gender, wrong country, quality), lower is better
+    let fit = |id: &str| -> Option<(u8, u8, u8)> {
+        let v = cat.voices.get(id)?;
+        if v.kind != "vits" || v.speaker.contains("glados") {
+            return None;
+        }
+        let gender = match (want_g, v.gender.as_str()) {
+            (false, _) => 0,
+            (true, x) if x == g => 0,
+            (true, "") => 1,
+            _ => 2,
+        };
+        let country = match &loc {
+            Some(want) if v.locale != *want => 1,
+            _ => 0,
+        };
+        Some((gender, country, quality_rank(&v.quality)))
+    };
+    let had = reg.voice.get(&l.code).cloned();
+    let best = info
+        .voices
+        .iter()
+        .filter_map(|id| fit(id).map(|f| (f, id.clone())))
+        .min();
+    // the voice it had stays when nothing fits better (no download for nothing)
+    if let Some(h) = &had {
+        let h_fit = fit(h).or_else(|| {
+            cat.voices
+                .get(h)
+                .filter(|v| v.kind == "phonon")
+                .map(|_| (0, 0, 0))
+        });
+        if h_fit.is_some_and(|hf| best.as_ref().is_none_or(|(bf, _)| hf.0 <= bf.0 && hf.1 <= bf.1)) {
+            return (Some(h.clone()), had.clone());
+        }
+    }
+    match best {
+        Some((_, id)) => (Some(id), None),
+        None => (
+            had.clone()
+                .or(phonon)
+                .or_else(|| Some(info.default_voice.clone()).filter(|v| !v.is_empty())),
+            had,
+        ),
+    }
+}
+
+/// Download the Phonon speakers of bia's gender for `code` (its country `loc` first): a
+/// Phonon voice then speaks in them. No gender, or nothing in the catalog: nothing to do.
+pub fn ensure_speakers(ctx: &dyn Report, cat: &Catalog, code: &str, loc: Option<&str>) -> Result<(), String> {
+    let g = registry::current().gender.clone();
+    if g != "male" && g != "female" {
+        return Ok(());
+    }
+    let mut ids: Vec<&String> = cat
+        .extras
+        .keys()
+        .filter(|k| k.starts_with(&format!("phonon-speaker-{code}_")) && k.ends_with(&format!("-{g}")))
+        .collect();
+    // the wanted country, else the language's first: one is enough to speak right
+    ids.sort_by_key(|k| loc.is_none_or(|l| !k.contains(&format!("-{l}-"))));
+    match ids.first() {
+        Some(id) => ensure_extra(ctx, cat, id),
+        None => Ok(()),
+    }
+}
+
+/// bia's gender changed (or bia started): its voices follow it in every language it speaks.
+/// Records the gender, then in the background downloads the Phonon speakers of that gender
+/// and, for a language whose voice is of the other gender, learns a voice of bia's own.
+pub fn set_gender(gender: &str) -> Result<String, String> {
+    let g = gender.trim().to_lowercase();
+    let changed = update(|r| {
+        let c = r.gender != g;
+        r.gender = g.clone();
+        Ok(c)
+    })?;
+    refresh_voices_in_background();
+    Ok(if changed {
+        format!("voices: speaking as {g} from now on; voices of that gender download in the background")
+    } else {
+        format!("voices: {g}")
+    })
+}
+
+/// In the background (retried while offline): give each learned language a voice that fits
+/// bia's gender and the owner's country.
+pub fn refresh_voices_in_background() {
+    std::thread::spawn(|| {
+        for _ in 0..24 * 60 {
+            match refresh_voices(&Quiet) {
+                Ok(()) => return,
+                Err(e) => crate::diag::log("learn", format!("voices for gender: {e}; retrying in 1 min")),
+            }
+            std::thread::sleep(std::time::Duration::from_secs(60));
+        }
+    });
+}
+
+fn refresh_voices(ctx: &dyn Report) -> Result<(), String> {
+    let cat = catalog::load()?;
+    // voices installed before genders were in the catalog learn theirs
+    let known: Vec<(String, String)> = registry::current()
+        .voices
+        .iter()
+        .filter(|(_, v)| v.gender.is_empty())
+        .filter_map(|(id, _)| {
+            cat.voices
+                .get(id)
+                .filter(|cv| !cv.gender.is_empty())
+                .map(|cv| (id.clone(), cv.gender.clone()))
+        })
+        .collect();
+    if !known.is_empty() {
+        update(|r| {
+            for (id, g) in &known {
+                if let Some(v) = r.voices.get_mut(id) {
+                    v.gender = g.clone();
+                }
+            }
+            Ok(())
+        })?;
+    }
+    let reg = registry::current();
+    let langs: Vec<String> = reg.voice.keys().cloned().collect();
+    let mut errors = vec![];
+    for code in langs {
+        let reg = registry::current();
+        let l = if code == reg.default_lang {
+            reg.home()
+        } else {
+            langs::Lang { code: code.clone(), region: None }
+        };
+        let info = cat.languages.get(&code).cloned().unwrap_or_default();
+        let (want, _) = pick_voice(&cat, &info, &l, &reg);
+        let have = reg.voice.get(&code).cloned();
+        let r = if want.is_some() && want != have {
+            install(ctx, &l.tag(), want.as_deref()).map(|_| ())
+        } else {
+            Ok(())
+        };
+        let phonon = registry::current()
+            .voice
+            .get(&code)
+            .and_then(|id| cat.voices.get(id))
+            .is_some_and(|v| v.kind == "phonon");
+        let r = r.and_then(|_| {
+            if phonon {
+                ensure_speakers(ctx, &cat, &code, l.locale().as_deref())
+            } else {
+                Ok(())
+            }
+        });
+        if let Err(e) = r {
+            errors.push(format!("{code}: {e}"));
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
 pub fn quality_rank(q: &str) -> u8 {
     match q {
         "medium" => 0,
@@ -565,21 +756,31 @@ pub fn adopt_home(lang: &str) -> Result<String, String> {
     let l = parse_lang(lang)?;
     let code = l.code.clone();
     let hear = langs::can_hear(&code);
+    let region = l.region.clone().unwrap_or_default();
     update(|r| {
         r.default_lang = code.clone();
+        r.region = region.clone();
         if hear && !r.enabled.contains(&code) {
             r.enabled.push(code.clone());
         }
         r.ignored.retain(|x| *x != code);
         Ok(())
     })?;
-    if registry::current().voice.contains_key(&code) || code == "en" {
-        return Ok(format!("home language {}", label(&code)));
+    let name = l.display();
+    // a voice it has already is enough, unless the region asks for another locale's voice
+    // (install picks that locale's voice when the catalog has one, else keeps this one)
+    let reg = registry::current();
+    let same_locale = l.locale().is_none_or(|loc| {
+        reg.voice_for(&l).is_some_and(|(_, v)| v.locale == loc)
+    });
+    if (reg.voice.contains_key(&code) && same_locale) || (code == "en" && l.region.is_none()) {
+        // the home country's speaker of bia's gender (a voice it has may be another's)
+        refresh_voices_in_background();
+        return Ok(format!("home language {name}"));
     }
     install_in_background(vec![lang.trim().to_string()]);
     Ok(format!(
-        "home language {}; its voice is downloading in the background",
-        label(&code)
+        "home language {name}; its voice is downloading in the background"
     ))
 }
 
@@ -712,3 +913,87 @@ mod tests {
         assert!(super::default_hint(None, Some("phonon-40m-es"), "phonon-40m-es").is_none());
     }
 }
+
+#[cfg(test)]
+mod gender_tests {
+    use super::*;
+
+    fn cat() -> Catalog {
+        serde_json::from_value(serde_json::json!({
+            "languages": {
+                "es": {"name": "Spanish", "default_voice": "phonon-40m-es",
+                       "voices": ["phonon-40m-es", "piper-es_ES-davefx-medium", "piper-es_AR-daniela-high"]},
+                "ru": {"name": "Russian", "default_voice": "piper-ru_RU-denis-medium",
+                       "voices": ["piper-ru_RU-denis-medium", "piper-ru_RU-irina-medium", "piper-ru_RU-dmitri-medium"]},
+                "pt": {"name": "Portuguese", "default_voice": "phonon-40m-pt",
+                       "voices": ["phonon-40m-pt", "piper-pt_PT-tugao-medium"]}
+            },
+            "voices": {
+                "phonon-40m-es": {"kind": "phonon", "langs": ["es"], "locale": "es_ES"},
+                "phonon-40m-pt": {"kind": "phonon", "langs": ["pt"], "locale": "pt_BR"},
+                "piper-es_ES-davefx-medium": {"kind": "vits", "langs": ["es"], "locale": "es_ES", "gender": "male", "quality": "medium"},
+                "piper-es_AR-daniela-high": {"kind": "vits", "langs": ["es"], "locale": "es_AR", "gender": "female", "quality": "high"},
+                "piper-ru_RU-denis-medium": {"kind": "vits", "langs": ["ru"], "locale": "ru_RU", "gender": "male", "quality": "medium"},
+                "piper-ru_RU-irina-medium": {"kind": "vits", "langs": ["ru"], "locale": "ru_RU", "gender": "female", "quality": "medium"},
+                "piper-ru_RU-dmitri-medium": {"kind": "vits", "langs": ["ru"], "locale": "ru_RU", "quality": "medium"},
+                "piper-pt_PT-tugao-medium": {"kind": "vits", "langs": ["pt"], "locale": "pt_PT", "quality": "medium"}
+            },
+            "extras": {
+                "phonon-speaker-es_ES-female": {"kind": "phonon-speaker"},
+                "phonon-speaker-es_ES-male": {"kind": "phonon-speaker"},
+                "phonon-speaker-es_MX-female": {"kind": "phonon-speaker"},
+                "phonon-speaker-pt_BR-female": {"kind": "phonon-speaker"}
+            }
+        }))
+        .unwrap()
+    }
+
+    fn pick(lang: &str, gender: &str, had: Option<&str>) -> Option<String> {
+        let c = cat();
+        let l = langs::parse(lang).unwrap();
+        let mut r = registry::Registry { gender: gender.into(), ..Default::default() };
+        r.voice.clear();
+        if let Some(h) = had {
+            r.voice.insert(l.code.clone(), h.into());
+        }
+        pick_voice(&c, &c.languages[&l.code], &l, &r).0
+    }
+
+    #[test]
+    fn voices_follow_bias_gender() {
+        // Phonon speaks Spanish of Spain and Mexico in either gender: its speakers do it
+        assert_eq!(pick("es-ES", "female", None).as_deref(), Some("phonon-40m-es"));
+        assert_eq!(pick("es-MX", "female", None).as_deref(), Some("phonon-40m-es"));
+        // Russian has no Phonon: a female bia gets Irina, a male one Denis, even when it had the other
+        assert_eq!(pick("ru", "female", None).as_deref(), Some("piper-ru_RU-irina-medium"));
+        assert_eq!(pick("ru", "female", Some("piper-ru_RU-denis-medium")).as_deref(), Some("piper-ru_RU-irina-medium"));
+        assert_eq!(pick("ru", "male", Some("piper-ru_RU-denis-medium")).as_deref(), Some("piper-ru_RU-denis-medium"));
+        // no gender: the voice it had stays
+        assert_eq!(pick("ru", "", Some("piper-ru_RU-dmitri-medium")).as_deref(), Some("piper-ru_RU-dmitri-medium"));
+        // Spain's Portuguese has no Phonon speaker: the country's Piper voice
+        assert_eq!(pick("pt-PT", "female", None).as_deref(), Some("piper-pt_PT-tugao-medium"));
+    }
+
+    #[test]
+    fn phonon_speaker_by_gender_and_country() {
+        let mut r = registry::Registry { gender: "female".into(), ..Default::default() };
+        let d = std::env::temp_dir().join(format!("bia-spk-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        for k in ["phonon-speaker-es_ES-female", "phonon-speaker-es_MX-female", "phonon-speaker-es_ES-male"] {
+            let f = d.join(k);
+            std::fs::write(&f, b"x").unwrap();
+            r.extras.insert(k.into(), f.display().to_string());
+        }
+        let got = |r: &registry::Registry, loc| r.phonon_speaker("es", loc).map(|p| p.rsplit('/').next().unwrap().to_string());
+        assert_eq!(got(&r, Some("es_MX")).as_deref(), Some("phonon-speaker-es_MX-female"));
+        assert_eq!(got(&r, Some("es_ES")).as_deref(), Some("phonon-speaker-es_ES-female"));
+        // a country with no speaker: the same gender from another country, never the other gender
+        assert!(got(&r, Some("es_AR")).unwrap().ends_with("-female"));
+        r.gender = "male".into();
+        assert_eq!(got(&r, Some("es_MX")).as_deref(), Some("phonon-speaker-es_ES-male"));
+        r.gender = "neutral".into();
+        assert_eq!(got(&r, Some("es_ES")), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+

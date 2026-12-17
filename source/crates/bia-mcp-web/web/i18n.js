@@ -8,6 +8,7 @@
 'use strict';
 (function () {
   const LANGS = { en: 'English', es: 'Español', ca: 'Català' };
+  const TAGS = { en: 'en-US', es: 'es-ES', ca: 'ca-ES' };
   const KEY = 'bia.lang';
   const D = (window.BIA_I18N = window.BIA_I18N || {}); // i18n-es.js and i18n-ca.js fill it
   let lang = 'en';
@@ -21,7 +22,7 @@
   const now = () => { try { return known(sessionStorage.getItem(NOW)); } catch { return ''; } };
   function use(l) {
     lang = known(l) || 'en';
-    document.documentElement.lang = lang;
+    document.documentElement.lang = TAGS[lang] || lang; // the BCP 47 tag, as bia and its sites use
     try { sessionStorage.setItem(NOW, lang); } catch {}
   }
 

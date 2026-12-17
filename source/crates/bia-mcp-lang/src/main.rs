@@ -96,8 +96,8 @@ fn main() {
         )
         .tool(
             "default",
-            "Set the default language: assumed for short unclear speech and at the start of each call.",
-            json!({"type": "object", "required": ["lang"], "properties": {"lang": {"type": "string"}}}),
+            "Set the default language: root's language, assumed for short unclear speech and at the start of each call. A BCP 47 tag sets root's country variety too (es-ES, pt-BR, en-GB): use it when root names one.",
+            json!({"type": "object", "required": ["lang"], "properties": {"lang": {"type": "string", "description": "es, or with region es-ES"}}}),
             |_, a| ops::set_default(arg_str(&a, "lang")?),
         )
         .tool(

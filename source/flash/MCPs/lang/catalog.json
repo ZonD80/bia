@@ -164,6 +164,104 @@
    "sha256": "c46fad10b5f81e1aa4a60c162714208577093655076c5450f8c469e522ec54ef",
    "size": 29292684,
    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_CAM%2B%2B.onnx"
+  },
+  "phonon-speaker-en_US-female": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Zoey (female, Adult), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/NbpkqMVS3CJeq2j8.safetensors",
+   "size": 256136,
+   "sha256": "97c7f8c253413574406ab80dd23f49c3ebb2517163b00a9bf86b9c4cf43e7e23"
+  },
+  "phonon-speaker-en_US-male": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Russell (male, Adult), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/_6Aslh2DxfmnRLmP.safetensors",
+   "size": 256136,
+   "sha256": "beae9e4030efce0a935fcb0f807dc0784d598bcaa87ad4aacb047436b1eaa411"
+  },
+  "phonon-speaker-en_GB-female": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Maeve (female, Adult), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/6PWnV0Nq4wu7RVBT.safetensors",
+   "size": 256136,
+   "sha256": "56494ee67d533ad227ff0dfd0b1c13ff5aa91f1ad6e596e66c2986ba3005e844"
+  },
+  "phonon-speaker-en_GB-male": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Toby (male, Adult), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/dME3IWyZBvmh1n1q.safetensors",
+   "size": 256136,
+   "sha256": "09ab315c7f4b72b4d71e66cb756184cedfb1f14d222d096e115bf95bfe7b29dc"
+  },
+  "phonon-speaker-es_ES-female": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Celia (female, Young Adult), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/rmLBOdHrfkFym9MM.safetensors",
+   "size": 256136,
+   "sha256": "6ed37f47fe59674b0c9f2c099ab983d4a847ca14d09aedf80f1608a11148c757"
+  },
+  "phonon-speaker-es_ES-male": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Marcos (male, Adult), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/jvPx8j8zLGQ3utZz.safetensors",
+   "size": 256136,
+   "sha256": "be8c5f329070f40c39007bea13cee9503fe71599704cfe55c67d6eb51f5e6eb2"
+  },
+  "phonon-speaker-es_MX-female": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Regina (female, Adult), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/s58clrg2fe0MO7Y-.safetensors",
+   "size": 256136,
+   "sha256": "ab923d4fd9ed09954e3a91c61780bcd536f5bb5787e1d0541cb6ff56dd7ff531"
+  },
+  "phonon-speaker-es_MX-male": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Lalo (male, Young Adult), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/F05gqkzX7WhKVpSL.safetensors",
+   "size": 256136,
+   "sha256": "08159aad0d92cb391361abaf8c4bf6ac0d8358ab1514cce8cf5c89b448395ce5"
+  },
+  "phonon-speaker-fr_FR-female": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Tiphaine (female, Middle-age), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/0fvH6XAKvA748v2v.safetensors",
+   "size": 256136,
+   "sha256": "5646677e9cf4a517e8cc316f94a34e18fa987e224925d916d6fe13396579b95b"
+  },
+  "phonon-speaker-fr_FR-male": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Augustin (male, Adult), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/Tek4tJXiX6_yvXq7.safetensors",
+   "size": 256136,
+   "sha256": "0106f9a0d53685471695a76827f7912e6c890f21fea10b5e5160379da38ffe5b"
+  },
+  "phonon-speaker-de_DE-female": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Annika (female, Adult), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/p6Uutkyi3j2iNAUu.safetensors",
+   "size": 256136,
+   "sha256": "0a4ec738c4222645f175dca1015686b0a628f100650a5e0ab26e88d0a9b60fd4"
+  },
+  "phonon-speaker-de_DE-male": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Anton (male, Adult), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/3ZKKapPOvuWFcw9f.safetensors",
+   "size": 256136,
+   "sha256": "b645c79148a02f6cd2ef7a6b3658373166e19a9a1c49fb81408be5d79667e6cb"
+  },
+  "phonon-speaker-pt_BR-female": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Débora (female, Middle-age), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/K8mj96kYHMy8q3Hb.safetensors",
+   "size": 256136,
+   "sha256": "00d4323db427bb68d8b6eed15b1294840e2037bcabc1d6fe6385191efae414b0"
+  },
+  "phonon-speaker-pt_BR-male": {
+   "kind": "phonon-speaker",
+   "note": "Gradium Phonon voice Davi (male, Adult), Apache 2.0",
+   "url": "https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/voices/NuUr_x5V90hSHzCJ.safetensors",
+   "size": 256136,
+   "sha256": "593c8c56619008116b30d7ad1bae5433d6834060b5b757e51799574601badd99"
   }
  },
  "languages": {
@@ -1005,7 +1103,8 @@
    "sha256": "210845fe8e977382afe449306a2327fcd46b3668f963a264b2ab4be6579e29eb",
    "size": 67010113,
    "speaker": "female",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-coqui-uk-mai.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-coqui-uk-mai.tar.bz2",
+   "gender": "female"
   },
   "kokoro-multi-v1_0": {
    "kind": "kokoro",
@@ -1032,7 +1131,8 @@
    "sha256": "d77d3000757ebf8a48582f5b61950cdfeee652edf1880b42de34e10af20a83b6",
    "size": 107717953,
    "speaker": "male",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-mms-ukr.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-mms-ukr.tar.bz2",
+   "gender": "male"
   },
   "piper-ar_JO-SA_dii-high": {
    "kind": "vits",
@@ -1080,7 +1180,8 @@
    "sha256": "315b7da69862313988d8aff46d457452b8a11a3ac4c5cd18e02d48fd0eb0395a",
    "size": 21156438,
    "speaker": "kareem",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ar_JO-kareem-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ar_JO-kareem-low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-ar_JO-kareem-medium": {
    "kind": "vits",
@@ -1092,7 +1193,8 @@
    "sha256": "215910431bbe8236b77242b19d869a4eda6073e9cd424bec45b6d4a59a790d82",
    "size": 20968771,
    "speaker": "kareem",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ar_JO-kareem-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ar_JO-kareem-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-ca_ES-upc_ona-medium": {
    "kind": "vits",
@@ -1104,7 +1206,8 @@
    "sha256": "3df5cd549d74c9d38267dfbb68b7f919f63d4351d778733b99d4a21be5567cb4",
    "size": 21037706,
    "speaker": "upc_ona",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ca_ES-upc_ona-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ca_ES-upc_ona-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-ca_ES-upc_ona-x_low": {
    "kind": "vits",
@@ -1116,7 +1219,8 @@
    "sha256": "5cc512338db2a4fb4036d2f1a4ba0b06ad15a0e2f0406799f29d9bee4f30c2eb",
    "size": 13350896,
    "speaker": "upc_ona",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ca_ES-upc_ona-x_low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ca_ES-upc_ona-x_low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-ca_ES-upc_pau-x_low": {
    "kind": "vits",
@@ -1128,7 +1232,8 @@
    "sha256": "ea9519a67a3766c80b622db061a610719c52e2b749b9c07a427fcc3864df6f59",
    "size": 13336411,
    "speaker": "upc_pau",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ca_ES-upc_pau-x_low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ca_ES-upc_pau-x_low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-cs_CZ-jirka-low": {
    "kind": "vits",
@@ -1140,7 +1245,8 @@
    "sha256": "62eedaf3e1f546c90e00fab5a4228f203cb53e42d06023e84e4569b1e72f6de1",
    "size": 21044385,
    "speaker": "jirka",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-cs_CZ-jirka-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-cs_CZ-jirka-low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-cs_CZ-jirka-medium": {
    "kind": "vits",
@@ -1152,7 +1258,8 @@
    "sha256": "45377b35ce823eaac5d76a5530b48fb5ad386a4e07db6ff36aa7c417d6bd0a6d",
    "size": 21002417,
    "speaker": "jirka",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-cs_CZ-jirka-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-cs_CZ-jirka-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-cy_GB-bu_tts-medium": {
    "kind": "vits",
@@ -1164,7 +1271,8 @@
    "sha256": "c16ea91af50c966b19bcd09ef4873c8320c0151a88e9b2180d9761c54f5d035c",
    "size": 23280105,
    "speaker": "bu_tts",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-cy_GB-bu_tts-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-cy_GB-bu_tts-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-cy_GB-gwryw_gogleddol-medium": {
    "kind": "vits",
@@ -1176,7 +1284,8 @@
    "sha256": "ed2b9efc02a033c9be56572ee6cf4559ed752e6a608b98766f1b4ba0702ec8a0",
    "size": 21121166,
    "speaker": "gwryw_gogleddol",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-cy_GB-gwryw_gogleddol-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-cy_GB-gwryw_gogleddol-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-da_DK-talesyntese-medium": {
    "kind": "vits",
@@ -1188,7 +1297,8 @@
    "sha256": "83c5b433e97c86109d659d7adcfc865bdf5bc570baa1e1ce8357f4fbf7346a7e",
    "size": 21025554,
    "speaker": "talesyntese",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-da_DK-talesyntese-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-da_DK-talesyntese-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-de_DE-dii-high": {
    "kind": "vits",
@@ -1212,7 +1322,8 @@
    "sha256": "0501123c7e184571a40690e79943f4111a57b988632f7f60a9d2344fd061e2a2",
    "size": 13321491,
    "speaker": "eva_k",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-eva_k-x_low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-eva_k-x_low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-de_DE-glados-high": {
    "kind": "vits",
@@ -1296,7 +1407,8 @@
    "sha256": "04f57738da5d7929d46fb445c09697f8e3e2a4d6562708c6a2ac5fbec63bbfdb",
    "size": 21126670,
    "speaker": "karlsson",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-karlsson-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-karlsson-low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-de_DE-kerstin-low": {
    "kind": "vits",
@@ -1308,7 +1420,8 @@
    "sha256": "bcd8039667940cf2efc939b844f4b33d0823096572fcc1a8caaa2faa77f3379c",
    "size": 21174728,
    "speaker": "kerstin",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-kerstin-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-kerstin-low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-de_DE-miro-high": {
    "kind": "vits",
@@ -1332,7 +1445,8 @@
    "sha256": "f6b6b9c20e3c885a0574bad194362a2605c7c25432c219e6ed2d0d17e9e5df49",
    "size": 21218697,
    "speaker": "pavoque",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-pavoque-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-pavoque-low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-de_DE-ramona-low": {
    "kind": "vits",
@@ -1344,7 +1458,8 @@
    "sha256": "e532ddcbb09c16a65f56441bbbbf301083d2ea5b18ce937775303942f2b7a8f4",
    "size": 21199380,
    "speaker": "ramona",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-ramona-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-ramona-low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-de_DE-thorsten-high": {
    "kind": "vits",
@@ -1356,7 +1471,8 @@
    "sha256": "cc6f0abde2b9d5811c9e692b0f625c3de2a0687383fd4a571f547e6dd0ca4823",
    "size": 35066527,
    "speaker": "thorsten",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-thorsten-high-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-thorsten-high-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-de_DE-thorsten-low": {
    "kind": "vits",
@@ -1368,7 +1484,8 @@
    "sha256": "1d845c838b08a99dd1f86e7169a6696da6dac61530ee4a81446a20e009948233",
    "size": 21292232,
    "speaker": "thorsten",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-thorsten-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-thorsten-low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-de_DE-thorsten-medium": {
    "kind": "vits",
@@ -1380,7 +1497,8 @@
    "sha256": "07e240b7b9c1fc9211d5a69512f8cbe11b3286c2ed79c15c076ac6ed427fdf13",
    "size": 20949833,
    "speaker": "thorsten",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-thorsten-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-thorsten-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-de_DE-thorsten_emotional-medium": {
    "kind": "vits",
@@ -1392,7 +1510,8 @@
    "sha256": "e522bea5bb42d8f572b85a39ccb2d7ec114d6c2838c198827aadaeea3d31822a",
    "size": 23479221,
    "speaker": "thorsten_emotional",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-thorsten_emotional-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-thorsten_emotional-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-el_GR-rapunzelina-low": {
    "kind": "vits",
@@ -1404,7 +1523,8 @@
    "sha256": "1fbab58d6380dda2a392ef531de89e8d1202d2dca804db7ebcff5be2b30c823a",
    "size": 21090546,
    "speaker": "rapunzelina",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-el_GR-rapunzelina-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-el_GR-rapunzelina-low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_GB-alan-low": {
    "kind": "vits",
@@ -1416,7 +1536,8 @@
    "sha256": "6a3d39a4e9698184a90e16f251d01b79236a302d50d0955bcf461705a836f1d2",
    "size": 21289969,
    "speaker": "alan",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-alan-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-alan-low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_GB-alan-medium": {
    "kind": "vits",
@@ -1428,7 +1549,8 @@
    "sha256": "f0b2526c9600657141ccbbe412f6159dceedab5bab4ba4e8857d9443acb50de4",
    "size": 21103831,
    "speaker": "alan",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-alan-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-alan-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_GB-alba-medium": {
    "kind": "vits",
@@ -1440,7 +1562,8 @@
    "sha256": "f7581d123ae977f64f3032bb247d4deeac8440e881d918d36fdd36d8f1030fb7",
    "size": 21104326,
    "speaker": "alba",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-alba-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-alba-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_GB-aru-medium": {
    "kind": "vits",
@@ -1452,7 +1575,8 @@
    "sha256": "d13d6c73d0eaa4e63d48bc10d13100f17e0731c7f8095f5d24ce1b22b5786de0",
    "size": 23125986,
    "speaker": "aru",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-aru-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-aru-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_GB-cori-high": {
    "kind": "vits",
@@ -1464,7 +1588,8 @@
    "sha256": "115adb9000159c3a90076fff8ba75ae4d26ccbbc749a444a24dc277b0dad872b",
    "size": 35038210,
    "speaker": "cori",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-cori-high-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-cori-high-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_GB-cori-medium": {
    "kind": "vits",
@@ -1476,7 +1601,8 @@
    "sha256": "169ca8aff3adb271f009a4924c99928a811dbf2b52eaca2dbb460e8c34478c93",
    "size": 20768736,
    "speaker": "cori",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-cori-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-cori-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_GB-dii-high": {
    "kind": "vits",
@@ -1500,7 +1626,8 @@
    "sha256": "db7ed4edd3c1e28b1afdecd9a77f5cb44db326f687632ffd364be513ec6a11e6",
    "size": 20950036,
    "speaker": "jenny_dioco",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-jenny_dioco-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-jenny_dioco-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_GB-miro-high": {
    "kind": "vits",
@@ -1524,7 +1651,8 @@
    "sha256": "9b2afdc8f35426f6b2739f255e67841679a52b56d19ece874a1eae208cb88ad1",
    "size": 21100291,
    "speaker": "northern_english_male",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-northern_english_male-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-northern_english_male-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_GB-semaine-medium": {
    "kind": "vits",
@@ -1536,7 +1664,8 @@
    "sha256": "576146dd0a08337f728552a264fe9f9094739fc27f9b2195527078842e1f2f0d",
    "size": 23227810,
    "speaker": "semaine",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-semaine-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-semaine-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_GB-southern_english_female-low": {
    "kind": "vits",
@@ -1548,7 +1677,8 @@
    "sha256": "4f0fba9578f6aeeba7b0d0e642ea161a3754fce53079551c1b72f3de641d0e12",
    "size": 21207615,
    "speaker": "southern_english_female",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-southern_english_female-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-southern_english_female-low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_GB-southern_english_female-medium": {
    "kind": "vits",
@@ -1560,7 +1690,8 @@
    "sha256": "aad8ee08e22d4867ce5098c7321bf0400231ffce6bad7635e0811cb18d790e1f",
    "size": 23714066,
    "speaker": "southern_english_female",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-southern_english_female-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-southern_english_female-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_GB-southern_english_male-medium": {
    "kind": "vits",
@@ -1572,7 +1703,8 @@
    "sha256": "d54091b468d935ed4f7b4e88dc6ea88565ab2ef8915b9ab95b50446428fd4508",
    "size": 23601346,
    "speaker": "southern_english_male",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-southern_english_male-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-southern_english_male-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_GB-vctk-medium": {
    "kind": "vits",
@@ -1584,7 +1716,8 @@
    "sha256": "a506a3798c69bd9116f07d6ee6d4a502dd9e35742349fd56bafa192acba93f95",
    "size": 23366127,
    "speaker": "vctk",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-vctk-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-vctk-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_US-amy-low": {
    "kind": "vits",
@@ -1596,7 +1729,8 @@
    "sha256": "93070ac9fadf512e56c46bdd0c5d2ce96b424fdc4e683d560167410bd2c4df7d",
    "size": 21099246,
    "speaker": "amy",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-amy-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-amy-low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_US-amy-medium": {
    "kind": "vits",
@@ -1608,7 +1742,8 @@
    "sha256": "bd23c0aa629eb3719448582f45ede49e8fa6a679061fed5eab16a6a6fd8e7e82",
    "size": 21028122,
    "speaker": "amy",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-amy-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-amy-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_US-arctic-medium": {
    "kind": "vits",
@@ -1620,7 +1755,8 @@
    "sha256": "d2bfd1f39ed7a16930e3331010608269049522d42bf671c7485ff6814561d3fc",
    "size": 23320524,
    "speaker": "arctic",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-arctic-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-arctic-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-bryce-medium": {
    "kind": "vits",
@@ -1632,7 +1768,8 @@
    "sha256": "89cd4f464c91579440565927bfca9d26555f577c4e37431167568c934fdb82f6",
    "size": 20910568,
    "speaker": "bryce",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-bryce-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-bryce-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-danny-low": {
    "kind": "vits",
@@ -1644,7 +1781,8 @@
    "sha256": "002a0079a1059a97b067927c4d79ad2ad14c33d7260eeb6d78fb5b7b32986a95",
    "size": 21184916,
    "speaker": "danny",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-danny-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-danny-low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-glados-high": {
    "kind": "vits",
@@ -1668,7 +1806,8 @@
    "sha256": "7c467d19054ddf84056a4887a8be75f5f3b2a5d426637b526953a5e488fec5ce",
    "size": 21021379,
    "speaker": "hfc_female",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-hfc_female-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-hfc_female-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_US-hfc_male-medium": {
    "kind": "vits",
@@ -1680,7 +1819,8 @@
    "sha256": "a12daed3ba978ffb403dec4afa245d6f114668b370157a022fcc47fa6ca073d8",
    "size": 20984819,
    "speaker": "hfc_male",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-hfc_male-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-hfc_male-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-joe-medium": {
    "kind": "vits",
@@ -1692,7 +1832,8 @@
    "sha256": "644527f29eca0ada5595d7b6e4daf6388f5ac0c4870b4d42996a6687fcefeb37",
    "size": 21230019,
    "speaker": "joe",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-joe-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-joe-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-john-medium": {
    "kind": "vits",
@@ -1704,7 +1845,8 @@
    "sha256": "2ea2f6cf88bba033be71c941d00cd4d2af35d23655b5d68b7fe8239d519f17b4",
    "size": 20800096,
    "speaker": "john",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-john-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-john-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-kathleen-low": {
    "kind": "vits",
@@ -1716,7 +1858,8 @@
    "sha256": "08a1372ea3eed70b9477401c3aa378a73db1c609eece25fa10203c854cfe044a",
    "size": 21289266,
    "speaker": "kathleen",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-kathleen-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-kathleen-low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_US-kristin-medium": {
    "kind": "vits",
@@ -1728,7 +1871,8 @@
    "sha256": "16289d7ee8e6b2311a0a0af6531a55f498f82499644a1bb6fddb991fe6fa950c",
    "size": 20882061,
    "speaker": "kristin",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-kristin-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-kristin-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_US-kusal-medium": {
    "kind": "vits",
@@ -1740,7 +1884,8 @@
    "sha256": "95228897703ea31acd3bba658ec3da4bbaf087fd54adfb30c90e965b3cf8d89c",
    "size": 21044470,
    "speaker": "kusal",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-kusal-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-kusal-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-l2arctic-medium": {
    "kind": "vits",
@@ -1752,7 +1897,8 @@
    "sha256": "c2b79e0dbda036169166132453d3bd0c9bea28994f0fccb52794981a5d55666c",
    "size": 23273574,
    "speaker": "l2arctic",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-l2arctic-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-l2arctic-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-lessac-high": {
    "kind": "vits",
@@ -1764,7 +1910,8 @@
    "sha256": "f06e85ae07ca11adae6d3b8cedff4b600fa1181a354f1f86779866b86b2fdb33",
    "size": 35022847,
    "speaker": "lessac",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-high-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-high-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_US-lessac-low": {
    "kind": "vits",
@@ -1776,7 +1923,8 @@
    "sha256": "af63fbe60d8bdcfccdee61ba057304a11dfc077145da383d4d351ec3c594d5e2",
    "size": 21070568,
    "speaker": "lessac",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_US-lessac-medium": {
    "kind": "vits",
@@ -1788,7 +1936,8 @@
    "sha256": "f1c6d0295cf16087b05f80fdca5b44daca5cd78e2c425d419a42ba34929805f9",
    "size": 20969179,
    "speaker": "lessac",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_US-libritts-high": {
    "kind": "vits",
@@ -1800,7 +1949,8 @@
    "sha256": "c35f249498fe9406c5ca3b6db1fc16749d7ee415ff2a09d5da9334206c2e0026",
    "size": 36406088,
    "speaker": "libritts",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-libritts-high-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-libritts-high-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_US-libritts_r-medium": {
    "kind": "vits",
@@ -1824,7 +1974,8 @@
    "sha256": "916b2526d4ea191f9710bd2753698ac97926ec38eade867408d3f5fd422ca285",
    "size": 33886472,
    "speaker": "ljspeech",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ljspeech-high-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ljspeech-high-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_US-ljspeech-medium": {
    "kind": "vits",
@@ -1836,7 +1987,8 @@
    "sha256": "24dc3bd77dd48c291e52c297878d3437c9492f245d823d7f6a06c4bbb67f4b6b",
    "size": 21090429,
    "speaker": "ljspeech",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ljspeech-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ljspeech-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-en_US-miro-high": {
    "kind": "vits",
@@ -1860,7 +2012,8 @@
    "sha256": "cb481a514bc213ccf3899391c0f27fdcc4e4b814ec30496f28089a027b5aa01b",
    "size": 20987233,
    "speaker": "norman",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-norman-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-norman-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-reza_ibrahim-medium": {
    "kind": "vits",
@@ -1872,7 +2025,8 @@
    "sha256": "e4bb314370a511d5fc508b3a68f64690e841519bf25d963a4f75a55a233a2ea9",
    "size": 21139277,
    "speaker": "reza_ibrahim",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-reza_ibrahim-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-reza_ibrahim-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-ryan-high": {
    "kind": "vits",
@@ -1884,7 +2038,8 @@
    "sha256": "df13fc140db80fd586e98834cad703a8988c1004748daa068dd07a59e502013e",
    "size": 34473341,
    "speaker": "ryan",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ryan-high-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ryan-high-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-ryan-low": {
    "kind": "vits",
@@ -1896,7 +2051,8 @@
    "sha256": "659a39069edef4f0a64fa16119fa1e36c9b9644839a61aed73872f16c2e7ecb2",
    "size": 21212659,
    "speaker": "ryan",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ryan-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ryan-low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-ryan-medium": {
    "kind": "vits",
@@ -1908,7 +2064,8 @@
    "sha256": "376eb489d42e98cb49f0e13a633e8d88580bd247ed8aacc298a733210404f771",
    "size": 21083446,
    "speaker": "ryan",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ryan-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ryan-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-en_US-sam-medium": {
    "kind": "vits",
@@ -1932,7 +2089,8 @@
    "sha256": "7218f0a119e4c16533ac187f71ab3019f2092f1594e43fef8392ae1f5b64abab",
    "size": 35069782,
    "speaker": "daniela",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_AR-daniela-high-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_AR-daniela-high-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-es_ES-carlfm-x_low": {
    "kind": "vits",
@@ -1944,7 +2102,8 @@
    "sha256": "fe5b74e55254e2a568a4e4d73fcfcc02580c7957fc337777adf46e5fdfe10218",
    "size": 13356095,
    "speaker": "carlfm",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_ES-carlfm-x_low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_ES-carlfm-x_low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-es_ES-davefx-medium": {
    "kind": "vits",
@@ -1956,7 +2115,8 @@
    "sha256": "8bb8ac1cefb727caec9bd9c6c3185c673c8b42c53bd29bb25d5a7715dac37125",
    "size": 21171632,
    "speaker": "davefx",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_ES-davefx-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_ES-davefx-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-es_ES-glados-medium": {
    "kind": "vits",
@@ -1992,7 +2152,8 @@
    "sha256": "bf5507cbdedea650365bd6175b3164a8ecca5847533ddf97afcba9d76ea599d1",
    "size": 23477120,
    "speaker": "sharvard",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_ES-sharvard-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_ES-sharvard-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-es_MX-ald-medium": {
    "kind": "vits",
@@ -2004,7 +2165,8 @@
    "sha256": "447e82d080719409db08e54a4b6eec2e4b6ba850b98dcaf09d3fc67bf30ff692",
    "size": 21283187,
    "speaker": "ald",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_MX-ald-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_MX-ald-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-es_MX-claude-high": {
    "kind": "vits",
@@ -2028,7 +2190,8 @@
    "sha256": "42def23d4a0c94180e02df9d2183595e8875d1b8ebd678aedd0b909a74e2c011",
    "size": 20969706,
    "speaker": "antton",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-eu_ES-antton-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-eu_ES-antton-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-eu_ES-maider-medium": {
    "kind": "vits",
@@ -2040,7 +2203,8 @@
    "sha256": "5fa7d803741467420c307593afc87de396aa2fb8b5a4996ab703ac4d396301f8",
    "size": 20906023,
    "speaker": "maider",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-eu_ES-maider-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-eu_ES-maider-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-fa_IR-amir-medium": {
    "kind": "vits",
@@ -2052,7 +2216,8 @@
    "sha256": "b79dbf0b6b9629a36fd541bfda83817ec12e2697557d87b918638445971eac46",
    "size": 20666906,
    "speaker": "amir",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-amir-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-amir-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-fa_IR-ganji-medium": {
    "kind": "vits",
@@ -2064,7 +2229,8 @@
    "sha256": "2ae4658c3a69ef4f92e09d0014f4af31ca6c95e9ae417de3c34544b5e3a98120",
    "size": 20645796,
    "speaker": "ganji",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-ganji-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-ganji-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-fa_IR-ganji_adabi-medium": {
    "kind": "vits",
@@ -2076,7 +2242,8 @@
    "sha256": "42cc4a913e9e5a703a5a5d758267dd38ae6d86b47d4defad1e826be7885b050c",
    "size": 20746706,
    "speaker": "ganji_adabi",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-ganji_adabi-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-ganji_adabi-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-fa_IR-gyro-medium": {
    "kind": "vits",
@@ -2088,7 +2255,8 @@
    "sha256": "99bd3b912261c1a87a3f7930555622b36174b3e459e6bc153ba5fc743b931d9d",
    "size": 20964438,
    "speaker": "gyro",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-gyro-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-gyro-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-fa_IR-reza_ibrahim-medium": {
    "kind": "vits",
@@ -2100,7 +2268,8 @@
    "sha256": "82d19a4011d6ca75a755057adff6480eb2e8bacf0c5edb7dad788cd3168234ca",
    "size": 21052889,
    "speaker": "reza_ibrahim",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-reza_ibrahim-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-reza_ibrahim-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-fi_FI-harri-low": {
    "kind": "vits",
@@ -2112,7 +2281,8 @@
    "sha256": "0e20a73b4ad043366844b3575a7a45953d38becdb403858fd3355dd2e549c262",
    "size": 21175341,
    "speaker": "harri",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fi_FI-harri-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fi_FI-harri-low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-fi_FI-harri-medium": {
    "kind": "vits",
@@ -2124,7 +2294,8 @@
    "sha256": "b69b4c4465787dd4b9778d16b812ed7577a4051551cd87b88e0762309499c3c5",
    "size": 20984753,
    "speaker": "harri",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fi_FI-harri-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fi_FI-harri-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-fr_FR-gilles-low": {
    "kind": "vits",
@@ -2136,7 +2307,8 @@
    "sha256": "92d2bfd9b6b32b9787557c466b15620e453aecc10ec521762660e034941b3c43",
    "size": 21248965,
    "speaker": "gilles",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-gilles-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-gilles-low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-fr_FR-miro-high": {
    "kind": "vits",
@@ -2160,7 +2332,8 @@
    "sha256": "c001d38068a316c93601a7d10d0b983c9e61adf2af0c4533595483c7f6cba614",
    "size": 13317962,
    "speaker": "siwis",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-siwis-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-siwis-low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-fr_FR-siwis-medium": {
    "kind": "vits",
@@ -2172,7 +2345,8 @@
    "sha256": "3909cff9b3cfd4820c66aa13bf554315c82e34899c161f0b446ece372bc4b5ec",
    "size": 20914888,
    "speaker": "siwis",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-siwis-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-siwis-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-fr_FR-tom-medium": {
    "kind": "vits",
@@ -2184,7 +2358,8 @@
    "sha256": "b158f884eb4231b8dddd372c3dc506949630c992a8e48ca692a90323e8bb4e09",
    "size": 21019617,
    "speaker": "tom",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-tom-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-tom-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-fr_FR-upmc-medium": {
    "kind": "vits",
@@ -2196,7 +2371,8 @@
    "sha256": "ec4930dd3778e19e6ea2bc0d16c5a50a82f428ba7ee43dceab1df7efbaf9f1d3",
    "size": 22588190,
    "speaker": "upmc",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-upmc-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-upmc-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-hi_IN-pratham-medium": {
    "kind": "vits",
@@ -2208,7 +2384,8 @@
    "sha256": "20f568c56207c13b9a0d9478aec8b7d1449122e618aeebc7211f6abc942b58b7",
    "size": 20987965,
    "speaker": "pratham",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-pratham-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-pratham-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-hi_IN-priyamvada-medium": {
    "kind": "vits",
@@ -2220,7 +2397,8 @@
    "sha256": "2997c7bbc211e524af83dfdffe7712942f10bd76c079a526af2e09d1f36a92f2",
    "size": 21097319,
    "speaker": "priyamvada",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-priyamvada-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-priyamvada-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-hi_IN-rohan-medium": {
    "kind": "vits",
@@ -2232,7 +2410,8 @@
    "sha256": "b306822fe16516d3c882e070a7205d781524bd9e8f2d121c3da3e504afe20e05",
    "size": 21064499,
    "speaker": "rohan",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-rohan-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-rohan-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-hu_HU-anna-medium": {
    "kind": "vits",
@@ -2244,7 +2423,8 @@
    "sha256": "23f9e9fd59ae28fe04796c84079ed1bcf474e1bd35b97c55447fcc3c4e5e42e1",
    "size": 21113090,
    "speaker": "anna",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hu_HU-anna-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hu_HU-anna-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-hu_HU-berta-medium": {
    "kind": "vits",
@@ -2256,7 +2436,8 @@
    "sha256": "df8bae3e7906ba42498a87aff101d00bbfeb1a8983f6a468e8e82a6226c6659f",
    "size": 21072384,
    "speaker": "berta",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hu_HU-berta-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hu_HU-berta-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-hu_HU-imre-medium": {
    "kind": "vits",
@@ -2268,7 +2449,8 @@
    "sha256": "33e0413cf8271162244c111c86c3482852b8cefa90a28908abe97e636be89ef7",
    "size": 21202370,
    "speaker": "imre",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hu_HU-imre-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hu_HU-imre-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-id_ID-news_tts-medium": {
    "kind": "vits",
@@ -2280,7 +2462,8 @@
    "sha256": "d7315f6bf6b61e75cc4397a934b3372fd7a8223bccb96ed817f7283649eebd89",
    "size": 21046435,
    "speaker": "news_tts",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-id_ID-news_tts-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-id_ID-news_tts-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-is_IS-bui-medium": {
    "kind": "vits",
@@ -2292,7 +2475,8 @@
    "sha256": "3310457efaf9efd8ddda97dee686614481cc2d84015f993289eae7b799f49eb3",
    "size": 20595115,
    "speaker": "bui",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-is_IS-bui-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-is_IS-bui-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-is_IS-salka-medium": {
    "kind": "vits",
@@ -2304,7 +2488,8 @@
    "sha256": "01e1f9c3b4cab8ecd058a6f9fa56237d1c144e18afe149465ef2167195cbe493",
    "size": 20189374,
    "speaker": "salka",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-is_IS-salka-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-is_IS-salka-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-is_IS-steinn-medium": {
    "kind": "vits",
@@ -2316,7 +2501,8 @@
    "sha256": "71b508abbb139e7a9fc91cd7d0494aca92b384b125e50bb1720b8fd23ec5ea87",
    "size": 20053431,
    "speaker": "steinn",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-is_IS-steinn-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-is_IS-steinn-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-is_IS-ugla-medium": {
    "kind": "vits",
@@ -2328,7 +2514,8 @@
    "sha256": "6b01568efa20cc4d35e78d787a970ca74ac35f3f9f541d998a98e58acb3542e6",
    "size": 20389158,
    "speaker": "ugla",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-is_IS-ugla-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-is_IS-ugla-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-it_IT-dii-high": {
    "kind": "vits",
@@ -2364,7 +2551,8 @@
    "sha256": "2b975ed305391c056944a4dde67ee754dd824099503a860295bb4c1d724662d8",
    "size": 21143212,
    "speaker": "paola",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-it_IT-paola-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-it_IT-paola-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-it_IT-riccardo-x_low": {
    "kind": "vits",
@@ -2376,7 +2564,8 @@
    "sha256": "afc2ea457fd45420dbdd87db4b3927b4fc97b00511964d474bb43e03092d37c1",
    "size": 13329285,
    "speaker": "riccardo",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-it_IT-riccardo-x_low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-it_IT-riccardo-x_low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-ka_GE-natia-medium": {
    "kind": "vits",
@@ -2388,7 +2577,8 @@
    "sha256": "b76f14656f2ced75c14bed6567665a789bac224bbdf4cf5564d1faf31667d7a1",
    "size": 21099875,
    "speaker": "natia",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ka_GE-natia-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ka_GE-natia-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-kk_KZ-iseke-x_low": {
    "kind": "vits",
@@ -2400,7 +2590,8 @@
    "sha256": "d9df34e49fbcc05fb76476da8be030a1db908ce7886cf05960615cd30b6d142d",
    "size": 13385789,
    "speaker": "iseke",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-kk_KZ-iseke-x_low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-kk_KZ-iseke-x_low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-kk_KZ-issai-high": {
    "kind": "vits",
@@ -2424,7 +2615,8 @@
    "sha256": "8c0b252415b039a27cb38d75977fa069a63dc1de90f99d155e5c89628bd4dad2",
    "size": 13315906,
    "speaker": "raya",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-kk_KZ-raya-x_low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-kk_KZ-raya-x_low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-ku_TR-berfin_renas-medium": {
    "kind": "vits",
@@ -2436,7 +2628,8 @@
    "sha256": "e22c595b485c83ed44284fbe69ea439465650690c26d429e2243dfe23482bbec",
    "size": 23642539,
    "speaker": "berfin_renas",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ku_TR-berfin_renas-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ku_TR-berfin_renas-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-lb_LU-marylux-medium": {
    "kind": "vits",
@@ -2448,7 +2641,8 @@
    "sha256": "1fcdaf57a35a00c6db3f60f16a9baf70873f50a628ddf527b45b1d95d480ce93",
    "size": 21143108,
    "speaker": "marylux",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-lb_LU-marylux-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-lb_LU-marylux-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-lv_LV-aivars-medium": {
    "kind": "vits",
@@ -2460,7 +2654,8 @@
    "sha256": "33d6906f054406856d6ef0f89b01fdc2648f273322129a989b10ea7a04523f42",
    "size": 20990634,
    "speaker": "aivars",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-lv_LV-aivars-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-lv_LV-aivars-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-ml_IN-arjun-medium": {
    "kind": "vits",
@@ -2472,7 +2667,8 @@
    "sha256": "4d0b2a58157604b589cddc54884ffd2618b097d15155b254c34bd21830659832",
    "size": 20838242,
    "speaker": "arjun",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ml_IN-arjun-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ml_IN-arjun-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-ml_IN-meera-medium": {
    "kind": "vits",
@@ -2484,7 +2680,8 @@
    "sha256": "e4e87086c39c477a538cf42e8a3337f6d6ebce8ef2b2e6dfa61bc28b129d341c",
    "size": 21112290,
    "speaker": "meera",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ml_IN-meera-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ml_IN-meera-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-ne_NP-chitwan-medium": {
    "kind": "vits",
@@ -2508,7 +2705,8 @@
    "sha256": "ca1a5a1d6ec542198709b7b30b30e42a7695eea210344675bf7d99e1fc41e7b5",
    "size": 23618640,
    "speaker": "google",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ne_NP-google-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ne_NP-google-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-ne_NP-google-x_low": {
    "kind": "vits",
@@ -2520,7 +2718,8 @@
    "sha256": "4a092e639c36d3a6ce2316a936571a3c0aadb82b0ffd80cc01cfe009d39701aa",
    "size": 14955184,
    "speaker": "google",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ne_NP-google-x_low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ne_NP-google-x_low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-nl_BE-nathalie-medium": {
    "kind": "vits",
@@ -2532,7 +2731,8 @@
    "sha256": "f2cdeb555eacbdd053e5d63c4d0120464161a962f9fe3bf9aac47ecc57ac90ac",
    "size": 21139955,
    "speaker": "nathalie",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_BE-nathalie-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_BE-nathalie-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-nl_BE-nathalie-x_low": {
    "kind": "vits",
@@ -2544,7 +2744,8 @@
    "sha256": "5cf6ae08ab9339455433f1718896b403622a1bdd9f911f1189421d0df34d83f3",
    "size": 13392995,
    "speaker": "nathalie",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_BE-nathalie-x_low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_BE-nathalie-x_low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-nl_NL-alex-medium": {
    "kind": "vits",
@@ -2556,7 +2757,8 @@
    "sha256": "ea4f024bf5e113435d70d828586b9f7153100d8365eb8d93236ccaf069045bb9",
    "size": 21188402,
    "speaker": "alex",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_NL-alex-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_NL-alex-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-nl_NL-dii-high": {
    "kind": "vits",
@@ -2592,7 +2794,8 @@
    "sha256": "10433635e34020dced7067b84880c2c7b91c1b9b861e9be8b1a832ead891880e",
    "size": 21127183,
    "speaker": "pim",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_NL-pim-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_NL-pim-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-nl_NL-ronnie-medium": {
    "kind": "vits",
@@ -2604,7 +2807,8 @@
    "sha256": "eb16022c9c8ee48b75dc833e8a8b04e08730929ea68cde9b67e2dc712f988978",
    "size": 21158108,
    "speaker": "ronnie",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_NL-ronnie-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_NL-ronnie-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-no_NO-talesyntese-medium": {
    "kind": "vits",
@@ -2616,7 +2820,8 @@
    "sha256": "de0fc89178fabf0636554af8ae131b4dfe034866458bb7daa7026ee0d0d8d2f7",
    "size": 21072816,
    "speaker": "talesyntese",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-no_NO-talesyntese-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-no_NO-talesyntese-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-pl_PL-bass-high": {
    "kind": "vits",
@@ -2640,7 +2845,8 @@
    "sha256": "0ec47b7d591e48913da887ea7e81287f4ef621d9c5aa1848700d2d736ed3f99c",
    "size": 21078264,
    "speaker": "darkman",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-darkman-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-darkman-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-pl_PL-gosia-medium": {
    "kind": "vits",
@@ -2652,7 +2858,8 @@
    "sha256": "72acac4c4b031725c41a61b3af0314a3d30e1ec2cd83ee410ea5f9e6d2d9d4fb",
    "size": 21109262,
    "speaker": "gosia",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-gosia-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-gosia-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-pl_PL-jarvis_wg_glos-medium": {
    "kind": "vits",
@@ -2664,7 +2871,8 @@
    "sha256": "7d01e13ffe5a6773a99c7005e926d67122937b4333cb771e6217820145889921",
    "size": 21063665,
    "speaker": "jarvis_wg_glos",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-jarvis_wg_glos-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-jarvis_wg_glos-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-pl_PL-justyna_wg_glos-medium": {
    "kind": "vits",
@@ -2676,7 +2884,8 @@
    "sha256": "9051a597ff6b475ecec976ffcddcc411a06b96994f2c92cf74ff96499916dbc4",
    "size": 21068261,
    "speaker": "justyna_wg_glos",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-justyna_wg_glos-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-justyna_wg_glos-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-pl_PL-mc_speech-medium": {
    "kind": "vits",
@@ -2688,7 +2897,8 @@
    "sha256": "c67a1b152bced5cb0d8aaa97fa12700aab743feaa756e1ac903cc7e92174f171",
    "size": 20938473,
    "speaker": "mc_speech",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-mc_speech-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-mc_speech-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-pl_PL-meski_wg_glos-medium": {
    "kind": "vits",
@@ -2700,7 +2910,8 @@
    "sha256": "e611de2d9f4d99650d90a40e1587957ecf08e5e479e644c8a94e5f76cae91036",
    "size": 21108038,
    "speaker": "meski_wg_glos",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-meski_wg_glos-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-meski_wg_glos-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-pl_PL-zenski_wg_glos-medium": {
    "kind": "vits",
@@ -2712,7 +2923,8 @@
    "sha256": "b37ee12e4ee6369f73f735feb5fd34ef33ae2479b12baff9a62c717c43f02c6c",
    "size": 21028352,
    "speaker": "zenski_wg_glos",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-zenski_wg_glos-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-zenski_wg_glos-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-pt_BR-cadu-medium": {
    "kind": "vits",
@@ -2724,7 +2936,8 @@
    "sha256": "78f1caf0a74cc6cb8dedaff87affd232ee653d5b0394d4cf4d2e97ecbfa5ff3d",
    "size": 21135464,
    "speaker": "cadu",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pt_BR-cadu-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pt_BR-cadu-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-pt_BR-dii-high": {
    "kind": "vits",
@@ -2748,7 +2961,8 @@
    "sha256": "9ec0b016cfab3778263406970b3ee0e2e30860b05046fa1e5cb6460edb7f8251",
    "size": 21198064,
    "speaker": "edresson",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pt_BR-edresson-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pt_BR-edresson-low-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-pt_BR-faber-medium": {
    "kind": "vits",
@@ -2772,7 +2986,8 @@
    "sha256": "21a8883f9662c784dd5653fd9d5cb9aaae2551c70e16854e81ff4a9c96470e6a",
    "size": 21211448,
    "speaker": "jeff",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pt_BR-jeff-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pt_BR-jeff-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-pt_BR-miro-high": {
    "kind": "vits",
@@ -2832,7 +3047,8 @@
    "sha256": "1f41b684fb4640d1b79f750f1581647f8737b24ff5daf8d7c5fd5ad6d1761499",
    "size": 21081899,
    "speaker": "mihai",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ro_RO-mihai-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ro_RO-mihai-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-ru_RU-denis-medium": {
    "kind": "vits",
@@ -2844,7 +3060,8 @@
    "sha256": "d710e29eb7854c42461d16d65d3cef753cc559639ca75806edc75ba71f23af66",
    "size": 21058905,
    "speaker": "denis",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-denis-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-denis-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-ru_RU-dmitri-medium": {
    "kind": "vits",
@@ -2868,7 +3085,8 @@
    "sha256": "b0000a509f7551a80742eed5c43b8eb03f469cb9f0a42f6feee96ce0da0ebab8",
    "size": 21149417,
    "speaker": "irina",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-ru_RU-ruslan-medium": {
    "kind": "vits",
@@ -2880,7 +3098,8 @@
    "sha256": "93b9f8c7b34c1420bdc253a0ce5ab1cb6b6be2e8fa26c1f3b36c6189233c3e7e",
    "size": 21127907,
    "speaker": "ruslan",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-ruslan-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-ruslan-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-sk_SK-lili-medium": {
    "kind": "vits",
@@ -2892,7 +3111,8 @@
    "sha256": "5adc2ac5af88630cf305da68ba9cfd656e4b72e7f8c7d2deb2f641ef1d740096",
    "size": 21281868,
    "speaker": "lili",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sk_SK-lili-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sk_SK-lili-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-sl_SI-artur-medium": {
    "kind": "vits",
@@ -2904,7 +3124,8 @@
    "sha256": "073e747f6d23db2c67b62230b2fe6fd5e72ca9f89651d5329a4bdd0b43c2bd05",
    "size": 21404286,
    "speaker": "artur",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sl_SI-artur-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sl_SI-artur-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-sq_AL-edon-medium": {
    "kind": "vits",
@@ -2916,7 +3137,8 @@
    "sha256": "b951fc1866256dc0258abf9844fb0a3a8263615056e65ddbd6b766676816dd26",
    "size": 21272475,
    "speaker": "edon",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sq_AL-edon-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sq_AL-edon-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-sr_RS-serbski_institut-medium": {
    "kind": "vits",
@@ -2928,7 +3150,8 @@
    "sha256": "f590fc90280f53feff86224d1d83883fa05f143c62d13618e0924b140a6a5ab5",
    "size": 23447445,
    "speaker": "serbski_institut",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sr_RS-serbski_institut-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sr_RS-serbski_institut-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-sv_SE-alma-medium": {
    "kind": "vits",
@@ -2940,7 +3163,8 @@
    "sha256": "a1d0b72ffba2f49a5b02396ebf818cbccc7bb23a16d9978ff37dfb9a6321deaa",
    "size": 21017826,
    "speaker": "alma",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sv_SE-alma-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sv_SE-alma-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-sv_SE-lisa-medium": {
    "kind": "vits",
@@ -2952,7 +3176,8 @@
    "sha256": "8197eb923bd25b7801e594733fe4945f4cc86d7148339e696a3eb8758fc7162a",
    "size": 21122674,
    "speaker": "lisa",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sv_SE-lisa-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sv_SE-lisa-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-sv_SE-nst-medium": {
    "kind": "vits",
@@ -2964,7 +3189,8 @@
    "sha256": "ac568458aac847d44b7945ba06f9b352122ae718b50b43af924a7ded8be1a933",
    "size": 20972387,
    "speaker": "nst",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sv_SE-nst-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sv_SE-nst-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-sw_CD-lanfrica-medium": {
    "kind": "vits",
@@ -2976,7 +3202,8 @@
    "sha256": "eee0eda5a850e21169ebd79105a914d95d4aa34cccc49b417f071f05a0e2fa45",
    "size": 21082704,
    "speaker": "lanfrica",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sw_CD-lanfrica-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-sw_CD-lanfrica-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-tr_TR-dfki-medium": {
    "kind": "vits",
@@ -2988,7 +3215,8 @@
    "sha256": "6cda7bc029b7d5549a80439c51beb4c40c42df4b4614f01a8c61deb2fc859aa2",
    "size": 21135582,
    "speaker": "dfki",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-tr_TR-dfki-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-tr_TR-dfki-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-tr_TR-fahrettin-medium": {
    "kind": "vits",
@@ -3000,7 +3228,8 @@
    "sha256": "9897e4da7f26be2bd03dc920d9c698634060832cbdb18b7d2908728db1465089",
    "size": 21118817,
    "speaker": "fahrettin",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-tr_TR-fahrettin-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-tr_TR-fahrettin-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-tr_TR-fettah-medium": {
    "kind": "vits",
@@ -3012,7 +3241,8 @@
    "sha256": "4374bfdabb88ada0f3edf9bd46eacf1c5391a8a93bdce364196495891e5bc323",
    "size": 21186168,
    "speaker": "fettah",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-tr_TR-fettah-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-tr_TR-fettah-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-uk_UA-lada-x_low": {
    "kind": "vits",
@@ -3024,7 +3254,8 @@
    "sha256": "5ba331ec01c811d605951c30ad7f9f57dfe87aaaefb9295c83012867db14a91a",
    "size": 13332976,
    "speaker": "lada",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-uk_UA-lada-x_low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-uk_UA-lada-x_low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-ur_PK-fasih-medium": {
    "kind": "vits",
@@ -3036,7 +3267,8 @@
    "sha256": "5b4481d8fd03b849f9c9b7b484a51b34014ca7308c2aabd7f0f2688ed8721234",
    "size": 21167855,
    "speaker": "fasih",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ur_PK-fasih-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ur_PK-fasih-medium-int8.tar.bz2",
+   "gender": "male"
   },
   "piper-vi_VN-25hours_single-low": {
    "kind": "vits",
@@ -3048,7 +3280,8 @@
    "sha256": "88df4b7fdff4bd441f1f1fa9f4b4d0f03b8777d69fd0d423912e3f78bba57312",
    "size": 21222102,
    "speaker": "25hours_single",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-vi_VN-25hours_single-low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-vi_VN-25hours_single-low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-vi_VN-vais1000-medium": {
    "kind": "vits",
@@ -3060,7 +3293,8 @@
    "sha256": "60e8b82a27cfb9bfa527f5789f0879d02ec73a7397659973b937c823c326d5dd",
    "size": 21574925,
    "speaker": "vais1000",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-vi_VN-vais1000-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-vi_VN-vais1000-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-vi_VN-vivos-x_low": {
    "kind": "vits",
@@ -3072,7 +3306,8 @@
    "sha256": "dcbae732d8f8b574f66e3fb147d9210cf4bbeadaec498308dcddb85e5bf0122f",
    "size": 14683150,
    "speaker": "vivos",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-vi_VN-vivos-x_low-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-vi_VN-vivos-x_low-int8.tar.bz2",
+   "gender": "female"
   },
   "piper-zh_CN-chaowen-medium": {
    "kind": "vits",
@@ -3096,7 +3331,8 @@
    "sha256": "eab027e194e70289233cf12308373611fa4e2e96ef2d97354ef433ab663d831f",
    "size": 14016124,
    "speaker": "xiao_ya",
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-zh_CN-xiao_ya-medium-int8.tar.bz2"
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-zh_CN-xiao_ya-medium-int8.tar.bz2",
+   "gender": "female"
   },
   "phonon-31m-en": {
    "kind": "phonon",

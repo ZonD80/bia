@@ -1384,7 +1384,7 @@ impl Web {
                     "ca_sha256": self.ca_sha256(),
                     "ca_name": self.pki.ca_name(),
                     // bia's own language: the sign-in page's when the browser asks for none it has
-                    "lang": bia_speech::registry::current().default_lang.clone(),
+                    "lang": bia_speech::registry::current().home().tag(),
                     "origins": self.origins(),
                     // the certificate this browser presented and why it was refused
                     "cert_problem": problem.map(|p| json!({"kind": p.kind, "identity": p.identity})),
@@ -1501,7 +1501,7 @@ impl Web {
                     // the app's language: this person's from the addressbook (null: not known), then
                     // the browser's, then bia's own
                     "lang": bia_speech::contacts::lang_for_identity(&id.identity),
-                    "bia_lang": bia_speech::registry::current().default_lang.clone(),
+                    "bia_lang": bia_speech::registry::current().home().tag(),
                 }),
             ),
             ("GET", "/v1/status") => {

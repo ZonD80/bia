@@ -1488,7 +1488,9 @@ impl FlashApp {
                 .languages
                 .iter()
                 .find(|l| l.code == self.lang)
-                .map(name)
+                .cloned()
+                .or_else(|| bia_deploy::lang::find(&self.lang))
+                .map(|l| name(&l))
                 .unwrap_or_else(|| self.lang.clone());
             egui::ComboBox::from_id_salt("lang")
                 .selected_text(current)

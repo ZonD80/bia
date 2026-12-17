@@ -11,7 +11,7 @@ export function useTm() {
   return <T>(key: string, vars?: Record<string, unknown>) => t(key, { returnObjects: true, ...vars }) as unknown as T
 }
 
-/** Site paths in the current language: lp('/pricing') → /es/pricing. Templates use $lp. */
+/** Site paths in the current language: lp('/pricing') → /es-ES/pricing. Templates use $lp. */
 export function useLocalePath() {
   return useNuxtApp().$lp
 }

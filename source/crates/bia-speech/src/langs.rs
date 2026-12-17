@@ -119,6 +119,8 @@ pub fn can_hear(code: &str) -> bool {
 }
 
 /// A requested language: base code plus an optional region ("es-MX" → es, Some("MX")).
+/// The region is ISO 3166-1 alpha-2 (or UN M.49 "419"); `tag()` is the BCP 47 form (es-MX)
+/// used everywhere bia stores or passes a locale, `locale()` the POSIX one (es_MX).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lang {
     pub code: String,
@@ -129,16 +131,96 @@ impl Lang {
     pub fn locale(&self) -> Option<String> {
         self.region.as_ref().map(|r| format!("{}_{r}", self.code))
     }
+
+    /// BCP 47: "es-ES", or "es" without a region.
+    pub fn tag(&self) -> String {
+        match &self.region {
+            Some(r) => format!("{}-{r}", self.code),
+            None => self.code.clone(),
+        }
+    }
+
+    /// For people and the model: "Spanish (Spain)", or "Spanish".
+    pub fn display(&self) -> String {
+        let n = name(&self.code);
+        match &self.region {
+            Some(r) => format!("{n} ({})", region_name(r)),
+            None => n,
+        }
+    }
 }
 
-/// Parse "ru", "RU", "ru-RU", "ru_RU" or an English name ("Russian").
+/// tzdata-derived tables shared with bia deploy and the cloud (tools/lang-regions.py).
+const REGIONS_JSON: &str = include_str!("../../../flash/MCPs/lang/regions.json");
+
+fn regions() -> &'static serde_json::Value {
+    static R: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+    R.get_or_init(|| serde_json::from_str(REGIONS_JSON).unwrap_or_default())
+}
+
+/// A region code as BCP 47 writes it ("es" → "ES", "419"), if it is one.
+pub fn region_code(r: &str) -> Option<String> {
+    let r = r.trim();
+    let ok = (r.len() == 2 && r.chars().all(|c| c.is_ascii_alphabetic()))
+        || (r.len() == 3 && r.chars().all(|c| c.is_ascii_digit()));
+    ok.then(|| r.to_ascii_uppercase())
+}
+
+/// English name of an ISO 3166 region ("ES" → "Spain"); the code when unknown.
+pub fn region_name(r: &str) -> String {
+    regions()["names"][r]
+        .as_str()
+        .map_or_else(|| r.to_string(), str::to_string)
+}
+
+/// The regions a language is commonly written differently in, the usual default first.
+pub fn variants(code: &str) -> Vec<String> {
+    regions()["variants"][code]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+/// The country of an IANA timezone ("Europe/Madrid" → "ES").
+pub fn zone_region(zone: &str) -> Option<String> {
+    regions()["zones"][zone.trim()].as_str().map(str::to_string)
+}
+
+/// The region to assume for `code` when none was given: the machine timezone's country,
+/// only when the language is written differently there ("es" in Europe/Madrid → ES; English
+/// in Madrid stays plain English).
+pub fn region_from_zone(code: &str, zone: &str) -> Option<String> {
+    zone_region(zone).filter(|r| variants(code).contains(r))
+}
+
+/// The machine's IANA timezone (/etc/localtime's link, else /etc/timezone), if named.
+pub fn machine_zone() -> Option<String> {
+    std::fs::read_link("/etc/localtime")
+        .ok()
+        .and_then(|l| {
+            l.to_str()
+                .and_then(|s| s.split_once("zoneinfo/"))
+                .map(|(_, n)| n.to_string())
+        })
+        .or_else(|| {
+            std::fs::read_to_string("/etc/timezone")
+                .ok()
+                .map(|s| s.trim().to_string())
+        })
+        .filter(|s| !s.is_empty())
+}
+
+/// Parse "ru", "RU", "ru-RU", "ru_RU", "es_ES.UTF-8", "es-419" or an English name
+/// ("Russian", "Spanish (Spain)"). A part after the region that is not one is dropped.
 pub fn parse(input: &str) -> Option<Lang> {
     let s = input.trim();
+    // POSIX locale extras: es_ES.UTF-8, ca_ES@valencia
+    let s = s.split(['.', '@']).next().unwrap_or(s).trim();
     if s.is_empty() {
         return None;
     }
     let (base, region) = match s.split_once(['-', '_']) {
-        Some((b, r)) if !r.is_empty() => (b, Some(r.to_ascii_uppercase())),
+        Some((b, r)) => (b, r.split(['-', '_']).find_map(region_code)),
         _ => (s, None),
     };
     let lower = base.to_ascii_lowercase();
@@ -149,14 +231,26 @@ pub fn parse(input: &str) -> Option<Lang> {
             region,
         });
     }
-    WHISPER
+    // "Spanish (Spain)" / "Spanish"
+    let (lname, rname) = match s.split_once('(') {
+        Some((l, r)) => (l.trim(), Some(r.trim_end_matches(')').trim())),
+        None => (s, None),
+    };
+    let code = WHISPER
         .iter()
         .chain(EXTRA)
-        .find(|(_, n)| n.eq_ignore_ascii_case(s))
-        .map(|(c, _)| Lang {
-            code: c.to_string(),
-            region: None,
+        .find(|(_, n)| n.eq_ignore_ascii_case(lname))
+        .map(|(c, _)| c.to_string())?;
+    let region = rname.and_then(|rn| {
+        region_code(rn).or_else(|| {
+            regions()["names"].as_object().and_then(|m| {
+                m.iter()
+                    .find(|(_, v)| v.as_str().is_some_and(|v| v.eq_ignore_ascii_case(rn)))
+                    .map(|(k, _)| k.clone())
+            })
         })
+    });
+    Some(Lang { code, region })
 }
 
 /// A piece of text to speak in one language.
@@ -219,6 +313,28 @@ mod tests {
         assert_eq!(parse("ku").unwrap().code, "ku");
         assert!(parse("xx").is_none());
         assert!(parse("").is_none());
+        // BCP 47 tags, POSIX locales and names all give the same locale
+        for f in ["es-ES", "es_ES.UTF-8", "ES-es", "Spanish (Spain)", "spanish (ES)"] {
+            let l = parse(f).unwrap();
+            assert_eq!((l.tag(), l.display()), ("es-ES".into(), "Spanish (Spain)".into()), "{f}");
+        }
+        assert_eq!(parse("es-419").unwrap().display(), "Spanish (Latin America)");
+        assert_eq!(parse("ca_ES@valencia").unwrap().tag(), "ca-ES");
+        assert_eq!(parse("en-Latn-GB").unwrap().tag(), "en-GB");
+        assert_eq!(parse("pt-xyz").unwrap().tag(), "pt");
+        assert_eq!(parse("Spanish").unwrap().tag(), "es");
+    }
+
+    #[test]
+    fn regions_from_zones() {
+        assert_eq!(region_from_zone("es", "Europe/Madrid").as_deref(), Some("ES"));
+        assert_eq!(region_from_zone("es", "America/Mexico_City").as_deref(), Some("MX"));
+        assert_eq!(region_from_zone("pt", "Europe/Lisbon").as_deref(), Some("PT"));
+        assert_eq!(region_from_zone("en", "Europe/Madrid"), None);
+        assert_eq!(region_from_zone("ru", "Europe/Moscow"), None);
+        assert_eq!(region_from_zone("es", "UTC"), None);
+        assert_eq!(region_name("GB"), "United Kingdom");
+        assert_eq!(variants("es")[0], "ES");
     }
 
     #[test]

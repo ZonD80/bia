@@ -366,6 +366,13 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
         if let Some(msg) = bia_speech::learn::resume() {
             boot.note(&msg);
         }
+        // its voices speak in its own gender, in every language (fetched once, then a no-op)
+        let g = me::Me::load(&paths.files).gender;
+        if !g.is_empty() {
+            if let Err(e) = bia_speech::learn::set_gender(&g) {
+                boot.note(&format!("voices for gender {g}: {e}"));
+            }
+        }
     }
     remote::chatgpt_keepalive(models_path.clone());
     // bia's own GGUF (downloaded by bia-deploy into the model folder): llama-server runs it
@@ -815,7 +822,7 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
                 } else if crashed.is_some() {
                     String::new() // the crash notice says what to do
                 } else if first_launch {
-                    welcome(cfg.web.enabled.then(|| weblink::info_line(&paths.files)), repl.remote.is_some(), &me::Me::load(&paths.files))
+                    welcome(&me::Me::load(&paths.files))
                 } else {
                     READY_PLAIN.into()
                 },
@@ -905,7 +912,7 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
 }
 
 /// Where bia deploy leaves the owner's language and bia's name and gender:
-/// `{"lang": "ru", "name": "Fred", "gender": "male"}` (each optional).
+/// `{"lang": "es-ES", "name": "Fred", "gender": "male"}` (each optional; lang a BCP 47 tag).
 const ESP_SELF_REL: &str = "EFI/bia/self.json";
 
 /// Adopt the language, name and gender chosen in bia deploy once, then delete the ESP file so
@@ -932,55 +939,32 @@ fn seed_language(boot: &std::path::Path, files: &std::path::Path) -> Vec<String>
     out
 }
 
-/// What the model says the very first time this machine starts: a short tour that ends with
-/// questions, in the owner's language (the system prompt names it).
-/// Every chat app bia can have its own account on (one bus each): the greetings name them all.
-pub const CHAT_APPS: &str = "Telegram, WhatsApp, Messenger (Facebook), Instagram and MAX";
-
-fn welcome(web: Option<String>, cloud: bool, me: &me::Me) -> String {
-    let code = bia_speech::registry::current().default_lang.clone();
-    let lang = if code.is_empty() || code == "en" {
-        "English".to_string()
-    } else {
-        bia_speech::langs::name(&code)
-    };
-    // where they reach you: the first web address (no certificate to take since 2.3: public addresses have Let's Encrypt)
-    let url = web
-        .as_deref()
-        .and_then(|w| w.split_whitespace().find(|p| p.starts_with("https://")))
-        .map(str::to_string);
-    let web = match url {
-        Some(u) => format!("they can reach you at {u} at all times (chats with you, files, the screen and voice), or give you separate social accounts — or you can try to register them on your own"),
-        None => "they can reach you on the web at all times, at the address shown at the top of the screen once you are on a network (chats with you, files, the screen and voice), or give you separate social accounts — or you can try to register them on your own".into(),
-    };
-    let brain = if cloud {
-        String::new()
-    } else {
-        "\n- you think with a small local model now; for a stronger one they can give you an API key (OpenRouter, OpenAI, Anthropic, Gemini, …) or sign in with their ChatGPT plan.".into()
+/// What the model says the very first time this machine starts: who it is, that it can do almost
+/// everything (ask it what), and the missing name/gender, in the owner's language.
+fn welcome(me: &me::Me) -> String {
+    let home = bia_speech::registry::current().home();
+    let lang = match &home.region {
+        Some(r) => format!(
+            "{} as written in {} ({})",
+            bia_speech::langs::name(&home.code),
+            bia_speech::langs::region_name(r),
+            home.tag()
+        ),
+        None => bia_speech::langs::name(&home.code),
     };
     // named in bia deploy: introduce yourself by it; else the greeting asks
-    let (who, ask_line, end) = match (me.name.is_empty(), me.gender.is_empty()) {
-        (false, false) => (format!("{}, a bia: an assistant that lives on this computer", me.name), String::new(), "End by asking what they would like to start with."),
-        (false, true) => (
-            format!("{}, a bia: an assistant that lives on this computer", me.name),
-            "- ask whether you are male, female or neutral; when they answer, call self_set(gender=…).\n".to_string(),
-            "End by asking whether you are male, female or neutral and what they would like to start with.",
-        ),
-        _ => (
-            "bia, an assistant that lives on this computer".to_string(),
-            "- ask them what your name should be and whether you are male, female or neutral; when they answer, call self_set(name=…, gender=…).\n".to_string(),
-            "End by asking what your name should be, whether you are male, female or neutral, and what they would like to start with.",
-        ),
+    let who = if me.name.is_empty() {
+        "bia, an assistant that lives on this computer".to_string()
+    } else {
+        format!("{}, a bia: an assistant that lives on this computer", me.name)
     };
-    let chat_apps = CHAT_APPS;
+    let ask = match (me.name.is_empty(), me.gender.is_empty()) {
+        (false, false) => String::new(),
+        (false, true) => " Ask whether you are male, female or neutral; when they answer, call self_set(gender=…).".into(),
+        _ => " Ask what your name should be and whether you are male, female or neutral; when they answer, call self_set(name=…, gender=…).".into(),
+    };
     format!(
-        "This is the very first start of this machine, and the user is meeting you now. Write in {lang}. Greet them warmly and say who you are: {who}. Then tell them, briefly, one line each:\n\
-{ask_line}\
-- {web}.\n\
-- you can have your own account on every chat app you work with: {chat_apps} — name all five — so they can write to you there, and call you on Telegram, WhatsApp and MAX. Each needs a separate account with its own phone number, not theirs: they create it in the app on a phone with that number and scan a QR code to log you in; ask whether they want that.\n\
-- you can create your own accounts on websites and services (e-mail and others) in your own browser, keep the passwords and one-time codes in your password store, and ask them for help when a captcha or a phone check comes up.\n\
-- you can schedule jobs, run commands, learn languages and talk by voice.{brain}\n\
-{end} Do not call tools for this greeting. It shows only on the screen: the first time root connects on web or writes in a chat after it, give this greeting again there with say, once per channel."
+        "This is the very first start of this machine, and the user is meeting you now. Write in {lang}, in two or three short sentences. Greet them warmly and say who you are: {who}. Say that you can do almost everything on a computer and online, and that they can simply ask you what you can do.{ask} Do not list your abilities now. Do not call tools for this greeting. It shows only on the screen: the first time root connects on web or writes in a chat after it, give this greeting again there with say, once per channel."
     )
 }
 
@@ -1073,17 +1057,26 @@ fn report_back(talkers: &[(String, String, u64, String)], was_update: bool) -> S
 /// "no tools" rule.
 const BOOT_BATCH: &str = "\nThat instruction is for this notice only. Messages delivered together with it (people who wrote while you were off, jobs or sends cut short by the restart) are normal: answer and handle each of them as usual, with tools when they need them.";
 
-/// A home language other than English goes into the system prompt, so bia speaks it
-/// from the first boot reply on.
+/// The owner's locale goes into the system prompt, so bia speaks it, in the owner's country
+/// variety (es-ES, not Latin American Spanish), from the first boot reply on.
 fn with_home_language(mut prompt: String) -> String {
-    let code = bia_speech::registry::current().default_lang.clone();
-    if !code.is_empty() && code != "en" {
-        let name = bia_speech::langs::name(&code);
-        prompt.push_str(&format!(
-            "\nYour owner's language is {name} ({code}): write to root, on console and web, and in boot replies in {name}; answer anyone else in the language they write in."
-        ));
+    let home = bia_speech::registry::current().home();
+    if home.code != "en" || home.region.is_some() {
+        prompt.push_str(&format!("\n{}", home_language_line(&home)));
     }
     prompt
+}
+
+fn home_language_line(home: &bia_speech::langs::Lang) -> String {
+    let name = bia_speech::langs::name(&home.code);
+    let tag = home.tag();
+    match &home.region {
+        Some(r) => {
+            let country = bia_speech::langs::region_name(r);
+            format!("Your owner's language is {name} as written in {country} ({tag}): write to root, on console and web, and in boot replies in it, with {country}'s words, spelling, grammar and forms of address, never another country's; answer anyone else in the language and variety they write in.")
+        }
+        None => format!("Your owner's language is {name} ({tag}): write to root, on console and web, and in boot replies in {name}; answer anyone else in the language and variety they write in."),
+    }
 }
 
 fn first_chars(s: &str, n: usize) -> String {
@@ -1153,66 +1146,52 @@ mod boot_notice_tests {
 #[cfg(test)]
 mod welcome_tests {
     #[test]
-    fn welcome_names_the_topics() {
-        let w = super::welcome(
-            Some("web: https://10.0.0.5/ https://[fd00::5]/".into()),
-            false,
-            &crate::me::Me::default(),
-        );
+    fn home_language_names_the_country() {
+        let es = bia_speech::langs::parse("es_ES.UTF-8").unwrap();
+        let l = super::home_language_line(&es);
+        assert!(l.contains("Spanish as written in Spain (es-ES)") && l.contains("never another country's"), "{l}");
+        let pt = bia_speech::langs::parse("pt").unwrap();
+        let l = super::home_language_line(&pt);
+        assert!(l.contains("Portuguese (pt)") && !l.contains("as written in"), "{l}");
+    }
+
+    #[test]
+    fn welcome_is_short_and_asks() {
+        let w = super::welcome(&crate::me::Me::default());
         for want in [
             "very first start",
             "Write in English",
-            "https://10.0.0.5/",
-            "Telegram, WhatsApp, Messenger (Facebook), Instagram and MAX",
-            "name all five",
-            "its own phone number",
-            "scan a QR code",
-            "own accounts",
-            "ChatGPT plan",
+            "two or three short sentences",
+            "almost everything",
+            "ask you what you can do",
             "what your name should be",
             "male, female or neutral",
             "self_set(name=…, gender=…)",
+            "Do not list your abilities",
             "Do not call tools for this greeting",
             "give this greeting again there with say",
         ] {
             assert!(w.contains(want), "missing {want:?} in {w}");
         }
-        let w = super::welcome(
-            Some("web: (no network yet)".into()),
-            true,
-            &crate::me::Me::default(),
-        );
-        assert!(w.contains("once you are on a network") && !w.contains("ChatGPT plan"));
-        let w = super::welcome(
-            Some("web: https://10.0.0.5/ https://[fd00::5]/".into()),
-            true,
-            &crate::me::Me::default(),
-        );
-        assert!(
-            w.contains("reach you at https://10.0.0.5/ at all times")
-                && !w.contains("certificate")
-                && !w.contains("pki/ca")
-        );
+        for not in ["Telegram", "QR", "ChatGPT", "https://"] {
+            assert!(!w.contains(not), "{not:?} in {w}");
+        }
         // named in bia deploy: it introduces itself and does not ask
         let fred = crate::me::Me {
             name: "Fred".into(),
             gender: "male".into(),
         };
-        let w = super::welcome(None, true, &fred);
+        let w = super::welcome(&fred);
         assert!(
             w.contains("say who you are: Fred, a bia")
                 && !w.contains("what your name should be")
                 && !w.contains("self_set"),
             "{w}"
         );
-        let w = super::welcome(
-            None,
-            true,
-            &crate::me::Me {
-                name: "Fred".into(),
-                gender: String::new(),
-            },
-        );
+        let w = super::welcome(&crate::me::Me {
+            name: "Fred".into(),
+            gender: String::new(),
+        });
         assert!(
             w.contains("self_set(gender=…)") && !w.contains("what your name should be"),
             "{w}"

@@ -56,7 +56,7 @@ export default defineNuxtPlugin({
     const address = (l: Locale) => `${siteUrl}${localePath(stripLocale(route.path), l).replace(/\/$/, '')}/`
     const t = i18n.t.bind(i18n)
     useHead({
-      htmlAttrs: { lang: () => locale.value },
+      htmlAttrs: { lang: () => LOCALE_TAGS[locale.value] },
       link: () =>
         [
           ...LOCALES.map((l) => ({ rel: 'alternate', hreflang: l, href: address(l) })),

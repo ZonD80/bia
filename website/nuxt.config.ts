@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { buildFeatures, type T } from './app/data/features'
 import { buildUseCaseGroups } from './app/data/usecases'
 import { FRED_FILM } from './app/data/fred'
-import { DEFAULT_LOCALE, DETECT_SCRIPT, LOCALES, localePath } from './app/utils/locales'
+import { DEFAULT_LOCALE, DETECT_SCRIPT, LEGACY_REDIRECTS, LOCALE_TAGS, LOCALES, localePath, type Locale } from './app/utils/locales'
 
 // the English texts, for what is written once here: routes, the sitemap and llms.txt
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -16,7 +16,7 @@ const tEn: T = (key) => {
 }
 const features = buildFeatures(tEn)
 const useCaseGroups = buildUseCaseGroups(tEn)
-// every page exists once per language: /features, /es/features, /ca/features
+// every page exists once per language: /features, /es-ES/features, /ca-ES/features
 const inAllLocales = (paths: string[]) => LOCALES.flatMap((l) => paths.map((p) => localePath(p, l)))
 
 const siteUrl = (
@@ -139,13 +139,13 @@ export default defineNuxtConfig({
     },
   },
   hooks: {
-    // the same pages again under /es and /ca (app/utils/locales.ts)
+    // the same pages again under /es-ES and /ca-ES (app/utils/locales.ts)
     'pages:extend'(pages) {
       type Page = (typeof pages)[number]
       const copy = (p: Page, l: string): Page => ({
         ...p,
         name: p.name && `${p.name}___${l}`,
-        path: p.path.startsWith('/') ? `/${l}${p.path === '/' ? '' : p.path}` : p.path,
+        path: p.path.startsWith('/') ? `/${LOCALE_TAGS[l as Locale]}${p.path === '/' ? '' : p.path}` : p.path,
         children: p.children?.map((c) => copy(c, l)),
       })
       pages.push(...LOCALES.filter((l) => l !== DEFAULT_LOCALE).flatMap((l) => pages.map((p) => copy(p, l))))
@@ -156,13 +156,13 @@ export default defineNuxtConfig({
       writeFileSync(join(dir, 'robots.txt'), robotsTxt())
       writeFileSync(join(dir, 'llms.txt'), llmsTxt())
       // Real 301s on Cloudflare Pages; the prerendered meta-refresh pages are the fallback elsewhere.
-      writeFileSync(join(dir, '_redirects'), Object.entries(redirects).map(([from, r]) => `${from} ${r.redirect} 301\n${from}/ ${r.redirect} 301`).join('\n') + '\n')
+      writeFileSync(join(dir, '_redirects'), [...Object.entries(redirects).map(([from, r]) => `${from} ${r.redirect} 301\n${from}/ ${r.redirect} 301`), ...LEGACY_REDIRECTS].join('\n') + '\n')
     },
   },
   app: {
     head: {
       title: 'bia — turn anything into someone',
-      htmlAttrs: { lang: 'en' },
+      htmlAttrs: { lang: 'en-US' },
       meta: [
         {
           name: 'description',

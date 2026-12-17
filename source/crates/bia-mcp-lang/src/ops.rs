@@ -149,7 +149,8 @@ pub fn set_voice(ctx: &Ctx, lang: &str, voice: &str) -> Result<String, String> {
 pub fn set_default(lang: &str) -> Result<String, String> {
     let l = parse_lang(lang)?;
     let code = l.code.clone();
-    update(|r| {
+    let region = l.region.clone().unwrap_or_default();
+    let r = update(|r| {
         if !r.enabled.contains(&code) {
             return Err(format!(
                 "{} is not installed; lang_install it first",
@@ -157,11 +158,14 @@ pub fn set_default(lang: &str) -> Result<String, String> {
             ));
         }
         r.default_lang = code.clone();
-        Ok(())
+        r.region = region.clone();
+        Ok(r.clone())
     })?;
+    let home = r.home();
     Ok(format!(
-        "default language: {} — speak it to root from now on (it is written into your instructions at the next start)",
-        label(&l.code)
+        "default language: {} ({}) — speak it to root from now on (it is written into your instructions at the next start)",
+        home.display(),
+        home.tag()
     ))
 }
 
@@ -433,8 +437,9 @@ pub fn enroll(ctx: &Ctx, key: &str, files: &[String], remove: bool) -> Result<St
 pub fn list() -> String {
     let r = registry::current();
     let mut out = format!(
-        "default language: {}\nlearned (heard and spoken):\n",
-        label(&r.default_lang)
+        "default language: {} ({})\nlearned (heard and spoken):\n",
+        r.home().display(),
+        r.home().tag()
     );
     for l in &r.enabled {
         let v = r

@@ -27,7 +27,7 @@ final class DeployModel: ObservableObject {
     @Published var chatgptJson: String?
     @Published var chatgptEmail: String?
     @Published var models: [CloudModel] = []
-    @Published var lang = Locale.current.language.languageCode?.identifier ?? "en"
+    @Published var lang = defaultLang()
     /// bia's name and gender (male, female, neutral); empty: bia asks on its first start.
     @Published var biaName = ""
     @Published var gender = ""
@@ -456,4 +456,14 @@ final class Waiter: WaitListener, @unchecked Sendable {
     weak var model: DeployModel?
     init(model: DeployModel) { self.model = model }
     func waited(seconds: UInt64) { Task { @MainActor in model?.waited = seconds } }
+}
+
+/// The phone's locale as one of the language list's entries (BCP 47, es-ES): the exact tag,
+/// else the language without a region, else its usual country variant, else English.
+func defaultLang() -> String {
+    let all = languages().map(\.code)
+    let base = Locale.current.language.languageCode?.identifier ?? "en"
+    let tag = Locale.current.region.map { "\(base)-\($0.identifier)" } ?? base
+    return all.first { $0 == tag } ?? all.first { $0 == base }
+        ?? all.first { $0.hasPrefix(base + "-") } ?? all.first ?? "en-US"
 }

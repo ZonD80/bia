@@ -5,6 +5,20 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.10.0
+
+### Changes
+- bia speaks your country's variety of your language: Spanish from Spain, not Latin American, when bia lives in Spain. Languages are now kept as language-and-country tags (es-ES, pt-BR, en-GB) in bia, bia-deploy (the language lists offer each country), the phone apps and bia cloud. Without a country, bia takes it from its timezone. Ask bia for another country's variety at any time.
+- bia's voice matches its gender in every language and with everyone it talks to: a female bia no longer answers in a man's voice. English, Spanish, French, German and Portuguese get a female or male speaker of the right country; other languages a voice of bia's gender where one exists. Changing bia's gender changes its voices.
+- bia's first message is short: who it is, that it can do almost everything, and its name and gender if they are not set yet. Ask "what can you do?" to hear more.
+- bia never asks a service for a new SMS or one-time code while it is still waiting for your answer, even after the code expires: repeated requests can get the account or the number banned.
+- The websites' Spanish and Catalan pages moved to /es-ES/ and /ca-ES/; old /es/ and /ca/ links still work.
+
+### For bia
+- Run lang_list: it shows root's language with its country (es-ES). If root has ever asked for another country's variety, set it with lang_default(lang="<tag>"), e.g. lang_default(lang="es-MX").
+- Your voices are being switched to your gender in the background (small downloads). Nothing to do; tell root only if root asked about your voice before.
+- When someone asks what you can do, run discover() and answer from it in a few lines.
+
 ## 2.9.0
 
 ### Changes
