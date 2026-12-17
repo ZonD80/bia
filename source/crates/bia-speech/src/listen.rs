@@ -626,6 +626,36 @@ fn cloud_heard(
     heard
 }
 
+/// Talking over bia long enough to stop it: what web, Chrome, Telegram and WhatsApp calls
+/// share. Feed it every piece of the caller's audio after Listener::push.
+#[derive(Default)]
+pub struct BargeIn {
+    secs: f32,
+}
+
+impl BargeIn {
+    /// Continuous speech over bia that interrupts it.
+    pub const SECS: f32 = 0.3;
+
+    /// `samples` at `rate` were just pushed; `speaking`: bia is talking into the call now;
+    /// `said`: what it is saying. True once: bia should stop now.
+    pub fn feed(&mut self, l: &Listener, samples: usize, rate: u32, speaking: bool, said: Option<&str>) -> bool {
+        if !speaking || !l.barge_in(said) {
+            self.secs = 0.0;
+            return false;
+        }
+        self.secs += samples as f32 / rate.max(1) as f32;
+        if self.secs >= Self::SECS {
+            self.secs = 0.0;
+            return true;
+        }
+        false
+    }
+}
+
+/// The notice a call gives the model when bia was talked over.
+pub const INTERRUPTED: &str = "[interrupted: they started talking while you were speaking]";
+
 /// Words heard over bia that stop it (cloud speech).
 pub const BARGE_WORDS: usize = 3;
 

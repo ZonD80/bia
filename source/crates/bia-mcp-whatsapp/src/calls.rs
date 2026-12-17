@@ -443,6 +443,27 @@ impl Calls {
         ))
     }
 
+    /// The caller talked over bia on call `id`: its words stop now (not a goodbye: that
+    /// plays out).
+    fn interrupt(&self, id: u64) {
+        let key = {
+            let mut g = self.st.lock().unwrap();
+            if !g.speaking || g.hangup_after.is_some() {
+                return;
+            }
+            g.speak_gen = g.speak_gen.wrapping_add(1);
+            let gen = g.speak_gen;
+            let Some(a) = g.active.as_ref().filter(|a| a.id == id) else { return };
+            let Some(o) = a.audio.as_ref() else { return };
+            o.hush(gen);
+            let key = a.key.clone();
+            g.speaking = false;
+            key
+        };
+        bia_speech::callrec::note("interrupted");
+        Wa::global().inbound("system", &key, "", bia_speech::INTERRUPTED);
+    }
+
     pub fn say(&self, target: &str, text: &str, lang: &str) -> Result<String, String> {
         let wa = Wa::global();
         let key = wa.resolve_target(target)?.key;
@@ -847,6 +868,7 @@ fn spawn_stt(rx: Receiver<Vec<i16>>, id: u64, key: String, label: String) {
                 }
             };
             let (mut frames, mut peak, mut since) = (0u64, 0i32, Instant::now());
+            let mut barge = bia_speech::BargeIn::default();
             let mut first = true;
             while let Ok(frame) = rx.recv_blocking() {
                 if first {
@@ -868,7 +890,13 @@ fn spawn_stt(rx: Receiver<Vec<i16>>, id: u64, key: String, label: String) {
                     peak = 0;
                 }
                 let Some(l) = listener.as_mut() else { continue };
-                if let Some(utt) = l.push(&frame) {
+                let utt = l.push(&frame);
+                // talking over bia stops it, like on a phone
+                let speaking = Calls::global().st.lock().map(|g| g.speaking).unwrap_or(false);
+                if barge.feed(l, frame.len(), 16_000, speaking, echo_ref().as_deref()) {
+                    Calls::global().interrupt(id);
+                }
+                if let Some(utt) = utt {
                     bia_speech::diag::log(
                         "whatsapp",
                         format!("utterance call={id} {:.2}s of speech", utt.secs()),

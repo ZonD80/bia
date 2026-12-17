@@ -20,8 +20,6 @@ use std::time::{Duration, Instant};
 const RING_SECS: u64 = 30;
 /// A call someone places to bia rings this long for bia to answer (web_call_accept).
 const ANSWER_SECS: u64 = 60;
-/// Continuous speech (in 20 ms frames) while bia talks that counts as interrupting.
-const BARGE_FRAMES: u32 = 15;
 /// bia's words count as a possible echo this long after they finished.
 const ECHO_SECS: u64 = 3;
 
@@ -194,7 +192,7 @@ pub fn serve(
             format!("incoming call {identity}@{}", call.channel()),
         );
     }
-    let mut barge = 0u32;
+    let mut barge = bia_speech::BargeIn::default();
     let mut unanswered = !answered;
     loop {
         if unanswered
@@ -218,20 +216,11 @@ pub fn serve(
                 let pcm = bia_speech::audio::le_bytes_to_i16(&payload);
                 let utt = listener.push(&pcm);
                 // Talking over bia stops its playback (like a phone call).
-                if call.speaking.load(Ordering::SeqCst)
-                    && listener.barge_in(call.echo_ref().as_deref())
+                let speaking = call.speaking.load(Ordering::SeqCst);
+                if barge.feed(&listener, pcm.len(), 16_000, speaking, call.echo_ref().as_deref())
+                    && call.stop_speaking()
                 {
-                    barge += 1;
-                    if barge >= BARGE_FRAMES {
-                        barge = 0;
-                        if call.stop_speaking() {
-                            call.system(
-                                "[interrupted: they started talking while you were speaking]",
-                            );
-                        }
-                    }
-                } else {
-                    barge = 0;
+                    call.system(bia_speech::INTERRUPTED);
                 }
                 if let Some(utt) = utt {
                     transcribe(call.clone(), utt);

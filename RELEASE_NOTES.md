@@ -14,7 +14,7 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 - Calls and voice messages go through the cloud when bia thinks with an OpenRouter key: no speech models to load, so calls start at once and answer faster on small servers, and bia hears about 90 languages and speaks 32 with a natural voice (ElevenLabs, about $2.20 per hour of bia speaking). bia's own speech models stay as the fallback. Ask bia to use only its own speech models, or another cloud voice, at any time.
 - Learning a language is instant with cloud speech: bia hears and speaks it right away, and its own models for it download in the background.
 - In a web call bia's words are only spoken, not also written into the chat: the call's summary is posted when it ends.
-- In calls bia stops talking only when you really talk over it (a few words), not on a cough, "mm-hm" or its own voice coming back, and it answers you again right after you interrupt it.
+- Talking over bia stops it in every kind of call (web, Telegram, WhatsApp, Chrome): it stops when you really talk over it (a few words), not on a cough, "mm-hm" or its own voice coming back, and it answers you again right after you interrupt it.
 
 ### For bia
 - If you have an OpenRouter key, your calls and voice messages switched to cloud speech by themselves (system_model_list's last line shows it): the cloud hears and speaks better than this machine's own models. Tell root in one line. Switch back to this machine's lower-quality models with system_model_use(voice_cloud=false) only when root asks for it.

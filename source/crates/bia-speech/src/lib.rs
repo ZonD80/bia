@@ -30,7 +30,7 @@ pub mod sherpa;
 pub mod store;
 pub mod tts;
 
-pub use listen::{Listener, Utterance};
+pub use listen::{BargeIn, Listener, Utterance, INTERRUPTED};
 pub use pipeline::{
     discovery_notice, transcribe_file, transcribe_note, transcribe_note_from, Heard,
 };

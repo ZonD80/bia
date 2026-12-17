@@ -126,6 +126,16 @@ impl Outbound {
         }
     }
 
+    /// Stop the current utterance at once (bia was talked over): queued audio is dropped,
+    /// its feed goes stale under `gen`, and no done is reported for it.
+    pub fn hush(&self, gen: u64) {
+        let mut q = self.q.lock().unwrap();
+        q.gen = gen;
+        q.pcm.clear();
+        q.producing = false;
+        q.playing = false;
+    }
+
     pub fn id(&self) -> u64 {
         self.id
     }

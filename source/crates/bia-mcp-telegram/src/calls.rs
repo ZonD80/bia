@@ -71,6 +71,10 @@ pub enum CallCmd {
     RejectBanned {
         chat_id: i64,
     },
+    /// The caller talked over bia: stop what it is saying.
+    Interrupt {
+        chat_id: i64,
+    },
 }
 
 struct PendingIncoming {
@@ -102,6 +106,7 @@ struct ActiveGroup {
 struct SttState {
     listener: Option<bia_speech::Listener>,
     failed: bool,
+    barge: bia_speech::BargeIn,
 }
 
 impl SttState {
@@ -109,6 +114,7 @@ impl SttState {
         Self {
             listener: None,
             failed: false,
+            barge: Default::default(),
         }
     }
 }
@@ -481,6 +487,7 @@ impl CallLoopState {
             CallCmd::RejectBanned { chat_id } => {
                 self.reject_banned(client, chat_id).await;
             }
+            CallCmd::Interrupt { chat_id } => self.interrupt(chat_id),
         }
         self.refresh_snap();
     }
@@ -768,6 +775,24 @@ impl CallLoopState {
         Ok(())
     }
 
+    /// The caller talked over bia: its words stop now (not a goodbye: that plays out).
+    fn interrupt(&mut self, chat_id: i64) {
+        if !Calls::global().is_speaking() || self.hangup_after.is_some() {
+            return;
+        }
+        let audio = match (self.p2p.as_ref(), self.group.as_ref()) {
+            (Some(a), _) if a.chat_id == chat_id => a.audio.as_ref(),
+            (_, Some(g)) if g.chat_id == chat_id => g.audio.as_ref(),
+            _ => None,
+        };
+        let Some(audio) = audio else { return };
+        self.speak_gen = self.speak_gen.wrapping_add(1);
+        audio.hush(self.speak_gen);
+        Calls::global().set_speaking(false);
+        bia_speech::callrec::note("interrupted");
+        Tg::global().inbound("system", chat_id, "", bia_speech::INTERRUPTED);
+    }
+
     /// Drop queued speech and stop the pacer ahead of ending the call.
     fn stop_speaking(&mut self, audio: &mut Option<Outbound>) {
         self.speak_gen = self.speak_gen.wrapping_add(1);
@@ -775,8 +800,6 @@ impl CallLoopState {
         drop(audio.take());
     }
 
-    /// A new say while speaking replaces the current utterance (the agent
-    /// interrupting itself). Incoming speech never touches outbound audio.
     /// The call is up: bia's greeting first. The [call ready] text for the model.
     fn greet(&mut self, chat_id: i64, greeting: &str) -> &'static str {
         let lang = self.speak_lang(chat_id, "");
@@ -1322,7 +1345,15 @@ fn feed_stt(stt: &mut SttState, ssrc: i64, pcm: &[u8]) {
         .chunks_exact(2)
         .map(|c| i16::from_le_bytes([c[0], c[1]]))
         .collect();
-    let Some(utt) = listener.push(&samples) else {
+    let utt = listener.push(&samples);
+    // talking over bia stops it, like on a phone
+    let speaking = Calls::global().is_speaking();
+    if stt.barge.feed(listener, samples.len(), 48_000, speaking, echo_ref().as_deref()) {
+        if let Ok(tx) = Tg::global().call_tx() {
+            let _ = tx.send(CallCmd::Interrupt { chat_id: chat });
+        }
+    }
+    let Some(utt) = utt else {
         return;
     };
     stt_dbg(format!(
