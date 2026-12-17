@@ -398,6 +398,21 @@ impl Listener {
         }
         self.vad.as_ref().is_some_and(|v| v.speaking())
     }
+
+    /// Someone is talking over bia (`said`: what bia is saying, if known) and means it: on
+    /// cloud speech, a partial transcript of at least BARGE_WORDS words that are not bia's
+    /// own voice coming back; a cough, "mm-hm" or "okay" does not stop bia. On this
+    /// machine's models, any speech (the caller counts how long it lasts).
+    pub fn barge_in(&self, said: Option<&str>) -> bool {
+        let Some(ear) = &self.ear else {
+            return self.in_speech();
+        };
+        let Some(p) = ear.partial() else {
+            return false;
+        };
+        let words = p.split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).count();
+        words >= BARGE_WORDS && !said.is_some_and(|s| is_echo(&p, s))
+    }
 }
 
 impl Utterance {
@@ -576,7 +591,14 @@ fn cloud_heard(
     let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
     let lang = match forced {
         Some(f) => f.to_string(),
-        None if !lang.is_empty() => crate::cloud::lang_code(lang),
+        None if !lang.is_empty() => {
+            let said = crate::cloud::lang_code(lang);
+            if st.current.is_empty() || keeps_lang(&text, &said, &st.current) {
+                said
+            } else {
+                st.current.clone()
+            }
+        }
         None => st.current.clone(),
     };
     let mut heard = Heard {
@@ -604,6 +626,33 @@ fn cloud_heard(
     heard
 }
 
+/// Words heard over bia that stop it (cloud speech).
+pub const BARGE_WORDS: usize = 3;
+
+/// Whether the cloud's language for `text` (`said`) is believed over the call's language
+/// (`current`): a short phrase ("Hello?", "Hmm.") is often tagged wrong, and a phrase
+/// written in Latin letters is not Chinese, Japanese or Korean. Only a phrase of several
+/// words in a script that fits switches the call's language.
+fn keeps_lang(text: &str, said: &str, current: &str) -> bool {
+    let base = |l: &str| l.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+    let (said_b, cur_b) = (base(said), base(current));
+    if said_b == cur_b {
+        return true;
+    }
+    let letters: Vec<char> = text.chars().filter(|c| c.is_alphabetic()).collect();
+    if letters.is_empty() {
+        return false;
+    }
+    let latin = letters.iter().filter(|c| c.is_ascii_alphabetic() || ('\u{00C0}'..='\u{024F}').contains(*c)).count();
+    let cjk_lang = matches!(said_b.as_str(), "zh" | "ja" | "ko" | "yue");
+    if cjk_lang && latin * 2 > letters.len() {
+        return false;
+    }
+    // several words (or, in a script without spaces, several characters)
+    let words = text.split_whitespace().filter(|w| w.chars().any(char::is_alphabetic)).count();
+    words >= 4 || (latin * 2 <= letters.len() && letters.len() >= 6)
+}
+
 /// `text` is bia's own words coming back (most of its words are in what bia was saying).
 fn is_echo(text: &str, said: &str) -> bool {
     let words = |s: &str| -> Vec<String> {
@@ -622,6 +671,25 @@ fn is_echo(text: &str, said: &str) -> bool {
 
 #[cfg(test)]
 mod cloud_tests {
+    #[test]
+    fn barge_in_needs_words_that_are_not_bias_own() {
+        let n = |p: &str| p.split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).count();
+        assert!(n("mm-hm") < super::BARGE_WORDS && n("okay okay") < super::BARGE_WORDS);
+        assert!(n("wait, stop please") >= super::BARGE_WORDS);
+        assert!(super::is_echo("I can do almost everything", "Hello, I can do almost everything on this computer."));
+    }
+
+    #[test]
+    fn short_or_wrong_script_phrases_keep_the_call_language() {
+        assert!(!super::keeps_lang("Hello？", "zh", "en"));
+        assert!(!super::keeps_lang("What this phrase did I say you couple of seconds ago？", "zh", "en"));
+        assert!(!super::keeps_lang("Hmm.", "de", "en"));
+        assert!(super::keeps_lang("Hola, ¿qué tal? Mañana vamos a Valencia.", "es", "en"));
+        assert!(super::keeps_lang("你能不能不说话，等一下。", "zh", "en"));
+        assert!(super::keeps_lang("Did you get it?", "en", "en"));
+        assert!(super::keeps_lang("Okay.", "en-US", "en"));
+    }
+
     #[test]
     fn echo_is_most_words_of_what_bia_said() {
         assert!(super::is_echo("hola soy bia", "Hola, soy bia. ¿En qué te ayudo?"));

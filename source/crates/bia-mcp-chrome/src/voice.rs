@@ -465,7 +465,7 @@ impl Calls {
                 if listener.in_speech() {
                     v.open = true;
                     // talking over bia stops it, like on a phone
-                    v.barge = if speaking { v.barge + 1 } else { 0 };
+                    v.barge = if speaking && listener.barge_in(None) { v.barge + 1 } else { 0 };
                     if v.barge >= BARGE_PIECES {
                         v.barge = 0;
                         interrupted = true;

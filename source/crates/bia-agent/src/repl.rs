@@ -425,6 +425,7 @@ fn speech_done(text: &str) -> bool {
         "[you finished speaking]",
         "[voice cancelled]",
         "[voice failed",
+        "[interrupted",
     ]
     .iter()
     .any(|p| t.starts_with(p))
@@ -4694,6 +4695,7 @@ mod for_ids_tests {
             speech_done("[you finished speaking]")
                 && speech_done("[voice cancelled]")
                 && speech_done("[voice failed: x]")
+                && speech_done("[interrupted: they started talking while you were speaking]")
         );
         // a call wants a quarter of the context free, at least 8k (never more than all of it)
         assert_eq!(call_reserve(128_000), 32_000);

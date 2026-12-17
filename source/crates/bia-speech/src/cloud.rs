@@ -436,7 +436,7 @@ pub fn speak(cfg: &Cfg, text: &str, out: &mut dyn FnMut(&[i16]) -> bool) -> Resu
 pub struct Ear {
     tx: Sender<Vec<u8>>,
     phrases: Receiver<(String, String)>,
-    partial_at: Arc<Mutex<Option<Instant>>>,
+    partial_at: Arc<Mutex<Option<(Instant, String)>>>,
     failed: Arc<Mutex<Option<String>>>,
     pub model: String,
 }
@@ -450,8 +450,10 @@ impl Ear {
         let tx = listen(
             cfg,
             Box::new(move |h| match h {
-                Heard::Partial(_) => *pa.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now()),
+                Heard::Partial(t) => *pa.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), t)),
                 Heard::Phrase(t, l) => {
+                    // the phrase is done: its partial no longer counts as talking now
+                    *pa.lock().unwrap_or_else(|e| e.into_inner()) = None;
                     let _ = ptx.send((t, l));
                 }
                 Heard::Error(e) => *fl.lock().unwrap_or_else(|e| e.into_inner()) = Some(e),
@@ -482,11 +484,17 @@ impl Ear {
 
     /// Words are coming in right now (a partial transcript in the last 0.7 s).
     pub fn speaking(&self) -> bool {
+        self.partial().is_some()
+    }
+
+    /// The words coming in right now (a partial transcript of the last 0.7 s).
+    pub fn partial(&self) -> Option<String> {
         self.partial_at
             .lock()
             .ok()
-            .and_then(|g| *g)
-            .is_some_and(|t| t.elapsed() < Duration::from_millis(700))
+            .and_then(|g| g.clone())
+            .filter(|(t, _)| t.elapsed() < Duration::from_millis(700))
+            .map(|(_, s)| s)
     }
 
     /// Why the session ended, once it did.

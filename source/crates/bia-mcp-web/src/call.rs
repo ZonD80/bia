@@ -218,7 +218,9 @@ pub fn serve(
                 let pcm = bia_speech::audio::le_bytes_to_i16(&payload);
                 let utt = listener.push(&pcm);
                 // Talking over bia stops its playback (like a phone call).
-                if call.speaking.load(Ordering::SeqCst) && listener.in_speech() {
+                if call.speaking.load(Ordering::SeqCst)
+                    && listener.barge_in(call.echo_ref().as_deref())
+                {
                     barge += 1;
                     if barge >= BARGE_FRAMES {
                         barge = 0;
