@@ -170,7 +170,86 @@ pub fn list() -> String {
         ));
     }
     out.push("When the brain fails, the others are tried in this order.".into());
+    out.push(voice_line(&m));
     out.join("\n")
+}
+
+/// model_use's fields that change the brain (the others, voice_*, only how bia hears and speaks).
+pub const BRAIN_ARGS: [&str; 6] = ["api_key", "model", "base_url", "provider", "api", "ctx"];
+
+/// model_use's voice_* fields as [`voice`] takes them; None when there are none.
+pub fn voice_args(a: &serde_json::Value) -> Option<serde_json::Value> {
+    let mut v = serde_json::Map::new();
+    for (from, to) in [
+        ("voice_cloud", "cloud"),
+        ("voice_stt", "stt"),
+        ("voice_stt_file", "stt_file"),
+        ("voice_tts", "tts"),
+        ("voice_name", "voice"),
+        ("voice_silence_secs", "silence_secs"),
+        ("voice_api_key", "api_key"),
+        ("voice_reset", "reset"),
+    ] {
+        if let Some(x) = a.get(from).filter(|x| !x.is_null()) {
+            v.insert(to.into(), x.clone());
+        }
+    }
+    (!v.is_empty()).then_some(serde_json::Value::Object(v))
+}
+
+/// The voice part of model_use: how bia hears and speaks (models.json's voice section). Fields left out stay;
+/// "" puts a field back to its default.
+pub fn voice(a: &serde_json::Value) -> Result<String> {
+    let mut m = load();
+    let before = m.voice.clone();
+    if a["reset"].as_bool() == Some(true) {
+        m.voice = bia_models::Voice::default();
+    }
+    if let Some(c) = a["cloud"].as_bool() {
+        m.voice.cloud = c;
+    }
+    let set = |field: &mut String, k: &str| {
+        if let Some(v) = a[k].as_str() {
+            *field = v.trim().to_string();
+        }
+    };
+    set(&mut m.voice.stt, "stt");
+    set(&mut m.voice.stt_file, "stt_file");
+    set(&mut m.voice.tts, "tts");
+    set(&mut m.voice.voice, "voice");
+    set(&mut m.voice.api_key, "api_key");
+    if let Some(x) = a["silence_secs"].as_f64() {
+        if x != 0.0 && !(0.3..=3.0).contains(&x) {
+            bail!("silence_secs is 0.3 to 3 (0 = the default {})", bia_models::Voice::SILENCE_SECS);
+        }
+        m.voice.silence_secs = x;
+    }
+    if m.voice != before {
+        save(&m)?;
+    }
+    Ok(voice_line(&m))
+}
+
+/// The voice settings in words.
+pub fn voice_line(m: &Models) -> String {
+    let v = &m.voice;
+    let or = |x: &str, d: &str| if x.is_empty() { format!("{d} (default)") } else { x.to_string() };
+    if !v.cloud {
+        return "Voice: this machine's speech models (cloud speech is off; model_use(voice_cloud=true) turns it on).".into();
+    }
+    let Some(key) = m.openrouter_key() else {
+        return "Voice: this machine's speech models — there is no OpenRouter key (a brain at openrouter.ai, or model_use(voice_api_key=…) for speech only); with one, calls and voice notes go through the cloud.".into();
+    };
+    let whose = if v.api_key.is_empty() { "the brain list's OpenRouter key" } else { "its own key" };
+    format!(
+        "Voice: cloud through OpenRouter ({whose} {}): calls hear with {}, voice notes with {}, bia speaks with {} voice {}; a phrase ends after {} s of quiet. This machine's models are the fallback.",
+        mask(&key),
+        or(&v.stt, bia_models::Voice::STT),
+        or(&v.stt_file, bia_models::Voice::STT_FILE),
+        or(&v.tts, bia_models::Voice::TTS),
+        if v.voice.is_empty() { "of bia's gender (sarah, george; river while it has none)".to_string() } else { v.voice.clone() },
+        if v.silence_secs > 0.0 { v.silence_secs } else { bia_models::Voice::SILENCE_SECS },
+    )
 }
 
 /// model_delete: remove brains by their model_list numbers.

@@ -31,6 +31,7 @@ mod remote;
 mod repairs;
 mod repl;
 mod runaway;
+mod textcalls;
 mod schedules;
 mod state;
 mod sys;

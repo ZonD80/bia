@@ -64,6 +64,18 @@ fn is_model_tool(name: &str) -> bool {
     )
 }
 
+/// system_model_use with only voice_* fields: how bia hears and speaks changes, the brain
+/// does not, so there is nothing to test.
+fn voice_only(name: &str, args: &Value) -> bool {
+    name == "system_model_use"
+        && ["api_key", "model", "base_url", "provider", "api", "ctx"]
+            .iter()
+            .all(|k| args.get(*k).is_none_or(|v| v.is_null() || v.as_str() == Some("")))
+        && args
+            .as_object()
+            .is_some_and(|o| o.keys().any(|k| k.starts_with("voice_")))
+}
+
 /// bia's own GGUF (`spec`) gets a models.json entry the first time it is seen: the brain
 /// when the list is empty, else the last fallback. One that was removed on purpose is not
 /// added back (models.json remembers the files it has seen). Returns a boot line when added.
@@ -2889,7 +2901,7 @@ now: {now}",
     /// Fire an MCP function as a job. Calls that change the brain keep the current models.json, restored when the
     /// new settings fail their test.
     fn fire_mcp_job(&mut self, name: &str, args: &Value, call_id: &str) -> Result<String, String> {
-        let backup = if is_model_tool(name) {
+        let backup = if is_model_tool(name) && !voice_only(name, args) {
             std::fs::read(&self.models_path).ok()
         } else {
             None
@@ -3232,6 +3244,19 @@ now: {now}",
             return Ok(looped);
         }
         self.log("assistant", &r.text);
+        let mut r = r;
+        if r.calls.is_empty() && r.stop != "interrupted" {
+            // calls the server left as text (textcalls.rs): run them as if it had parsed them
+            if let Some((before, calls)) = crate::textcalls::parse(&r.text, &self.tools.specs) {
+                let names: Vec<&str> = calls.iter().map(|c| c.name.as_str()).collect();
+                self.con.writeln(&self.con.c(
+                    GRAY,
+                    &format!("  [{} written as text; read and run]", names.join(", ")),
+                ));
+                r.text = before;
+                r.calls = calls;
+            }
+        }
         if r.calls.is_empty() && r.stop != "interrupted" {
             let known: Vec<String> = self.tools.specs.iter().map(|t| t.name.clone()).collect();
             if let Some(f) = crate::runaway::fake_call(&r.text, &known) {

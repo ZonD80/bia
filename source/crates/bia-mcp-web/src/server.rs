@@ -466,6 +466,11 @@ impl Web {
             .spawn(move || {
                 let mut last = String::new();
                 let mut called = w.pki.chosen_name();
+                // the addresses as they were for SETTLE: a lease being renewed or a link that
+                // drops for a moment does not reach the certificate
+                const SETTLE: Duration = Duration::from_secs(30);
+                let mut seen = lan_ips();
+                let mut since = Instant::now();
                 loop {
                     std::thread::sleep(Duration::from_secs(2));
                     // root named this bia (self_set): open web apps show it without a reload
@@ -475,7 +480,12 @@ impl Web {
                         crate::link::broadcast(&crate::icon::self_frame(called.clone()));
                     }
                     let ips = lan_ips();
-                    if w.pki.ensure_server_sans(&ips).unwrap_or(false) {
+                    if ips != seen {
+                        seen = ips;
+                        since = Instant::now();
+                    }
+                    if since.elapsed() >= SETTLE && w.pki.ensure_server_sans(&seen).unwrap_or(false)
+                    {
                         w.reset_tls();
                         w.con.log("  web: server certificate reissued");
                     }
@@ -3109,11 +3119,23 @@ fn ws_shell(stream: SharedTls, mut reader: BufReader<SharedTls>, req: &Req) {
     let _ = pump.join();
 }
 
+/// This machine's IPv4 addresses for the server certificate: not those of container and VM
+/// bridges (Docker's docker0 and br-*, their veths, libvirt, LXC, Podman, CNI), which no
+/// browser uses and which come and go with the containers, nor link-local ones.
 fn lan_ips() -> Vec<IpAddr> {
     crate::listen::ipv4_addrs()
         .into_iter()
+        .filter(|(name, ip)| !virtual_bridge(name) && !ip.starts_with("169.254."))
         .filter_map(|(_, s)| s.parse().ok())
         .collect()
+}
+
+fn virtual_bridge(name: &str) -> bool {
+    const PREFIXES: [&str; 12] = [
+        "docker", "br-", "veth", "virbr", "vnet", "lxcbr", "lxdbr", "podman", "cni", "flannel",
+        "cali", "kube-",
+    ];
+    PREFIXES.iter().any(|p| name.starts_with(p))
 }
 
 /// Where plain HTTP sends browsers (state/web/http.json): bia's own https address by default,

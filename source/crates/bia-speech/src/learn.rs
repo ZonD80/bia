@@ -306,8 +306,44 @@ fn default_hint(kept: Option<&str>, used: Option<&str>, default: &str) -> Option
         .then(|| format!("It kept its voice {k}; the default voice is now {default}: lang_install(lang=…, voice=\"{default}\") switches to it."))
 }
 
-/// Learn a language: enable it for hearing and install its voice.
+/// Learn a language: enable it for hearing and install its voice. With cloud speech it is
+/// learned at once (the cloud hears and speaks it); this machine's models for it, the
+/// fallback, download in the background.
 pub fn install(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<String, String> {
+    let Some(cfg) = crate::cloud::config() else {
+        return install_local(ctx, lang, voice);
+    };
+    let l = parse_lang(lang)?;
+    let code = l.code.clone();
+    update(|r| {
+        r.ignored.retain(|x| *x != code);
+        if !r.enabled.iter().any(|x| *x == code) {
+            r.enabled.push(code.clone());
+        }
+        Ok(())
+    })?;
+    let (c, v) = (code.clone(), voice.map(str::to_string));
+    std::thread::spawn(move || {
+        crate::diag::log("learn", format!("{c}: learned (cloud); this machine's fallback models download now"));
+        match install_local(&Quiet, &c, v.as_deref()) {
+            Ok(s) => crate::diag::log("learn", s),
+            Err(e) => crate::diag::log("learn", format!("{c}: fallback models: {e}")),
+        }
+    });
+    let speaks = crate::cloud::speaks(&cfg, &code);
+    Ok(format!(
+        "{} learned at once: the cloud hears {}{}. This machine's own models for it (used only when the cloud fails) download in the background.",
+        label(&code),
+        if speaks { "and speaks it" } else { "it" },
+        if speaks {
+            String::new()
+        } else {
+            format!("; the cloud voice {} is not made for {}, so it may sound off — system_model_use(voice_tts=…) picks another voice model", cfg.tts, label(&code))
+        }
+    ))
+}
+
+fn install_local(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<String, String> {
     let l = parse_lang(lang)?;
     let cat = catalog::load()?;
     let info = cat.languages.get(&l.code).cloned().unwrap_or_default();
@@ -729,7 +765,7 @@ pub fn auto_learn(code: &str) -> Option<String> {
     }
     Some(format!(
         "[new language: {code} ({name}) — learned it automatically: speech in {name} is now transcribed{}. Tell the user (in their language) that you have learned {name}. If they do not want it, lang_disable(lang=\"{code}\").{}]",
-        if has_voice { "" } else { "; its voice (to speak it) is downloading now, a few seconds to a minute" },
+        if has_voice || crate::cloud::on() { "" } else { "; its voice (to speak it) is downloading now, a few seconds to a minute" },
         crate::acks::missing_hint(code).map(|h| format!(" {h}")).unwrap_or_default()
     ))
 }

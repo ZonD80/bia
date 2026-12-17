@@ -11,6 +11,7 @@ pub mod audio;
 pub mod calllog;
 pub mod callrec;
 pub mod catalog;
+pub mod cloud;
 pub mod contacts;
 pub mod diag;
 pub mod filter;
@@ -50,7 +51,8 @@ pub fn status() -> String {
         })
         .collect();
     format!(
-        "speech: sherpa={lib} hear+speak=[{}] call_model={} file_model={} vad={} denoise={}",
+        "{}\nspeech: sherpa={lib} hear+speak=[{}] call_model={} file_model={} vad={} denoise={}",
+        cloud::status(),
         voices.join(" "),
         reg.asr_call,
         reg.asr_file,
@@ -61,18 +63,27 @@ pub fn status() -> String {
 
 /// Load call models and voices in the background (call start / MCP start).
 pub fn warm() {
+    if cloud::on() {
+        return;
+    }
     models::warm();
     tts::warm();
 }
 
 /// [`warm`] (call models and voices), waiting for it.
 pub fn warm_wait() {
+    if cloud::on() {
+        return;
+    }
     models::warm_now();
     tts::warm_now();
 }
 
 /// Load the call models now (as a ringing call does), waiting for them.
 pub fn warm_call_models() {
+    if cloud::on() {
+        return;
+    }
     models::warm_now();
 }
 
@@ -95,6 +106,9 @@ pub fn call_langs(channel: &str, lang: Option<&str>) -> Vec<String> {
 /// A language bia fixes for a call: one it can hear and speak. Its code (es-MX → es).
 pub fn check_call_lang(lang: &str) -> Result<String, String> {
     let l = langs::parse(lang).ok_or_else(|| format!("unknown language {lang:?}"))?;
+    if cloud::on() {
+        return Ok(l.code); // the cloud hears and speaks it
+    }
     if !langs::can_hear(&l.code) {
         return Err(format!(
             "{} can not be heard in a call: no speech model knows it",
@@ -133,6 +147,9 @@ pub fn prepare_call(channel: &str, lang: Option<&str>, greeting: &str) -> f64 {
 
 /// Load what a call in `langs` needs (speech models and voices), waiting for them.
 pub fn warm_call(langs: &[String], forced: bool) {
+    if cloud::on() {
+        return;
+    }
     models::warm_call(langs, forced);
     tts::warm_langs(langs);
 }

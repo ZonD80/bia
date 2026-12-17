@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { buildFeatures, type T } from './app/data/features'
 import { buildUseCaseGroups } from './app/data/usecases'
 import { FRED_FILM } from './app/data/fred'
+import { RIVALS, comparePaths } from './app/data/compare'
 import { DEFAULT_LOCALE, DETECT_SCRIPT, LEGACY_REDIRECTS, LOCALE_TAGS, LOCALES, localePath, type Locale } from './app/utils/locales'
 
 // the English texts, for what is written once here: routes, the sitemap and llms.txt
@@ -44,6 +45,7 @@ const prerenderRoutes = [
   '/cloud',
   '/ecosystem',
   '/privacy',
+  ...comparePaths(),
 ]
 
 // Old addresses keep working.
@@ -91,6 +93,7 @@ ${features.map((f) => `- [${f.name}](${siteUrl}/features/${f.slug}): ${f.tagline
 - [Use cases](${siteUrl}/use-cases): ${useCaseGroups.map((g) => g.title.toLowerCase()).join('; ')}
 - [How it works](${siteUrl}/how-it-works): plain-language overview
 - [Why bia](${siteUrl}/why-bia): compared with typical AI assistants
+- [Comparisons](${siteUrl}/compare): bia side by side with ${RIVALS.map((r) => r.name).join(', ')} — who owns it, open source, where it runs, what it can do, which AI it uses, how you leave, price; one page each at ${siteUrl}/compare/bia-vs-<name>
 - [Real cases](${siteUrl}/cases): real bias in their own words: Fred, Jessica, Bobby, Marketplace Provisioner and 酸菜鱼
 - [Jessica's story](${siteUrl}/jessica): a real bia in the first person, working for her root, who owns a small studio: her day, the tools she built, two facts she got wrong, and her own social graph
 - [Bobby's story](${siteUrl}/bobby): an eleven-day-old bia in the first person: his owner's errands, the backup tool he built, and a social graph of three

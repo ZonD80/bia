@@ -24,7 +24,11 @@ const MIN_SPEECH_SECS: f32 = 0.1;
 const LONE_MIN_SECS: f32 = 0.25;
 
 pub struct Listener {
-    vad: Vad,
+    /// None while the cloud hears the call (nothing loaded here).
+    vad: Option<Vad>,
+    /// Cloud speech-to-text for the call; the local models take over if it fails.
+    ear: Option<crate::cloud::Ear>,
+    min_silence: f32,
     rate: u32,
     /// Leftover input samples when resampling 48 kHz → 16 kHz in groups of three.
     carry: Vec<f32>,
@@ -58,6 +62,8 @@ pub struct Utterance {
     /// Recording track and the utterance's start in the call (seconds), for events.jsonl.
     track: String,
     at: f32,
+    /// The cloud's phrase: (text, language as it gave it, model).
+    cloud: Option<(String, String, String)>,
 }
 
 /// Audio before the VAD noticed speech, fed first (Silero reports a start a little late).
@@ -147,8 +153,14 @@ impl Listener {
         }
         let reg = registry::current();
         let min_silence = if reg.settings.split_pauses { 0.25 } else { 0.5 };
+        let ear = crate::cloud::config().map(|c| crate::cloud::Ear::open(&c));
+        let vad = match ear {
+            Some(_) => None,
+            None => Some(Vad::new(&reg, min_silence, MAX_SECS, MIN_SPEECH_SECS)?),
+        };
         Ok(Self {
-            vad: Vad::new(&reg, min_silence, MAX_SECS, MIN_SPEECH_SECS)?,
+            vad,
+            min_silence,
             rate,
             carry: Vec::new(),
             fed: 0,
@@ -159,11 +171,16 @@ impl Listener {
             gap: GAP_SECS,
             audio: Vec::new(),
             audio_at: 0,
-            live: reg
-                .asr
-                .get(&reg.asr_call)
-                .filter(|a| a.kind == models::ONLINE)
-                .and_then(|_| Live::start(reg.asr_call.clone())),
+            live: ear
+                .is_none()
+                .then(|| {
+                    reg.asr
+                        .get(&reg.asr_call)
+                        .filter(|a| a.kind == models::ONLINE)
+                        .and_then(|_| Live::start(reg.asr_call.clone()))
+                })
+                .flatten(),
+            ear,
             pre: None,
             forced: None,
             rec: crate::callrec::Track::open("peer", rate),
@@ -214,10 +231,40 @@ impl Listener {
         crate::idle::touch();
         self.rec.write(pcm);
         let x = self.to_16k(pcm);
+        if let Some(ear) = &self.ear {
+            if let Some(why) = ear.failed() {
+                crate::diag::log("speech", format!("cloud hearing stopped ({why}); this machine's models hear the call"));
+                self.ear = None;
+                let reg = registry::current();
+                match Vad::new(&reg, self.min_silence, MAX_SECS, MIN_SPEECH_SECS) {
+                    Ok(v) => self.vad = Some(v),
+                    Err(e) => crate::diag::log("speech", format!("no local VAD either: {e}")),
+                }
+            } else {
+                ear.push(&x);
+                self.fed += x.len();
+                let (text, lang) = ear.phrase()?;
+                return Some(Utterance {
+                    pieces: Vec::new(),
+                    state: self.state.clone(),
+                    live: None,
+                    pre: None,
+                    forced: self.forced.clone(),
+                    track: self.rec.name.clone(),
+                    at: self.rec.start + self.fed as f32 / 16_000.0,
+                    cloud: Some((text, lang, ear.model.clone())),
+                });
+            }
+        }
+        let Some(vad) = self.vad.as_mut() else {
+            return None;
+        };
+        let accepted = vad.accept(&x);
+        let vad_speaking = vad.speaking();
         self.fed += x.len();
         self.audio.extend_from_slice(&x);
         let had = self.pieces.len();
-        self.pieces.extend(self.vad.accept(&x));
+        self.pieces.extend(accepted);
         // the first segment of an utterance: find its language while waiting for the end
         if had == 0 && self.pieces.len() == 1 && self.forced.is_none() {
             let (tx, rx) = mpsc::channel();
@@ -232,11 +279,11 @@ impl Listener {
         } else if self.pieces.len() > 1 {
             self.pre = None;
         }
-        let speaking = self.vad.speaking() || !self.pieces.is_empty();
+        let speaking = vad_speaking || !self.pieces.is_empty();
         if let Some(live) = &mut self.live {
             if live.on {
                 let _ = live.tx.send(LiveMsg::Audio(x.clone()));
-                live.idle = if self.vad.speaking() {
+                live.idle = if vad_speaking {
                     0
                 } else {
                     live.idle + x.len()
@@ -270,7 +317,7 @@ impl Listener {
         let end = last.start + last.samples.len();
         let total: usize = self.pieces.iter().map(|p| p.samples.len()).sum();
         let quiet =
-            !self.vad.speaking() && self.fed.saturating_sub(end) as f32 >= self.gap * 16_000.0;
+            !vad_speaking && self.fed.saturating_sub(end) as f32 >= self.gap * 16_000.0;
         if quiet || total as f32 >= MAX_SECS * 16_000.0 {
             let pieces = join_close(std::mem::take(&mut self.pieces), &self.audio, self.audio_at);
             let live = self.live.as_mut().and_then(Live::finish);
@@ -285,6 +332,7 @@ impl Listener {
                 forced: self.forced.clone(),
                 track,
                 at,
+                cloud: None,
             });
         }
         None
@@ -345,7 +393,10 @@ fn join_close(pieces: Vec<Segment>, audio: &[f32], at: usize) -> Vec<Segment> {
 impl Listener {
     /// The speaker is talking right now (VAD inside a segment).
     pub fn in_speech(&self) -> bool {
-        self.vad.speaking()
+        if let Some(ear) = &self.ear {
+            return ear.speaking();
+        }
+        self.vad.as_ref().is_some_and(|v| v.speaking())
     }
 }
 
@@ -372,6 +423,11 @@ impl Utterance {
         speaker_key: Option<&str>,
         echo_always: bool,
     ) -> Result<Heard, String> {
+        if let Some((text, lang, model)) = self.cloud {
+            return Ok(cloud_heard(
+                text, &lang, model, &self.state, self.forced.as_deref(), echo, &self.track, self.at,
+            ));
+        }
         models::nice_thread();
         let secs = self.secs();
         let reg = registry::current();
@@ -502,5 +558,74 @@ mod tests {
         let out = join_close(pieces, &audio[16_000 * 2..], 16_000 * 2);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].samples.len(), (0.8 * 16_000.0) as usize);
+    }
+}
+
+/// A phrase the cloud heard, as the local pipeline would give it.
+#[allow(clippy::too_many_arguments)]
+fn cloud_heard(
+    text: String,
+    lang: &str,
+    model: String,
+    state: &Mutex<LangState>,
+    forced: Option<&str>,
+    echo: Option<&str>,
+    track: &str,
+    at: f32,
+) -> Heard {
+    let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+    let lang = match forced {
+        Some(f) => f.to_string(),
+        None if !lang.is_empty() => crate::cloud::lang_code(lang),
+        None => st.current.clone(),
+    };
+    let mut heard = Heard {
+        model,
+        ..Default::default()
+    };
+    if echo.is_some_and(|e| is_echo(&text, e)) {
+        heard.dropped.push(format!("echo: {text}"));
+    } else {
+        st.current = lang.clone();
+        heard.runs.push(pipeline::Run {
+            lang,
+            installed: true,
+            text,
+        });
+    }
+    crate::callrec::event(serde_json::json!({
+        "track": track,
+        "at": (at * 100.0).round() / 100.0,
+        "routes": ["cloud"],
+        "current": st.current,
+        "text": heard.text(),
+        "dropped": heard.dropped,
+    }));
+    heard
+}
+
+/// `text` is bia's own words coming back (most of its words are in what bia was saying).
+fn is_echo(text: &str, said: &str) -> bool {
+    let words = |s: &str| -> Vec<String> {
+        s.split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(|w| w.to_lowercase())
+            .collect()
+    };
+    let (t, e) = (words(text), words(said));
+    if t.len() < 2 {
+        return false;
+    }
+    let hit = t.iter().filter(|w| e.contains(w)).count();
+    hit * 10 >= t.len() * 8
+}
+
+#[cfg(test)]
+mod cloud_tests {
+    #[test]
+    fn echo_is_most_words_of_what_bia_said() {
+        assert!(super::is_echo("hola soy bia", "Hola, soy bia. ¿En qué te ayudo?"));
+        assert!(!super::is_echo("quiero un vuelo a Valencia", "Hola, soy bia."));
+        assert!(!super::is_echo("hola", "hola"));
     }
 }

@@ -5,6 +5,19 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.10.1
+
+### Changes
+- bia keeps its local network address across restarts: it no longer gives its DHCP lease back when it shuts down, so the router hands it the same address again instead of the next free one.
+- Brains on your own model server (llama.cpp, LM Studio, Ollama, vLLM) no longer stall a task when the server hands back a tool call as text instead of a real call (Qwen models often do): bia reads the call from the text and runs it, so the turn no longer stops after "nothing ran".
+- The browser warning on bia's local address comes back far less often: bia's own web certificate is no longer remade when Docker or another container network starts or stops, when the network drops for a moment, or when an address goes away. Only a new address of this computer brings a new certificate, and an old address stays in it for 30 days.
+- Calls and voice messages go through the cloud when bia thinks with an OpenRouter key: no speech models to load, so calls start at once and answer faster on small servers, and bia hears about 90 languages and speaks 32 with a natural voice (ElevenLabs, about $2.20 per hour of bia speaking). bia's own speech models stay as the fallback. Ask bia to use only its own speech models, or another cloud voice, at any time.
+- Learning a language is instant with cloud speech: bia hears and speaks it right away, and its own models for it download in the background.
+- In a web call bia's words are only spoken, not also written into the chat: the call's summary is posted when it ends.
+
+### For bia
+- If you have an OpenRouter key, your calls and voice messages switched to cloud speech by themselves (system_model_list's last line shows it): the cloud hears and speaks better than this machine's own models. Tell root in one line. Switch back to this machine's lower-quality models with system_model_use(voice_cloud=false) only when root asks for it.
+
 ## 2.10.0
 
 ### Changes

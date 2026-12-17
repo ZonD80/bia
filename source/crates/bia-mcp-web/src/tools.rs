@@ -70,6 +70,19 @@ pub fn send(_: &Ctx, args: Value) -> Result<String, String> {
         ));
     }
     let files = arg_str_list(&args, "files");
+    let extras = !files.is_empty()
+        || args.get("buttons").is_some_and(|v| !v.is_null())
+        || args.get("poll").is_some_and(|v| !v.is_null());
+    // in a call the words are only spoken: the call's transcript is posted to the chat when it ends
+    let mut not_spoken = None;
+    if call::active(&identity, &channel) && !text.trim().is_empty() && !extras {
+        match call::speak(&identity, &channel, &text, &lang) {
+            Ok(_) => return Ok(format!(
+                "spoken in the web call on {identity}@{channel} (not posted: the call's transcript goes to the chat when it ends); [you finished speaking] arrives when it has played"
+            )),
+            Err(e) => not_spoken = Some(e),
+        }
+    }
     let id = chat::say(
         &identity,
         &text,
@@ -78,9 +91,12 @@ pub fn send(_: &Ctx, args: Value) -> Result<String, String> {
         args.get("buttons"),
         args.get("poll"),
     )?;
+    if let Some(e) = not_spoken {
+        return Ok(format!("sent to {identity}@{channel} (message id {id}); NOT spoken in the active web call: {e}"));
+    }
     if call::active(&identity, &channel) && !text.trim().is_empty() {
         return Ok(match call::speak(&identity, &channel, &text, &lang) {
-            Ok(_) => format!("spoken in the web call and sent to {identity}@{channel} (message id {id}); [you finished speaking] arrives when it has played"),
+            Ok(_) => format!("spoken in the web call and sent to {identity}@{channel} with its files/buttons (message id {id}); [you finished speaking] arrives when it has played"),
             Err(e) => format!("sent to {identity}@{channel} (message id {id}); NOT spoken in the active web call: {e}"),
         });
     }

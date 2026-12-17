@@ -849,7 +849,7 @@ try:
         st, rc = fsget("/etc/resolv.conf")
         want(st == 200 and b"nameserver 10.0.2.3" in rc, "name servers carried over")
     else:
-        want(st == 200 and b"written by bia-net" in net and b"inet dhcp" in net, "bia-net wrote the interfaces (DHCP, by MAC)")
+        want(st == 200 and b"written by bia-net" in net and b"down dhcpcd -x " in net, "bia-net wrote the interfaces (DHCP, by MAC, no release)")
     st, _ = fsget("/etc/bia/net/5254007e0001.conf")
     want(st == 200, "network seed keyed by the VM's MAC")
     st, _ = fsget("/boot/EFI/bia/seed/setup.md")

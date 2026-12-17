@@ -297,8 +297,17 @@ pub fn missing_voice(code: &str) -> String {
 }
 
 /// Spans of `text` with the voice for each; fails before anything is spoken when a
-/// language is unknown or has no voice.
+/// language is unknown or has no voice. With cloud speech nothing has to be installed:
+/// no spans, nothing fails.
 pub fn plan(reg: &Registry, text: &str, lang: &str) -> Result<Vec<(Span, String, Voice)>, String> {
+    if crate::cloud::on() {
+        return Ok(Vec::new());
+    }
+    plan_local(reg, text, lang)
+}
+
+/// [`plan`] with this machine's voices.
+fn plan_local(reg: &Registry, text: &str, lang: &str) -> Result<Vec<(Span, String, Voice)>, String> {
     let base = langs::parse(lang).ok_or_else(|| {
         if lang.trim().is_empty() {
             "lang is required: the language of the text, e.g. \"en\" or \"ru\" (no preferred language is known for this person; addressbook_upsert(lang=…) sets one)".to_string()
@@ -354,8 +363,16 @@ fn speak_with(
     quick: bool,
     on_chunk: &mut dyn FnMut(&[f32], u32) -> bool,
 ) -> Result<Spoken, String> {
+    if let Some(cfg) = crate::cloud::config() {
+        match speak_cloud(&cfg, text, quick, on_chunk) {
+            Ok(s) => return Ok(s),
+            // part of it was heard already: saying it again locally would repeat it
+            Err((e, true)) => return Err(e),
+            Err((e, false)) => crate::diag::log("tts", format!("cloud voice failed ({e}); this machine's voice speaks")),
+        }
+    }
     let reg = registry::current();
-    let plan = plan(&reg, text, lang)?;
+    let plan = plan_local(&reg, text, lang)?;
     let started = Instant::now();
     let mut first_ms = None;
     let mut total = 0;
@@ -401,6 +418,55 @@ fn speak_with(
     if total == 0 {
         return Err("TTS produced empty audio".into());
     }
+    Ok(Spoken {
+        first_ms: first_ms.unwrap_or(0),
+        samples: total,
+    })
+}
+
+/// The cloud voice. Streams when `quick` (calls); else the whole text in one piece (a voice
+/// note adds a pause after every piece). Err((why, whether any audio was given out)).
+fn speak_cloud(
+    cfg: &crate::cloud::Cfg,
+    text: &str,
+    quick: bool,
+    on_chunk: &mut dyn FnMut(&[f32], u32) -> bool,
+) -> Result<Spoken, (String, bool)> {
+    let started = Instant::now();
+    let mut first_ms = None;
+    let mut total = 0usize;
+    let mut whole = Vec::new();
+    let r = crate::cloud::speak(cfg, text, &mut |pcm| {
+        first_ms.get_or_insert_with(|| started.elapsed().as_millis());
+        total += pcm.len();
+        let x = crate::audio::i16_to_f32(pcm);
+        if quick {
+            on_chunk(&x, crate::cloud::TTS_RATE)
+        } else {
+            whole.extend(x);
+            true
+        }
+    });
+    let given = quick && total > 0;
+    if let Err(e) = r {
+        return Err((e, given));
+    }
+    if total == 0 {
+        return Err(("the cloud voice gave no audio".into(), false));
+    }
+    if !quick {
+        on_chunk(&whole, crate::cloud::TTS_RATE);
+    }
+    crate::diag::log(
+        "tts",
+        format!(
+            "cloud voice {} ({}): first audio after {} ms, {:.1} s",
+            cfg.tts,
+            cfg.voice,
+            first_ms.unwrap_or(0),
+            total as f32 / crate::cloud::TTS_RATE as f32
+        ),
+    );
     Ok(Spoken {
         first_ms: first_ms.unwrap_or(0),
         samples: total,
@@ -523,6 +589,9 @@ pub fn voice_note(text: &str, lang: &str, out: &Path) -> Result<(f32, Vec<f32>),
 /// Warm the voice on `text` (bia's greeting, before a call is answered): synthesis runs
 /// until its first audio, so the words said once the call is up start at once. Seconds.
 pub fn warm_phrase(text: &str, lang: &str) -> f64 {
+    if crate::cloud::on() {
+        return 0.0; // nothing to load, and every request is paid
+    }
     let t = Instant::now();
     let _ = speak(text, lang, &mut |_, _| false);
     t.elapsed().as_secs_f64()
@@ -530,6 +599,9 @@ pub fn warm_phrase(text: &str, lang: &str) -> f64 {
 
 /// Load the default language's voice in the background, unless voices are loaded already.
 pub fn warm() {
+    if crate::cloud::on() {
+        return;
+    }
     std::thread::spawn(warm_now);
 }
 
@@ -551,6 +623,9 @@ pub fn warm_now() {
 
 /// Load the voices of `langs` (a call's languages), waiting for them.
 pub fn warm_langs(list: &[String]) {
+    if crate::cloud::on() {
+        return;
+    }
     let reg = registry::current();
     for l in list {
         if let Some((id, v)) = reg.speaking_voice(&langs::Lang {

@@ -84,7 +84,7 @@ fn main() {
     Server::new("web", env!("CARGO_PKG_VERSION"))
         .tool(
             "send",
-            "Send a message to someone's web chat (a person, another bia, an outside agent). identity comes from their envelope; channel is web. If they are not connected it waits there and reaches them when they are. text is markdown. files are paths under /home/bia/files sent as attachments. reply_to quotes a message. buttons is an inline keyboard (rows of buttons; a button is a string or {text, data, url}; a press arrives as [button]). poll is {question, options, multi} (votes arrive as [vote]). voice=true sends text as a voice message (needs lang). If a web call is active on that chat, the text is also spoken (pass lang).",
+            "Send a message to someone's web chat (a person, another bia, an outside agent). identity comes from their envelope; channel is web. If they are not connected it waits there and reaches them when they are. text is markdown. files are paths under /home/bia/files sent as attachments. reply_to quotes a message. buttons is an inline keyboard (rows of buttons; a button is a string or {text, data, url}; a press arrives as [button]). poll is {question, options, multi} (votes arrive as [vote]). voice=true sends text as a voice message (needs lang). If a web call is active on that chat, the text is spoken in the call and not posted (the call's transcript is posted when it ends); with files, buttons or a poll it is spoken and posted.",
             obj(with(json!({
                 "text": {"type": "string"},
                 "files": {"type": "array", "items": {"type": "string"}},

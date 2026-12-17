@@ -1234,6 +1234,40 @@ fn transcribe_file_with(
     if decoded.is_empty() {
         return Err("the audio is empty".into());
     }
+    // the cloud first when it is on (and no particular model was asked for)
+    if let Some(cfg) = crate::cloud::config().filter(|_| asr.is_none()) {
+        let t = std::time::Instant::now();
+        match crate::cloud::transcribe(&cfg, &decoded, lang) {
+            Ok((text, l)) => {
+                let secs = decoded.len() as f32 / 16_000.0;
+                let l = if l.is_empty() {
+                    start.unwrap_or(&reg.default_lang).to_string()
+                } else {
+                    l
+                };
+                return Ok(Heard {
+                    runs: if text.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![Run {
+                            lang: l,
+                            installed: true,
+                            text,
+                        }]
+                    },
+                    secs,
+                    parts: 1,
+                    model: cfg.stt_file.clone(),
+                    ms: t.elapsed().as_millis() as u64,
+                    ..Default::default()
+                });
+            }
+            Err(e) => crate::diag::log(
+                "speech",
+                format!("cloud transcription failed ({e}); this machine's models transcribe"),
+            ),
+        }
+    }
     // Leading silence: speech that starts in the very first frame is easy for the VAD to miss.
     let mut samples = vec![0.0f32; 8_000];
     samples.extend(decoded);

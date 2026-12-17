@@ -59,6 +59,10 @@ pub const LEAF_DAYS: i64 = 824;
 const SERVER_MAX_DAYS: i64 = 825;
 /// Reissue server cert this many days before `not_after`.
 pub const SERVER_RENEW_WITHIN_DAYS: i64 = 30;
+/// A LAN address stays in the server certificate this long after it was last seen on this
+/// machine, so an address that comes and goes (DHCP, a cable, a VM moved between networks)
+/// does not bring a new certificate, and with it a new browser warning, each time.
+const SERVER_IP_KEEP_DAYS: i64 = 30;
 /// What answers at a server address (`Pki::probe_server_ip`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IpProbe {
@@ -460,24 +464,36 @@ impl Pki {
         (v.not_after.timestamp() - v.not_before.timestamp()) / 86_400 > SERVER_MAX_DAYS
     }
 
-    /// Reissue when LAN SANs change, the server cert is within `SERVER_RENEW_WITHIN_DAYS` of expiry,
-    /// or it is valid for longer than Apple's TLS accepts.
+    /// Reissue when an address of this machine is not in the server certificate yet, the fixed
+    /// names or addresses or bia's name changed, the certificate is within
+    /// `SERVER_RENEW_WITHIN_DAYS` of expiry, or it is valid for longer than Apple's TLS accepts.
+    /// An address that went away is no reason: browsers remember an accepted warning for one
+    /// certificate (not its key), so every reissue warns again. It stays in the certificate
+    /// until `SERVER_IP_KEEP_DAYS` after it was last seen and goes at the next reissue.
     pub fn ensure_server_sans(&self, ips: &[std::net::IpAddr]) -> Result<bool> {
-        let mut want: Vec<String> = ips.iter().map(|i| i.to_string()).collect();
         // the fixed extras are part of what the current certificate must carry
         let (names, fixed) = self.server_extra();
-        want.extend(names.iter().map(|n| format!("dns:{n}")));
-        want.extend(fixed.iter().map(|i| format!("fixed:{i}")));
+        let mut meta: Vec<String> = names.iter().map(|n| format!("dns:{n}")).collect();
+        meta.extend(fixed.iter().map(|i| format!("fixed:{i}")));
         // a new name for this bia goes into the server certificate
-        want.push(format!("name:{}", self.display_name()));
+        meta.push(format!("name:{}", self.display_name()));
         let marker = self.dir.join("server.sans");
         let cur = fs::read_to_string(&marker).unwrap_or_default();
-        let cur_list: Vec<&str> = cur.lines().filter(|l| !l.is_empty()).collect();
-        let mut want_sorted = want.clone();
-        want_sorted.sort();
-        let mut cur_sorted: Vec<String> = cur_list.iter().map(|s| s.to_string()).collect();
-        cur_sorted.sort();
-        let sans_ok = want_sorted == cur_sorted && self.server_cert_path().exists();
+        let (cur_meta, cur_ips): (Vec<&str>, Vec<&str>) = cur
+            .lines()
+            .filter(|l| !l.is_empty())
+            .partition(|l| l.contains(':') && l.parse::<std::net::IpAddr>().is_err());
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        let seen = self.note_server_ips(ips, &cur_ips, now);
+        let mut want_meta = meta.clone();
+        want_meta.sort();
+        let mut cur_meta: Vec<String> = cur_meta.iter().map(|s| s.to_string()).collect();
+        cur_meta.sort();
+        let ips_in = ips
+            .iter()
+            .filter(|i| !i.is_loopback())
+            .all(|i| cur_ips.contains(&i.to_string().as_str()));
+        let sans_ok = ips_in && want_meta == cur_meta && self.server_cert_path().exists();
         let needs_time_renew = match self.server_days_left() {
             Some(d) => d < SERVER_RENEW_WITHIN_DAYS || self.server_too_long(),
             None => true,
@@ -485,9 +501,55 @@ impl Pki {
         if sans_ok && !needs_time_renew {
             return Ok(false);
         }
-        self.reissue_server(ips)?;
-        fs::write(&marker, want.join("\n") + "\n").ok();
+        // this machine's addresses now and those seen lately
+        let mut keep: Vec<std::net::IpAddr> = ips.to_vec();
+        for ip in seen {
+            if !keep.contains(&ip) {
+                keep.push(ip);
+            }
+        }
+        self.reissue_server(&keep)?;
+        let mut lines: Vec<String> = keep.iter().map(|i| i.to_string()).collect();
+        lines.extend(meta);
+        fs::write(&marker, lines.join("\n") + "\n").ok();
         Ok(true)
+    }
+
+    /// When each LAN address was last seen (`server.ips`: address → unix time), with `ips` seen
+    /// now; those unseen for `SERVER_IP_KEEP_DAYS` are dropped. Addresses of a certificate made
+    /// before this file existed (`in_cert`) count as seen now. Written only when it changes, or
+    /// when a time it holds is an hour old. Returns the addresses kept.
+    fn note_server_ips(
+        &self,
+        ips: &[std::net::IpAddr],
+        in_cert: &[&str],
+        now: i64,
+    ) -> Vec<std::net::IpAddr> {
+        let path = self.dir.join("server.ips");
+        let read: Option<std::collections::BTreeMap<String, i64>> = fs::read(&path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok());
+        let mut dirty = read.is_none();
+        let mut map =
+            read.unwrap_or_else(|| in_cert.iter().map(|i| (i.to_string(), now)).collect());
+        for ip in ips.iter().filter(|i| !i.is_loopback()) {
+            let t = map.entry(ip.to_string()).or_insert(0);
+            if now - *t >= 3600 {
+                *t = now;
+                dirty = true;
+            }
+        }
+        let before = map.len();
+        map.retain(|ip, t| {
+            now - *t < SERVER_IP_KEEP_DAYS * 86_400 && ip.parse::<std::net::IpAddr>().is_ok()
+        });
+        dirty |= map.len() != before;
+        if dirty {
+            if let Ok(b) = serde_json::to_vec_pretty(&map) {
+                fs::write(&path, b).ok();
+            }
+        }
+        map.keys().filter_map(|i| i.parse().ok()).collect()
     }
 
     /// What answers at `ip:port`: this bia, another bia, or something unknown.
@@ -1506,6 +1568,87 @@ mod naming_tests {
 mod server_ip_tests {
     use super::*;
     use std::net::IpAddr;
+
+    fn cert_ips(p: &Pki) -> String {
+        let pem = fs::read_to_string(p.server_cert_path()).unwrap();
+        let der = pem_to_cert_ders(&pem).unwrap().into_iter().next().unwrap();
+        let (_, c) = x509_parser::parse_x509_certificate(der.as_ref()).unwrap();
+        format!("{:?}", c.subject_alternative_name().unwrap().unwrap().value)
+    }
+
+    #[test]
+    fn an_address_that_goes_away_does_not_reissue_and_a_new_one_does() {
+        let (dir, p) = fresh("sticky");
+        let ip = |s: &str| -> IpAddr { s.parse().unwrap() };
+        let (lan, docker, next) = (ip("192.168.1.161"), ip("172.17.0.1"), ip("192.168.1.162"));
+        assert!(p.ensure_server_sans(&[lan, docker]).unwrap(), "first one");
+        let first = fs::read(p.server_cert_path()).unwrap();
+        assert!(
+            !p.ensure_server_sans(&[lan, docker]).unwrap(),
+            "nothing changed"
+        );
+        assert!(!p.ensure_server_sans(&[lan]).unwrap(), "one went away");
+        assert!(
+            !p.ensure_server_sans(&[]).unwrap(),
+            "all went away (link down)"
+        );
+        assert!(
+            !p.ensure_server_sans(&[lan, docker]).unwrap(),
+            "and came back"
+        );
+        assert_eq!(
+            fs::read(p.server_cert_path()).unwrap(),
+            first,
+            "the same certificate"
+        );
+        // a new address is added; the one that went away stays while it was seen lately
+        assert!(p.ensure_server_sans(&[next]).unwrap(), "a new address");
+        let sans = cert_ips(&p);
+        assert!(
+            sans.contains("[192, 168, 1, 162]") && sans.contains("[192, 168, 1, 161]"),
+            "{sans}"
+        );
+        assert!(!p.ensure_server_sans(&[next]).unwrap());
+        // unseen for longer than SERVER_IP_KEEP_DAYS: gone at the next reissue
+        let old = OffsetDateTime::now_utc().unix_timestamp() - (SERVER_IP_KEEP_DAYS + 1) * 86_400;
+        let mut m: std::collections::BTreeMap<String, i64> =
+            serde_json::from_slice(&fs::read(p.dir.join("server.ips")).unwrap()).unwrap();
+        m.insert(lan.to_string(), old);
+        m.insert(docker.to_string(), old);
+        fs::write(p.dir.join("server.ips"), serde_json::to_vec(&m).unwrap()).unwrap();
+        assert!(
+            !p.ensure_server_sans(&[next]).unwrap(),
+            "aging out is no reason"
+        );
+        assert!(p.ensure_server_sans(&[next, ip("10.0.0.7")]).unwrap());
+        let sans = cert_ips(&p);
+        assert!(
+            !sans.contains("[192, 168, 1, 161]") && !sans.contains("[172, 17, 0, 1]"),
+            "{sans}"
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_marker_from_before_keeps_its_addresses() {
+        let (dir, p) = fresh("oldmarker");
+        let ip = |s: &str| -> IpAddr { s.parse().unwrap() };
+        assert!(p
+            .ensure_server_sans(&[ip("192.168.1.162"), ip("172.17.0.1")])
+            .unwrap());
+        // a bia before server.ips: only the marker
+        fs::remove_file(p.dir.join("server.ips")).unwrap();
+        assert!(
+            !p.ensure_server_sans(&[ip("192.168.1.162")]).unwrap(),
+            "the update reissues nothing"
+        );
+        assert!(p.ensure_server_sans(&[ip("192.168.1.163")]).unwrap());
+        assert!(
+            cert_ips(&p).contains("[172, 17, 0, 1]"),
+            "remembered from the marker"
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
 
     fn fresh(tag: &str) -> (PathBuf, Pki) {
         install_crypto_provider();

@@ -43,6 +43,15 @@ confs() { # carried stanzas, then the disc's for MACs the takeover did not carry
   done
 }
 
+dhcp_iface() { # an IPv4 DHCP stanza head for $1. Not ifupdown's "inet dhcp": its down command is
+  # `dhcpcd -k`, which releases the lease, so every shutdown handed the address back and home routers
+  # gave the next boot another one. `dhcpcd -x` stops without a release (dhcpcd.conf has no "release"),
+  # and the next boot renews the lease kept in /var/lib/dhcpcd.
+  echo "iface $1 inet manual"
+  echo "    up dhcpcd $1"
+  echo "    down dhcpcd -x $1 || true"
+}
+
 render() { # a stanza file with the interface name ($2) put in. IPv6 commands must never fail ifup:
   # a failed post-up makes ifupdown take the whole interface down again, DHCP client included, and the
   # IPv4 address then goes with its lease. A gateway outside the address's prefix (OVH: a /128) needs a
@@ -50,6 +59,10 @@ render() { # a stanza file with the interface name ($2) put in. IPv6 commands mu
   local line g
   while IFS= read -r line || [ -n "$line" ]; do
     line=${line//@IF@/$2}
+    if [[ $line =~ ^iface[[:space:]]+([^[:space:]]+)[[:space:]]+inet[[:space:]]+dhcp[[:space:]]*$ ]]; then
+      dhcp_iface "${BASH_REMATCH[1]}"
+      continue
+    fi
     case $line in
       *"post-up ip -6 "*"|| true") ;;
       *"post-up ip -6 route replace default via "*)
@@ -179,7 +192,7 @@ tmp=$OUT.tmp
     case $matched in *" $n "*) continue ;; esac
     echo
     echo "allow-hotplug $n"
-    echo "iface $n inet dhcp"
+    dhcp_iface "$n"
   done
 } > "$tmp"
 mv "$tmp" "$OUT"

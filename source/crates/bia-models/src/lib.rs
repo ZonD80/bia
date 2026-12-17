@@ -334,6 +334,79 @@ pub struct Models {
     /// GGUF files already given an entry (one removed on purpose is not added back).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gguf_seen: Vec<String>,
+    /// Voice models (calls and voice notes); left out = the defaults.
+    #[serde(default, skip_serializing_if = "Voice::is_default")]
+    pub voice: Voice,
+}
+
+/// How bia hears and speaks. With an OpenRouter key in the list (or `api_key` here) the
+/// cloud does it, else this machine's speech models; empty fields take the defaults.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Voice {
+    /// false: only this machine's speech models, even with an OpenRouter key.
+    #[serde(default = "yes")]
+    pub cloud: bool,
+    /// Realtime speech-to-text for calls (OpenRouter model ID).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub stt: String,
+    /// Speech-to-text for voice notes and other recordings.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub stt_file: String,
+    /// Text-to-speech model.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tts: String,
+    /// The voice's name for the TTS model; empty = one of bia's gender.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub voice: String,
+    /// Quiet that ends a phrase in a call, seconds (0 = default).
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub silence_secs: f64,
+    /// An OpenRouter key for speech only; empty = the brain list's OpenRouter key.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub api_key: String,
+}
+
+impl Default for Voice {
+    fn default() -> Self {
+        Voice {
+            cloud: true,
+            stt: String::new(),
+            stt_file: String::new(),
+            tts: String::new(),
+            voice: String::new(),
+            silence_secs: 0.0,
+            api_key: String::new(),
+        }
+    }
+}
+
+impl Voice {
+    pub const STT: &'static str = "elevenlabs/scribe-v2-realtime";
+    pub const STT_FILE: &'static str = "elevenlabs/scribe-v2";
+    pub const TTS: &'static str = "elevenlabs/eleven-flash-v2.5";
+    pub const SILENCE_SECS: f64 = 0.8;
+
+    pub fn is_default(&self) -> bool {
+        *self == Voice::default()
+    }
+}
+
+fn is_zero_f64(x: &f64) -> bool {
+    *x == 0.0
+}
+
+impl Models {
+    /// The OpenRouter key speech uses: the voice section's own, else the first entry at
+    /// openrouter.ai that has one.
+    pub fn openrouter_key(&self) -> Option<String> {
+        if !self.voice.api_key.is_empty() {
+            return Some(self.voice.api_key.clone());
+        }
+        self.models
+            .iter()
+            .find(|e| host_of(&e.url()).contains("openrouter.ai") && !e.api_key.is_empty())
+            .map(|e| e.api_key.clone())
+    }
 }
 
 /// An old `fmm.json` object (bia before 2.9.0, bia-deploy's `--fmm` input).
@@ -382,6 +455,7 @@ impl Models {
                 let m: Models = serde_json::from_value(v.clone()).map_err(|e| format!("{e}"))?;
                 out.models.chatgpt = m.chatgpt;
                 out.models.gguf_seen = m.gguf_seen;
+                out.models.voice = m.voice;
                 o["models"].as_array().cloned().unwrap_or_default()
             }
             Value::Array(a) => a.clone(),
@@ -640,6 +714,24 @@ pub fn migrate(state_dir: &Path) -> Option<Migrated> {
     out.entries = models.models.len();
     models.save(&target).ok()?;
     Some(out)
+}
+
+#[cfg(test)]
+mod voice_tests {
+    use super::*;
+
+    #[test]
+    fn voice_section_round_trips_and_stays_out_when_default() {
+        let m = Models::parse(br#"{"models":[{"provider":"openrouter","api_key":"sk-or-1","model":"x/y"}]}"#).unwrap().models;
+        assert!(m.voice.cloud);
+        assert!(!String::from_utf8(m.to_bytes()).unwrap().contains("voice"));
+        assert_eq!(m.openrouter_key().as_deref(), Some("sk-or-1"));
+        let m = Models::parse(br#"{"models":[],"voice":{"cloud":false,"tts":"microsoft/mai-voice-2.1-flash"}}"#).unwrap().models;
+        assert!(!m.voice.cloud);
+        assert_eq!(m.voice.tts, "microsoft/mai-voice-2.1-flash");
+        let again = Models::parse(&m.to_bytes()).unwrap().models;
+        assert_eq!(again.voice, m.voice);
+    }
 }
 
 #[cfg(test)]

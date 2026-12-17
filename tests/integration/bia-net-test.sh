@@ -127,8 +127,23 @@ has "$W/interfaces" "post-up ip route replace default via 192.0.2.1 dev eth0" "g
 hasnt "$W/interfaces" "via 192.0.2.1 dev eth0 onlink" "no on-link route where none is needed"
 has "$W/interfaces" "address 2001:db8::10/64" "static IPv6"
 has "$W/interfaces" "post-up ip -6 route replace default via 2001:db8::1 dev eth0 onlink || true" "IPv6 gateway reached first"
-has "$W/interfaces" "iface eth1 inet dhcp" "the DHCP interface"
+has "$W/interfaces" "iface eth1 inet manual" "the DHCP interface"
+has "$W/interfaces" "    up dhcpcd eth1" "dhcpcd runs on it"
+has "$W/interfaces" "    down dhcpcd -x eth1 || true" "it stops without releasing the lease"
+hasnt "$W/interfaces" "inet dhcp" "no ifupdown dhcp (its down is dhcpcd -k, a release)"
 has "$W/resolv.conf" "nameserver 192.0.2.53" "global name server"
+
+echo "== carried DHCP (Wi-Fi from the rescue ISO): no ifupdown dhcp, no release on the way down"
+world
+nic wlan0 aa:bb:cc:00:11:22
+mkdir -p "$W/net"
+printf 'auto @IF@\niface @IF@ inet dhcp\n    wpa-conf /etc/bia/net/aabbcc001122.wpa\n' > "$W/net/aabbcc001122.conf"
+bash $SBIN/bia-net
+has "$W/interfaces" "iface wlan0 inet manual" "carried dhcp becomes manual"
+has "$W/interfaces" "    up dhcpcd wlan0" "dhcpcd runs on it"
+has "$W/interfaces" "    down dhcpcd -x wlan0 || true" "no release on the way down"
+has "$W/interfaces" "    wpa-conf /etc/bia/net/aabbcc001122.wpa" "its options stay"
+hasnt "$W/interfaces" "inet dhcp" "no ifupdown dhcp left"
 
 echo "== no takeover, no disc: nothing changes, no wait"
 world
