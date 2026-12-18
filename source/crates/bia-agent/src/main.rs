@@ -23,6 +23,7 @@ mod me;
 #[cfg(target_os = "linux")]
 mod memguard;
 mod memory;
+mod memwatch;
 mod outbox;
 mod provider_log;
 mod queue;

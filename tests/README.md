@@ -22,6 +22,7 @@
 | e2e | `e2e/peer-e2e.sh all` | two QEMU machines: bia-b asks bia-a's web API for a certificate, root approves, bia-b chats with bia-a over mTLS and renews (also the browser renewal path with `web/pki.js`); then the two bias set up trust, the peer link opens by itself, they pass a code word over it, a `/reboot` reaches the other side as `bye` at once and a hard reset is reported lost after ~30 s |
 | e2e | `e2e/land-e2e.sh all` | land ISO install and carry fly/land between two machines |
 | e2e | `e2e/img-e2e.sh all` | the release disk image boots, grows and runs (UEFI; `FIRMWARE=bios` on x86_64) |
+| e2e (manual) | `e2e/mem-qemu.sh all` | memory notices on the real image with a scripted model: a warning with the job before anything is ended, a kernel OOM kill and a runaway job named as the cause, root not asked for RAM, the agent still answering |
 | e2e (manual) | `e2e/status-qemu.sh all` | the same statuses on the real image in QEMU with the real cloud model from `./models.json` (costs a few cents; not in `run-all.sh`): a fake telegram bus with slow tools in place of the real one, a group with two people and a Spanish call; the agent's guarantees are checked whatever the model chooses |
 | bios | `e2e/bios-e2e.sh all`, `e2e/bios-update-e2e.py` | legacy BIOS (SeaBIOS): install onto the disk, update and rescue |
 

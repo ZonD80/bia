@@ -8,7 +8,6 @@ mod dialog;
 mod frame;
 mod host;
 mod install;
-mod memwatch;
 mod pack;
 mod passkey;
 mod proc;

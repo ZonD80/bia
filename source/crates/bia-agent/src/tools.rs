@@ -947,6 +947,7 @@ impl Tools {
         )));
         crate::schedules::start(schedules.clone(), con.clone());
         crate::repairs::start(state.clone(), con.clone());
+        crate::memwatch::start(con.clone());
         let dream = crate::dream::Dream::open(files_dir);
         crate::dream::start(dream.clone(), con.clone());
         let (outbox, outbox_lost) = crate::outbox::Outbox::load(&state, con.clone());

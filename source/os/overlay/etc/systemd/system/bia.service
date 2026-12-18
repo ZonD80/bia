@@ -16,6 +16,9 @@ ExecStartPre=/bin/sh -c 'i=0; while [ "$i" -lt 30 ] && [ ! -f /home/bia/bia.toml
 ExecStartPre=-/usr/local/sbin/bia-venv
 ExecStart=/usr/local/sbin/bia-session
 Restart=always
+# The kernel's OOM killer ending one bash job's program must not stop bia: the default (stop) ends
+# every process of the service, the agent with them.
+OOMPolicy=continue
 RestartSec=2
 StandardOutput=append:/var/log/bia.log
 StandardError=append:/var/log/bia.err

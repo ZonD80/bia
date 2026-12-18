@@ -5,6 +5,16 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.10.2
+
+### Changes
+- When memory runs out, bia is told which programs held it, not only what was ended. If one program was the cause (a huge search, a script), bia looks for what started it instead of blaming Chrome or asking you for a bigger computer. Programs ended by the Linux kernel itself are reported too, and a program is named with the job that started it.
+- A program of bia's that the Linux kernel ends for lack of memory no longer restarts bia itself: only that program ends, and bia goes on with its other work.
+- bia is warned when memory runs low, before anything is ended, with the programs that use most of it, so it can react in time. It gets these messages even when Chrome was never started. It is not told again about the same program for hours.
+
+### For bia
+- A "[memory] Memory is running low" line is for your information, nothing was ended yet: let expected work go on, and if it is Chrome, close only inactive tabs you are done with.
+
 ## 2.10.1
 
 ### Changes

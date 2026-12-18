@@ -44,18 +44,12 @@ impl Watcher {
     fn loop_forever(&self) {
         let mut known: HashMap<String, Page> = HashMap::new();
         let mut seeded = false;
-        let mut memory = crate::memwatch::MemWatch::new();
         let mut dialogs = dialog::Seen::default();
         let mut cert_dialogs = crate::certs::DialogWatch::default();
         loop {
             thread::sleep(POLL);
             let ctx = self.ctx.lock().unwrap().clone();
             dialogs.poll(ctx.as_ref());
-            if let Some(ctx) = ctx.as_ref() {
-                if let Some(text) = memory.poll() {
-                    ctx.inbound("system", "chrome", "", &text);
-                }
-            }
             for text in cert_dialogs.poll(proc::debug_ready()) {
                 if let Some(ctx) = ctx.as_ref() {
                     ctx.inbound("system", "chrome", "", &text);

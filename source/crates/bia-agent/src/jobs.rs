@@ -49,6 +49,24 @@ struct File {
     jobs: Vec<Job>,
 }
 
+/// Jobs with a process, started since this boot (pids from before it mean nothing), for another
+/// process than the agent: only reads the file, and repairs nothing.
+pub fn since_boot(state_dir: &Path) -> Vec<Job> {
+    let up = std::fs::read_to_string("/proc/uptime")
+        .ok()
+        .and_then(|s| s.split('.').next()?.parse::<u64>().ok())
+        .unwrap_or(0);
+    let boot = now().saturating_sub(up);
+    std::fs::read(state_dir.join("jobs.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<File>(&b).ok())
+        .map(|f| f.jobs)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|j| j.pid != 0 && j.issued >= boot)
+        .collect()
+}
+
 pub struct Store {
     path: PathBuf,
     log_dir: PathBuf,
