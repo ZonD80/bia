@@ -120,6 +120,10 @@ impl Guard {
 /// (the envelope format copied from the history), `say(…)` or tool-call markup. Nothing
 /// ran, so the model is told. The name of the function it meant, or the markup.
 pub fn fake_call(text: &str, known: &[String]) -> Option<String> {
+    // DeepSeek markup textcalls.rs could not read (cut off, broken arguments)
+    if crate::textcalls::dsml_start(text).is_some() {
+        return Some("a DSML invoke".into());
+    }
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let line = line.trim_start_matches(['`', '*', '-', '>', ' ']);
         for tag in [
@@ -326,6 +330,8 @@ mod tests {
         assert!(fake_call("(no action — already closed)", &known).is_none());
         assert!(fake_call("The say tool sends messages; bash runs commands.", &known).is_none());
         assert!(fake_call("unknown_fn(1)", &known).is_none());
+        assert!(fake_call("Wait.\n\n<｜DSML｜ invoke name=\"bash\">\n", &known).is_some());
+        assert!(fake_call("DSML is DeepSeek's markup: <｜DSML｜ invoke name=…", &known).is_none());
     }
 
     #[test]

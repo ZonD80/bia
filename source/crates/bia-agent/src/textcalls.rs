@@ -8,6 +8,8 @@
 //!   Qwen3 / Qwen-Coder XML   <tool_call><function=NAME><parameter=KEY>VALUE</parameter></function></tool_call>
 //!   Hermes / Qwen2.5 JSON    <tool_call>{"name": NAME, "arguments": {…}}</tool_call>
 //!   invoke markup            <invoke name="NAME"><parameter name="KEY">VALUE</parameter></invoke>
+//!   DeepSeek DSML            <｜DSML｜ calls><｜DSML｜ invoke name="NAME"><｜DSML｜ parameter name="KEY" string="true|false">VALUE</｜DSML｜ parameter></｜DSML｜ invoke></｜DSML｜ calls>
+//!                            (V4.1; V4 and V3.2 have no space after the token; see `dsml`)
 //! A name must be a known function; `d discover` (a stray token before it) is read as
 //! `discover`. Values are typed by the function's schema: XML values are strings.
 use crate::tools::{ToolCall, ToolSpec};
@@ -18,6 +20,24 @@ use std::sync::OnceLock;
 /// The calls in `text` and the text before the first one; None when there is no markup
 /// or a call in it cannot be read (unknown function, broken JSON): then the model is told.
 pub fn parse(text: &str, specs: &[ToolSpec]) -> Option<(String, Vec<ToolCall>)> {
+    // markup inside a DSML value (a script about tool calls) is that value, not a call
+    if let Some(first) = dsml_start(text) {
+        let calls = dsml(&text[first..])?
+            .into_iter()
+            .enumerate()
+            .map(|(i, (name, args))| {
+                let name = known_name(&name, specs)?;
+                let args = typed(&name, args, specs);
+                Some(ToolCall {
+                    id: format!("text{}", i + 1),
+                    name,
+                    args,
+                    sig: String::new(),
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        return Some((text[..first].trim_end().to_string(), calls));
+    }
     let starts = [
         "<tool_call",
         "<function=",
@@ -50,6 +70,104 @@ pub fn parse(text: &str, specs: &[ToolSpec]) -> Option<(String, Vec<ToolCall>)> 
 
 fn re(cell: &'static OnceLock<Regex>, pat: &str) -> &'static Regex {
     cell.get_or_init(|| Regex::new(pat).unwrap())
+}
+
+/// The DSML token as models write it: ｜DSML｜, also with plain or missing bars.
+const DSML: &str = r"[｜|]?[ ]?DSML[ ]?[｜|]?\s*";
+
+/// Where DSML calls begin: an opening tag at the start of a line. Markup quoted inside a
+/// sentence is not a call.
+pub fn dsml_start(text: &str) -> Option<usize> {
+    static S: OnceLock<Regex> = OnceLock::new();
+    let s = re_with(&S, || {
+        format!(r"(?m)^[ \t]*(<{DSML}(?:(?:tool_|function_)?calls\s*>|invoke\s+name=))")
+    });
+    s.captures(text).map(|c| c.get(1).unwrap().start())
+}
+
+/// DeepSeek's own markup, from its opening tag to the end of the reply. Seen from
+/// deepseek-v4.1-flash through OpenRouter (2026-10 to 2026-12): whole `calls` blocks, bare
+/// `invoke`s without the block, tags closed as `</｜DSML｜>` or `</DSML｜>`, and the same
+/// parameter written twice. The closing tags may be sloppy, the rest may not: a value or a
+/// call without an end (a reply cut off), broken JSON, or text after the calls (an example in
+/// an explanation) gives None, because half a shell command must not run.
+fn dsml(text: &str) -> Option<Vec<(String, Map<String, Value>)>> {
+    static T: OnceLock<[Regex; 4]> = OnceLock::new();
+    let [block, invoke, param, close] = T.get_or_init(|| {
+        [
+            format!(r"^<{DSML}(?:tool_|function_)?calls\s*>"),
+            format!(r#"^<{DSML}invoke\s+name="([^"<>]+)"\s*>"#),
+            format!(r#"^<{DSML}parameter\s+name="([^"<>]+)"(?:\s+string="(true|false)")?\s*>"#),
+            format!(r"</{DSML}(\w*)\s*>"),
+        ]
+        .map(|p| Regex::new(&p).unwrap())
+    });
+    let mut out: Vec<(String, Map<String, Value>)> = vec![];
+    // the call being read has not ended yet
+    let mut open = false;
+    let mut rest = text.trim_start();
+    while !rest.is_empty() {
+        if let Some(m) = block.find(rest) {
+            if open {
+                return None;
+            }
+            rest = &rest[m.end()..];
+        } else if let Some(c) = invoke.captures(rest) {
+            if open {
+                return None;
+            }
+            out.push((c[1].trim().to_string(), Map::new()));
+            open = true;
+            rest = &rest[c[0].len()..];
+        } else if let Some(c) = param.captures(rest) {
+            if !open {
+                return None;
+            }
+            let body = &rest[c[0].len()..];
+            let end = close.captures(body)?;
+            if !matches!(&end[1], "" | "parameter") {
+                return None;
+            }
+            let at = end.get(0).unwrap();
+            let raw = &body[..at.start()];
+            let value = if c.get(2).is_some_and(|s| s.as_str() == "false") {
+                dsml_json(raw)?
+            } else {
+                Value::String(raw.to_string())
+            };
+            let args = &mut out.last_mut()?.1;
+            match (args.get_mut(&c[1]), value) {
+                // `arguments` given in two parts (or twice the same)
+                (Some(Value::Object(old)), Value::Object(new)) => old.extend(new),
+                (_, value) => {
+                    args.insert(c[1].to_string(), value);
+                }
+            }
+            rest = &body[at.end()..];
+        } else if let Some(m) = close.find(rest).filter(|m| m.start() == 0) {
+            open = false;
+            rest = &rest[m.end()..];
+        } else {
+            return None;
+        }
+        rest = rest.trim_start();
+    }
+    (!open && !out.is_empty()).then_some(out)
+}
+
+/// A `string="false"` value: JSON. A bare word (`bash`) is a string the model marked wrong;
+/// an object or a list that does not parse cannot be trusted.
+fn dsml_json(raw: &str) -> Option<Value> {
+    let t = raw.trim();
+    match serde_json::from_str::<Value>(t) {
+        Ok(v) => Some(v),
+        Err(_) if t.starts_with(['{', '[', '"']) => None,
+        Err(_) => Some(Value::String(t.to_string())),
+    }
+}
+
+fn re_with(cell: &'static OnceLock<Regex>, pat: impl Fn() -> String) -> &'static Regex {
+    cell.get_or_init(|| Regex::new(&pat()).unwrap())
 }
 
 /// `<function=NAME> <parameter=KEY>VALUE</parameter> … </function>`
@@ -149,10 +267,13 @@ fn typed(name: &str, args: Map<String, Value>, specs: &[ToolSpec]) -> Value {
     let props = schema(name, specs);
     let mut out = Map::new();
     for (k, v) in args {
-        let ty = props
-            .and_then(|p| p[&k]["type"].as_str())
-            .unwrap_or("string");
-        out.insert(k, as_type(v, ty));
+        let ty = props.and_then(|p| p[&k]["type"].as_str());
+        let v = match (&v, ty) {
+            // a message id written as a JSON number
+            (Value::Number(_) | Value::Bool(_), Some("string")) => Value::String(v.to_string()),
+            _ => as_type(v, ty.unwrap_or("string")),
+        };
+        out.insert(k, v);
     }
     if name == "discover" {
         let inner = out.get("call").and_then(|c| c.as_str()).map(str::to_string);
@@ -288,5 +409,68 @@ mod tests {
         assert!(parse("<tool_call>{\"name\": \"bash\", </tool_call>", &s).is_none());
         assert!(parse("I will run bash(command=ls) next.", &s).is_none());
         assert!(parse("", &s).is_none());
+    }
+
+    #[test]
+    fn dsml_block_with_discover_as_deepseek_wrote_it() {
+        let t = "Let me patch it.\n\n<｜DSML｜ calls>\n<｜DSML｜ invoke name=\"discover\">\n<｜DSML｜ parameter name=\"arguments\" string=\"false\">{\"command\": \"grep -c '<tool_call>' a | tail -1\", \"timeout_secs\": 30}</｜DSML｜ parameter>\n<｜DSML｜ parameter name=\"call\" string=\"false\">bash</｜DSML｜ parameter>\n</｜DSML｜ invoke>\n</｜DSML｜ calls>";
+        let (before, calls) = parse(t, &specs()).unwrap();
+        assert_eq!(before, "Let me patch it.");
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].name, "discover");
+        assert_eq!(
+            calls[0].args,
+            json!({"call": "bash", "arguments": {"command": "grep -c '<tool_call>' a | tail -1", "timeout_secs": 30}})
+        );
+        // V4 and V3.2: no space after the token
+        for (block, v) in [("tool_calls", "V4"), ("function_calls", "V3.2")] {
+            let t = t.replace("｜ calls", &format!("｜{block}")).replace("｜DSML｜ ", "｜DSML｜");
+            assert_eq!(parse(&t, &specs()).unwrap().1[0].args, calls[0].args, "{v}");
+        }
+    }
+
+    #[test]
+    fn dsml_bare_invokes_and_sloppy_closing_tags() {
+        // no block around them, two calls back to back
+        let t = "<｜DSML｜ invoke name=\"say\">\n<｜DSML｜ parameter name=\"message\" string=\"true\">a <b> & c\nd</｜DSML｜ parameter>\n</｜DSML｜ invoke><｜DSML｜ invoke name=\"bash\">\n<｜DSML｜ parameter name=\"command\" string=\"true\">date -u</｜DSML｜ parameter>\n<｜DSML｜ parameter name=\"for_ids\" string=\"false\">[\"8118\"]</｜DSML｜ parameter>\n</｜DSML｜ invoke>";
+        let (_, calls) = parse(t, &specs()).unwrap();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0].args, json!({"message": "a <b> & c\nd"}));
+        assert_eq!(calls[1].args, json!({"command": "date -u", "for_ids": ["8118"]}));
+        // a call without parameters closed by nameless tags, then a block that never closes
+        let t = "<｜DSML｜ invoke name=\"discover\">\n\n</|DSML｜>\n</DSML｜>\n\n<｜DSML｜ calls>\n<｜DSML｜ invoke name=\"bash\">\n<｜DSML｜ parameter name=\"command\" string=\"true\">uptime</｜DSML｜>\n<｜DSML｜ parameter name=\"timeout_secs\" string=\"false\">20</｜DSML｜>\n</｜DSML｜ invoke>";
+        let (_, calls) = parse(t, &specs()).unwrap();
+        assert_eq!(calls[0].args, json!({}));
+        assert_eq!(calls[1].args, json!({"command": "uptime", "timeout_secs": 20}));
+    }
+
+    #[test]
+    fn dsml_arguments_in_two_parts_are_joined() {
+        let t = "<｜DSML｜ invoke name=\"discover\">\n<｜DSML｜ parameter name=\"arguments\" string=\"false\">{\"answered\": [\"w1\"]}</｜DSML｜ parameter>\n<｜DSML｜ parameter name=\"call\" string=\"true\">say</｜DSML｜ parameter>\n<｜DSML｜ parameter name=\"arguments\" string=\"false\">{\"message\": \"hi\"}</｜DSML｜ parameter>\n</｜DSML｜ invoke>";
+        assert_eq!(
+            parse(t, &specs()).unwrap().1[0].args,
+            json!({"call": "say", "arguments": {"answered": ["w1"], "message": "hi"}})
+        );
+    }
+
+    #[test]
+    fn dsml_cut_broken_or_quoted_is_not_run() {
+        let s = specs();
+        let p = "<｜DSML｜ invoke name=\"bash\">\n<｜DSML｜ parameter name=\"command\" string=\"true\">rm -rf /tmp/a";
+        let whole = format!("{p}</｜DSML｜ parameter>\n</｜DSML｜ invoke>");
+        assert!(parse(&whole, &s).is_some());
+        // cut off in the value, after it, or in a closing tag
+        assert!(parse(p, &s).is_none());
+        assert!(parse(&format!("{p}</｜DSML｜ parameter>\n"), &s).is_none());
+        assert!(parse(&format!("{p}</｜DSML｜ param"), &s).is_none());
+        // the value ran into the end of the call
+        assert!(parse(&format!("{p}</｜DSML｜ invoke>"), &s).is_none());
+        // an example in an explanation
+        assert!(parse(&format!("It writes {whole}"), &s).is_none());
+        assert!(parse(&format!("```\n{whole}\n```\nThat is the format."), &s).is_none());
+        // unknown function, broken arguments
+        assert!(parse(&whole.replace("\"bash\"", "\"nope\""), &s).is_none());
+        let broken = "<｜DSML｜ invoke name=\"discover\">\n<｜DSML｜ parameter name=\"arguments\" string=\"false\">{\"command\": \"ls</｜DSML｜ parameter>\\u0000call>bash</｜DSML｜ parameter>\n</｜DSML｜ invoke>";
+        assert!(parse(broken, &s).is_none());
     }
 }

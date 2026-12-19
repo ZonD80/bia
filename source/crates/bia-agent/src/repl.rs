@@ -386,11 +386,14 @@ fn for_note(open: &mut crate::unanswered::Set, msgs: Vec<crate::jobs::ForMsg>, n
     }
     let mut late: Vec<String> = vec![];
     let mut busy: Vec<String> = vec![];
+    // speech and the console cannot be edited
+    let mut editable = false;
     for ch in chans {
         if open.is_speaking(&ch, now) {
             busy.push(ch);
         } else if let Some(waited) = open.claim_status(&ch, now) {
             let call = open.in_call(&ch);
+            editable |= !call && ch != "console";
             late.push(format!(
                 "{ch} has heard nothing for {waited}s{}",
                 if call { " (in a voice call)" } else { "" }
@@ -400,8 +403,13 @@ fn for_note(open: &mut crate::unanswered::Set, msgs: Vec<crate::jobs::ForMsg>, n
     let mut note = format!("\n[for {}]", for_label(&msgs));
     if !late.is_empty() {
         note.push_str(&format!(
-            " {}: before the next step, say a short status there (or the answer, with answered=[…], if this finishes it).",
-            late.join("; ")
+            " {}: before the next step, say a short status there (or the answer, with answered=[…], if this finishes it).{}",
+            late.join("; "),
+            if editable {
+                " If you already sent a status for this task, update it with edit=<its id> instead of sending another."
+            } else {
+                ""
+            }
         ));
     }
     if !busy.is_empty() {

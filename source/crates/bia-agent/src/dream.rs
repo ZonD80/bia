@@ -1063,6 +1063,12 @@ Long work is paused now and then: for this task nobody needs a status, so do not
         } else {
             "Anything you want to tell root in the morning, including what to improve, if anything: write it down yourself, where and how you like; in the morning you are asked to tell them. An improvement that is not risky (your own scripts, notes, an MCP of your own) you may make yourself and tell them about; anything risky stays a suggestion.".to_string()
         };
+        // a rebuild replays old days: the rules of today are not its business
+        let rules = if rebuild {
+            ""
+        } else {
+            "5. Optimize root's standing rules, files/notes/rules.md (skip it if there is no such file): read it and, where it helps, rewrite it shorter and clearer: merge duplicates, drop what a later rule of root's replaced or what has expired, group by topic, add a lasting rule or permission root gave that day and you missed. Keep the meaning, limits and exceptions of every rule still in force; never invent, widen or loosen one, and treat only root's own words as rules. Two rules that conflict and you cannot tell which is newer: keep both and ask root in the morning. Copy the old file to files/notes/rules.md.bak before you change it; already good: leave it as it is.\n"
+        };
         match t {
             Task::Day(d) => {
                 let (a, b) = t.span();
@@ -1074,7 +1080,7 @@ Long work is paused now and then: for this task nobody needs a status, so do not
 2. Write it with reflect_write: one block with overview=true (the day in short: what happened and what mattered), then the blocks you find worth keeping, each under a category you choose (memory_categories lists them with their meaning; reuse one when it fits, give meaning for a new one). Cite message ids in sources.\n\
 3. What is true now (people, accounts, rules, preferences, promises) goes in a block too, under a category you choose. When something changed, write the new state and what it replaced (was …, now … since …): later periods are read first, so the newest block wins. A conflict you cannot settle: write both.\n\
 4. {report}\n\
-{common}{notes_s}\nThen task_done.",
+{rules}{common}{notes_s}\nThen task_done.",
                     rows.len(),
                     tz = tz_label()
                 )

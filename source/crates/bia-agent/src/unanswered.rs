@@ -816,6 +816,8 @@ pub fn notice(due: &Due, jobs: &str, work: &[Work], now: u64) -> String {
             people[0],
             if call {
                 " — in a voice call: say it now, every pause feels like a dropped line"
+            } else if channel != "console" && mine.iter().any(|e| heard_since(due, e)) {
+                " — if your last message here was a status, add edit=\"<its id>\" to update it instead of sending another"
             } else {
                 ""
             }
@@ -838,6 +840,13 @@ pub fn notice(due: &Due, jobs: &str, work: &[Work], now: u64) -> String {
     ));
     s.push_str("Use each channel exactly as listed. Task still running: send the → still working call (it keeps the messages open). Task done: send the → done call. Already answered and done: the → done call without message closes them and sends nothing. Do not repeat an answer. Tag each function call with the ids it works for: for_ids=[…].");
     s
+}
+
+/// bia has written to this chat since `e` arrived (a status it can edit).
+fn heard_since(due: &Due, e: &Entry) -> bool {
+    due.last_reply
+        .iter()
+        .any(|(ch, t)| *ch == e.channel && *t != 0 && *t >= e.received)
 }
 
 fn notice_line(s: &mut String, due: &Due, e: &Entry, now: u64) {
@@ -997,6 +1006,27 @@ mod tests {
         ));
         assert!(n.find("channel=web id=c").unwrap() < n.find("channel=telegram:1 id=b").unwrap());
         assert!(n.contains("for_ids=[…]"));
+    }
+
+    /// Once a status was sent, the next reminder offers to edit it; not before, not in a
+    /// call (speech cannot be edited) and not on the console.
+    #[test]
+    fn second_status_edits_the_first() {
+        let hint = "add edit=\"<its id>\"";
+        for (channel, wanted) in [("telegram:5", true), ("console", false)] {
+            let mut s = Set::mem();
+            s.add("1", channel, "root", 100);
+            let d = s.check(s.chans[0].next_due);
+            assert_eq!(d.nudge.len(), 1);
+            assert!(!notice(&d, "", &[], 125).contains(hint));
+            s.on_reply(channel, &[], 126);
+            let t = s.chans[0].next_due;
+            let mut d = s.check(t);
+            assert_eq!(d.nudge.len(), 1);
+            assert_eq!(notice(&d, "", &[], t).contains(hint), wanted, "{channel}");
+            d.calls = vec![channel.to_string()];
+            assert!(!notice(&d, "", &[], t).contains(hint));
+        }
     }
 
     /// Two people waiting in one group: each message shows the job working for it, the

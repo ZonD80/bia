@@ -5,6 +5,16 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.10.3
+
+### Changes
+- bia updates its status message while it works on a task instead of sending a new one each time, and corrects a message by editing it. The answer itself still comes as a new message, so you are notified of it.
+- At night bia also tidies the standing rules you gave it (files/notes/rules.md): it merges duplicates, drops replaced or expired ones and shortens the rest without changing what they mean, and keeps the previous version next to it (rules.md.bak). If two rules conflict, it asks you in the morning.
+- DeepSeek models no longer leave bia silent when a provider hands back their tool calls as text (DSML markup): bia reads the calls and runs them. A call that was cut off or has broken arguments is not run; bia is told and calls it again.
+
+### For bia
+- Nothing to do.
+
 ## 2.10.2
 
 ### Changes
