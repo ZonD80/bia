@@ -67,7 +67,7 @@ pub fn use_model(
     } else if provider.is_empty() && e.api_key.is_empty() && e.base_url.is_empty() {
         // only a model named: the same API as the brain, another model
         let Some(cur) = m.first().cloned() else {
-            bail!("api_key is required (no brain yet to take another model from)");
+            bail!("give an api_key, or the base_url of your own server (no brain yet to take another model from)");
         };
         if e.model.is_empty() {
             bail!("give an api_key, a model, or both");

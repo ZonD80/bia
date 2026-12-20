@@ -7,6 +7,8 @@
 #   tests/e2e/mem-qemu.sh run      boot it, play the scenario and check it, /poweroff
 #   tests/e2e/mem-qemu.sh calls    the same image, another scenario: tool calls written as text
 #                                  (confirmed by passphrase, copied ones refused; text-calls-drive.py)
+#   tests/e2e/mem-qemu.sh console  the same image: console commands while no brain answers, after a
+#                                  reboot and without a network (console-drive.py)
 #   tests/e2e/mem-qemu.sh all      images + run
 #
 # Env: ARCH (arm64), MEM (4G), CPUS (4). Files in dist/me-<arch>/.
@@ -46,10 +48,21 @@ do_run() { ARCH=$ARCH LE=$ME python3 "$ROOT/tests/e2e/mem-qemu-drive.py"; }
 
 do_calls() { ARCH=$ARCH LE=$ME python3 "$ROOT/tests/e2e/text-calls-drive.py"; }
 
+do_console() {
+  # on a copy: the stick stays as built, for the other scenarios and the next run
+  rm -f "$ME/console.img"
+  cp -c "$ME/stick.img" "$ME/console.img" 2>/dev/null || cp "$ME/stick.img" "$ME/console.img"
+  local rc=0
+  ARCH=$ARCH LE=$ME python3 "$ROOT/tests/e2e/console-drive.py" || rc=$?
+  rm -f "$ME/console.img"
+  return $rc
+}
+
 case ${1:-} in
   images) do_images ;;
   run) do_run ;;
   calls) do_calls ;;
+  console) do_console ;;
   all) do_images; do_run ;;
-  *) sed -n '2,14p' "$SELF" >&2; exit 2 ;;
+  *) sed -n '2,16p' "$SELF" >&2; exit 2 ;;
 esac

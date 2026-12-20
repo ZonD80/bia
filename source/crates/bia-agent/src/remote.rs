@@ -604,6 +604,7 @@ pub enum Api {
     Responses,
 }
 
+#[derive(Clone)]
 pub struct Remote {
     pub provider: String,
     pub api: Api,
@@ -705,6 +706,9 @@ fn openrouter_ignored() -> Vec<String> {
 /// Calls that have none (made by another model, or saved before signatures were kept) carry
 /// the value Google documents for skipping that check.
 const GEMINI_NO_SIG: &str = "skip_thought_signature_validator";
+
+/// How often a wait for the brain looks at the console.
+pub const POLL: Duration = Duration::from_millis(100);
 
 impl Remote {
     /// The brain `e` of `models` (its key, or the ChatGPT sign-in's token).
@@ -825,6 +829,68 @@ impl Remote {
         cap.pieces(first_ms, reasoning);
         cap.finish(&out);
         out
+    }
+
+    /// `generate` on its own thread, so a brain that takes the request and then says nothing
+    /// does not hold the caller: `idle` runs every [`POLL`] without a piece, and false from
+    /// it ends the wait with what came so far ("interrupted"). The request left behind ends
+    /// by itself at its next piece or its timeout.
+    pub fn generate_polled(
+        &self,
+        system: &str,
+        tools: &[ToolSpec],
+        history: Vec<Msg>,
+        on_piece: &mut dyn FnMut(bool, &str) -> bool,
+        idle: &mut dyn FnMut() -> bool,
+        timeout: Duration,
+    ) -> Result<RemoteResult> {
+        use std::sync::mpsc::{channel, RecvTimeoutError};
+        enum Ev {
+            Piece(bool, String),
+            Done(Result<RemoteResult>),
+        }
+        let (tx, rx) = channel::<Ev>();
+        // each piece waits for its verdict: a stopped reply never goes on to its tool calls
+        let (go_tx, go_rx) = channel::<bool>();
+        let (me, system, tools) = (self.clone(), system.to_string(), tools.to_vec());
+        std::thread::spawn(move || {
+            let r = me.generate(
+                &system,
+                &tools,
+                &history,
+                &mut |thought, p| {
+                    tx.send(Ev::Piece(thought, p.to_string())).is_ok()
+                        && go_rx.recv().unwrap_or(false)
+                },
+                false,
+                timeout,
+            );
+            let _ = tx.send(Ev::Done(r));
+        });
+        let mut text = String::new();
+        loop {
+            match rx.recv_timeout(POLL) {
+                Ok(Ev::Piece(thought, p)) => {
+                    if !thought {
+                        text.push_str(&p);
+                    }
+                    let _ = go_tx.send(on_piece(thought, &p));
+                }
+                Ok(Ev::Done(r)) => return r,
+                Err(RecvTimeoutError::Timeout) => {
+                    if !idle() {
+                        return Ok(RemoteResult {
+                            text,
+                            calls: vec![],
+                            input_tokens: 0,
+                            output_tokens: 0,
+                            stop: "interrupted".into(),
+                        });
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => bail!("the request ended unexpectedly"),
+            }
+        }
     }
 
     // ---------------- OpenAI-compatible chat completions ----------------
@@ -983,8 +1049,10 @@ impl Remote {
         let agent = self.agent(timeout);
         let mut req = agent
             .post(&format!("{}/chat/completions", self.base_url))
-            .header("Authorization", &format!("Bearer {}", self.api_key))
             .header("Content-Type", "application/json");
+        if !self.api_key.is_empty() {
+            req = req.header("Authorization", &format!("Bearer {}", self.api_key));
+        }
         if self.provider == "openrouter" {
             req = req
                 .header("HTTP-Referer", "https://bia.local")

@@ -627,6 +627,9 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
         probation: None,
         told_root_no_brain: false,
         load_error: None,
+        console_jobs: Default::default(),
+        resume: false,
+        yielding: true,
     };
     for m in &mut repl.history {
         if m.id.is_empty() {
@@ -657,23 +660,35 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
         if !bia_models::is_loopback(&e.url()) {
             let host = sys::fmm_dns_host(&e.kind(), &e.url());
             boot.note(&format!("brain {}: waiting for network ({host})", e.label()));
-            sys::wait_network(Duration::from_secs(90), Some(&host), |msg| {
-                boot.note(msg);
+            let quiet = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let (q, c) = (quiet.clone(), con.clone());
+            repl.unless_cut(move || {
+                let boot = console::Boot::new(c);
+                sys::wait_network(Duration::from_secs(90), Some(&host), |msg| {
+                    if !q.load(std::sync::atomic::Ordering::Relaxed) {
+                        boot.note(msg);
+                    }
+                })
             });
+            quiet.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
     let mut line = repl.reload_models(true);
     // Brief retries: route/DNS can be up a moment before the API path works.
     if line.contains("unreachable") {
+        boot.note("commands work meanwhile: /help, /model, /call system_model_use sets a brain");
         for attempt in 2..=6 {
             boot.note(&format!("brain still unreachable; retry {attempt}/6 in 5s"));
-            std::thread::sleep(Duration::from_secs(5));
+            if !repl.pause(5) {
+                break;
+            }
             line = repl.reload_models(true);
             if !line.contains("unreachable") {
                 break;
             }
         }
     }
+    repl.yielding = false;
     boot.note(&line);
     if cfg.web.enabled {
         boot.note(&weblink::info_line(&paths.files));
@@ -861,7 +876,12 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
     }
     let mut fresh = Vec::new();
     while let Some(ib) = con.try_read_inbound() {
+        // the lines typed after a /call are its arguments: they stay for it
+        let command = repl::console_command(&ib).is_some();
         fresh.push(ib);
+        if command {
+            break;
+        }
     }
     // older ones first; a bus that delivers the same message again is not doubled
     for ib in replay {

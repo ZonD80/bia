@@ -590,16 +590,7 @@ impl Console {
     pub fn hold_inbound(&self, ib: Inbound) {
         self.held.lock().unwrap().push_back(ib.ensure_id());
     }
-    pub fn read_inbound(&self) -> Option<Inbound> {
-        {
-            let mut h = self.held.lock().unwrap();
-            if let Some(ib) = h.pop_front() {
-                return Some(ib);
-            }
-        }
-        self.rx.lock().unwrap().recv().ok()
-    }
-    /// Like `read_inbound`, but `Err(())` when nothing arrives within `d`.
+    /// The next message; `Err(())` when nothing arrives within `d`.
     pub fn read_inbound_timeout(&self, d: std::time::Duration) -> Result<Option<Inbound>, ()> {
         {
             let mut h = self.held.lock().unwrap();
@@ -624,13 +615,29 @@ impl Console {
     }
     /// Block until a message arrives on `channel`; other inbound is held for later.
     pub fn wait_inbound(&self, channel: &str) -> Option<Inbound> {
+        {
+            let mut h = self.held.lock().unwrap();
+            if let Some(i) = h.iter().position(|ib| ib.channel == channel) {
+                return h.remove(i);
+            }
+        }
+        // only new ones from here: what is held was looked at above
         loop {
-            let ib = self.read_inbound()?;
+            let ib = self.rx.lock().unwrap().recv().ok()?;
             if ib.channel == channel {
                 return Some(ib);
             }
             self.hold_inbound(ib);
         }
+    }
+    /// Has a message that `f` picks arrived? Nothing is taken; the order stays.
+    pub fn any_waiting(&self, f: impl Fn(&Inbound) -> bool) -> bool {
+        let mut h = self.held.lock().unwrap();
+        let rx = self.rx.lock().unwrap();
+        while let Ok(ib) = rx.try_recv() {
+            h.push_back(ib);
+        }
+        h.iter().any(f)
     }
     pub fn writeln(&self, s: &str) {
         self.write(s);
@@ -649,19 +656,14 @@ impl Console {
         self.wait_inbound(crate::tools::CH_CONSOLE)
             .map(|ib| ib.text)
     }
-    /// Non-blocking: a console line typed since the last read, if any.
-    pub fn try_read_line(&self) -> Option<String> {
-        match self.try_read_inbound() {
-            None => None,
-            Some(ib) if ib.channel == crate::tools::CH_CONSOLE => Some(ib.text),
-            Some(ib) => {
-                self.hold_inbound(ib);
-                None
-            }
-        }
-    }
+    /// Drop empty console lines typed before a reply (they would stop it). Commands and text
+    /// stay for whoever reads next.
     pub fn drain(&self) {
-        while self.try_read_line().is_some() {}
+        self.any_waiting(|_| false);
+        self.held
+            .lock()
+            .unwrap()
+            .retain(|ib| ib.channel != crate::tools::CH_CONSOLE || !ib.text.trim().is_empty());
     }
 
     pub fn update_status(&self, f: impl FnOnce(&mut StatusData)) {

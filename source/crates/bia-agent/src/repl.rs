@@ -136,6 +136,9 @@ const FALLBACK_PAUSE_SECS: u64 = 10;
 const FALLBACK_ROUNDS: u32 = 3;
 /// Pause between the fallback's rounds.
 const FALLBACK_ROUND_PAUSE_SECS: u64 = 30;
+/// How long the fallback waits for a job that is changing models.json (a ChatGPT sign-in
+/// may wait for a person much longer).
+const MODEL_JOB_WAIT_SECS: u64 = 180;
 
 /// System notice after the brain failed and another entry of models.json (`kind`: `#n label`)
 /// took over; `tried` are entries before it that failed too.
@@ -270,11 +273,51 @@ fn parse_arg(line: &str, prop: &Value) -> Result<Option<Value>, String> {
 }
 
 /// Slash command typed on the physical console, without the leading `/`.
-fn console_command(ib: &Inbound) -> Option<&str> {
+pub fn console_command(ib: &Inbound) -> Option<&str> {
     if !local_channel(&ib.channel) {
         return None;
     }
     ib.text.trim().strip_prefix('/')
+}
+
+/// How one generation by the brain ended.
+enum Step {
+    Done,
+    /// the reply needs another try, and why
+    Again(String),
+    /// the console stopped it before the brain said anything
+    Unheard,
+}
+
+/// How `fall_back` ended.
+enum Fall {
+    /// a brain answers: run the turn again
+    Answers,
+    /// none does
+    NoBrain,
+    /// stopped for the console (`Repl::cut_waiting`); models.json is as it was
+    Cut,
+}
+
+/// Function names close to a mistyped `name`: those that contain it, else those that share
+/// the most of its words (model_set → system_model_use).
+fn near_names<'a>(name: &str, all: &[&'a str]) -> Vec<&'a str> {
+    let hit: Vec<&str> = all.iter().copied().filter(|n| n.contains(name)).take(12).collect();
+    if !hit.is_empty() {
+        return hit;
+    }
+    let words: Vec<&str> = name.split('_').filter(|w| !w.is_empty()).collect();
+    let score = |n: &str| n.split('_').filter(|w| words.contains(w)).count();
+    let best = all.iter().map(|n| score(n)).max().unwrap_or(0);
+    if best == 0 {
+        return vec![];
+    }
+    let mut v: Vec<&str> = all.iter().copied().filter(|n| score(n) == best).collect();
+    // the same beginning (the same MCP) first
+    let start = |n: &str| n.chars().zip(name.chars()).take_while(|(a, b)| a == b).count();
+    v.sort_by_key(|n| std::cmp::Reverse(start(n)));
+    v.truncate(12);
+    v
 }
 
 /// Who the work of a turn is for (see Repl::turn_for).
@@ -489,12 +532,7 @@ fn keep_generating(
     match con.try_read_inbound() {
         None => true,
         Some(ib) if local_channel(&ib.channel) && ib.text.trim().is_empty() => {
-            if stop_on_blank {
-                false
-            } else {
-                con.hold_inbound(ib);
-                true
-            }
+            !stop_on_blank
         }
         Some(ib) if console_command(&ib).is_some() => {
             con.write(&con.c(GRAY, &format!("\n  (stopping for {})\n", ib.text.trim())));
@@ -581,6 +619,13 @@ pub struct Repl {
     pub told_root_no_brain: bool,
     /// Why the last load check of the cloud brain failed (cleared when one loads).
     pub load_error: Option<String>,
+    /// Jobs root started with /call: their results end a wait for the brain, like a command.
+    pub console_jobs: std::collections::HashSet<String>,
+    /// A command ended the turn before any brain answered it: it runs again after the command.
+    pub resume: bool,
+    /// A command may stop the local model while it loads (boot and fallback, not a switch
+    /// root asked for).
+    pub yielding: bool,
 }
 
 pub enum Exit {
@@ -610,7 +655,7 @@ impl Repl {
             }
             // green prompt; the kernel echoes the typed line in the same color
             // deliver messages that arrived while we were busy
-            if !self.pending.is_empty() {
+            if !self.pending.is_empty() || self.resume_due() {
                 let batch = std::mem::take(&mut self.pending);
                 let (cmds, batch): (Vec<_>, Vec<_>) = batch
                     .into_iter()
@@ -626,12 +671,15 @@ impl Repl {
                 }
                 let batch = std::mem::take(&mut self.pending);
                 if batch.is_empty() {
-                    continue;
+                    if !self.resume_due() {
+                        continue;
+                    }
+                } else {
+                    self.con.writeln(&self.con.c(
+                        GRAY,
+                        &format!("  delivering {} queued message(s)", batch.len()),
+                    ));
                 }
-                self.con.writeln(&self.con.c(
-                    GRAY,
-                    &format!("  delivering {} queued message(s)", batch.len()),
-                ));
                 self.turn(batch);
                 if let Some(e) = self.run_pending_commands() {
                     return e;
@@ -721,6 +769,62 @@ impl Repl {
                 };
             }
         }
+    }
+
+    /// The turn a command cut short runs again, unless a model change is on its way (its
+    /// result opens the turn).
+    fn resume_due(&self) -> bool {
+        self.resume && self.models_backups.is_empty() && !self.history.is_empty()
+    }
+
+    /// Is `ib` the result of a job that changes the brain, or that root started with /call?
+    fn awaited_job(&self, ib: &Inbound) -> bool {
+        ib.channel.strip_prefix(crate::jobs::PREFIX).is_some_and(|id| {
+            !ib.text.starts_with("stale?")
+                && (self.models_backups.contains_key(id) || self.console_jobs.contains(id))
+        })
+    }
+
+    /// Something that goes before waiting for a brain: a command typed on the console, or
+    /// the result of a job it started.
+    fn cut_waiting(&self) -> bool {
+        let f = |ib: &Inbound| console_command(ib).is_some() || self.awaited_job(ib);
+        self.pending.iter().any(f) || self.job_ready.iter().any(f) || self.con.any_waiting(f)
+    }
+
+    /// Run `f` on its own thread and wait for it; `None` as soon as `cut_waiting` (`f` is
+    /// left to end by itself).
+    pub fn unless_cut<T: Send + 'static>(
+        &self,
+        f: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<T> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(f());
+        });
+        loop {
+            match rx.recv_timeout(crate::remote::POLL) {
+                Ok(v) => return Some(v),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return None,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    if self.cut_waiting() {
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Sleep `secs`; false when `cut_waiting` ended it.
+    pub fn pause(&self, secs: u64) -> bool {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+        while std::time::Instant::now() < end {
+            if self.cut_waiting() {
+                return false;
+            }
+            std::thread::sleep(crate::remote::POLL);
+        }
+        !self.cut_waiting()
     }
 
     fn set_state(&self, st: &str) {
@@ -863,12 +967,43 @@ impl Repl {
     /// loaded and must answer with this conversation. The first that does stays first (the
     /// failed one is now second, so model_back returns to it); the model gets a system notice
     /// naming the error and is told to tell root, and the caller runs the turn again. When no
-    /// round finds a brain, models.json stays as it was.
-    fn fall_back(&mut self, err: &str) -> bool {
+    /// round finds a brain, models.json stays as it was. A command on the console ends it at
+    /// any point (`Fall::Cut`).
+    fn fall_back(&mut self, err: &str) -> Fall {
+        // a job is changing models.json right now (/call system_model_use): let it finish,
+        // the rounds below would write the old list over its result
+        let t0 = std::time::Instant::now();
+        while !self.models_backups.is_empty() && t0.elapsed().as_secs() < MODEL_JOB_WAIT_SECS {
+            if !self.pause(1) {
+                return Fall::Cut;
+            }
+        }
         let cur = std::fs::read(&self.models_path).ok();
+        self.yielding = true;
+        let r = self.fall_back_rounds(err, &cur);
+        self.yielding = false;
+        if matches!(r, Fall::Cut) {
+            self.con
+                .writeln(&self.con.c(GRAY, "  brain: the search waits for the console"));
+            if let Some(b) = &cur {
+                let _ = std::fs::write(&self.models_path, b);
+                unsafe { libc::sync() };
+            }
+            if self.models().first().is_some_and(|e| !e.gguf.is_empty()) {
+                // loading the local model again takes long: the next turn does it
+                self.remote = None;
+                self.load_error = Some(err.to_string());
+            } else {
+                self.reload_models(false);
+            }
+        }
+        r
+    }
+
+    fn fall_back_rounds(&mut self, err: &str, cur: &Option<Vec<u8>>) -> Fall {
         let models = self.models();
         let Some(main_entry) = models.first().cloned() else {
-            return false;
+            return Fall::NoBrain;
         };
         let main = self
             .remote
@@ -893,21 +1028,27 @@ impl Repl {
                 self.con.writeln(&self.con.c(GRAY, &format!("  brain: none answered; round {round}/{FALLBACK_ROUNDS} in {FALLBACK_ROUND_PAUSE_SECS}s")));
                 FALLBACK_ROUND_PAUSE_SECS
             };
-            std::thread::sleep(std::time::Duration::from_secs(pause));
+            if !self.pause(pause) {
+                return Fall::Cut;
+            }
             // the brain first, loaded as it is (a failed load test is tried again)
             if round > 1 || self.remote.is_none() {
-                if let Some(b) = &cur {
+                if let Some(b) = cur {
                     let _ = std::fs::write(&self.models_path, b);
                     unsafe { libc::sync() };
                 }
                 self.reload_models(false);
             }
-            if self.remote.is_some() && self.probe_remote().is_ok() {
+            let answers = self.remote.is_some() && self.probe_remote().is_ok();
+            if self.cut_waiting() {
+                return Fall::Cut;
+            }
+            if answers {
                 self.con
                     .writeln(&self.con.c(GRAY, &format!("  brain: {main} answers again")));
                 failed.retain(|(e, _)| !e.same(&main_entry));
                 self.note_brains_failed(&failed);
-                return true;
+                return Fall::Answers;
             }
             tried.clear();
             for i in 1..models.models.len() {
@@ -930,6 +1071,9 @@ impl Repl {
                         false
                     }
                 };
+                if self.cut_waiting() {
+                    return Fall::Cut;
+                }
                 if !works {
                     self.con.writeln(&self.con.c(
                         GRAY,
@@ -947,10 +1091,10 @@ impl Repl {
                     &format!("  brain: {main} failed ({err}); switched to {kind}"),
                 ));
                 self.system_message(&fallback_notice(&kind, &main, err, &tried, &now, &stale));
-                return true;
+                return Fall::Answers;
             }
         }
-        match &cur {
+        match cur {
             Some(b) => {
                 let _ = std::fs::write(&self.models_path, b);
             }
@@ -966,11 +1110,12 @@ impl Repl {
         ));
         self.note_brains_failed(&failed);
         self.tell_root_no_brain(&main, err, &tried);
-        false
+        Fall::NoBrain
     }
 
     /// Send the new remote what the next turn would send (the conversation's tail that fits
-    /// half its window, from a user message on) plus a check message.
+    /// half its window, from a user message on) plus a check message. A command on the
+    /// console ends the check unfinished: Ok, and `cut_waiting` says so.
     fn probe_remote(&self) -> anyhow::Result<()> {
         let Some(r) = &self.remote else {
             return Ok(());
@@ -992,7 +1137,10 @@ impl Repl {
         while start < history.len() && history[start].role != Role::User {
             start += 1;
         }
-        r.probe(&self.system, &self.tools.prompt_specs(), &history[start..])
+        let (r, system, specs) = (r.clone(), self.system.clone(), self.tools.prompt_specs());
+        let tail = history[start..].to_vec();
+        self.unless_cut(move || r.probe(&system, &specs, &tail))
+            .unwrap_or(Ok(()))
     }
 
     /// Start bia's own llama-server for the GGUF of entry `e` (or keep the one running for
@@ -1024,7 +1172,10 @@ impl Repl {
             GRAY,
             &format!("  starting local model {}…", path.file_name().unwrap_or_default().to_string_lossy()),
         ));
-        let llm = Llm::load(&spec.path, &spec.cfg, &spec.sampling, &spec.plan, |_| true)
+        let (con, yielding) = (self.con.clone(), self.yielding);
+        let go_on =
+            move |_| !(yielding && con.any_waiting(|ib| console_command(ib).is_some()));
+        let llm = Llm::load(&spec.path, &spec.cfg, &spec.sampling, &spec.plan, go_on)
             .map_err(|e| format!("{e:#}"))?;
         for n in &llm.notes {
             self.con.writeln(&self.con.c(GRAY, &format!("  {n}")));
@@ -1048,6 +1199,8 @@ impl Repl {
     }
 
     /// Read files/state/models.json and think with its first entry. Returns a status line.
+    /// A command on the console ends the `test` unfinished; the brain is then loaded unchecked
+    /// (its first reply tells).
     pub fn reload_models(&mut self, test: bool) -> String {
         let m = self.models();
         let Some(e) = m.first().cloned() else {
@@ -1087,8 +1240,15 @@ impl Repl {
                     r.extra = self.local_spec.as_ref().map(|s| sampling_json(&s.sampling));
                 }
                 if test {
-                    match r.test() {
-                        Ok(msg) => {
+                    let t = r.clone();
+                    match self.unless_cut(move || t.test()) {
+                        None => {
+                            let l = format!("brain: {} ctx {} (check stopped for the console)", r.label(), r.ctx);
+                            self.load_error = None;
+                            self.remote = Some(r);
+                            l
+                        }
+                        Some(Ok(msg)) => {
                             let l = format!("brain: {} ctx {} ({msg})", r.label(), r.ctx);
                             self.load_error = None;
                             let mut m = m.clone();
@@ -1097,7 +1257,7 @@ impl Repl {
                             self.remote = Some(r);
                             l
                         }
-                        Err(err) => {
+                        Some(Err(err)) => {
                             self.remote = None;
                             self.load_error = Some(format!("{err:#}"));
                             format!("brain: {} unreachable ({err:#})", r.label())
@@ -1743,10 +1903,10 @@ impl Repl {
             let remote = self.remote.as_ref().unwrap();
             let con = self.con.clone();
             let mut shown = Printer::new(con.clone(), "\u{0}never", self.show_thinking, false);
-            match remote.generate(
+            match remote.generate_polled(
                 &system,
                 &self.tools.prompt_specs(),
-                &history,
+                history,
                 &mut |thought, piece| {
                     if thought {
                         shown.push_thought(piece);
@@ -1755,7 +1915,7 @@ impl Repl {
                     }
                     keep_generating(&con, &queued, false)
                 },
-                false,
+                &mut || keep_generating(&con, &queued, false),
                 std::time::Duration::from_secs(180),
             ) {
                 Ok(r) => {
@@ -1987,6 +2147,7 @@ impl Repl {
         self.text_calls = None;
         self.tools.unanswered.clear();
         self.tools.loaded.clear();
+        self.resume = false;
         state::forget(&self.state_path);
         let _ = std::fs::remove_file(self.state_path.with_extension("json.bak"));
         self.memory.forget();
@@ -2945,16 +3106,17 @@ now: {now}",
         }
         if !self.tools.specs.iter().any(|s| s.name == name) {
             self.tools.rescan_mcps(); // an MCP installed since boot
+            // MCPs start when the model asks for them; after a boot without a brain nobody did
+            if let Some(mcp) = self.tools.mcp_of(name) {
+                say(&self.con, GRAY, &format!("  starting mcp/{mcp}…"));
+                if let Err(e) = self.tools.bring_up(&mcp, 30) {
+                    say(&self.con, RED, &format!("  mcp/{mcp}: {e:#}"));
+                }
+            }
         }
         let Some(spec) = self.tools.specs.iter().find(|s| s.name == name).cloned() else {
-            let near: Vec<&str> = self
-                .tools
-                .specs
-                .iter()
-                .map(|s| s.name.as_str())
-                .filter(|n| n.contains(name))
-                .take(12)
-                .collect();
+            let all: Vec<&str> = self.tools.specs.iter().map(|s| s.name.as_str()).collect();
+            let near = near_names(name, &all);
             say(&self.con, RED, &format!("  unknown function {name}"));
             if !near.is_empty() {
                 say(
@@ -3049,6 +3211,7 @@ now: {now}",
         };
         match fired {
             Some(Ok(jid)) => {
+                self.console_jobs.insert(jid.clone());
                 say(
                     &self.con,
                     GRAY,
@@ -3107,6 +3270,7 @@ now: {now}",
         if job.state == "running" || job.state == "killing" {
             return;
         }
+        self.console_jobs.remove(id);
         let ok = job.state == "ok";
         if is_model_tool(&job.tool) {
             // a switch: the new brain must answer this conversation, else the old one is back
@@ -3146,9 +3310,9 @@ now: {now}",
     }
 
     /// One generation by the brain: streams the text, appends the assistant message with its calls.
-    /// `Some(_)` when the reply needs another try: it kept repeating (cut, runaway.rs), or it
+    /// `Again` when the reply needs another try: it kept repeating (cut, runaway.rs), or it
     /// wrote a tool call as text so nothing ran.
-    fn remote_step(&mut self) -> anyhow::Result<Option<String>> {
+    fn remote_step(&mut self) -> anyhow::Result<Step> {
         let remote = self.remote.as_ref().unwrap();
         self.set_state("remote");
         self.con.drain();
@@ -3165,11 +3329,13 @@ now: {now}",
         let prompt_est = self.api_ctx_used.max(prompt_hist_est);
         let ctx_total = self.ctx_budget();
         let guard = std::cell::RefCell::new(crate::runaway::Guard::default());
-        let r = remote.generate(
+        let silent = std::cell::Cell::new(true);
+        let r = remote.generate_polled(
             &self.system,
             &tools,
-            &history,
+            history,
             &mut |thought, piece| {
+                silent.set(false);
                 if !guard.borrow_mut().push(thought, piece) {
                     return false;
                 }
@@ -3189,12 +3355,19 @@ now: {now}",
                 shown.push(piece);
                 keep_generating(&con, &queued, true)
             },
-            false,
+            &mut || {
+                // the brain says nothing (yet): the console goes first
+                keep_generating(&con, &queued, true)
+                    && !(silent.get() && queued.borrow().iter().any(|ib| self.awaited_job(ib)))
+            },
             std::time::Duration::from_secs(600),
         );
         shown.flush();
         self.stash_busy(queued.into_inner());
         let r = r?;
+        if silent.get() && r.stop == "interrupted" {
+            return Ok(Step::Unheard);
+        }
         self.con.writeln("");
         let secs = t0.elapsed().as_secs_f64();
         let out_est = out_chars.get().div_ceil(4) as u64;
@@ -3253,7 +3426,7 @@ now: {now}",
                 .writeln(&self.con.c(RED, "  [stopped: the reply kept repeating]"));
             self.push_history(Msg::assistant(crate::runaway::cut(&r.text), vec![]));
             self.system_message(&crate::runaway::notice(tail));
-            return Ok(looped);
+            return Ok(Step::Again(looped.unwrap_or_default()));
         }
         self.log("assistant", &r.text);
         let mut r = r;
@@ -3294,12 +3467,12 @@ now: {now}",
                 self.push_history(Msg::assistant(r.text, vec![]));
                 if !ask {
                     self.system_message(&crate::textcalls::copied_notice(&shown));
-                    return Ok(Some("a copied call".into()));
+                    return Ok(Step::Again("a copied call".into()));
                 }
                 let w = crate::textcalls::Waiting::new(calls);
                 self.system_message(&crate::textcalls::ask_notice(&shown, &w.phrase));
                 self.text_calls = Some(w);
-                return Ok(Some(crate::textcalls::ASKED.into()));
+                return Ok(Step::Again(crate::textcalls::ASKED.into()));
             }
             r.calls = calls;
         }
@@ -3312,7 +3485,7 @@ now: {now}",
                 ));
                 self.push_history(Msg::assistant(r.text, vec![]));
                 self.system_message(&crate::runaway::fake_notice(&f));
-                return Ok(Some(f));
+                return Ok(Step::Again(f));
             }
         }
         for c in &r.calls {
@@ -3324,7 +3497,7 @@ now: {now}",
             r.calls
         };
         self.push_history(Msg::assistant(r.text, calls));
-        Ok(None)
+        Ok(Step::Done)
     }
 
     /// Run slash commands that arrived while the model was busy, before another turn or a reflection.
@@ -3422,7 +3595,8 @@ now: {now}",
         })
     }
 
-    /// Pull any waiting inbound into `job_ready` / `pending`.
+    /// Pull any waiting inbound into `job_ready` / `pending`, up to a slash command: the lines
+    /// typed after a /call are its arguments.
     fn collect_inbound(&mut self) {
         while let Some(ib) = self.con.try_read_inbound() {
             let Some(ib) = self.intake(ib) else { continue };
@@ -3441,7 +3615,11 @@ now: {now}",
                         ib.text.trim()
                     ),
                 ));
+                let command = console_command(&ib).is_some();
                 self.pending.push(ib);
+                if command {
+                    break;
+                }
             }
         }
     }
@@ -3807,6 +3985,7 @@ now: {now}",
 
     fn turn(&mut self, messages: Vec<Inbound>) {
         // everything goes through the queue: by rank, as much as the context takes (queue.rs)
+        self.resume = false;
         self.pending.extend(messages);
         let mut messages = self.admit();
         // MCPs started in the background: attach the finished ones before the model reads
@@ -3864,17 +4043,28 @@ now: {now}",
         let mut asked = false;
         // the cloud brain failed and the previous settings took over (once per turn)
         let mut fell_back = false;
+        // no brain has answered this turn yet: a command that ends it here only delays it
+        let mut unheard = true;
         loop {
             if self.pending.iter().any(|ib| console_command(ib).is_some()) {
+                self.resume = unheard;
                 break;
             }
             self.ensure_room();
             if self.pending.iter().any(|ib| console_command(ib).is_some()) {
+                self.resume = unheard;
                 break;
             }
             if self.remote.is_some() {
                 match self.remote_step() {
-                    Ok(None) => {
+                    Ok(Step::Unheard) => {
+                        // a blank Enter stops the turn; after a command or an awaited job
+                        // it goes on
+                        self.resume = self.cut_waiting();
+                        break;
+                    }
+                    Ok(Step::Done) => {
+                        unheard = false;
                         asked = false;
                         self.probation = None;
                         self.tools.unanswered.brain_ok();
@@ -3882,7 +4072,8 @@ now: {now}",
                         self.told_root_no_brain = false;
                         self.after_step();
                     }
-                    Ok(Some(why)) => {
+                    Ok(Step::Again(why)) => {
+                        unheard = false;
                         self.probation = None;
                         self.tools.unanswered.brain_ok();
                         self.note_working_brain();
@@ -3915,10 +4106,20 @@ now: {now}",
                             self.system_message(&line);
                             // no brain left: the loop's no-brain check falls back further
                             continue;
-                        } else if !fell_back && self.fall_back(&format!("{e:#}")) {
-                            // the brain that worked before answers now; this turn runs again on it
-                            fell_back = true;
-                            continue;
+                        } else if !fell_back {
+                            match self.fall_back(&format!("{e:#}")) {
+                                Fall::Answers => {
+                                    // the brain that worked before answers now; this turn runs again on it
+                                    fell_back = true;
+                                    continue;
+                                }
+                                Fall::Cut => {
+                                    self.collect_inbound();
+                                    self.resume = true;
+                                    break;
+                                }
+                                Fall::NoBrain => {}
+                            }
                         }
                         self.tell_brain_error(&format!("{e:#}"));
                         self.save_state(false);
@@ -3987,9 +4188,19 @@ now: {now}",
                 None => "models.json lists no brain".to_string(),
             };
             let err = err.as_str();
-            if !fell_back && self.fall_back(err) {
-                fell_back = true;
-                continue;
+            if !fell_back {
+                match self.fall_back(err) {
+                    Fall::Answers => {
+                        fell_back = true;
+                        continue;
+                    }
+                    Fall::Cut => {
+                        self.collect_inbound();
+                        self.resume = true;
+                        break;
+                    }
+                    Fall::NoBrain => {}
+                }
             }
             self.con.writeln(&self.con.c(RED, "[no brain answers; /model lists them, /call system_model_use sets one]"));
             self.tell_brain_error(err);
@@ -4532,6 +4743,35 @@ mod channel_tests {
         assert_eq!(console_command(&ib("root", "web", "/status")), None);
         assert_eq!(console_command(&ib("root", "web:x", "/reboot")), None);
         assert_eq!(console_command(&ib("alex", "telegram:5", "/forget")), None);
+    }
+
+    #[test]
+    fn console_lines_pass_waiting_chats() {
+        let con = Console::for_test();
+        for (who, ch, text) in [
+            ("alex", "telegram:5", "hi"),
+            ("root", "console", ""),
+            ("root", "console", "/call f"),
+            ("root", "console", "value"),
+        ] {
+            con.push_inbound(ib(who, ch, text));
+        }
+        let cmd = |ib: &Inbound| console_command(ib).is_some();
+        assert!(con.any_waiting(cmd));
+        con.drain(); // only the empty line goes
+        assert_eq!(con.read_line().as_deref(), Some("/call f"));
+        assert!(!con.any_waiting(cmd));
+        assert_eq!(con.read_line().as_deref(), Some("value"));
+        assert_eq!(con.try_read_inbound().unwrap().channel, "telegram:5");
+        assert!(con.try_read_inbound().is_none());
+    }
+
+    #[test]
+    fn mistyped_functions_find_their_neighbours() {
+        let all = ["set_model_system", "system_model_use", "system_model_back", "system_wifi", "chrome_open"];
+        assert_eq!(near_names("model_", &all), ["set_model_system", "system_model_use", "system_model_back"]);
+        assert_eq!(near_names("system_model_pick", &all), ["system_model_use", "system_model_back", "set_model_system"]);
+        assert!(near_names("xyz", &all).is_empty());
     }
 
     #[test]

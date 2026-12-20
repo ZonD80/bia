@@ -991,7 +991,7 @@ impl Tools {
             recent_calls: Default::default(),
         };
         let obj = |props: Value, req: &[&str]| json!({"type": "object", "properties": props, "required": req});
-        t.add_grouped("discover", "discover", "The only tool in the list. An empty path lists the tree. path opens a branch (shell, talk, calendar, memory, jobs, machine, or mcp/<server>). enable=true appends that branch's function schemas once. Then call each function by the name in the schema, for example bash(...) or system_model_use(...). Do not enable the same path again. q searches. call and arguments also run a function. The list never grows. Any function call (bash, MCP functions) also takes for_ids: the envelope ids of the human messages it works for (one task may serve several messages, also from several people); left out, it works for the open messages of whoever wrote last; [] = your own work. Those people get a status when it runs long.",
+        t.add_grouped("discover", "discover", "The only tool in the list. An empty path lists the tree. path opens a branch (shell, talk, calendar, memory, jobs, machine, or mcp/<server>). enable=true appends that branch's function schemas once. Run a function through discover too: call is its name, arguments its parameters, e.g. discover(call=\"bash\", arguments={\"command\": \"ls\"}). Do not enable the same path again. q searches. The list never grows. Any function call (bash, MCP functions) also takes for_ids: the envelope ids of the human messages it works for (one task may serve several messages, also from several people); left out, it works for the open messages of whoever wrote last; [] = your own work. Those people get a status when it runs long.",
             obj(json!({
                 "path": {"type": "string", "description": "branch, e.g. shell or mcp/telegram or mcp/whatsapp; empty lists the top"},
                 "enable": {"type": "boolean", "description": "append this branch's function schemas"},
@@ -1381,8 +1381,9 @@ impl Tools {
         Ok(match self.reload_server(i, &m)? {
             Some(block) => format!("restarted mcp/{name}. {block}"),
             None => format!(
-                "restarted mcp/{name}; its functions are unchanged. Call by name: {}",
-                names.join(", ")
+                "restarted mcp/{name}; its functions are unchanged: {}.{}",
+                names.join(", "),
+                self.run_one(&names)
             ),
         })
     }
@@ -1921,6 +1922,26 @@ impl Tools {
         Ok(())
     }
 
+    /// The MCP on disk whose functions are named like `function` (system_model_use → system;
+    /// its bare name counts too). The longest name wins.
+    pub fn mcp_of(&self, function: &str) -> Option<String> {
+        self.listed_mcp_names()
+            .into_iter()
+            .filter(|n| {
+                function
+                    .strip_prefix(n.as_str())
+                    .is_some_and(|r| r.is_empty() || r.starts_with('_'))
+            })
+            .max_by_key(|n| n.len())
+    }
+
+    /// For root's /call: have MCP `name` up with its functions callable, without the model.
+    /// One still starting in the background gets `secs`.
+    pub fn bring_up(&mut self, name: &str, secs: u64) -> Result<()> {
+        self.await_start(name, secs)?;
+        self.ensure_loaded(name)
+    }
+
     /// If the model called `invoke`, unwrap to the real name+args. Otherwise pass through.
     pub fn expand_invoke(name: &str, args: &Value) -> (String, Value) {
         if name != "invoke" {
@@ -2022,8 +2043,90 @@ impl Tools {
         }
     }
 
+    /// What the model is sent leaves out lookups that brought nothing new: a branch opened
+    /// before, or an answer it had already. A model copies what it sees itself do: a row of
+    /// them keeps it looking up instead of acting. Errors, new definitions and the latest
+    /// round stay, and the stored history is not touched.
+    fn without_idle_lookups(history: Vec<Msg>) -> Vec<Msg> {
+        use std::collections::{HashMap, HashSet};
+        let Some(last) = history
+            .iter()
+            .rposition(|m| m.role == Role::Assistant && !m.tool_calls.is_empty())
+        else {
+            return history;
+        };
+        // a call's result: the next tool message with its id (a server may use an id again)
+        let mut results: HashMap<(usize, usize), usize> = HashMap::new();
+        let mut open: HashMap<&str, (usize, usize)> = HashMap::new();
+        for (i, m) in history.iter().enumerate() {
+            match m.role {
+                Role::Assistant => {
+                    open.clear();
+                    for (n, c) in m.tool_calls.iter().enumerate() {
+                        open.insert(c.id.as_str(), (i, n));
+                    }
+                }
+                Role::Tool => {
+                    if let Some(k) = open.remove(m.call_id.as_str()) {
+                        results.insert(k, i);
+                    }
+                }
+                Role::User => {}
+            }
+        }
+        let (mut opened, mut seen) = (HashSet::new(), HashSet::new());
+        let (mut idle, mut gone) = (HashSet::new(), HashSet::new());
+        for (i, m) in history.iter().enumerate().take(last) {
+            for (n, c) in m.tool_calls.iter().enumerate() {
+                let (name, args) = Self::expand_call(&c.name, &c.args);
+                if name != "discover" || Self::flag(&args, "restart") {
+                    continue;
+                }
+                let Some(&r) = results.get(&(i, n)) else { continue };
+                let text = history[r].content.as_str();
+                let body = match text.strip_prefix("[repeat]") {
+                    Some(t) => t.split_once('\n').map_or("", |x| x.1),
+                    None => text,
+                };
+                if body.starts_with("error") {
+                    continue;
+                }
+                let path = args["path"].as_str().unwrap_or("").trim().trim_matches('/').to_string();
+                let news = body.contains("\"parameters\":");
+                if !seen.insert(body.to_string()) || (!news && opened.contains(&path)) {
+                    idle.insert((i, n));
+                    gone.insert(r);
+                } else if news && Self::flag(&args, "enable") {
+                    opened.insert(path);
+                }
+            }
+        }
+        if idle.is_empty() {
+            return history;
+        }
+        let mut out = Vec::with_capacity(history.len());
+        for (i, mut m) in history.into_iter().enumerate() {
+            if gone.contains(&i) {
+                continue;
+            }
+            if !m.tool_calls.is_empty() {
+                let mut n = 0;
+                m.tool_calls.retain(|_| {
+                    n += 1;
+                    !idle.contains(&(i, n - 1))
+                });
+                if m.tool_calls.is_empty() {
+                    continue; // its text only announced the lookup
+                }
+            }
+            out.push(m);
+        }
+        out
+    }
+
     /// Rewrite every tool call except a discover list/enable into `discover(call=…)` so the API tools[] stays one function.
-    pub fn fold_invoke_for_remote(&self, mut history: Vec<Msg>) -> Vec<Msg> {
+    pub fn fold_invoke_for_remote(&self, history: Vec<Msg>) -> Vec<Msg> {
+        let mut history = Self::without_idle_lookups(history);
         for m in &mut history {
             match m.role {
                 Role::Assistant => {
@@ -2093,7 +2196,7 @@ impl Tools {
         }
         if enabled {
             let names = self.mcp_fn_names(idx);
-            lines.push(Self::call_by_name(
+            lines.push(self.call_by_name(
                 &format!("mcp/{}", info.name),
                 &names,
                 false,
@@ -2106,7 +2209,7 @@ impl Tools {
                 }
             }
             lines.push(format!(
-                "discover(path=\"mcp/{}\", enable=true) loads the schemas once. Then call each function by name.",
+                "discover(path=\"mcp/{}\", enable=true) loads the schemas once. Then run a function with discover(call=\"<name>\", arguments={{…}}).",
                 info.name
             ));
         }
@@ -2151,7 +2254,7 @@ impl Tools {
         for (name, desc, started) in self.listed_mcps() {
             lines.push(Self::mcp_line(&name, &desc, started));
         }
-        lines.push("Open a path with discover(path=\"…\"). Search with discover(q=\"…\"). Enable with discover(path=\"…\", enable=true) starts that server if needed and appends its schemas once. Then call each function by the name in the schema.".into());
+        lines.push("Open a path with discover(path=\"…\"). Search with discover(q=\"…\"). Enable with discover(path=\"…\", enable=true) starts that server if needed and appends its schemas once. Then run a function with discover(call=\"<name>\", arguments={…}).".into());
         lines.join("\n")
     }
 
@@ -2249,13 +2352,58 @@ impl Tools {
             .collect()
     }
 
-    fn call_by_name(what: &str, names: &[String], again: bool) -> String {
-        let list = names.join(", ");
-        if again {
-            format!("{what} is already enabled. Call by name: {list}. Do not enable again.")
-        } else {
-            format!("{what} enabled. Call by name: {list}. Do not enable again.")
+    /// How to run function `name`, as the one call the API offers: discover(call="bash",
+    /// arguments={"command": "…"}), with its required parameters. "Call bash by name" is not
+    /// enough: once a reflection took the earlier calls away, a model that may only call
+    /// discover went on opening shell for good (2026-12-20).
+    fn run_form(&self, name: &str) -> String {
+        let args = self
+            .specs
+            .iter()
+            .find(|s| s.name == name)
+            .and_then(|s| s.parameters["required"].as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|k| k.as_str().map(|k| format!("\"{k}\": \"…\"")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("discover(call=\"{name}\", arguments={{{args}}})")
+    }
+
+    /// " Run one with discover(call=…)." for the first of `names`.
+    fn run_one(&self, names: &[String]) -> String {
+        match names.first() {
+            Some(f) => format!(" Run one with {}.", self.run_form(f)),
+            None => String::new(),
         }
+    }
+
+    fn call_by_name(&self, what: &str, names: &[String], again: bool) -> String {
+        format!(
+            "{what} {}enabled: {}.{} Do not enable again.",
+            if again { "is already " } else { "" },
+            names.join(", "),
+            self.run_one(names)
+        )
+    }
+
+    /// The functions of `path` (shell, mcp/system) when it is enabled and the model was given
+    /// their schemas; none when it still has to enable it.
+    fn open_fns(&self, path: &str) -> Option<Vec<String>> {
+        if !self.schemas_sent.contains(path) {
+            return None;
+        }
+        let names = match path.strip_prefix("mcp/") {
+            Some(srv) => {
+                let i = self.server_index(srv)?;
+                if !self.loaded.contains(&i) {
+                    return None;
+                }
+                self.mcp_fn_names(i)
+            }
+            None => self.fn_names(&self.group_tools(path)),
+        };
+        (!names.is_empty()).then_some(names)
     }
 
     fn discover_branch(&mut self, branch: &Branch, enable: bool) -> String {
@@ -2270,13 +2418,13 @@ impl Tools {
                 lines.push(format!("{name} — {}", brief(&self.specs[*i].description)));
             }
             lines.push(format!(
-                "discover(path=\"{}\", enable=true) loads the schemas once. Then call the function by name.",
+                "discover(path=\"{}\", enable=true) loads the schemas once. Then run a function with discover(call=\"<name>\", arguments={{…}}).",
                 branch.id
             ));
             return lines.join("\n");
         }
         if self.schemas_sent.contains(branch.id) {
-            return Self::call_by_name(branch.id, &names, true);
+            return self.call_by_name(branch.id, &names, true);
         }
         self.schemas_sent.insert(branch.id.into());
         self.enabled.insert(branch.id.into());
@@ -2285,7 +2433,7 @@ impl Tools {
             branch.id,
             branch.blurb,
             branch.guide,
-            Self::call_by_name(branch.id, &names, false),
+            self.call_by_name(branch.id, &names, false),
             self.schemas(&idxs)
         )
     }
@@ -2304,19 +2452,20 @@ impl Tools {
                 }
                 if !enable {
                     return Ok(format!(
-                        "{group}/{name} — {}\ndiscover(path=\"{group}/{name}\", enable=true) loads this schema once. Then call {name} by name.",
-                        brief(&self.specs[i].description)
+                        "{group}/{name} — {}\ndiscover(path=\"{group}/{name}\", enable=true) loads this schema once. Then run it with {}.",
+                        brief(&self.specs[i].description),
+                        self.run_form(&name)
                     ));
                 }
                 let key = format!("tool:{name}");
                 self.enabled.insert(group.clone());
                 if self.schemas_sent.contains(&group) || self.schemas_sent.contains(&key) {
-                    return Ok(Self::call_by_name(&name, std::slice::from_ref(&name), true));
+                    return Ok(self.call_by_name(&name, std::slice::from_ref(&name), true));
                 }
                 self.schemas_sent.insert(key);
                 Ok(format!(
                     "{}\n{}",
-                    Self::call_by_name(&name, std::slice::from_ref(&name), false),
+                    self.call_by_name(&name, std::slice::from_ref(&name), false),
                     self.schema_one(i)
                 ))
             }
@@ -2324,8 +2473,9 @@ impl Tools {
                 let srv = self.servers[server].name.clone();
                 if !enable {
                     return Ok(format!(
-                        "mcp/{srv} {name} — {}\ndiscover(path=\"mcp/{srv}\", enable=true) loads this server once. Then call {name} by name.",
-                        brief(&self.specs[i].description)
+                        "mcp/{srv} {name} — {}\ndiscover(path=\"mcp/{srv}\", enable=true) loads this server once. Then run it with {}.",
+                        brief(&self.specs[i].description),
+                        self.run_form(&name)
                     ));
                 }
                 let server_key = format!("mcp/{srv}");
@@ -2335,12 +2485,12 @@ impl Tools {
                     self.schemas_sent.contains(&server_key) || self.schemas_sent.contains(&key);
                 self.ensure_loaded(&srv)?;
                 if had {
-                    return Ok(Self::call_by_name(&name, std::slice::from_ref(&name), true));
+                    return Ok(self.call_by_name(&name, std::slice::from_ref(&name), true));
                 }
                 self.schemas_sent.insert(key);
                 Ok(format!(
                     "{}\n{}",
-                    Self::call_by_name(&name, std::slice::from_ref(&name), false),
+                    self.call_by_name(&name, std::slice::from_ref(&name), false),
                     self.schema_one(i)
                 ))
             }
@@ -2352,7 +2502,7 @@ impl Tools {
         let names = self.mcp_fn_names(idx);
         if self.schemas_sent.contains(&key) {
             self.ensure_loaded(name)?;
-            return Ok(Self::call_by_name(&key, &names, true));
+            return Ok(self.call_by_name(&key, &names, true));
         }
         let msg = self.load(name)?.1;
         self.schemas_sent.insert(key);
@@ -2386,7 +2536,8 @@ impl Tools {
         if let Some(i) = self.enabled_fn(q) {
             let f = self.specs[i].name.clone();
             return Ok(format!(
-                "{f} is ready: call {f}(…) by name now, with these parameters. Do not discover it again.\n{}",
+                "{f} is ready. Run it now: {}, with these parameters. Do not discover it again.\n{}",
+                self.run_form(&f),
                 self.schema_one(i)
             ));
         }
@@ -2399,6 +2550,19 @@ impl Tools {
                 o.insert("enable".into(), Value::Bool(true));
             }
             return self.discover_cmd(&a);
+        }
+        // an open branch looked up again: what it holds is known, running it is the next step
+        if !Self::flag(args, "restart") {
+            if let Some(names) = self.open_fns(path_arg) {
+                // the function the search is about first (q="bash command cwd")
+                let words: Vec<&str> = q.split(|c: char| !c.is_alphanumeric() && c != '_').collect();
+                let (mut first, rest): (Vec<String>, Vec<String>) =
+                    names.into_iter().partition(|n| words.contains(&n.as_str()));
+                if q.is_empty() || !first.is_empty() {
+                    first.extend(rest);
+                    return Ok(Self::attach_notes(self.call_by_name(path_arg, &first, true), &notes));
+                }
+            }
         }
         if !q.is_empty() {
             let q_l = q.to_lowercase();
@@ -2536,7 +2700,7 @@ impl Tools {
         let Some(i) = self.specs.iter().position(|s| s.name == name) else {
             if let Some(branch) = BRANCHES.iter().find(|b| b.id == name) {
                 return (format!(
-                    "error: {name} is a branch, not a tool. discover(path=\"{}\", enable=true) once, then call the function by name. {}",
+                    "error: {name} is a branch, not a tool. discover(path=\"{}\", enable=true) once, then run a function with discover(call=\"<name>\", arguments={{…}}). {}",
                     branch.id, branch.blurb
                 ), true);
             }
@@ -2786,11 +2950,14 @@ impl Tools {
         let next = match self.next_step(q) {
             _ if name == "discover" && ready.is_some() => {
                 let f = ready.unwrap_or_default();
-                format!("{f} is already callable: call {f}(…) by name now with the parameters in the schema above.")
+                format!("{f} is already callable. Run it now: {}, with the parameters in the schema above.", self.run_form(&f))
             }
             Some(step) if name == "discover" => step,
+            _ if name == "discover" && self.open_fns(path).is_some() => {
+                format!("{path} is open.{}", self.run_one(&self.open_fns(path).unwrap_or_default()))
+            }
             _ if name == "discover" && !path.is_empty() && !Self::flag(args, "enable") => {
-                format!("To use {path}: discover(path=\"{path}\", enable=true), then call its function by name.")
+                format!("To use {path}: discover(path=\"{path}\", enable=true), then run its function with discover(call=\"<name>\", arguments={{…}}).")
             }
             _ => {
                 "Use the result you already have: do the next step of the task, or answer with say."
@@ -2834,13 +3001,14 @@ impl Tools {
         };
         if let Some((f, path)) = pick {
             return Some(format!(
-                "{f} is in {path}: discover(path=\"{path}\", enable=true), then call {f}(…)."
+                "{f} is in {path}: discover(path=\"{path}\", enable=true), then {}.",
+                self.run_form(f)
             ));
         }
         let call = format!("{q}(");
         self.infos.iter().chain(&self.catalog).find(|i| {
             i.examples.iter().any(|e| e.contains(&call)) || i.description.contains(&call)
-        }).map(|i| format!("{q} is in mcp/{0}: discover(path=\"mcp/{0}\", enable=true), then call it by the name in its schema.", i.name))
+        }).map(|i| format!("{q} is in mcp/{0}: discover(path=\"mcp/{0}\", enable=true), then run it with discover(call=\"<name>\", arguments={{…}}).", i.name))
     }
 
     /// The function `q` names exactly, when it is callable now and its branch's schemas
@@ -2883,14 +3051,14 @@ impl Tools {
     fn resolve_tool_name(&mut self, name: &str) -> Result<(String, String), String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("no function name. discover() lists paths. discover(path=\"mcp/<server>\", enable=true) loads a server, then call the function name from that schema.".into());
+            return Err("no function name. discover() lists paths. discover(path=\"mcp/<server>\", enable=true) loads a server, then discover(call=\"<name>\", arguments={…}) runs a function of it.".into());
         }
         if self.specs.iter().any(|s| s.name == name) {
             return Ok((name.to_string(), String::new()));
         }
         if let Some(branch) = BRANCHES.iter().find(|b| b.id == name) {
             return Err(format!(
-                "{name} is a branch, not a function. discover(path=\"{}\", enable=true) once, then call one of its functions by name. {}",
+                "{name} is a branch, not a function. discover(path=\"{}\", enable=true) once, then run one of its functions with discover(call=\"<name>\", arguments={{…}}). {}",
                 branch.id, branch.blurb
             ));
         }
@@ -4793,6 +4961,81 @@ done
             Msg::assistant("done".into(), vec![]),
         ];
         assert_eq!(shape(&normalize_history(f, &h)), shape(&h));
+    }
+
+    #[test]
+    fn an_open_branch_says_how_to_run_its_functions() {
+        let dir = std::env::temp_dir().join(format!("bia-runform-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut t = Tools::new(&dir.join("files"), Console::for_test());
+        let mut ask = |a: Value| t.call("discover", &a, &mut |_: &str| {}).0;
+        let run = "Run one with discover(call=\"bash\", arguments={\"command\": \"…\"}).";
+        let first = ask(json!({"path": "shell", "enable": true}));
+        assert!(first.contains(run) && first.contains("\"parameters\":"), "{first}");
+        // however it is looked up again, the answer is the call to make, not the branch's text
+        for a in [
+            json!({"path": "shell"}),
+            json!({"path": "shell", "enable": true}),
+            json!({"path": "shell", "q": "bash run command cwd"}),
+        ] {
+            let r = ask(a.clone());
+            assert!(r.starts_with("shell is already enabled: bash.") && r.contains(run), "{a}: {r}");
+        }
+        let r = ask(json!({"path": "shell", "q": "bash"}));
+        assert!(r.starts_with("bash is ready. Run it now: discover(call=\"bash\""), "{r}");
+        // the function the search names comes first
+        ask(json!({"path": "jobs", "enable": true}));
+        let r = ask(json!({"path": "jobs", "q": "job_logs id tail"}));
+        assert!(r.contains("Run one with discover(call=\"job_logs\", arguments={\"id\": \"…\"})"), "{r}");
+        // a branch not open yet still shows what it holds
+        assert!(ask(json!({"path": "calendar"})).contains("schedule_create — "));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn idle_lookups_are_not_sent_again() {
+        let call = |id: &str, args: Value| ToolCall { id: id.into(), name: "discover".into(), args, sig: String::new() };
+        let ask = |text: &str, id: &str, args: Value| Msg::assistant(text.into(), vec![call(id, args)]);
+        let got = |id: &str, text: &str| Msg::tool("discover".into(), id.into(), text.into());
+        let shell = json!({"path": "shell"});
+        let defs = "shell enabled: bash.\n[{\"name\":\"bash\",\"parameters\":{}}]";
+        let h = vec![
+            Msg::user("do it".into()),
+            ask("", "1", json!({"path": "shell", "enable": true})),
+            got("1", defs),
+            ask("let me look", "2", shell.clone()), // open already: goes, with its text
+            got("2", "shell — Run commands"),
+            ask("", "3", json!({"path": "shell"})), // an error stays
+            got("3", "error: no such thing"),
+            // a lookup next to a real call: only the lookup goes
+            Msg::assistant("both".into(), vec![call("4", shell.clone()), call("5", json!({"call": "bash", "arguments": {"command": "ls"}}))]),
+            got("4", "[repeat] You already called discover\nshell — Run commands"),
+            got("5", "accepted job:1"),
+            ask("", "6", json!({"q": "mail"})),
+            got("6", "mcp/telegram — x"),
+            ask("", "7", json!({"q": "mail app"})), // another question, the same answer
+            got("7", "mcp/telegram — x"),
+            ask("", "8", json!({"path": "shell", "q": "bash"})), // new definitions stay
+            got("8", "mcp/web changed [{\"name\":\"w\",\"parameters\":{}}]"),
+            ask("", "1", shell.clone()), // the latest round stays, its id used before
+            got("1", "shell is already enabled"),
+            Msg::user("and?".into()),
+        ];
+        let n = h.len();
+        let out = Tools::without_idle_lookups(h.clone());
+        let ids = |v: &[Msg]| {
+            (
+                v.iter().flat_map(|m| m.tool_calls.iter().map(|c| c.id.clone())).collect::<Vec<_>>(),
+                v.iter().filter(|m| m.role == Role::Tool).map(|m| m.call_id.clone()).collect::<Vec<_>>(),
+            )
+        };
+        let want: Vec<String> = ["1", "3", "5", "6", "8", "1"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(ids(&out), (want.clone(), want));
+        assert!(!out.iter().any(|m| m.content == "let me look") && out.iter().any(|m| m.content == "both"));
+        assert_eq!(h.len(), n);
+        // nothing idle, or no calls at all: as it was
+        assert_eq!(Tools::without_idle_lookups(h[..3].to_vec()).len(), 3);
+        assert_eq!(Tools::without_idle_lookups(h[..1].to_vec()).len(), 1);
     }
 
     #[test]

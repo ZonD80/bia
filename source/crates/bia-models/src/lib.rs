@@ -161,7 +161,7 @@ impl Entry {
             _ => {}
         }
         self.api = self.api.trim().to_ascii_lowercase();
-        self.base_url = self.base_url.trim().trim_end_matches('/').to_string();
+        self.base_url = api_base(&self.base_url);
         self.api_key = self.api_key.trim().to_string();
         self.model = self.model.trim().to_string();
         if let Some(p) = preset(&self.provider) {
@@ -218,9 +218,9 @@ impl Entry {
         }
         if self.api != "chatgpt"
             && self.api_key.is_empty()
-            && !matches!(self.provider.as_str(), "bllm" | "local")
-            && !is_loopback(&self.base_url)
+            && PRESETS.iter().any(|p| host_of(p.base_url) == host_of(&self.base_url))
         {
+            // only the known providers always want one: root's own server may have none
             return Err("api_key is required".into());
         }
         Ok(())
@@ -315,11 +315,45 @@ pub fn host_of(url: &str) -> String {
     host.to_ascii_lowercase()
 }
 
-/// Whether `url` points at this machine (a local engine needs no key).
-pub fn is_loopback(url: &str) -> bool {
+/// The host of `url` without its port or brackets.
+fn bare_host(url: &str) -> String {
     let h = host_of(url);
-    let h = h.strip_prefix('[').map(|x| x.split(']').next().unwrap_or(x)).unwrap_or_else(|| h.split(':').next().unwrap_or(&h));
+    match h.strip_prefix('[') {
+        Some(x) => x.split(']').next().unwrap_or(x).to_string(),
+        None => h.split(':').next().unwrap_or(&h).to_string(),
+    }
+}
+
+/// Whether `url` points at this machine.
+pub fn is_loopback(url: &str) -> bool {
+    let h = bare_host(url);
     h == "localhost" || h == "::1" || h.starts_with("127.")
+}
+
+/// Whether `url` points at this machine or the local network: a private address, a
+/// `.local`/`.lan` name or a name with no dot.
+pub fn is_lan(url: &str) -> bool {
+    let h = bare_host(url);
+    if is_loopback(url) {
+        return true;
+    }
+    match h.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(a)) => a.is_private() || a.is_link_local(),
+        Ok(std::net::IpAddr::V6(a)) => matches!(a.segments()[0] & 0xfe00, 0xfc00) || a.segments()[0] & 0xffc0 == 0xfe80,
+        Err(_) => !h.is_empty() && (!h.contains('.') || h.ends_with(".local") || h.ends_with(".lan")),
+    }
+}
+
+/// The API's base of an address given as one of its endpoints
+/// (`http://host:8080/v1/chat/completions` → `http://host:8080/v1`).
+pub fn api_base(url: &str) -> String {
+    let u = url.trim().trim_end_matches('/');
+    for end in ["/chat/completions", "/completions", "/messages", "/responses", "/models"] {
+        if let Some(b) = u.strip_suffix(end) {
+            return b.trim_end_matches('/').to_string();
+        }
+    }
+    u.to_string()
 }
 
 /// The whole file.
@@ -756,6 +790,15 @@ mod tests {
         // a local engine needs no key
         let mut l = Entry { base_url: "http://127.0.0.1:8080/v1".into(), model: "q".into(), ..Default::default() };
         l.normalize().unwrap();
+        // nor does root's server on the network, given as its endpoint; a provider does
+        let mut n = Entry { base_url: "http://192.168.1.50:8080/v1/chat/completions".into(), model: "q".into(), ..Default::default() };
+        n.normalize().unwrap();
+        assert_eq!(n.base_url, "http://192.168.1.50:8080/v1");
+        let mut p = Entry { provider: "openai".into(), ..Default::default() };
+        assert_eq!(p.normalize().unwrap_err(), "api_key is required");
+        for (u, lan) in [("https://192.168.1.50:8080/v1", true), ("http://mypc:1234", true), ("http://[fd00::1]:80", true), ("https://llm.example.com", false), ("http://8.8.8.8", false)] {
+            assert_eq!(is_lan(u), lan, "{u}");
+        }
         let mut b = Entry { provider: "bllm".into(), ..Default::default() };
         b.normalize().unwrap();
         assert_eq!((b.model.as_str(), b.url()), ("default", bllm_url()));

@@ -5,6 +5,17 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.10.5
+
+### Changes
+- The machine's console works even when no AI model answers: a command such as /status, /model or /call system_model_use now runs at once while bia starts, checks a model, waits for one that hangs or looks for another one. Afterwards bia goes on where it was.
+- /call starts the tool it needs by itself, so a new model can be set right after a reboot. A mistyped function name gets suggestions, and a chat message that arrives while you type the values no longer blocks the console.
+- A model on your own server (llama.cpp, LM Studio, Ollama, vLLM and the like) needs no API key anywhere on your network, not only on the same machine: before, bia asked the server, got its answer and then refused with "api_key is required". The address may be pasted whole (…/v1/chat/completions), and https:// typed for a local server that only speaks http:// is corrected.
+- Smaller models no longer get stuck looking up the same tools again and again after bia reflects on a long conversation: every lookup now shows the exact call that runs a tool, and lookups that brought nothing new are left out of what the model is sent.
+
+### For bia
+- Nothing to do.
+
 ## 2.10.4
 
 ### Changes

@@ -18,6 +18,12 @@ the brains in order: the first thinks, the others are the fallbacks.
    (BAD-2), fmm.working.json ([BAD with 3 failures, GOOD]) and fmm.vendored.json (VEND).
    The agent folds them into models.json in fallback order [GOOD, BAD-2, BAD, VEND] with
    BAD's failures kept, renames the old files *.old, and GOOD answers.
+6. the console while no brain answers: [HANG], a server that takes requests and never replies.
+   /status answers at once during the boot check and again during the first turn; a mistyped
+   /call starts the MCP, which nobody has asked for yet, and names the right function; /call system_model_use (a fake system MCP) with its
+   arguments typed ahead, while a chat message waits, sets GOOD, which answers the chat.
+7. the console during the fallback's pauses: [BAD, BAD-2]. /status answers in seconds, the list
+   stays as it was, and the search for a brain goes on after the command.
 
   cargo build -p bia-agent
   python3 -I tests/integration/fallback-e2e.py <dir with bia-agent>
@@ -92,6 +98,9 @@ class LLM(BaseHTTPRequestHandler):
                                                 "auth": self.headers.get("Authorization"),
                                                 "notice": "Brain switched to" in new,
                                                 "new": new[-4000:]}) + "\n")
+        if brain == "hang":
+            time.sleep(300)
+            return
         if not ok:
             self.fail()
             return
@@ -210,6 +219,47 @@ def setup(name, models, who="Friend (5)", chat="telegram:5", old=None):
         {"id": "friend", "name": "Friend", "trust": "normal", "channels": ["telegram:5"]},
     ]}, open(os.path.join(state, "addressbook.json"), "w"))
     return vol, state, sendlog, trigger
+
+# a system MCP with only model_use: it puts the named brain first in models.json
+FAKE_SYSTEM = r'''#!/usr/bin/env python3
+import json, os, sys, time
+def out(v):
+    sys.stdout.write(json.dumps(v) + "\n"); sys.stdout.flush()
+for line in sys.stdin:
+    req = json.loads(line)
+    m, rid = req.get("method"), req.get("id")
+    if rid is None:
+        continue
+    res = {}
+    if m == "initialize":
+        res = {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "fake-system", "version": "0"}}
+    elif m == "tools/list":
+        res = {"tools": [{"name": "model_use", "description": "Set the brain.", "inputSchema": {"type": "object", "properties": {
+            "api_key": {"type": "string"}, "model": {"type": "string"}}, "required": ["api_key"]}}]}
+    elif m == "tools/call":
+        time.sleep(3)
+        a = req["params"]["arguments"]
+        f = os.environ["MODELS"]
+        d = json.load(open(f))
+        new = dict(json.loads(os.environ["NEW"]), api_key=a["api_key"], model=a["model"])
+        d["models"].insert(0, new)
+        json.dump(d, open(f, "w"))
+        res = {"content": [{"type": "text", "text": "saved"}]}
+    out({"jsonrpc": "2.0", "id": rid, "result": res})
+'''
+
+def add_system(vol, state, new):
+    d = os.path.join(vol, "MCPs", "system")
+    os.makedirs(d)
+    open(os.path.join(d, "fake.py"), "w").write(FAKE_SYSTEM)
+    os.chmod(os.path.join(d, "fake.py"), 0o755)
+    json.dump({"name": "system", "version": "0", "description": "fake system", "command": "fake.py",
+               "env": {"MODELS": os.path.join(state, "models.json"), "NEW": json.dumps(new)}},
+              open(os.path.join(d, "mcp.json"), "w"))
+
+def type_in(p, text):
+    p.stdin.write(text.encode())
+    p.stdin.flush()
 
 def start(vol, name):
     log = os.path.join(work, f"{name}-agent.log")
@@ -380,6 +430,64 @@ names = sorted(os.listdir(state))
 check(not any(n.startswith("fmm") and n.endswith(".json") for n in names) and "fmm.json.old" in names,
       f"old files renamed *.old ({[n for n in names if n.startswith('fmm')]})")
 check(oct(os.stat(os.path.join(state, "models.json")).st_mode & 0o777) == "0o600", "models.json is 0600")
+if check.failed and not failed_before:
+    tail(log)
+
+# ---- 6. the console while the brain hangs ----
+print("6. the brain takes requests and never replies: commands still run")
+failed_before = check.failed
+open(reqlog, "w").close()
+st["enabled"] = False
+st["said"] = {}
+HANG = brain("hang")
+vol, state, sendlog, trigger = setup("hang", [HANG])
+add_system(vol, state, GOOD)
+p, log = start(vol, "hang")
+out = lambda: open(log, errors="replace").read()
+asked = lambda: sum(r["brain"] == "hang" for r in reqs())
+wait_for(lambda: asked() >= 1, 60, p)
+t0 = time.time()
+type_in(p, "/status\n")
+ok = wait_for(lambda: out().count("machine   ") == 1, 10, p)
+check(ok, f"/status during the boot check ran ({time.time() - t0:.1f}s)")
+wait_for(lambda: asked() >= 2, 10, p)
+check(asked() >= 2, "then the boot turn went to the brain")
+time.sleep(3)  # MSG-ONE is in by now, and nobody answers it
+t0 = time.time()
+type_in(p, "/status\n")
+ok = wait_for(lambda: out().count("machine   ") == 2, 10, p)
+check(ok, f"/status while the turn waits for the brain ran ({time.time() - t0:.1f}s)")
+type_in(p, "/call system_model_set\n")
+ok = wait_for(lambda: "did you mean: system_model_use" in out(), 10, p)
+check(ok, "a mistyped /call system_model_set names system_model_use")
+type_in(p, "/call system_model_use\nkey-good\nmock-good\ny\n")
+ok = wait_for(lambda: any("MSG-ONE-REPLY from good" in str(x.get("text", "")) for x in sends(sendlog)), 60, p)
+stop(p)
+check(ok, "/call system_model_use set GOOD, and it answered the waiting chat message")
+m = [e.get("model") for e in models_in(state)]
+check(m == ["mock-good", "mock-hang"], f"models.json is [GOOD, HANG] ({m})")
+if check.failed and not failed_before:
+    tail(log)
+
+# ---- 7. the console during the fallback's pauses ----
+print("7. the fallback pauses between its rounds: commands still run, then it goes on")
+failed_before = check.failed
+open(reqlog, "w").close()
+st["enabled"] = False
+st["said"] = {}
+vol, state, sendlog, trigger = setup("pause", [BAD, BAD2])
+p, log = start(vol, "pause")
+for i, mark in enumerate(["one more try in 10s", "round 2/3 in 30s"], 1):
+    ok = wait_for(lambda: mark in out(), 90, p)
+    t0 = time.time()
+    type_in(p, "/status\n")
+    ran = wait_for(lambda: out().count("machine   ") == i, 5, p)
+    check(ok and ran, f"/status in the pause \"{mark}\" ran ({time.time() - t0:.1f}s)")
+    m = [e.get("model") for e in models_in(state)]
+    check(m == ["mock-bad", "mock-bad-2"], f"models.json keeps its order ({m})")
+ok = wait_for(lambda: "none answered in 3 rounds" in out(), 180, p)
+check(ok, "the search went on after the commands and finished")
+stop(p)
 if check.failed and not failed_before:
     tail(log)
 
