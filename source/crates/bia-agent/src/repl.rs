@@ -15,6 +15,25 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
+/// The reflections at the start of the context take more room than the work after them.
+fn spine_outweighs(spine: &[Msg], tail: &[Msg]) -> bool {
+    est_tokens(spine) >= est_tokens(tail)
+}
+
+/// char/4 of messages: a rough token count, scaled by `Repl::scaled` to the brain's own.
+fn est_tokens(msgs: &[Msg]) -> usize {
+    msgs.iter()
+        .map(|m| {
+            let calls: usize = m
+                .tool_calls
+                .iter()
+                .map(|c| c.name.len() + c.args.to_string().chars().count() + 16)
+                .sum();
+            (m.content.chars().count() + calls).div_ceil(4)
+        })
+        .sum()
+}
+
 /// Language of the first `[speech xx]` tag in a message (`?` = not learned yet).
 fn speech_lang(text: &str) -> Option<String> {
     let i = text.find("[speech ")?;
@@ -606,8 +625,16 @@ pub struct Repl {
     pub memory: crate::memory::Store,
     /// last known prompt+completion tokens (header ctx meter; 0 until the first remote reply)
     pub api_ctx_used: usize,
-    /// tokens the provider counted beyond the history at the last reply (system prompt, tools)
-    pub api_overhead: usize,
+    /// history messages `api_ctx_used` covers (what came after is estimated on top)
+    pub api_ctx_len: usize,
+    /// the brain's tokens per char/4 estimate of the history, learned from how its count grew
+    /// between two requests (logs and code run near 1.3: counting 4 characters a token, a
+    /// context the server saw full looked 15% free, 2026-12-20)
+    pub tok_ratio: f64,
+    /// what the brain counts beyond the history (system prompt, tool list, its template), and
+    /// its last prompt count with the history's char/4 then (0: none since a reset)
+    pub tok_fixed: Option<usize>,
+    pub tok_last: (u64, usize),
     pub models_backups: std::collections::HashMap<String, Vec<u8>>,
     /// Who the work of this turn is for, when a call leaves out for_ids: the person who
     /// wrote last, or the messages of the job whose result came in.
@@ -831,9 +858,7 @@ impl Repl {
         let msgs = self.history.len();
         let total = self.ctx_budget();
         let used = if self.remote.is_some() {
-            self.api_ctx_used
-                .max(self.history_token_estimate())
-                .min(total)
+            self.live_tokens().min(total)
         } else {
             0
         };
@@ -846,10 +871,7 @@ impl Repl {
     }
 
     fn history_token_estimate(&self) -> usize {
-        self.history
-            .iter()
-            .map(|m| m.content.chars().count().div_ceil(4))
-            .sum()
+        est_tokens(&self.history)
     }
 
     /// models.json as it is now (empty when missing or unreadable).
@@ -1303,9 +1325,127 @@ impl Repl {
         self.history.push(m);
     }
 
+    /// Tokens the next request holds, the system prompt and tool list included: the brain's
+    /// last count plus what came since, else the whole estimate, scaled to the brain's counting.
     fn live_tokens(&self) -> usize {
-        // the last API-reported usage, else an estimate (char/4)
-        self.api_ctx_used.max(self.history_token_estimate())
+        let est = self.scaled(self.history_token_estimate())
+            + self.tok_fixed.unwrap_or_else(|| self.scaled(self.overhead_estimate()));
+        let measured = if self.api_ctx_used > 0 && self.history.len() >= self.api_ctx_len {
+            self.api_ctx_used + self.scaled(est_tokens(&self.history[self.api_ctx_len..]))
+        } else {
+            0
+        };
+        est.max(measured)
+    }
+
+    /// char/4 of the system prompt and the tool list.
+    fn overhead_estimate(&self) -> usize {
+        (self.system.chars().count()
+            + self
+                .tools
+                .prompt_specs()
+                .iter()
+                .map(|t| t.name.len() + t.description.len() + t.parameters.to_string().len())
+                .sum::<usize>())
+        .div_ceil(4)
+    }
+
+    /// A char/4 estimate in the brain's tokens.
+    fn scaled(&self, est: usize) -> usize {
+        (est as f64 * self.tok_ratio).ceil() as usize
+    }
+
+    /// The brain counted `tokens` for a prompt whose history was `history_est` (char/4). The
+    /// rate comes from the growth since its previous count (what it adds to every prompt
+    /// cancels out); the fixed part is what is left.
+    fn learn_ratio(&mut self, tokens: u64, history_est: usize) {
+        if tokens == 0 {
+            return;
+        }
+        let (t0, h0) = self.tok_last;
+        if t0 > 0 && history_est >= h0 + 500 && tokens > t0 {
+            let r = (tokens - t0) as f64 / (history_est - h0) as f64;
+            self.tok_ratio = r.clamp(0.8, 3.0);
+        }
+        self.tok_last = (tokens, history_est);
+        self.tok_fixed = Some((tokens as usize).saturating_sub(self.scaled(history_est)));
+    }
+
+    /// The brain refused a prompt of `n` tokens (0: size not given) as too big for its
+    /// context: learn its counting and reflect. False when no room could be made.
+    fn make_room_after_overflow(&mut self, n: u64) -> bool {
+        let lim = self.ctx_budget();
+        let counted = self.live_tokens();
+        let est = self.history_token_estimate();
+        if n > 0 {
+            // one count is all there is: the history takes what the fixed part leaves
+            let fixed = self.tok_fixed.unwrap_or_else(|| self.overhead_estimate());
+            if est > 0 && n as usize > fixed {
+                let r = (n as usize - fixed) as f64 / est as f64;
+                self.tok_ratio = r.clamp(self.tok_ratio, 3.0);
+            }
+            self.learn_ratio(n, est);
+        } else {
+            self.tok_ratio = (self.tok_ratio * 1.2).min(3.0);
+        }
+        self.api_ctx_used = (n as usize).max(lim);
+        self.api_ctx_len = self.history.len();
+        let theirs = if n > 0 { n.to_string() } else { "more".into() };
+        self.con.writeln(&self.con.c(
+            GRAY,
+            &format!("  [context full: the brain counts {theirs} tokens, bia counted {counted}; reflecting]"),
+        ));
+        self.tools.pending_reflect.set(true);
+        let before = self.history.len();
+        self.ensure_room();
+        self.history.len() < before
+    }
+
+    /// What a reflection is asked on: the whole context when it fits with room for the
+    /// answer; else without what came after the span, then with long messages shortened (head
+    /// and tail). A full context must still be reflected in words, not only as a list of names.
+    fn reflect_source(&self, end: usize) -> Vec<Msg> {
+        let lim = self.ctx_budget();
+        let room = 4096.min(lim / 4);
+        let fits = |v: &[Msg]| {
+            lim == 0 || self.scaled(est_tokens(v) + self.overhead_estimate()) + room <= lim
+        };
+        if fits(&self.history) {
+            return self.history.clone();
+        }
+        let mut v: Vec<Msg> = self.history[..end.min(self.history.len())].to_vec();
+        if let Some(instr) = self.history.last() {
+            v.push(instr.clone());
+        }
+        let mut keep = 8000usize;
+        while !fits(&v) && keep >= 250 {
+            let n = v.len();
+            for m in v.iter_mut().take(n.saturating_sub(1)) {
+                let chars = m.content.chars().count();
+                if chars > keep {
+                    let head: String = m.content.chars().take(keep / 2).collect();
+                    let tail: String = m.content.chars().skip(chars - keep / 2).collect();
+                    m.content = format!("{head}\n…[{} characters left out]…\n{tail}", chars - keep);
+                }
+            }
+            keep /= 2;
+        }
+        v
+    }
+
+    /// A waiting message's size in the brain's tokens (queue.rs counts 3 characters a token;
+    /// a brain that counts more gets its own rate).
+    fn queue_tokens(&self, ib: &Inbound) -> usize {
+        let t = crate::queue::tokens(ib);
+        t.max(self.scaled(t * 3 / 4))
+    }
+
+    /// The stored count no longer matches the history (a reflection, a cut): estimate again.
+    fn forget_usage(&mut self) {
+        self.api_ctx_used = 0;
+        self.api_ctx_len = 0;
+        // the next count's growth is not comparable with the last one; rate and fixed part stay
+        self.tok_last = (0, 0);
     }
 
     fn spine_len(&self) -> usize {
@@ -1374,7 +1514,13 @@ impl Repl {
             return false;
         }
         const SPINE_STUB_LIMIT: usize = 8;
-        if spine > SPINE_STUB_LIMIT && tail == 0 {
+        // Many reflections that outweigh the new work are folded first: reflecting a small
+        // tail frees nearly nothing when the reflections fill the context, and the next step
+        // only reflects again (Dima, 2026-12-20: 151 stubs, ~100k tokens, five reflections
+        // of a few messages each before the stubs were folded by chance).
+        if spine > SPINE_STUB_LIMIT
+            && (tail == 0 || spine_outweighs(&self.history[..spine], &self.history[spine..fresh]))
+        {
             return self.compact_range(0, spine, true);
         }
         if tail > 0 {
@@ -1454,7 +1600,7 @@ impl Repl {
             &crate::console::mint_msg_id(),
             &instr,
         )));
-        let Some(text) = self.generate_reflect() else {
+        let Some(text) = self.generate_reflect(end) else {
             self.history.pop();
             self.set_state("idle");
             return false;
@@ -1534,7 +1680,7 @@ impl Repl {
         // function schemas sent in the compacted span are gone from the model's view
         self.tools.forget_schemas();
         // Drop stale API usage so the next watermark check sees the compacted window.
-        self.api_ctx_used = self.history_token_estimate();
+        self.forget_usage();
         self.tools.pending_reflect.set(false);
         self.note_reflection();
         self.save_state(false);
@@ -1574,24 +1720,7 @@ impl Repl {
     /// Tokens the context holds now, the system prompt and tool list included.
     fn used_tokens(&self) -> usize {
         if self.remote.is_some() {
-            // measured at the last reply; before any, estimated from the prompt and tools
-            let overhead = if self.api_overhead > 0 {
-                self.api_overhead
-            } else {
-                (self.system.chars().count()
-                    + self
-                        .tools
-                        .prompt_specs()
-                        .iter()
-                        .map(|t| {
-                            t.name.len() + t.description.len() + t.parameters.to_string().len()
-                        })
-                        .sum::<usize>())
-                .div_ceil(4)
-            };
-            return self
-                .api_ctx_used
-                .max(self.history_token_estimate() + overhead);
+            return self.live_tokens();
         }
         self.live_tokens()
     }
@@ -1610,10 +1739,7 @@ impl Repl {
     fn worked_tail_tokens(&self) -> usize {
         let spine = self.spine_len();
         let fresh = self.fresh_from().max(spine);
-        self.history[spine..fresh]
-            .iter()
-            .map(|m| m.content.chars().count().div_ceil(4))
-            .sum()
+        self.scaled(est_tokens(&self.history[spine..fresh]))
     }
 
     /// One reflection of what the model already worked on, to make room for waiting messages.
@@ -1693,7 +1819,7 @@ impl Repl {
                 .pending
                 .iter()
                 .filter(|ib| console_command(ib).is_none())
-                .map(crate::queue::tokens)
+                .map(|ib| self.queue_tokens(ib))
                 .sum();
             let free = lim.saturating_sub(self.used_tokens() + reserve);
             if free < need.min(lim / 2) && self.worked_tail_tokens() >= lim / 8 {
@@ -1718,7 +1844,7 @@ impl Repl {
                 tier,
                 chat: ib.channel.clone(),
                 issued: crate::clock::unix(ib.issued),
-                tokens: crate::queue::tokens(ib),
+                tokens: self.queue_tokens(ib),
             })
             .collect();
         let mut picked = crate::queue::pick(&items, free);
@@ -1804,7 +1930,7 @@ impl Repl {
             .unwrap_or(20)
             .clamp(1, 500) as usize;
         let lim = self.ctx_budget();
-        let taken_tokens: usize = self.taken.iter().map(crate::queue::tokens).sum();
+        let taken_tokens: usize = self.taken.iter().map(|ib| self.queue_tokens(ib)).sum();
         let free = if lim == 0 {
             usize::MAX
         } else {
@@ -1839,7 +1965,7 @@ impl Repl {
                 tier: if chat.is_empty() { tier } else { 0 },
                 chat: ib.channel.clone(),
                 issued: crate::clock::unix(ib.issued),
-                tokens: crate::queue::tokens(ib),
+                tokens: self.queue_tokens(ib),
             })
             .collect();
         let mut used = 0;
@@ -1893,12 +2019,14 @@ impl Repl {
     }
 
     /// `None` when a slash command or a blank Enter stopped the reflection.
-    fn generate_reflect(&mut self) -> Option<String> {
+    /// `end`: where the span being reflected ends (the instruction is the last message).
+    fn generate_reflect(&mut self, end: usize) -> Option<String> {
         let queued: std::cell::RefCell<Vec<Inbound>> = std::cell::RefCell::new(vec![]);
         let out = if self.remote.is_some() {
+            let src = self.reflect_source(end);
             let history = self
                 .tools
-                .fold_invoke_for_remote(normalize_history(self.format, &self.history));
+                .fold_invoke_for_remote(normalize_history(self.format, &src));
             let system = self.system.clone();
             let remote = self.remote.as_ref().unwrap();
             let con = self.con.clone();
@@ -2062,7 +2190,7 @@ impl Repl {
         ));
         self.push_history(m);
         self.tools.forget_schemas();
-        self.api_ctx_used = self.history_token_estimate();
+        self.forget_usage();
         self.save_state(false);
     }
 
@@ -2102,7 +2230,7 @@ impl Repl {
         self.history = fresh;
         self.history.extend(tail);
         self.tools.forget_schemas();
-        self.api_ctx_used = self.history_token_estimate();
+        self.forget_usage();
         self.save_state(false);
         self.con.writeln(&self.con.c(
             GRAY,
@@ -2661,7 +2789,7 @@ impl Repl {
         match crate::cut::cut_message(&files, &mut self.history, &id) {
             Ok(report) => {
                 self.tools.forget_schemas();
-                self.api_ctx_used = self.history_token_estimate();
+                self.forget_usage();
                 self.save_state(false);
                 self.save_state(false);
                 crate::cut::zero(old);
@@ -3326,7 +3454,8 @@ now: {now}",
         let t0 = std::time::Instant::now();
         let out_chars = std::cell::Cell::new(0usize);
         let prompt_hist_est = self.history_token_estimate();
-        let prompt_est = self.api_ctx_used.max(prompt_hist_est);
+        let prompt_est = self.live_tokens();
+        let prompt_len = self.history.len();
         let ctx_total = self.ctx_budget();
         let guard = std::cell::RefCell::new(crate::runaway::Guard::default());
         let silent = std::cell::Cell::new(true);
@@ -3387,11 +3516,13 @@ now: {now}",
             0.0
         };
         let used = (input_tokens + output_tokens) as usize;
-        self.api_ctx_used = used;
-        // what the provider counts beyond the history (system prompt, tool list): kept, so the
-        // queue still counts it after a reflection resets api_ctx_used to the history alone
         if r.input_tokens > 0 {
-            self.api_overhead = (r.input_tokens as usize).saturating_sub(prompt_hist_est);
+            // the brain's own count: the prompt it saw, then its reply (stored next)
+            self.api_ctx_used = used;
+            self.api_ctx_len = prompt_len + 1;
+            self.learn_ratio(r.input_tokens, prompt_hist_est);
+        } else {
+            self.forget_usage();
         }
         let msgs = self.history.len() + 1; // include the assistant reply about to be stored
         self.con.update_status(|s| {
@@ -4043,6 +4174,7 @@ now: {now}",
         let mut asked = false;
         // the cloud brain failed and the previous settings took over (once per turn)
         let mut fell_back = false;
+        let mut overflows = 0u32;
         // no brain has answered this turn yet: a command that ends it here only delays it
         let mut unheard = true;
         loop {
@@ -4097,6 +4229,14 @@ now: {now}",
                     Err(e) => {
                         self.con
                             .writeln(&self.con.c(RED, &format!("\n[brain error: {e:#}]")));
+                        // the prompt does not fit: the brain is fine, the context is full.
+                        // Reflect and go on, instead of trying other brains with it.
+                        if let Some(n) = crate::remote::context_overflow(&format!("{e:#}")) {
+                            if overflows < 3 && self.make_room_after_overflow(n) {
+                                overflows += 1;
+                                continue;
+                            }
+                        }
                         // First real reply after a switch failed: go back and run the turn again.
                         if let Some(b) = self.probation.take() {
                             let label = self.remote.as_ref().map(|r| r.label()).unwrap_or_default();
@@ -4831,6 +4971,14 @@ mod for_ids_tests {
     use crate::jobs::ForMsg;
     use crate::unanswered::Set;
     use serde_json::json;
+
+    #[test]
+    fn big_reflections_are_folded_before_a_small_tail() {
+        let m = |n: usize| Msg::user("x".repeat(n));
+        let stubs: Vec<Msg> = (0..20).map(|_| m(2000)).collect();
+        assert!(spine_outweighs(&stubs, &[m(500), m(9000)]));
+        assert!(!spine_outweighs(&stubs[..2], &[m(500), m(9000)]));
+    }
 
     fn fm(id: &str, ch: &str, who: &str) -> ForMsg {
         ForMsg {

@@ -118,6 +118,115 @@ pub(crate) fn open_pty() -> Result<(RawFd, RawFd), String> {
     }
 }
 
+/// Output as a terminal would show it in the end: carriage returns, cursor moves and line
+/// clears applied, colours and other escapes left out. A progress bar (docker pull, apt,
+/// curl) keeps its last frame instead of every one: one docker pull filled 16 KB of the
+/// model's context with escape codes (2026-12-20). The job log on disk stays raw.
+pub fn screen_text(raw: &str) -> String {
+    if !raw.contains(['\r', '\x1b', '\x08']) {
+        return raw.to_string();
+    }
+    let mut lines: Vec<Vec<char>> = vec![vec![]];
+    let (mut row, mut col) = (0usize, 0usize);
+    let mut it = raw.chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            '\x1b' => match it.next() {
+                Some('[') => {
+                    let mut params = String::new();
+                    let mut fin = '\0';
+                    for d in it.by_ref() {
+                        if ('\x40'..='\x7e').contains(&d) {
+                            fin = d;
+                            break;
+                        }
+                        params.push(d);
+                    }
+                    let n = params
+                        .split(';')
+                        .next()
+                        .and_then(|p| p.trim_start_matches('?').parse::<usize>().ok());
+                    let n1 = n.unwrap_or(1).max(1);
+                    match fin {
+                        'A' => row = row.saturating_sub(n1),
+                        'B' | 'E' => {
+                            row += n1;
+                            if fin == 'E' {
+                                col = 0;
+                            }
+                        }
+                        'F' => {
+                            row = row.saturating_sub(n1);
+                            col = 0;
+                        }
+                        'C' => col += n1,
+                        'D' => col = col.saturating_sub(n1),
+                        'G' => col = n1 - 1,
+                        'K' => {
+                            while lines.len() <= row {
+                                lines.push(vec![]);
+                            }
+                            let l = &mut lines[row];
+                            match n.unwrap_or(0) {
+                                0 => l.truncate(col),
+                                1 => l.iter_mut().take(col + 1).for_each(|x| *x = ' '),
+                                _ => l.clear(),
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                // OSC (a window title): up to BEL or ESC \
+                Some(']') => {
+                    while let Some(d) = it.next() {
+                        if d == '\x07' || (d == '\x1b' && it.next_if_eq(&'\\').is_some()) {
+                            break;
+                        }
+                    }
+                }
+                _ => {}
+            },
+            '\r' => col = 0,
+            '\n' => {
+                row += 1;
+                col = 0;
+            }
+            '\x08' => col = col.saturating_sub(1),
+            c if (c as u32) < 0x20 && c != '\t' => {}
+            c => {
+                while lines.len() <= row {
+                    lines.push(vec![]);
+                }
+                let l = &mut lines[row];
+                if l.len() < col {
+                    l.resize(col, ' ');
+                }
+                if col < l.len() {
+                    l[col] = c;
+                } else {
+                    l.push(c);
+                }
+                col += 1;
+            }
+        }
+        while lines.len() <= row {
+            lines.push(vec![]);
+        }
+    }
+    let mut out: Vec<String> = lines
+        .iter()
+        .map(|l| l.iter().collect::<String>().trim_end().to_string())
+        .collect();
+    while out.last().is_some_and(|l| l.is_empty()) && out.len() > 1 {
+        out.pop();
+    }
+    let mut s = out.join("\n");
+    if raw.ends_with('\n') {
+        s.push('\n');
+    }
+    s
+}
+
 fn clip(s: &str, n: usize) -> String {
     if s.len() <= n {
         return s.to_string();
@@ -526,7 +635,7 @@ pub fn start(
             let _ = pump_done.recv_timeout(Duration::from_secs(2));
             let out = acc
                 .lock()
-                .map(|v| String::from_utf8_lossy(&v).into_owned())
+                .map(|v| screen_text(&String::from_utf8_lossy(&v)))
                 .unwrap_or_default();
             let (state, mut body) = match status {
                 Ok(s) => {
@@ -557,4 +666,24 @@ pub fn start(
             format!("thread: {e}")
         })?;
     Ok(pid)
+}
+
+#[cfg(test)]
+mod screen_tests {
+    use super::screen_text;
+
+    #[test]
+    fn progress_keeps_its_last_frame() {
+        // docker pull: two layers redrawn in place with cursor moves and line clears
+        let raw = "+ docker pull x\r\na: Waiting\r\nb: Waiting\r\n\x1b[2A\x1b[2K\ra: Downloading 1MB\r\x1b[2B\x1b[1A\x1b[2K\rb: Downloading 5MB\r\x1b[1B\x1b[2A\x1b[2K\ra: Pull complete\r\x1b[2B\x1b[1A\x1b[2K\rb: Pull complete\r\x1b[1B";
+        assert_eq!(screen_text(raw), "+ docker pull x\na: Pull complete\nb: Pull complete");
+        // a \r progress bar, colours, a title and a backspace
+        let raw = "\x1b]0;title\x07get 10%\rget 50%\rget 100%\r\n\x1b[32mok\x1b[0m\nab\x08c\n";
+        assert_eq!(screen_text(raw), "get 100%\nok\nac\n");
+        // plain output is untouched, tabs included
+        assert_eq!(screen_text("a\tb\n\n  c\n"), "a\tb\n\n  c\n");
+        // a shorter frame over a longer one: what is left after it is cleared by \x1b[K
+        assert_eq!(screen_text("100 items\r\x1b[K9 items\n"), "9 items\n");
+        assert_eq!(screen_text("100 items\r9 items\n"), "9 itemsms\n");
+    }
 }

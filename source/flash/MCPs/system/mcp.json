@@ -1,6 +1,6 @@
 {
   "name": "system",
-  "version": "2.10.5",
+  "version": "2.10.6",
   "description": "bia's brains in models.json (system_model_*: any API key, any API's address with a model ID, or a ChatGPT plan with system_model_chatgpt; the others are fallbacks), download links for files (system_share_file), asking the person for a step you cannot do (system_ask_human), and links that open bia's pages in the bia deploy phone app (system_app_link). The web address and certificates are mcp/web; disks, network and packages are bash.",
   "command": {
     "aarch64": "bin/aarch64/bia-mcp-system",

@@ -5,6 +5,16 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.10.6
+
+### Changes
+- A full conversation no longer stops bia: when its model says the request no longer fits, bia shortens what it remembers and goes on, instead of retrying the same request and looking for another model. bia now counts the conversation's size the way the model does, so this rarely happens at all.
+- bia no longer spends minutes only reflecting when its own summaries fill most of the conversation: it now merges the old summaries first.
+- Progress bars in command output (docker pull, downloads) are kept as their final line instead of every redraw, which left far less room for the work itself.
+
+### For bia
+- Nothing to do.
+
 ## 2.10.5
 
 ### Changes

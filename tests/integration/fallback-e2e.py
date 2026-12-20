@@ -24,6 +24,10 @@ the brains in order: the first thinks, the others are the fallbacks.
    arguments typed ahead, while a chat message waits, sets GOOD, which answers the chat.
 7. the console during the fallback's pauses: [BAD, BAD-2]. /status answers in seconds, the list
    stays as it was, and the search for a brain goes on after the command.
+8. a full context (Dima, 2026-12-20): [TIGHT, GOOD]. TIGHT counts more tokens than bia and
+   refuses MSG-TWO's turn with llama.cpp's "request exceeds the context window" (HTTP 400). The
+   agent reflects and runs the turn again on TIGHT: no fallback pause, no switch, MSG-TWO
+   answered by TIGHT, models.json unchanged.
 
   cargo build -p bia-agent
   python3 -I tests/integration/fallback-e2e.py <dir with bia-agent>
@@ -91,13 +95,22 @@ class LLM(BaseHTTPRequestHandler):
         reflect = "REFLECT. Do not call tools." in last_user
         # a load test or a switch check only wants a short answer: no scripted call
         check_only = "[brain switch check]" in last_user or last_user.strip() == "Reply with the single word OK."
-        ok = brain == "good" or (brain == "flaky" and st["flaky_ok"]) or (brain == "bllm" and st["bllm_ok"])
+        ok = brain in ("good", "tight") or (brain == "flaky" and st["flaky_ok"]) or (brain == "bllm" and st["bllm_ok"])
         with lock:
             open(reqlog, "a").write(json.dumps({"t": time.time(), "brain": brain, "ok": ok,
                                                 "path": self.path, "model": body.get("model"),
                                                 "auth": self.headers.get("Authorization"),
                                                 "notice": "Brain switched to" in new,
                                                 "new": new[-4000:]}) + "\n")
+        if brain == "tight" and not reflect and not check_only and "MSG-TWO" in new and not st.get("tight_failed"):
+            st["tight_failed"] = True
+            body = json.dumps({"error": {"type": "invalid_request_error", "message": "request exceeds the context window: prompt (70123 tokens) leaves no room to answer in the context (64000); requests are never truncated"}}).encode()
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if brain == "hang":
             time.sleep(300)
             return
@@ -488,6 +501,30 @@ for i, mark in enumerate(["one more try in 10s", "round 2/3 in 30s"], 1):
 ok = wait_for(lambda: "none answered in 3 rounds" in out(), 180, p)
 check(ok, "the search went on after the commands and finished")
 stop(p)
+if check.failed and not failed_before:
+    tail(log)
+
+# ---- 8. a full context: reflect and go on, on the same brain ----
+print("8. the brain says the context is full: bia reflects and goes on, no fallback")
+failed_before = check.failed
+open(reqlog, "w").close()
+st["enabled"] = False
+st["said"] = {}
+vol, state, sendlog, trigger = setup("tight", [brain("tight"), GOOD])
+p, log = start(vol, "tight")
+ok = wait_for(lambda: any("MSG-ONE-REPLY from tight" in str(x.get("text", "")) for x in sends(sendlog)), 60, p)
+check(ok, "TIGHT answered MSG-ONE")
+open(trigger, "w").close()
+ok = wait_for(lambda: any("MSG-TWO-REPLY" in str(x.get("text", "")) for x in sends(sendlog)), 60, p)
+stop(p)
+o = open(log, errors="replace").read()
+by = [x.get("text") for x in sends(sendlog) if "MSG-TWO" in str(x.get("text", ""))]
+check(ok and by == ["MSG-TWO-REPLY from tight"], f"MSG-TWO answered by TIGHT after the refusal ({by})")
+check("[context full: the brain counts 70123 tokens" in o, "the console says the context was full")
+check(any("REFLECT. Do not call tools." in r["new"] for r in reqs() if r["brain"] == "tight"), "it reflected")
+check("one more try" not in o and not any(r["brain"] == "good" for r in reqs()), "no fallback, GOOD never asked")
+m = [e.get("model") for e in models_in(state)]
+check(m == ["mock-tight", "mock-good"], f"models.json is unchanged ({m})")
 if check.failed and not failed_before:
     tail(log)
 

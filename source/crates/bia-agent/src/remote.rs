@@ -267,6 +267,18 @@ fn dt_has(root: &Path, needle: &[u8]) -> bool {
 
 #[cfg(test)]
 mod seed_tests {
+
+    #[test]
+    fn a_full_context_is_told_from_other_errors() {
+        let llama = r#"HTTP 400: {"error": {"type": "invalid_request_error", "message": "request exceeds the context window: prompt (134363 tokens) leaves no room to answer in the context (131072); requests are never truncated"}}"#;
+        assert_eq!(super::context_overflow(llama), Some(134363));
+        let openai = "HTTP 400: This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens.";
+        assert_eq!(super::context_overflow(openai), Some(9000));
+        assert_eq!(super::context_overflow("HTTP 400: prompt is too long"), Some(0));
+        assert_eq!(super::context_overflow("HTTP 500: RetryRequest: Empty response"), None);
+        assert_eq!(super::context_overflow("HTTP 429: too many requests"), None);
+    }
+
     use super::*;
     use std::fs;
 
@@ -708,6 +720,42 @@ fn openrouter_ignored() -> Vec<String> {
 const GEMINI_NO_SIG: &str = "skip_thought_signature_validator";
 
 /// How often a wait for the brain looks at the console.
+/// A brain refusing a request because the prompt does not fit its context window, and the
+/// prompt's size in tokens when the error names it (llama.cpp, vLLM, OpenAI, Anthropic and
+/// OpenRouter word it differently). `None`: some other error.
+pub fn context_overflow(err: &str) -> Option<u64> {
+    let l = err.to_lowercase();
+    let hit = [
+        "context window",
+        "context length",
+        "context_length_exceeded",
+        "maximum context",
+        "exceeds the context",
+        "exceed_context_size",
+        "exceeds the available context",
+        "prompt is too long",
+        "too many tokens",
+        "input is too long",
+        "reduce the length of the messages",
+    ]
+    .iter()
+    .any(|k| l.contains(k));
+    if !hit {
+        return None;
+    }
+    // the largest number followed by "tokens" (the prompt's size; the window is smaller)
+    let nums = l
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .collect::<Vec<_>>();
+    let n = nums
+        .windows(2)
+        .filter(|w| w[1].starts_with("token"))
+        .filter_map(|w| w[0].parse::<u64>().ok())
+        .max()
+        .unwrap_or(0);
+    Some(n)
+}
+
 pub const POLL: Duration = Duration::from_millis(100);
 
 impl Remote {

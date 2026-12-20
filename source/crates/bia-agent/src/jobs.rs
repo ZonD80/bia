@@ -311,7 +311,7 @@ impl Store {
             return Ok("(no log)".into());
         }
         let data = std::fs::read(&j.log_path).unwrap_or_default();
-        let text = String::from_utf8_lossy(&data);
+        let text = crate::bash::screen_text(&String::from_utf8_lossy(&data));
         let lines: Vec<&str> = text.lines().collect();
         let n = if tail == 0 { 80 } else { tail };
         let start = lines.len().saturating_sub(n);
