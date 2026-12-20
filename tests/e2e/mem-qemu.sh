@@ -5,6 +5,8 @@
 #
 #   tests/e2e/mem-qemu.sh images   build the agent, patch a copy of root.img, write the stick
 #   tests/e2e/mem-qemu.sh run      boot it, play the scenario and check it, /poweroff
+#   tests/e2e/mem-qemu.sh calls    the same image, another scenario: tool calls written as text
+#                                  (confirmed by passphrase, copied ones refused; text-calls-drive.py)
 #   tests/e2e/mem-qemu.sh all      images + run
 #
 # Env: ARCH (arm64), MEM (4G), CPUS (4). Files in dist/me-<arch>/.
@@ -42,9 +44,12 @@ do_images() {
 
 do_run() { ARCH=$ARCH LE=$ME python3 "$ROOT/tests/e2e/mem-qemu-drive.py"; }
 
+do_calls() { ARCH=$ARCH LE=$ME python3 "$ROOT/tests/e2e/text-calls-drive.py"; }
+
 case ${1:-} in
   images) do_images ;;
   run) do_run ;;
+  calls) do_calls ;;
   all) do_images; do_run ;;
-  *) sed -n '2,12p' "$SELF" >&2; exit 2 ;;
+  *) sed -n '2,14p' "$SELF" >&2; exit 2 ;;
 esac

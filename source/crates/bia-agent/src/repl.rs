@@ -543,6 +543,8 @@ pub struct Repl {
     pub pending: Vec<Inbound>,
     /// job results that arrived during a reply; delivered into the same turn
     pub job_ready: Vec<Inbound>,
+    /// calls the last reply wrote as text: its passphrase as the next reply runs them (textcalls.rs)
+    pub text_calls: Option<crate::textcalls::Waiting>,
     /// history ids of messages delivered since the model's last step: a reflection never
     /// takes them (the model would reflect on what it never answered)
     pub unworked: std::collections::HashSet<String>,
@@ -1982,6 +1984,7 @@ impl Repl {
         self.history.clear();
         self.pending.clear();
         self.job_ready.clear();
+        self.text_calls = None;
         self.tools.unanswered.clear();
         self.tools.loaded.clear();
         state::forget(&self.state_path);
@@ -3254,17 +3257,51 @@ now: {now}",
         }
         self.log("assistant", &r.text);
         let mut r = r;
+        let waiting = self.text_calls.take();
         if r.calls.is_empty() && r.stop != "interrupted" {
-            // calls the server left as text (textcalls.rs): run them as if it had parsed them
-            if let Some((before, calls)) = crate::textcalls::parse(&r.text, &self.tools.specs) {
+            // calls the server left as text (textcalls.rs): they run once the model confirms
+            use crate::textcalls::Reply;
+            let reply =
+                crate::textcalls::read(&r.text, waiting, &self.tools.specs, &self.history);
+            let (note, calls, ask) = match reply {
+                Reply::Plain => ("", vec![], None),
+                Reply::Run(calls) => ("confirmed; running", calls, None),
+                Reply::Ask(calls) | Reply::Unclear(calls) => (
+                    "written as text; asking the model whether it meant it",
+                    calls,
+                    Some(true),
+                ),
+                Reply::Copied(calls) => (
+                    "written as text, copied from what the model was given; nothing ran",
+                    calls,
+                    Some(false),
+                ),
+            };
+            if !calls.is_empty() {
                 let names: Vec<&str> = calls.iter().map(|c| c.name.as_str()).collect();
-                self.con.writeln(&self.con.c(
-                    GRAY,
-                    &format!("  [{} written as text; read and run]", names.join(", ")),
-                ));
-                r.text = before;
-                r.calls = calls;
+                self.con.writeln(
+                    &self
+                        .con
+                        .c(GRAY, &format!("  [{} {note}]", names.join(", "))),
+                );
             }
+            if let Some(ask) = ask {
+                let shown: Vec<String> = calls
+                    .iter()
+                    .map(|c| format!("{}({})", c.name, trunc_bytes(&masked_args(&c.args), 2000)))
+                    .collect();
+                let shown = shown.join("; ");
+                self.push_history(Msg::assistant(r.text, vec![]));
+                if !ask {
+                    self.system_message(&crate::textcalls::copied_notice(&shown));
+                    return Ok(Some("a copied call".into()));
+                }
+                let w = crate::textcalls::Waiting::new(calls);
+                self.system_message(&crate::textcalls::ask_notice(&shown, &w.phrase));
+                self.text_calls = Some(w);
+                return Ok(Some(crate::textcalls::ASKED.into()));
+            }
+            r.calls = calls;
         }
         if r.calls.is_empty() && r.stop != "interrupted" {
             let known: Vec<String> = self.tools.specs.iter().map(|t| t.name.clone()).collect();
@@ -3794,6 +3831,8 @@ now: {now}",
     }
 
     fn turn_inner(&mut self, messages: Vec<Inbound>) {
+        // a question about a call written as text ends with its turn
+        self.text_calls = None;
         self.tools
             .dream
             .set_ctx(self.ctx_budget(), self.live_tokens());
@@ -3821,6 +3860,8 @@ now: {now}",
         let mut status_pending = false;
         // replies cut for repeating themselves (runaway.rs) this turn
         let mut loops = 0u32;
+        // the last reply was a call written as text; asking once is no failure
+        let mut asked = false;
         // the cloud brain failed and the previous settings took over (once per turn)
         let mut fell_back = false;
         loop {
@@ -3834,18 +3875,24 @@ now: {now}",
             if self.remote.is_some() {
                 match self.remote_step() {
                     Ok(None) => {
+                        asked = false;
                         self.probation = None;
                         self.tools.unanswered.brain_ok();
                         self.note_working_brain();
                         self.told_root_no_brain = false;
                         self.after_step();
                     }
-                    Ok(Some(_)) => {
+                    Ok(Some(why)) => {
                         self.probation = None;
                         self.tools.unanswered.brain_ok();
                         self.note_working_brain();
                         self.told_root_no_brain = false;
                         self.after_step();
+                        let first_ask = why == crate::textcalls::ASKED && !asked;
+                        asked = why == crate::textcalls::ASKED;
+                        if first_ask {
+                            continue;
+                        }
                         loops += 1;
                         if loops <= crate::runaway::RETRIES {
                             continue;

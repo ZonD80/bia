@@ -607,6 +607,7 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
         state_path,
         pending: saved_pending,
         job_ready: Vec::new(),
+        text_calls: None,
         unworked: Default::default(),
         steps_since_reflect: 0,
         tight_reflects: 0,
