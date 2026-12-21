@@ -499,11 +499,11 @@ ctx = cdp.call("Target.createBrowserContext")["browserContextId"]  # empty stora
 t4 = Tab.__new__(Tab)
 t4.target = cdp.call("Target.createTarget", {"url": APP + "#biaconfig=" + blob, "browserContextId": ctx})["targetId"]
 t4.sess = cdp.call("Target.attachToTarget", {"targetId": t4.target, "flatten": True})["sessionId"]
-check(t4.until("!!document.querySelector('.pwask input')", 20) is not None, "the link opens the page, which asks for the password")
+check(t4.until("!!document.querySelector('.pwbig-in')", 20) is not None, "the link opens the page, which asks for the password")
 check(t4.js("location.hash") == "", "the file is gone from the address bar at once")
-t4.js("document.querySelector('.pwask input').value = 'not it'; document.querySelector('.pwask .btn').click(); 1")
-check(t4.until("document.querySelector('.pwask p') && document.querySelector('.pwask p').textContent.includes('does not open')", 20) is not None, "a wrong password is told")
-t4.js(f"document.querySelector('.pwask input').value = {json.dumps(made.get('password', ''))}; document.querySelector('.pwask .btn').click(); 1")
+t4.js("document.querySelector('.pwbig-in').value = 'not it'; document.querySelector('.pwbig-go').click(); 1")
+check(t4.until("document.querySelector('.pwbig-label') && document.querySelector('.pwbig-label').textContent.includes('does not open')", 20) is not None, "a wrong password is told")
+t4.js(f"document.querySelector('.pwbig-in').value = {json.dumps(made.get('password', ''))}; document.querySelector('.pwbig-go').click(); 1")
 check(t4.until(LOADED, 40) is not None and t4.js("S.me.identity") == "erin", "the right one signs erin in")
 rec = t4.js("BiaKeys.current().then(r => r && {identity: r.identity, extractable: r.key.extractable})")
 check(rec == {"identity": "erin", "extractable": False}, f"with a key of this browser's own: {rec}")
