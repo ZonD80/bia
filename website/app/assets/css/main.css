@@ -321,3 +321,29 @@ code {
   clip: rect(0, 0, 0, 0);
   border: 0;
 }
+
+/* Chinese: Fraunces and Manrope have no Chinese letters, so each is followed by a system font that has them.
+   Chinese has no italics (slanting the letters by force reads badly) and its letters are twice as wide as
+   the "0" that ch counts, so headings get their width in em. */
+/* dashes, quotes and … share their code with the Latin ones: here they come from the Chinese font too */
+@font-face {
+  font-family: 'zh punctuation';
+  src: local('PingFangSC-Regular'), local('PingFang SC'), local('Microsoft YaHei'), local('Noto Sans CJK SC'), local('Noto Sans SC');
+  unicode-range: U+2014, U+2018-2019, U+201C-201D, U+2026;
+}
+html:lang(zh) {
+  --font-display: 'zh punctuation', 'Fraunces', 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'PingFang SC', 'Microsoft YaHei', serif;
+  --font-body: 'zh punctuation', 'Manrope', 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  font-synthesis-style: none;
+}
+:is(h1, h2, h3, h4):lang(zh) {
+  letter-spacing: 0;
+  line-height: 1.3;
+  text-wrap: balance;
+  word-break: keep-all; /* lines end at spaces and punctuation, not inside a word */
+  overflow-wrap: anywhere;
+}
+.section-title:lang(zh),
+.page-hero h1:lang(zh) {
+  max-width: 18em;
+}

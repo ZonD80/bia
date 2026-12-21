@@ -11,8 +11,8 @@
           {{ $t('cloud:bia_cloud_gives_a_bia_a') }}
         </p>
         <div class="btn-row">
-          <a class="btn btn--primary" :href="`${CLOUD}/#start`">{{ $t('cloud:wake_up_a_bia_in_the') }}</a>
-          <a class="btn btn--ghost" :href="`${CLOUD}/pricing/`">{{ $t('cloud:prices') }}</a>
+          <a class="btn btn--primary" :href="`${CLOUD}${$lp('/#start')}`">{{ $t('cloud:wake_up_a_bia_in_the') }}</a>
+          <a class="btn btn--ghost" :href="`${CLOUD}${$lp('/pricing/')}`">{{ $t('cloud:prices') }}</a>
         </div>
       </div>
     </section>
@@ -49,7 +49,7 @@
             <p><Tr k="cloud:the_first_two_weeks_of_its"><strong /></Tr></p>
           </div>
         </div>
-        <p class="cloud__fine"><Tr k="cloud:prices_are_drafts_during_early_access"><a :href="`${CLOUD}/pricing/`" /></Tr></p>
+        <p class="cloud__fine"><Tr k="cloud:prices_are_drafts_during_early_access"><a :href="`${CLOUD}${$lp('/pricing/')}`" /></Tr></p>
       </div>
     </section>
 

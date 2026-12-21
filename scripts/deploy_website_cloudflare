@@ -49,7 +49,7 @@ if [[ ! -f "$OUT/index.html" ]]; then
 fi
 
 # Spot-check prerendered routes (not client-only shells).
-for path in features features/messengers features/brain use-cases why-bia faq download es-ES es-ES/fred ca-ES ca-ES/features/messengers; do
+for path in features features/messengers features/brain use-cases why-bia faq download es-ES es-ES/fred ca-ES ca-ES/features/messengers zh-CN zh-CN/fred; do
   f="$OUT/${path}/index.html"
   if [[ ! -f "$f" ]]; then
     echo "error: prerender missing $f" >&2

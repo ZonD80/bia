@@ -360,7 +360,7 @@ const fredReal = [
 ]
 
 const locale = useLocale()
-const cloudUrl = computed(() => `https://cloud.ownbia.com/${locale.value === 'en' ? '' : `${locale.value}/`}`)
+const cloudUrl = computed(() => `https://cloud.ownbia.com${localePath('/', locale.value)}`)
 
 const proof = [
   { big: t('home:proof_free'), text: t('home:proof_free_text'), href: 'https://github.com/ZonD80/bia' },
@@ -414,6 +414,11 @@ const life = [
   font-size: clamp(2.6rem, 6.5vw, 4.6rem);
   line-height: 1.02;
   max-width: 13ch;
+}
+.hero h1:lang(zh) {
+  line-height: 1.2;
+  max-width: 11em;
+  word-break: normal;
 }
 .hero h1 em {
   font-style: italic;

@@ -67,6 +67,7 @@ const PILLARS = [
 
 <style scoped>
 .cmp-hero h1 { max-width: 22ch; }
+.cmp-hero h1:lang(zh) { max-width: 18em; }
 .pillars { margin-top: 2.2rem; display: grid; gap: 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pillar { padding: 1.3rem 1.3rem 1.1rem; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .pillar__ico { display: inline-grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent); margin-bottom: 0.6rem; }

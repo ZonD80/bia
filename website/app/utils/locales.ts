@@ -2,13 +2,15 @@
 // the same tags bia and bia cloud store. Old addresses (/es/pricing) are moved there by _redirects (LEGACY_REDIRECTS).
 // Texts are i18next JSON files in app/locales/<language>/<namespace>.json (see app/plugins/i18n.ts).
 
-export const LOCALES = ['en', 'es', 'ca'] as const
+export const LOCALES = ['en', 'es', 'ca', 'zh'] as const
 export type Locale = (typeof LOCALES)[number]
 export const DEFAULT_LOCALE: Locale = 'en'
-export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', es: 'Español', ca: 'Català' }
-export const OG_LOCALES: Record<Locale, string> = { en: 'en_US', es: 'es_ES', ca: 'ca_ES' }
+export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', es: 'Español', ca: 'Català', zh: '简体中文' }
+export const OG_LOCALES: Record<Locale, string> = { en: 'en_US', es: 'es_ES', ca: 'ca_ES', zh: 'zh_CN' }
 // each language as the BCP 47 tag the cloud stores and the page declares (<html lang>): written for this country
-export const LOCALE_TAGS: Record<Locale, string> = { en: 'en-US', es: 'es-ES', ca: 'ca-ES' }
+export const LOCALE_TAGS: Record<Locale, string> = { en: 'en-US', es: 'es-ES', ca: 'ca-ES', zh: 'zh-CN' }
+// Spanish and Catalan write 17,99 where English and Chinese write 17.99
+export const decimalComma = (locale: string) => locale === 'es' || locale === 'ca'
 // where a person's own choice of language is kept (localStorage)
 export const LOCALE_KEY = 'lang'
 
