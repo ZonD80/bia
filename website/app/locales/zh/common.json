@@ -43,13 +43,13 @@
   "language": "语言",
   "meta": {
     "title": "bia——把任何东西变成一个 TA",
-    "description": "bia 把任何电脑或服务器变成一个 TA：一个活跃在 WhatsApp、Telegram、Messenger 和 Instagram 上的 AI 智能体，会接电话、有记忆，还会主动行动。",
+    "description": "bia 把任何电脑或服务器变成一个 TA：一个活跃在 WhatsApp、Telegram、微信、Messenger 和 Instagram 上的 AI 智能体，会接电话、有记忆，还会主动行动。",
     "og_title": "bia——把任何东西变成一个 TA",
     "og_description": "一个乐于助人、有自己电脑的 AI 人格，就在你的聊天软件里，说你的语言。",
     "image_alt": "bia：一颗连着发光镜头的土豆。把任何东西变成一个 TA。"
   },
   "lives_in_your_messengers": "住在你的聊天软件里",
-  "telegram_whatsapp_facebook_messenger": "以真实账号出现在 Telegram、WhatsApp、Facebook Messenger 和 Instagram 上——而不是侧边栏里的机器人。",
+  "telegram_whatsapp_facebook_messenger": "以真实账号出现在 Telegram、WhatsApp、微信、Facebook Messenger 和 Instagram 上——而不是侧边栏里的机器人。",
   "talks_out_loud": "开口说话",
   "phone_calls_voice_messages_and_live": "打电话、发语音消息，还能在自己的应用里实时通话。",
   "speaks_your_language": "说你的语言",

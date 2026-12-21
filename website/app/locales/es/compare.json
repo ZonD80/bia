@@ -55,7 +55,7 @@
   "bia_owner": "Tú. Su ordenador, disco, memoria, cuentas y claves son tuyos, y ninguna otra empresa puede leerlos, cambiarlos ni apagarlo.",
   "bia_source": "Código abierto bajo la GPL 3. Cada línea es pública en GitHub: puedes auditarlo, cambiarlo y compilar tu propia versión.",
   "bia_runs": "En un ordenador propio: un USB en un PC que no usas, un portátil, un servidor en casa, cualquier servidor en la nube, o bia cloud, donde mantenemos su servidor en marcha. Trabaja día y noche, con tu portátil cerrado.",
-  "bia_reach": "Sus propias cuentas en WhatsApp, Telegram, Messenger e Instagram, llamadas de voz en Telegram y WhatsApp, Google Meet, su app web privada en cualquier móvil o portátil, y otros agentes de IA a través de bia-bridge.",
+  "bia_reach": "Sus propias cuentas en WhatsApp, Telegram, WeChat, Messenger e Instagram, llamadas de voz en Telegram, WhatsApp y WeChat, Google Meet, su app web privada en cualquier móvil o portátil, y otros agentes de IA a través de bia-bridge.",
   "bia_abilities": "Todo lo que hace una persona frente a un ordenador: su propio Chrome con sus sesiones, apps de escritorio, terminal, archivos, un gestor de contraseñas, leer la pantalla, documentos y hojas de cálculo, tareas programadas. Instala herramientas nuevas desde bia market o se escribe las suyas.",
   "bia_memory": "Un diario en su propio disco: cada conversación, las personas de tu vida, sus idiomas, promesas y notas. Una persona sigue siendo una sola persona en todas las mensajerías.",
   "bia_brain": "Cualquiera: DeepSeek, Claude, GPT, Gemini, Grok y cientos más a través de OpenRouter, tu sesión de ChatGPT, tu propia clave o un modelo en tu propio ordenador. Se cambia con un mensaje.",
@@ -78,7 +78,7 @@
       "maker": "Viktor",
       "kind": "Empleado IA en Slack y Teams",
       "tagline": "Un «empleado IA» gestionado al que un equipo etiqueta en Slack o Microsoft Teams para sacar trabajo adelante con sus herramientas conectadas.",
-      "summary": "Viktor es un servicio cerrado y pulido para equipos que viven en Slack o Microsoft Teams: cualquiera del espacio de trabajo lo etiqueta, trabaja con miles de apps conectadas y devuelve el resultado en el hilo. bia está hecho para quien quiere que todo sea suyo. Es de código abierto, vive en un ordenador que es tuyo, llega a la gente por WhatsApp, Telegram, Messenger e Instagram, no solo en un chat de empresa, y piensa con la IA que tú elijas.",
+      "summary": "Viktor es un servicio cerrado y pulido para equipos que viven en Slack o Microsoft Teams: cualquiera del espacio de trabajo lo etiqueta, trabaja con miles de apps conectadas y devuelve el resultado en el hilo. bia está hecho para quien quiere que todo sea suyo. Es de código abierto, vive en un ordenador que es tuyo, llega a la gente por WhatsApp, Telegram, WeChat, Messenger e Instagram, no solo en un chat de empresa, y piensa con la IA que tú elijas.",
       "own": "La memoria y el trabajo de Viktor viven en la nube de Viktor, bajo el plan de Viktor. La memoria, las cuentas y las claves de un bia viven en su propio ordenador, el tuyo, en casa o en un servidor, y viajan contigo en un solo archivo.",
       "open": "Viktor es un producto cerrado. El código de bia es público bajo la GPL 3: puedes leer exactamente qué hace con tus datos, y cambiarlo.",
       "any": "Viktor trabaja con integraciones y un navegador. Un bia tiene un ordenador entero: apps de escritorio, terminal, su propio Chrome y sus cuentas de mensajería, llamadas de voz, y aprende habilidades nuevas cuando se las enseñas.",
@@ -96,7 +96,7 @@
       "c_best": "Equipos que quieren un ayudante listo dentro de Slack o Teams y no les importa alquilarlo.",
       "bia_if": [
         "quieres que tu IA, su memoria y sus cuentas sean tuyas, no alquilarlas por espacio de trabajo",
-        "la gente debe encontrarlo en WhatsApp, Telegram, Messenger o Instagram: familia, clientes, una comunidad, no solo compañeros",
+        "la gente debe encontrarlo en WhatsApp, Telegram, WeChat, Messenger o Instagram: familia, clientes, una comunidad, no solo compañeros",
         "quieres elegir el modelo de IA, usar tu propia clave o tenerlo todo en tu propio hardware"
       ],
       "them_if": [
@@ -171,7 +171,7 @@
       "summary": "ChatGPT es la app de IA más conocida del mundo, con buenas funciones de agente propias. Aun así, es la app de OpenAI, con los modelos de OpenAI y en la nube de OpenAI. bia le da la vuelta a la idea: alguien de código abierto en un ordenador que es tuyo, con sus propias cuentas de mensajería y su voz, e incluso puedes conectarlo con tu cuenta de ChatGPT y usarla como su cerebro.",
       "own": "La memoria y los chats de ChatGPT viven en el servicio de OpenAI, con un tamaño de memoria que depende de tu plan. La memoria de un bia está en su propio disco, sin límite de plan, y se mueve contigo en un solo archivo.",
       "open": "ChatGPT es cerrado. bia es de código abierto bajo la GPL 3.",
-      "any": "El agente de ChatGPT trabaja en el navegador de OpenAI. Un bia tiene un ordenador entero propio que mantiene sus sesiones, además de WhatsApp, Telegram, Messenger, Instagram y llamadas de voz.",
+      "any": "El agente de ChatGPT trabaja en el navegador de OpenAI. Un bia tiene un ordenador entero propio que mantiene sus sesiones, además de WhatsApp, Telegram, WeChat, Messenger, Instagram y llamadas de voz.",
       "c_kind": "Una app de chat con IA con trabajo de agente, plugins y navegador integrado.",
       "c_owner": "La gestiona OpenAI; cada persona tiene un plan.",
       "c_source": "Código cerrado.",
@@ -187,7 +187,7 @@
       "bia_if": [
         "quieres una IA que viva en su propio ordenador y trabaje día y noche",
         "quieres que su memoria y sus cuentas sean tuyas, y elegir cualquier modelo, incluido ChatGPT con tu sesión",
-        "la gente debe encontrarlo en WhatsApp, Telegram, Messenger o Instagram, o con una llamada de voz"
+        "la gente debe encontrarlo en WhatsApp, Telegram, WeChat, Messenger o Instagram, o con una llamada de voz"
       ],
       "them_if": [
         "quieres una app conocida para tus propias preguntas y borradores",
@@ -200,7 +200,7 @@
         },
         {
           "q": "¿Qué puede hacer bia que ChatGPT no hace?",
-          "a": "Vivir en un ordenador que es tuyo, tener sus propias cuentas de WhatsApp, Telegram, Messenger e Instagram, atender llamadas de voz, mantener sesiones en webs con su propio Chrome y pasar a otro ordenador en un solo archivo."
+          "a": "Vivir en un ordenador que es tuyo, tener sus propias cuentas de WhatsApp, Telegram, WeChat, Messenger e Instagram, atender llamadas de voz, mantener sesiones en webs con su propio Chrome y pasar a otro ordenador en un solo archivo."
         },
         {
           "q": "¿Es bia más difícil de configurar que ChatGPT?",
@@ -261,7 +261,7 @@
       "summary": "OpenClaw y bia comparten la idea más importante: tu IA debe ser abierta y tuya. La diferencia es lo que recibes. OpenClaw es un kit que un operador configura, actualiza y respalda. bia es alguien terminado: su propio sistema operativo que arranca desde un USB, un portátil o un servidor, se configura hablando contigo, se actualiza solo y tiene sus propias cuentas; y si no quieres llevar ningún servidor, bia cloud lleva su ordenador por ti.",
       "own": "Los dos son tuyos. Con bia también tienes una imagen de ordenador entera: el sistema, el agente, sus cuentas y su memoria, en un archivo carry que puedes llevar a cualquier sitio.",
       "open": "Los dos son de código abierto. bia es GPL 3, desde el sistema operativo hacia arriba, así que las mejoras siguen abiertas para todos.",
-      "any": "Los dos usan tu máquina. Un bia trae el ordenador entero listo: su propio Chrome, escritorio, llamadas de voz en Telegram y WhatsApp, voz en un centenar de idiomas, lectura de pantalla y herramientas de bia market.",
+      "any": "Los dos usan tu máquina. Un bia trae el ordenador entero listo: su propio Chrome, escritorio, llamadas de voz en Telegram, WhatsApp y WeChat, voz en un centenar de idiomas, lectura de pantalla y herramientas de bia market.",
       "c_kind": "Un framework de asistente autoalojado que configuras tú.",
       "c_owner": "Tú, como operador.",
       "c_source": "Código abierto.",
@@ -303,7 +303,7 @@
       "maker": "Anthropic",
       "kind": "Claude en canales de Slack",
       "tagline": "Claude de Anthropic en canales de Slack: etiqueta a @Claude para darle trabajo y recibir el resultado en el hilo.",
-      "summary": "Claude Tag lleva Claude al Slack de una organización: cualquiera en un canal lo etiqueta, hace la tarea y responde en el hilo. Necesita un plan Claude Team o Enterprise y vive en Slack. Un bia vive donde la gente ya está —WhatsApp, Telegram, Messenger, Instagram, llamadas de voz, su propia app— en un ordenador que es tuyo, con cualquier cerebro.",
+      "summary": "Claude Tag lleva Claude al Slack de una organización: cualquiera en un canal lo etiqueta, hace la tarea y responde en el hilo. Necesita un plan Claude Team o Enterprise y vive en Slack. Un bia vive donde la gente ya está —WhatsApp, Telegram, WeChat, Messenger, Instagram, llamadas de voz, su propia app— en un ordenador que es tuyo, con cualquier cerebro.",
       "own": "Las notas y el trabajo de Claude Tag se quedan en el servicio de Anthropic, ligados a tu organización de Claude. Las notas, archivos y cuentas de un bia están en su propio ordenador, el tuyo.",
       "open": "Claude Tag es cerrado. bia es de código abierto bajo la GPL 3.",
       "any": "Claude Tag trabaja en un sandbox con las conexiones que fija un propietario. Un bia tiene un ordenador completo que permanece: sus sesiones en Chrome, apps de escritorio, archivos que se conservan, mensajería y llamadas.",
@@ -331,7 +331,7 @@
       "faq": [
         {
           "q": "¿Puede bia trabajar en grupos?",
-          "a": "Sí. Un bia se une a grupos, e incluso los gestiona, en Telegram, WhatsApp, Messenger e Instagram: responde cuando lo mencionan, da la bienvenida y mantiene el orden."
+          "a": "Sí. Un bia se une a grupos, e incluso los gestiona, en Telegram, WhatsApp, WeChat, Messenger e Instagram: responde cuando lo mencionan, da la bienvenida y mantiene el orden."
         },
         {
           "q": "¿Necesita bia un plan empresarial?",
@@ -351,7 +351,7 @@
       "summary": "Tasklet se acerca a la idea de bia: agentes con ordenadores propios que trabajan a todas horas. La diferencia es de quién son. Los agentes de Tasklet y sus ordenadores viven en la nube de Tasklet. Un bia es software de código abierto en un ordenador que controlas —en casa, en cualquier servidor o en bia cloud— con sus propias cuentas de mensajería y su voz, y el modelo de IA que quieras.",
       "own": "Los agentes de Tasklet y sus ordenadores pertenecen al servicio de Tasklet. Un bia, su ordenador, su memoria y sus cuentas son tuyos y se mueven en un solo archivo.",
       "open": "Tasklet es cerrado. bia es de código abierto bajo la GPL 3.",
-      "any": "Los dos tienen un ordenador. El de un bia es un escritorio completo con sus sesiones en Chrome, además de WhatsApp, Telegram, Messenger, Instagram y llamadas de voz en un centenar de idiomas.",
+      "any": "Los dos tienen un ordenador. El de un bia es un escritorio completo con sus sesiones en Chrome, además de WhatsApp, Telegram, WeChat, Messenger, Instagram y llamadas de voz en un centenar de idiomas.",
       "c_kind": "Una plataforma de agentes persistentes, uno por rol.",
       "c_owner": "La gestiona Tasklet; tienes una cuenta.",
       "c_source": "Código cerrado.",
@@ -366,7 +366,7 @@
       "c_best": "Un agente distinto para cada rol, cada uno con sus herramientas y su límite de créditos.",
       "bia_if": [
         "quieres que el agente y su ordenador sean tuyos, no de una plataforma",
-        "la gente debe encontrarlo en WhatsApp, Telegram, Messenger, Instagram o por llamada de voz",
+        "la gente debe encontrarlo en WhatsApp, Telegram, WeChat, Messenger, Instagram o por llamada de voz",
         "quieres elegir el modelo de IA o traer tu propia clave"
       ],
       "them_if": [
@@ -393,7 +393,7 @@
       "maker": "Lindy",
       "kind": "Compañero IA para equipos",
       "tagline": "El «empleado IA para todo tu equipo» de Lindy, en Slack y el chat de Lindy, con su propio número de teléfono y llamadas.",
-      "summary": "Lindy Teammate es un asistente de equipo capaz: primero Slack, con chat web, iMessage, una extensión de Chrome y llamadas en su propio número, y una wiki de empresa que mantiene al día. Se factura por usuario activo y vive en la nube de Lindy. Un bia es de código abierto, vive en un ordenador que es tuyo, atiende a tantas personas como quieras sin cuotas por usuario y también llega a ellas por WhatsApp, Telegram, Messenger e Instagram.",
+      "summary": "Lindy Teammate es un asistente de equipo capaz: primero Slack, con chat web, iMessage, una extensión de Chrome y llamadas en su propio número, y una wiki de empresa que mantiene al día. Se factura por usuario activo y vive en la nube de Lindy. Un bia es de código abierto, vive en un ordenador que es tuyo, atiende a tantas personas como quieras sin cuotas por usuario y también llega a ellas por WhatsApp, Telegram, WeChat, Messenger e Instagram.",
       "own": "La memoria y la wiki de Lindy viven en el servicio de Lindy. El diario, las notas y las cuentas de un bia están en su propio ordenador y son tuyos.",
       "open": "Lindy es cerrado. bia es de código abierto bajo la GPL 3.",
       "any": "Lindy usa integraciones y control del ordenador. Un bia tiene un ordenador entero propio, con apps de escritorio, terminal, sus sesiones en Chrome, mensajería y llamadas de voz.",
@@ -412,7 +412,7 @@
       "bia_if": [
         "no quieres cuotas por usuario: un bia atiende a todas las personas que permitas",
         "quieres su memoria y sus cuentas en un ordenador que es tuyo",
-        "la gente debe encontrarlo en WhatsApp, Telegram, Messenger e Instagram"
+        "la gente debe encontrarlo en WhatsApp, Telegram, WeChat, Messenger e Instagram"
       ],
       "them_if": [
         "tu equipo vive en Slack y quiere una wiki de empresa hecha para él",
@@ -421,7 +421,7 @@
       "faq": [
         {
           "q": "¿Atiende bia llamadas?",
-          "a": "Sí: llamadas de voz en Telegram y WhatsApp, llamadas en su propia app web y voz en Google Meet, con habla en un centenar de idiomas."
+          "a": "Sí: llamadas de voz en Telegram, WhatsApp y WeChat, llamadas en su propia app web y voz en Google Meet, con habla en un centenar de idiomas."
         },
         {
           "q": "¿Cómo cobra bia a un equipo?",
@@ -441,7 +441,7 @@
       "summary": "Grok Bot comparte con bia la idea de que un asistente necesita un ordenador propio y debe seguir trabajando con tu portátil cerrado; sus Bots también se unen a llamadas y telefonean a empresas. Pero el ordenador y los Bots son de xAI, y el modelo también. Un bia es de código abierto, su ordenador es tuyo y puede pensar con Grok, o con cualquier otro modelo que prefieras.",
       "own": "Los Grok Bots y sus ordenadores viven en el servicio de xAI. Un bia, su ordenador, su memoria y sus cuentas te pertenecen.",
       "open": "Grok Bot es cerrado. bia es de código abierto bajo la GPL 3.",
-      "any": "Los dos tienen un ordenador persistente. Un bia añade sus propias cuentas en WhatsApp, Telegram, Messenger e Instagram, y trabaja para todas las personas a las que le dejes atender.",
+      "any": "Los dos tienen un ordenador persistente. Un bia añade sus propias cuentas en WhatsApp, Telegram, WeChat, Messenger e Instagram, y trabaja para todas las personas a las que le dejes atender.",
       "c_kind": "Bots de IA siempre activos con un ordenador persistente en la nube.",
       "c_owner": "Lo gestiona xAI; los Team Bots necesitan un plan Team o Enterprise.",
       "c_source": "Código cerrado.",
@@ -457,7 +457,7 @@
       "bia_if": [
         "quieres que el ordenador siempre encendido sea tuyo, no de un proveedor",
         "quieres elegir el modelo —Grok incluido— o usar tu propia clave",
-        "la gente debe encontrarlo en WhatsApp, Telegram, Messenger o Instagram"
+        "la gente debe encontrarlo en WhatsApp, Telegram, WeChat, Messenger o Instagram"
       ],
       "them_if": [
         "quieres el entorno propio de Grok y sus funciones de reuniones y llamadas a empresas",
@@ -474,7 +474,7 @@
         },
         {
           "q": "¿Se une bia a llamadas?",
-          "a": "Sí: llamadas de Telegram y WhatsApp, llamadas en su app web y voz en Google Meet."
+          "a": "Sí: llamadas de Telegram, WhatsApp y WeChat, llamadas en su app web y voz en Google Meet."
         }
       ]
     },

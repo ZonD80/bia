@@ -55,7 +55,7 @@
   "bia_owner": "你。它的电脑、磁盘、记忆、账号和密钥都是你的，任何别的公司都不能读取、更改或关停它。",
   "bia_source": "以 GPL 3 开源。每一行代码都在 GitHub 上公开；你可以审计、修改并运行自己构建的版本。",
   "bia_runs": "在自己的电脑上：闲置电脑里的 U 盘、笔记本、家庭服务器、任意云服务器——或 bia cloud，由我们保持它的服务器运行。它日夜工作，你合上笔记本也不受影响。",
-  "bia_reach": "自己的 WhatsApp、Telegram、Messenger 和 Instagram 账号，Telegram 和 WhatsApp 语音通话，Google Meet，任意手机或笔记本上的私密网页应用，以及通过 bia-bridge 连接的其他 AI 智能体。",
+  "bia_reach": "自己的 WhatsApp、Telegram、微信、Messenger 和 Instagram 账号，Telegram、WhatsApp 和微信语音通话，Google Meet，任意手机或笔记本上的私密网页应用，以及通过 bia-bridge 连接的其他 AI 智能体。",
   "bia_abilities": "一个人坐在电脑前能做的一切：自己的 Chrome 和自己的登录信息、桌面应用、终端、文件、密码保险库、读取屏幕、文档和电子表格、日程。它从 bia market 安装新工具，或自己编写。",
   "bia_memory": "自己磁盘上的日记：每段对话、你生活中的人、他们的语言、承诺和备注。同一个人在每个聊天软件上都是同一个人。",
   "bia_brain": "任意：DeepSeek、Claude、GPT、Gemini、Grok，以及通过 OpenRouter 使用的数百种其他模型；你的 ChatGPT 登录、你自己的密钥，或你自己电脑上的模型。一条消息就能切换。",
@@ -78,7 +78,7 @@
       "maker": "Viktor",
       "kind": "Slack 和 Teams 中的 AI 员工",
       "tagline": "一位托管式“AI 员工”，团队在 Slack 或 Microsoft Teams 中 @ 它，让它在已连接的各种工具中完成工作。",
-      "summary": "Viktor 是一项打磨精良的闭源服务，面向以 Slack 或 Microsoft Teams 为中心的团队：工作区里任何人都可以 @ 它，它在数千个已连接的应用中工作，并把结果交回到讨论串里。bia 则为想要拥有一切的人而做。它是开源的，住在属于你的电脑上，通过 WhatsApp、Telegram、Messenger 和 Instagram 与人们联系，而不只在工作区聊天里，并且可以用你选择的任意 AI 思考。",
+      "summary": "Viktor 是一项打磨精良的闭源服务，面向以 Slack 或 Microsoft Teams 为中心的团队：工作区里任何人都可以 @ 它，它在数千个已连接的应用中工作，并把结果交回到讨论串里。bia 则为想要拥有一切的人而做。它是开源的，住在属于你的电脑上，通过 WhatsApp、Telegram、微信、Messenger 和 Instagram 与人们联系，而不只在工作区聊天里，并且可以用你选择的任意 AI 思考。",
       "own": "Viktor 的记忆和工作成果保存在 Viktor 的云端，受其套餐约束。bia 的记忆、账号和密钥在它自己的电脑上——属于你，在家里或服务器上——并能用一个文件随你带走。",
       "open": "Viktor 是闭源产品。bia 的代码以 GPL 3 公开：你可以准确读到它如何处理你的数据，并加以修改。",
       "any": "Viktor 通过集成和浏览器工作。bia 拥有一整台电脑：桌面应用、终端、自己的 Chrome 和聊天账号、语音通话——教它新技能，它就能学会。",
@@ -96,7 +96,7 @@
       "c_best": "想要在 Slack 或 Teams 里有一位现成帮手、并愿意租用的团队。",
       "bia_if": [
         "你想拥有自己的 AI、它的记忆和账号，而不是按工作区租用",
-        "人们需要通过 WhatsApp、Telegram、Messenger 或 Instagram 联系它——家人、客户、社区，而不只是同事",
+        "人们需要通过 WhatsApp、Telegram、微信、Messenger 或 Instagram 联系它——家人、客户、社区，而不只是同事",
         "你想自己选择 AI 模型、使用自己的密钥，或在自己的硬件上运行一切"
       ],
       "them_if": [
@@ -171,7 +171,7 @@
       "summary": "ChatGPT 是世界上最为人熟知的 AI 应用，自身也有强大的智能体功能。但它仍然是 OpenAI 的应用、OpenAI 的模型和 OpenAI 的云。bia 把这个思路反过来：一个开源的 TA，住在你拥有的电脑上，有自己的聊天账号和声音——你甚至可以用自己的 ChatGPT 账户让它登录，把它当作大脑。",
       "own": "ChatGPT 的记忆和聊天保存在 OpenAI 的服务中，记忆容量由套餐决定。bia 的记忆在自己的磁盘上，没有套餐限制，并能用一个文件随你搬走。",
       "open": "ChatGPT 是闭源的。bia 以 GPL 3 开源。",
-      "any": "ChatGPT 的智能体在 OpenAI 的浏览器里工作。bia 有自己的一整台电脑并保持登录，还有 WhatsApp、Telegram、Messenger、Instagram 和语音通话。",
+      "any": "ChatGPT 的智能体在 OpenAI 的浏览器里工作。bia 有自己的一整台电脑并保持登录，还有 WhatsApp、Telegram、微信、Messenger、Instagram 和语音通话。",
       "c_kind": "带有智能体任务、插件和内置浏览器的 AI 聊天应用。",
       "c_owner": "由 OpenAI 运行；每人持有一个套餐。",
       "c_source": "闭源。",
@@ -187,7 +187,7 @@
       "bia_if": [
         "你想要一个住在自己电脑上、日夜不停工作的 AI",
         "你想拥有它的记忆和账号，并自由选择模型——包括通过你的登录使用 ChatGPT",
-        "人们需要通过 WhatsApp、Telegram、Messenger、Instagram 或语音通话联系它"
+        "人们需要通过 WhatsApp、Telegram、微信、Messenger、Instagram 或语音通话联系它"
       ],
       "them_if": [
         "你想要一个熟悉的应用来处理自己的问题和草稿",
@@ -200,7 +200,7 @@
         },
         {
           "q": "bia 能做哪些 ChatGPT 做不到的事？",
-          "a": "住在你拥有的电脑上，保有自己的 WhatsApp、Telegram、Messenger 和 Instagram 账号，接听语音电话，在自己的 Chrome 中保持网站登录，并用一个文件搬到另一台电脑。"
+          "a": "住在你拥有的电脑上，保有自己的 WhatsApp、Telegram、微信、Messenger 和 Instagram 账号，接听语音电话，在自己的 Chrome 中保持网站登录，并用一个文件搬到另一台电脑。"
         },
         {
           "q": "bia 比 ChatGPT 更难设置吗？",
@@ -261,7 +261,7 @@
       "summary": "OpenClaw 和 bia 有着最重要的共同信念：你的 AI 应当开放，并属于你。区别在于你得到的是什么。OpenClaw 是一套工具，由操作者来配置、更新和备份。bia 则是一个完整的 TA：有自己的操作系统，可以从 U 盘、笔记本或服务器启动，通过与你交谈来设置自己，自我更新，保有自己的账号——如果你完全不想管服务器，bia cloud 会替你运行它的电脑。",
       "own": "两者都属于你。使用 bia，你还拥有一整套电脑镜像：系统、智能体、它的账号和记忆，都在一个可以搬到任何地方的打包文件里。",
       "open": "两者都是开源的。bia 从操作系统起全部采用 GPL 3，所以改进始终对所有人开放。",
-      "any": "两者都使用你的机器。bia 自带一整台配置好的电脑：自己的 Chrome、桌面、Telegram 和 WhatsApp 语音通话、约一百种语言的语音、屏幕读取，以及来自 bia market 的工具。",
+      "any": "两者都使用你的机器。bia 自带一整台配置好的电脑：自己的 Chrome、桌面、Telegram、WhatsApp 和微信语音通话、约一百种语言的语音、屏幕读取，以及来自 bia market 的工具。",
       "c_kind": "一个由你自行配置的自托管助手框架。",
       "c_owner": "你，作为它的操作者。",
       "c_source": "开源。",
@@ -303,7 +303,7 @@
       "maker": "Anthropic",
       "kind": "Slack 频道中的 Claude",
       "tagline": "Slack 频道中的 Anthropic Claude：@Claude 交给它工作，结果会回到讨论串里。",
-      "summary": "Claude Tag 把 Claude 带进组织的 Slack：频道里任何人 @ 它，它就完成任务并在讨论串里回答。它需要 Claude Team 或 Enterprise 套餐，并且只在 Slack 中。bia 则活跃在人们本来就在的地方——WhatsApp、Telegram、Messenger、Instagram、语音通话、自己的应用——运行在你拥有的电脑上，使用任意大脑。",
+      "summary": "Claude Tag 把 Claude 带进组织的 Slack：频道里任何人 @ 它，它就完成任务并在讨论串里回答。它需要 Claude Team 或 Enterprise 套餐，并且只在 Slack 中。bia 则活跃在人们本来就在的地方——WhatsApp、Telegram、微信、Messenger、Instagram、语音通话、自己的应用——运行在你拥有的电脑上，使用任意大脑。",
       "own": "Claude Tag 的笔记和工作成果留在 Anthropic 的服务中，与你的 Claude 组织绑定。bia 的笔记、文件和账号在它自己的电脑上——属于你。",
       "open": "Claude Tag 是闭源的。bia 以 GPL 3 开源。",
       "any": "Claude Tag 在沙箱中工作，使用所有者设置的连接。bia 有一台持久的完整电脑：自己的 Chrome 登录信息、桌面应用、持久保存的文件、聊天软件和通话。",
@@ -331,7 +331,7 @@
       "faq": [
         {
           "q": "bia 能在群聊里工作吗？",
-          "a": "能。bia 可以加入甚至管理 Telegram、WhatsApp、Messenger 和 Instagram 上的群组：被提到时回答，欢迎新人，维持秩序。"
+          "a": "能。bia 可以加入甚至管理 Telegram、WhatsApp、微信、Messenger 和 Instagram 上的群组：被提到时回答，欢迎新人，维持秩序。"
         },
         {
           "q": "bia 需要企业套餐吗？",
@@ -351,7 +351,7 @@
       "summary": "Tasklet 与 bia 的理念很接近：拥有自己电脑、全天候工作的智能体。区别在于归谁所有。Tasklet 的智能体及其电脑在 Tasklet 的云端。bia 是开源软件，运行在你控制的电脑上——家里、任意服务器或 bia cloud——有自己的聊天账号和声音，并可使用你喜欢的任意 AI 模型。",
       "own": "Tasklet 的智能体及其电脑属于 Tasklet 的服务。bia、它的电脑、记忆和账号都是你的，用一个文件就能搬走。",
       "open": "Tasklet 是闭源的。bia 以 GPL 3 开源。",
-      "any": "两者都有电脑。bia 的是一台完整桌面电脑，有自己的 Chrome 登录信息，还有 WhatsApp、Telegram、Messenger、Instagram，以及约一百种语言的语音通话。",
+      "any": "两者都有电脑。bia 的是一台完整桌面电脑，有自己的 Chrome 登录信息，还有 WhatsApp、Telegram、微信、Messenger、Instagram，以及约一百种语言的语音通话。",
       "c_kind": "面向持久智能体的平台，每个角色一个。",
       "c_owner": "由 Tasklet 运行；你持有一个账户。",
       "c_source": "闭源。",
@@ -366,7 +366,7 @@
       "c_best": "每个角色一个独立智能体，各有自己的工具和额度上限。",
       "bia_if": [
         "你希望智能体及其电脑是你的，而不是某个平台的",
-        "人们需要通过 WhatsApp、Telegram、Messenger、Instagram 或语音通话联系它",
+        "人们需要通过 WhatsApp、Telegram、微信、Messenger、Instagram 或语音通话联系它",
         "你想挑选 AI 模型或带上自己的密钥"
       ],
       "them_if": [
@@ -393,7 +393,7 @@
       "maker": "Lindy",
       "kind": "面向团队的 AI 队友",
       "tagline": "Lindy 的“面向整个团队的 AI 员工”，在 Slack 和 Lindy 聊天中，有自己的电话号码，可以通话。",
-      "summary": "Lindy Teammate 是一位能干的团队助手：以 Slack 为主，另有网页聊天、iMessage、Chrome 扩展和自有号码的电话，还会持续更新一份公司 wiki。它按活跃用户计费，住在 Lindy 的云端。bia 是开源的，住在你拥有的电脑上，服务多少人都不按用户收费，还能通过 WhatsApp、Telegram、Messenger 和 Instagram 与人联系。",
+      "summary": "Lindy Teammate 是一位能干的团队助手：以 Slack 为主，另有网页聊天、iMessage、Chrome 扩展和自有号码的电话，还会持续更新一份公司 wiki。它按活跃用户计费，住在 Lindy 的云端。bia 是开源的，住在你拥有的电脑上，服务多少人都不按用户收费，还能通过 WhatsApp、Telegram、微信、Messenger 和 Instagram 与人联系。",
       "own": "Lindy 的记忆和 wiki 保存在 Lindy 的服务中。bia 的日记、笔记和账号在它自己的电脑上，属于你。",
       "open": "Lindy 是闭源的。bia 以 GPL 3 开源。",
       "any": "Lindy 使用集成和电脑操控。bia 有自己的一整台电脑，带桌面应用、终端、自己的 Chrome 登录信息、聊天软件和语音通话。",
@@ -412,7 +412,7 @@
       "bia_if": [
         "你不想按用户付费：一个 bia 服务你允许的每个人",
         "你希望它的记忆和账号在你拥有的电脑上",
-        "人们需要通过 WhatsApp、Telegram、Messenger 和 Instagram 联系它"
+        "人们需要通过 WhatsApp、Telegram、微信、Messenger 和 Instagram 联系它"
       ],
       "them_if": [
         "你的团队以 Slack 为中心，并希望有人为它建立一份共享的公司 wiki",
@@ -421,7 +421,7 @@
       "faq": [
         {
           "q": "bia 能接电话吗？",
-          "a": "能：Telegram 和 WhatsApp 语音通话、自己网页应用里的通话，以及 Google Meet 语音，支持约一百种语言的语音。"
+          "a": "能：Telegram、WhatsApp 和微信语音通话、自己网页应用里的通话，以及 Google Meet 语音，支持约一百种语言的语音。"
         },
         {
           "q": "bia 对团队如何收费？",
@@ -441,7 +441,7 @@
       "summary": "Grok Bot 与 bia 看法一致：助手需要自己的电脑，并应在你合上笔记本后继续工作；它的 Bot 还能参加会议通话、给商家打电话。但电脑和 Bot 都是 xAI 的，模型也是。bia 是开源的，电脑是你的，可以用 Grok 思考——或用你更喜欢的任何其他模型。",
       "own": "Grok Bot 及其电脑在 xAI 的服务中。bia、它的电脑、记忆和账号都属于你。",
       "open": "Grok Bot 是闭源的。bia 以 GPL 3 开源。",
-      "any": "两者都有持久的电脑。bia 还有自己的 WhatsApp、Telegram、Messenger 和 Instagram 账号，并为你允许它服务的每个人工作。",
+      "any": "两者都有持久的电脑。bia 还有自己的 WhatsApp、Telegram、微信、Messenger 和 Instagram 账号，并为你允许它服务的每个人工作。",
       "c_kind": "拥有持久云电脑、始终在线的 AI 机器人。",
       "c_owner": "由 xAI 运行；Team Bot 需要 Team 或 Enterprise 套餐。",
       "c_source": "闭源。",
@@ -457,7 +457,7 @@
       "bia_if": [
         "你希望那台始终在线的电脑是你的，而不是厂商的",
         "你想挑选模型——包括 Grok——或使用自己的密钥",
-        "人们需要通过 WhatsApp、Telegram、Messenger 或 Instagram 联系它"
+        "人们需要通过 WhatsApp、Telegram、微信、Messenger 或 Instagram 联系它"
       ],
       "them_if": [
         "你想要 Grok 自己的环境及其会议和商务电话功能",
@@ -474,7 +474,7 @@
         },
         {
           "q": "bia 能参加通话吗？",
-          "a": "能：Telegram 和 WhatsApp 通话、自己网页应用里的通话，以及 Google Meet 语音。"
+          "a": "能：Telegram、WhatsApp 和微信通话、自己网页应用里的通话，以及 Google Meet 语音。"
         }
       ]
     },

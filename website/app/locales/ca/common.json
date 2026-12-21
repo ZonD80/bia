@@ -43,13 +43,13 @@
   "language": "Idioma",
   "meta": {
     "title": "bia — converteix qualsevol cosa en algú",
-    "description": "bia converteix qualsevol ordinador o servidor en algú: un agent d’IA a WhatsApp, Telegram, Messenger i Instagram que atén trucades, recorda i actua tot sol.",
+    "description": "bia converteix qualsevol ordinador o servidor en algú: un agent d’IA a WhatsApp, Telegram, WeChat, Messenger i Instagram que atén trucades, recorda i actua tot sol.",
     "og_title": "bia — converteix qualsevol cosa en algú",
     "og_description": "Una personalitat d’IA servicial amb un ordinador propi, a la teva missatgeria, en el teu idioma.",
     "image_alt": "bia: una patata connectada a una lent lluminosa. Converteix qualsevol cosa en algú."
   },
   "lives_in_your_messengers": "Viu a la teva missatgeria",
-  "telegram_whatsapp_facebook_messenger": "Telegram, WhatsApp, Facebook Messenger i Instagram amb un compte de debò, no un bot en un xat a part.",
+  "telegram_whatsapp_facebook_messenger": "Telegram, WhatsApp, WeChat, Facebook Messenger i Instagram amb un compte de debò, no un bot en un xat a part.",
   "talks_out_loud": "Parla en veu alta",
   "phone_calls_voice_messages_and_live": "Trucades de telèfon, missatges de veu i trucades en directe a la seva pròpia aplicació.",
   "speaks_your_language": "Parla el teu idioma",

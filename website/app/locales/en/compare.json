@@ -55,7 +55,7 @@
   "bia_owner": "You. Its computer, disk, memory, accounts and keys are yours, and nobody else’s company can read, change or switch it off.",
   "bia_source": "Open source under the GPL 3. Every line is public on GitHub; you can audit it, change it and run your own build.",
   "bia_runs": "On a computer of its own: a USB stick in a spare PC, a laptop, a home server, any cloud server — or bia cloud, where we keep its server running. It works day and night, with your laptop closed.",
-  "bia_reach": "Its own accounts on WhatsApp, Telegram, Messenger and Instagram, voice calls on Telegram and WhatsApp, Google Meet, its private web app on any phone or laptop, and other AI agents through bia-bridge.",
+  "bia_reach": "Its own accounts on WhatsApp, Telegram, WeChat, Messenger and Instagram, voice calls on Telegram, WhatsApp and WeChat, Google Meet, its private web app on any phone or laptop, and other AI agents through bia-bridge.",
   "bia_abilities": "Anything a person at a computer can do: its own Chrome with its own logins, desktop apps, a terminal, files, a password vault, reading the screen, documents and spreadsheets, schedules. It installs new tools from bia market or writes its own.",
   "bia_memory": "A diary on its own disk: every conversation, the people in your life, their languages, promises and notes. One person stays one person across every messenger.",
   "bia_brain": "Any: DeepSeek, Claude, GPT, Gemini, Grok and hundreds more through OpenRouter, your ChatGPT sign-in, your own key, a model on your own computer. Switch with one message.",
@@ -78,7 +78,7 @@
       "maker": "Viktor",
       "kind": "AI employee in Slack and Teams",
       "tagline": "A managed “AI employee” that a team tags in Slack or Microsoft Teams to get work done across its connected tools.",
-      "summary": "Viktor is a polished, closed service for teams that live in Slack or Microsoft Teams: anyone in the workspace tags him, he works across thousands of connected apps and hands back the result in the thread. bia is built for people who want to own the whole thing. It is open source, it lives on a computer that is yours, it reaches people on WhatsApp, Telegram, Messenger and Instagram, not just in a workspace chat, and it thinks with any AI you pick.",
+      "summary": "Viktor is a polished, closed service for teams that live in Slack or Microsoft Teams: anyone in the workspace tags him, he works across thousands of connected apps and hands back the result in the thread. bia is built for people who want to own the whole thing. It is open source, it lives on a computer that is yours, it reaches people on WhatsApp, Telegram, WeChat, Messenger and Instagram, not just in a workspace chat, and it thinks with any AI you pick.",
       "own": "Viktor’s memory and work live in Viktor’s cloud, under Viktor’s plan. A bia’s memory, accounts and keys live on its own computer — yours, at home or on a server — and travel with you in one file.",
       "open": "Viktor is a closed product. bia’s code is public under the GPL 3: you can read exactly what it does with your data, and change it.",
       "any": "Viktor works through integrations and a browser. A bia has a whole computer: desktop apps, a terminal, its own Chrome and messenger accounts, voice calls — and it learns new skills when you teach it.",
@@ -96,7 +96,7 @@
       "c_best": "Teams that want a ready-made helper inside Slack or Teams and are happy to rent it.",
       "bia_if": [
         "you want to own your AI, its memory and its accounts, not rent them per workspace",
-        "people should reach it on WhatsApp, Telegram, Messenger or Instagram — family, customers, a community, not just colleagues",
+        "people should reach it on WhatsApp, Telegram, WeChat, Messenger or Instagram — family, customers, a community, not just colleagues",
         "you want to choose the AI model, use your own key, or run everything on your own hardware"
       ],
       "them_if": [
@@ -171,7 +171,7 @@
       "summary": "ChatGPT is the world’s most familiar AI app, with strong agent features of its own. It is still OpenAI’s app, OpenAI’s models and OpenAI’s cloud. bia turns the idea around: an open-source someone on a computer you own, with its own messenger accounts and voice — and you can even sign it in with your ChatGPT account and use that as its brain.",
       "own": "ChatGPT’s memory and chats live in OpenAI’s service, with memory size set by your plan. A bia’s memory sits on its own disk, has no plan limit, and moves with you in one file.",
       "open": "ChatGPT is closed. bia is open source under the GPL 3.",
-      "any": "ChatGPT’s agent works in OpenAI’s browser. A bia has a whole computer of its own that stays signed in, plus WhatsApp, Telegram, Messenger, Instagram and voice calls.",
+      "any": "ChatGPT’s agent works in OpenAI’s browser. A bia has a whole computer of its own that stays signed in, plus WhatsApp, Telegram, WeChat, Messenger, Instagram and voice calls.",
       "c_kind": "An AI chat app with agent work, plugins and a built-in browser.",
       "c_owner": "OpenAI runs it; each person holds a plan.",
       "c_source": "Closed source.",
@@ -187,7 +187,7 @@
       "bia_if": [
         "you want an AI that lives on its own computer and keeps working day and night",
         "you want to own its memory and accounts, and pick any model — including ChatGPT through your sign-in",
-        "people should reach it in WhatsApp, Telegram, Messenger or Instagram, or by a voice call"
+        "people should reach it in WhatsApp, Telegram, WeChat, Messenger or Instagram, or by a voice call"
       ],
       "them_if": [
         "you want a familiar app for your own questions and drafts",
@@ -200,7 +200,7 @@
         },
         {
           "q": "What can bia do that ChatGPT cannot?",
-          "a": "Live on a computer you own, keep its own WhatsApp, Telegram, Messenger and Instagram accounts, take voice calls, stay signed in to websites in its own Chrome, and move to another computer in one file."
+          "a": "Live on a computer you own, keep its own WhatsApp, Telegram, WeChat, Messenger and Instagram accounts, take voice calls, stay signed in to websites in its own Chrome, and move to another computer in one file."
         },
         {
           "q": "Is bia harder to set up than ChatGPT?",
@@ -261,7 +261,7 @@
       "summary": "OpenClaw and bia share the most important belief: your AI should be open and yours. The difference is what you get. OpenClaw is a toolkit an operator configures, updates and backs up. bia is a finished someone: its own operating system that boots on a stick, a laptop or a server, sets itself up by talking with you, updates itself, keeps its own accounts — and if you do not want to run a server at all, bia cloud runs its computer for you.",
       "own": "Both are yours. With bia you also own a whole computer image: the system, the agent, its accounts and memory, in one carry file you can move anywhere.",
       "open": "Both are open source. bia is GPL 3, from the operating system up, so improvements stay open for everyone.",
-      "any": "Both use your machine. A bia ships the whole computer ready: its own Chrome, desktop, voice calls on Telegram and WhatsApp, speech in about a hundred languages, screen reading, and tools from bia market.",
+      "any": "Both use your machine. A bia ships the whole computer ready: its own Chrome, desktop, voice calls on Telegram, WhatsApp and WeChat, speech in about a hundred languages, screen reading, and tools from bia market.",
       "c_kind": "A self-hosted assistant framework you configure.",
       "c_owner": "You, as its operator.",
       "c_source": "Open source.",
@@ -303,7 +303,7 @@
       "maker": "Anthropic",
       "kind": "Claude in Slack channels",
       "tagline": "Anthropic’s Claude in Slack channels: tag @Claude to hand it work and get results back in the thread.",
-      "summary": "Claude Tag brings Claude into an organisation’s Slack: anyone in a channel tags it, it does the task and answers in the thread. It needs a Claude Team or Enterprise plan and lives in Slack. A bia lives wherever people already are — WhatsApp, Telegram, Messenger, Instagram, voice calls, its own app — on a computer you own, with any brain.",
+      "summary": "Claude Tag brings Claude into an organisation’s Slack: anyone in a channel tags it, it does the task and answers in the thread. It needs a Claude Team or Enterprise plan and lives in Slack. A bia lives wherever people already are — WhatsApp, Telegram, WeChat, Messenger, Instagram, voice calls, its own app — on a computer you own, with any brain.",
       "own": "Claude Tag’s notes and work stay in Anthropic’s service, tied to your Claude organisation. A bia’s notes, files and accounts sit on its own computer — yours.",
       "open": "Claude Tag is closed. bia is open source under the GPL 3.",
       "any": "Claude Tag works in a sandbox with the connections an owner sets. A bia has a full computer that stays: its own Chrome logins, desktop apps, files that persist, messengers and calls.",
@@ -331,7 +331,7 @@
       "faq": [
         {
           "q": "Can bia work in group chats?",
-          "a": "Yes. A bia joins and even runs groups on Telegram, WhatsApp, Messenger and Instagram: it answers when mentioned, welcomes people and keeps order."
+          "a": "Yes. A bia joins and even runs groups on Telegram, WhatsApp, WeChat, Messenger and Instagram: it answers when mentioned, welcomes people and keeps order."
         },
         {
           "q": "Does bia need an enterprise plan?",
@@ -351,7 +351,7 @@
       "summary": "Tasklet gets close to bia’s idea: agents with computers of their own that work around the clock. The difference is who owns them. Tasklet’s agents and their computers live in Tasklet’s cloud. A bia is open-source software on a computer you control — at home, on any server or at bia cloud — with its own messenger accounts and voice, and any AI model you like.",
       "own": "Tasklet agents and their computers belong to Tasklet’s service. A bia, its computer, memory and accounts are yours and move in one file.",
       "open": "Tasklet is closed. bia is open source under the GPL 3.",
-      "any": "Both have a computer. A bia’s is a full desktop with its own Chrome logins, plus WhatsApp, Telegram, Messenger, Instagram and voice calls in about a hundred languages.",
+      "any": "Both have a computer. A bia’s is a full desktop with its own Chrome logins, plus WhatsApp, Telegram, WeChat, Messenger, Instagram and voice calls in about a hundred languages.",
       "c_kind": "A platform for persistent agents, one per role.",
       "c_owner": "Tasklet runs it; you hold an account.",
       "c_source": "Closed source.",
@@ -366,7 +366,7 @@
       "c_best": "A separate agent for each role, each with its own tools and credit limit.",
       "bia_if": [
         "you want the agent and its computer to be yours, not a platform’s",
-        "people should reach it on WhatsApp, Telegram, Messenger, Instagram or by voice call",
+        "people should reach it on WhatsApp, Telegram, WeChat, Messenger, Instagram or by voice call",
         "you want to pick the AI model or bring your own key"
       ],
       "them_if": [
@@ -393,7 +393,7 @@
       "maker": "Lindy",
       "kind": "AI teammate for teams",
       "tagline": "Lindy’s “AI employee for your whole team”, in Slack and Lindy chat, with its own phone number and calls.",
-      "summary": "Lindy Teammate is a capable team assistant: Slack first, with web chat, iMessage, a Chrome extension and phone calls on its own number, and a company wiki it keeps up to date. It is billed per active user and lives in Lindy’s cloud. A bia is open source, lives on a computer you own, serves as many people as you like without per-user fees, and reaches them on WhatsApp, Telegram, Messenger and Instagram too.",
+      "summary": "Lindy Teammate is a capable team assistant: Slack first, with web chat, iMessage, a Chrome extension and phone calls on its own number, and a company wiki it keeps up to date. It is billed per active user and lives in Lindy’s cloud. A bia is open source, lives on a computer you own, serves as many people as you like without per-user fees, and reaches them on WhatsApp, Telegram, WeChat, Messenger and Instagram too.",
       "own": "Lindy’s memory and wiki live in Lindy’s service. A bia’s diary, notes and accounts sit on its own computer, and are yours.",
       "open": "Lindy is closed. bia is open source under the GPL 3.",
       "any": "Lindy uses integrations and computer use. A bia has a whole computer of its own, with desktop apps, a terminal, its own Chrome logins, messengers and voice calls.",
@@ -412,7 +412,7 @@
       "bia_if": [
         "you want no per-user fees: one bia serves everyone you let it",
         "you want its memory and accounts on a computer you own",
-        "people should reach it on WhatsApp, Telegram, Messenger and Instagram"
+        "people should reach it on WhatsApp, Telegram, WeChat, Messenger and Instagram"
       ],
       "them_if": [
         "your team lives in Slack and wants a shared company wiki built for it",
@@ -421,7 +421,7 @@
       "faq": [
         {
           "q": "Does bia take calls?",
-          "a": "Yes: voice calls on Telegram and WhatsApp, calls in its own web app, and voice in Google Meet, with speech in about a hundred languages."
+          "a": "Yes: voice calls on Telegram, WhatsApp and WeChat, calls in its own web app, and voice in Google Meet, with speech in about a hundred languages."
         },
         {
           "q": "How does bia charge for a team?",
@@ -441,7 +441,7 @@
       "summary": "Grok Bot shares bia’s view that an assistant needs a computer of its own and should keep working with your laptop closed; its Bots also join calls and phone businesses. But the computer and the Bots are xAI’s, and so is the model. A bia is open source, its computer is yours, and it can think with Grok — or with any other model you prefer.",
       "own": "Grok Bots and their computers live in xAI’s service. A bia, its computer, memory and accounts belong to you.",
       "open": "Grok Bot is closed. bia is open source under the GPL 3.",
-      "any": "Both have a persistent computer. A bia adds its own accounts on WhatsApp, Telegram, Messenger and Instagram, and works for everyone you let it serve.",
+      "any": "Both have a persistent computer. A bia adds its own accounts on WhatsApp, Telegram, WeChat, Messenger and Instagram, and works for everyone you let it serve.",
       "c_kind": "Always-on AI bots with a persistent cloud computer.",
       "c_owner": "xAI runs it; Team Bots need a Team or Enterprise plan.",
       "c_source": "Closed source.",
@@ -457,7 +457,7 @@
       "bia_if": [
         "you want the always-on computer to be yours, not a vendor’s",
         "you want to pick the model — Grok included — or use your own key",
-        "people should reach it on WhatsApp, Telegram, Messenger or Instagram"
+        "people should reach it on WhatsApp, Telegram, WeChat, Messenger or Instagram"
       ],
       "them_if": [
         "you want Grok’s own environment and its meeting and business-calling features",
@@ -474,7 +474,7 @@
         },
         {
           "q": "Does bia join calls?",
-          "a": "Yes: Telegram and WhatsApp calls, calls in its web app, and voice in Google Meet."
+          "a": "Yes: Telegram, WhatsApp and WeChat calls, calls in its web app, and voice in Google Meet."
         }
       ]
     },

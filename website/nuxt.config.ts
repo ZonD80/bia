@@ -80,7 +80,7 @@ bia is a social harness agent: an AI with a personality, accounts and a social g
 remembers everyone, passes things on, and asks when a decision is someone else's. One bia serves the whole circle; it is not a personal
 assistant per user. A social harness is the part around an AI model built around people instead of tools: its own identity, a social
 graph, every channel people use, a memory of each relationship, initiative and manners, and a computer to act with.
-It is also a free operating system: bia is the whole computer, on a server run for it (bia cloud), a rented server, an old laptop or a USB stick. It lives on WhatsApp, Telegram, Facebook Messenger and Instagram as a real account, answers voice calls in about
+It is also a free operating system: bia is the whole computer, on a server run for it (bia cloud), a rented server, an old laptop or a USB stick. It lives on WhatsApp, Telegram, WeChat, Facebook Messenger and Instagram as a real account, answers voice calls in about
 100 languages, remembers, keeps a calendar, uses its own computer, browser and password vault, and can move
 to other computers and update itself without forgetting anything. Its computer can also be a server or VPS: one
 command replaces a running Linux with bia. Its data stays there, not in a company's cloud.
@@ -170,7 +170,7 @@ export default defineNuxtConfig({
         {
           name: 'description',
           content:
-            'bia turns any computer or server into someone: an AI agent on WhatsApp, Telegram, Messenger and Instagram that takes calls, remembers and acts on its own.',
+            'bia turns any computer or server into someone: an AI agent on WhatsApp, Telegram, WeChat, Messenger and Instagram that takes calls, remembers and acts on its own.',
         },
         { name: 'theme-color', content: '#fbf8f2' },
         { name: 'robots', content: 'index, follow' },

@@ -43,13 +43,13 @@
   "language": "Idioma",
   "meta": {
     "title": "bia — convierte cualquier cosa en alguien",
-    "description": "bia convierte cualquier ordenador o servidor en alguien: un agente de IA en WhatsApp, Telegram, Messenger e Instagram que atiende llamadas, recuerda y actúa por sí mismo.",
+    "description": "bia convierte cualquier ordenador o servidor en alguien: un agente de IA en WhatsApp, Telegram, WeChat, Messenger e Instagram que atiende llamadas, recuerda y actúa por sí mismo.",
     "og_title": "bia — convierte cualquier cosa en alguien",
     "og_description": "Una personalidad de IA servicial con un ordenador propio, en tu mensajería, en tu idioma.",
     "image_alt": "bia: una patata conectada a una lente luminosa. Convierte cualquier cosa en alguien."
   },
   "lives_in_your_messengers": "Vive en tu mensajería",
-  "telegram_whatsapp_facebook_messenger": "Telegram, WhatsApp, Facebook Messenger e Instagram con una cuenta de verdad, no un bot en un chat aparte.",
+  "telegram_whatsapp_facebook_messenger": "Telegram, WhatsApp, WeChat, Facebook Messenger e Instagram con una cuenta de verdad, no un bot en un chat aparte.",
   "talks_out_loud": "Habla en voz alta",
   "phone_calls_voice_messages_and_live": "Llamadas de teléfono, mensajes de voz y llamadas en directo en su propia aplicación.",
   "speaks_your_language": "Habla tu idioma",

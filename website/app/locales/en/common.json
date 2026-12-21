@@ -43,13 +43,13 @@
   "language": "Language",
   "meta": {
     "title": "bia — turn anything into someone",
-    "description": "bia turns any computer or server into someone: an AI agent on WhatsApp, Telegram, Messenger and Instagram that takes calls, remembers and acts on its own.",
+    "description": "bia turns any computer or server into someone: an AI agent on WhatsApp, Telegram, WeChat, Messenger and Instagram that takes calls, remembers and acts on its own.",
     "og_title": "bia — turn anything into someone",
     "og_description": "A helpful AI personality with a computer of its own, in your messengers, in your language.",
     "image_alt": "bia: a potato wired to a glowing optic. Turn anything into someone."
   },
   "lives_in_your_messengers": "Lives in your messengers",
-  "telegram_whatsapp_facebook_messenger": "Telegram, WhatsApp, Facebook Messenger and Instagram as a real account — not a bot in a side chat.",
+  "telegram_whatsapp_facebook_messenger": "Telegram, WhatsApp, WeChat, Facebook Messenger and Instagram as a real account — not a bot in a side chat.",
   "talks_out_loud": "Talks out loud",
   "phone_calls_voice_messages_and_live": "Phone calls, voice messages, and live calls in its own app.",
   "speaks_your_language": "Speaks your language",

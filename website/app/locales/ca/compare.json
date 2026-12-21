@@ -55,7 +55,7 @@
   "bia_owner": "Tu. El seu ordinador, disc, memòria, comptes i claus són teus, i cap altra empresa no els pot llegir, canviar ni apagar-lo.",
   "bia_source": "Codi obert sota la GPL 3. Cada línia és pública a GitHub: pots auditar-lo, canviar-lo i compilar la teva pròpia versió.",
   "bia_runs": "En un ordinador propi: un USB en un PC que no fas servir, un portàtil, un servidor a casa, qualsevol servidor al núvol, o bia cloud, on mantenim el seu servidor en marxa. Treballa dia i nit, amb el teu portàtil tancat.",
-  "bia_reach": "Els seus propis comptes a WhatsApp, Telegram, Messenger i Instagram, trucades de veu a Telegram i WhatsApp, Google Meet, la seva app web privada en qualsevol mòbil o portàtil, i altres agents d’IA a través de bia-bridge.",
+  "bia_reach": "Els seus propis comptes a WhatsApp, Telegram, WeChat, Messenger i Instagram, trucades de veu a Telegram, WhatsApp i WeChat, Google Meet, la seva app web privada en qualsevol mòbil o portàtil, i altres agents d’IA a través de bia-bridge.",
   "bia_abilities": "Tot el que fa una persona davant d’un ordinador: el seu propi Chrome amb les seves sessions, apps d’escriptori, terminal, fitxers, un gestor de contrasenyes, llegir la pantalla, documents i fulls de càlcul, tasques programades. Instal·la eines noves des de bia market o se n’escriu de pròpies.",
   "bia_memory": "Un diari al seu propi disc: cada conversa, les persones de la teva vida, els seus idiomes, promeses i notes. Una persona continua sent una sola persona a totes les missatgeries.",
   "bia_brain": "Qualsevol: DeepSeek, Claude, GPT, Gemini, Grok i centenars més a través d’OpenRouter, la teva sessió de ChatGPT, la teva pròpia clau o un model al teu propi ordinador. Es canvia amb un missatge.",
@@ -78,7 +78,7 @@
       "maker": "Viktor",
       "kind": "Empleat IA a Slack i Teams",
       "tagline": "Un «empleat IA» gestionat que un equip etiqueta a Slack o Microsoft Teams per tirar endavant feina amb les seves eines connectades.",
-      "summary": "Viktor és un servei tancat i polit per a equips que viuen a Slack o Microsoft Teams: qualsevol de l’espai de treball l’etiqueta, treballa amb milers d’apps connectades i retorna el resultat al fil. bia està fet per a qui vol que tot sigui seu. És de codi obert, viu en un ordinador que és teu, arriba a la gent per WhatsApp, Telegram, Messenger i Instagram, no només en un xat d’empresa, i pensa amb la IA que triïs.",
+      "summary": "Viktor és un servei tancat i polit per a equips que viuen a Slack o Microsoft Teams: qualsevol de l’espai de treball l’etiqueta, treballa amb milers d’apps connectades i retorna el resultat al fil. bia està fet per a qui vol que tot sigui seu. És de codi obert, viu en un ordinador que és teu, arriba a la gent per WhatsApp, Telegram, WeChat, Messenger i Instagram, no només en un xat d’empresa, i pensa amb la IA que triïs.",
       "own": "La memòria i la feina de Viktor viuen al núvol de Viktor, sota el pla de Viktor. La memòria, els comptes i les claus d’un bia viuen al seu propi ordinador, el teu, a casa o en un servidor, i viatgen amb tu en un sol fitxer.",
       "open": "Viktor és un producte tancat. El codi de bia és públic sota la GPL 3: pots llegir exactament què fa amb les teves dades, i canviar-ho.",
       "any": "Viktor treballa amb integracions i un navegador. Un bia té un ordinador sencer: apps d’escriptori, terminal, el seu propi Chrome i els seus comptes de missatgeria, trucades de veu, i aprèn habilitats noves quan les hi ensenyes.",
@@ -96,7 +96,7 @@
       "c_best": "Equips que volen un ajudant llest dins de Slack o Teams i no els fa res llogar-lo.",
       "bia_if": [
         "vols que la teva IA, la seva memòria i els seus comptes siguin teus, no llogar-los per espai de treball",
-        "la gent l’ha de trobar a WhatsApp, Telegram, Messenger o Instagram: família, clients, una comunitat, no només companys",
+        "la gent l’ha de trobar a WhatsApp, Telegram, WeChat, Messenger o Instagram: família, clients, una comunitat, no només companys",
         "vols triar el model d’IA, fer servir la teva pròpia clau o tenir-ho tot al teu propi maquinari"
       ],
       "them_if": [
@@ -171,7 +171,7 @@
       "summary": "ChatGPT és l’app d’IA més coneguda del món, amb bones funcions d’agent pròpies. Tot i això, és l’app d’OpenAI, amb els models d’OpenAI i al núvol d’OpenAI. bia gira la idea: algú de codi obert en un ordinador que és teu, amb els seus propis comptes de missatgeria i la seva veu, i fins i tot el pots connectar amb el teu compte de ChatGPT i fer-lo servir com a cervell.",
       "own": "La memòria i els xats de ChatGPT viuen al servei d’OpenAI, amb una mida de memòria que depèn del teu pla. La memòria d’un bia és al seu propi disc, sense límit de pla, i es mou amb tu en un sol fitxer.",
       "open": "ChatGPT és tancat. bia és de codi obert sota la GPL 3.",
-      "any": "L’agent de ChatGPT treballa al navegador d’OpenAI. Un bia té un ordinador sencer propi que manté les seves sessions, a més de WhatsApp, Telegram, Messenger, Instagram i trucades de veu.",
+      "any": "L’agent de ChatGPT treballa al navegador d’OpenAI. Un bia té un ordinador sencer propi que manté les seves sessions, a més de WhatsApp, Telegram, WeChat, Messenger, Instagram i trucades de veu.",
       "c_kind": "Una app de xat amb IA amb feina d’agent, plugins i navegador integrat.",
       "c_owner": "La gestiona OpenAI; cada persona té un pla.",
       "c_source": "Codi tancat.",
@@ -187,7 +187,7 @@
       "bia_if": [
         "vols una IA que visqui al seu propi ordinador i treballi dia i nit",
         "vols que la seva memòria i els seus comptes siguin teus, i triar qualsevol model, inclòs ChatGPT amb la teva sessió",
-        "la gent l’ha de trobar a WhatsApp, Telegram, Messenger o Instagram, o amb una trucada de veu"
+        "la gent l’ha de trobar a WhatsApp, Telegram, WeChat, Messenger o Instagram, o amb una trucada de veu"
       ],
       "them_if": [
         "vols una app coneguda per a les teves pròpies preguntes i esborranys",
@@ -200,7 +200,7 @@
         },
         {
           "q": "Què pot fer bia que ChatGPT no fa?",
-          "a": "Viure en un ordinador que és teu, tenir els seus propis comptes de WhatsApp, Telegram, Messenger i Instagram, atendre trucades de veu, mantenir sessions en webs amb el seu propi Chrome i passar a un altre ordinador en un sol fitxer."
+          "a": "Viure en un ordinador que és teu, tenir els seus propis comptes de WhatsApp, Telegram, WeChat, Messenger i Instagram, atendre trucades de veu, mantenir sessions en webs amb el seu propi Chrome i passar a un altre ordinador en un sol fitxer."
         },
         {
           "q": "bia és més difícil de configurar que ChatGPT?",
@@ -261,7 +261,7 @@
       "summary": "OpenClaw i bia comparteixen la idea més important: la teva IA ha de ser oberta i teva. La diferència és el que reps. OpenClaw és un kit que un operador configura, actualitza i en fa còpies. bia és algú acabat: el seu propi sistema operatiu que arrenca des d’un USB, un portàtil o un servidor, es configura parlant amb tu, s’actualitza sol i té els seus propis comptes; i si no vols portar cap servidor, bia cloud porta el seu ordinador per tu.",
       "own": "Tots dos són teus. Amb bia també tens una imatge d’ordinador sencera: el sistema, l’agent, els seus comptes i la seva memòria, en un fitxer carry que pots portar a qualsevol lloc.",
       "open": "Tots dos són de codi obert. bia és GPL 3, des del sistema operatiu cap amunt, així que les millores continuen obertes per a tothom.",
-      "any": "Tots dos fan servir la teva màquina. Un bia porta l’ordinador sencer a punt: el seu propi Chrome, escriptori, trucades de veu a Telegram i WhatsApp, veu en un centenar d’idiomes, lectura de pantalla i eines de bia market.",
+      "any": "Tots dos fan servir la teva màquina. Un bia porta l’ordinador sencer a punt: el seu propi Chrome, escriptori, trucades de veu a Telegram, WhatsApp i WeChat, veu en un centenar d’idiomes, lectura de pantalla i eines de bia market.",
       "c_kind": "Un framework d’assistent autoallotjat que configures tu.",
       "c_owner": "Tu, com a operador.",
       "c_source": "Codi obert.",
@@ -303,7 +303,7 @@
       "maker": "Anthropic",
       "kind": "Claude en canals de Slack",
       "tagline": "Claude d’Anthropic en canals de Slack: etiqueta @Claude per donar-li feina i rebre el resultat al fil.",
-      "summary": "Claude Tag porta Claude al Slack d’una organització: qualsevol en un canal l’etiqueta, fa la tasca i respon al fil. Necessita un pla Claude Team o Enterprise i viu a Slack. Un bia viu on la gent ja és —WhatsApp, Telegram, Messenger, Instagram, trucades de veu, la seva pròpia app— en un ordinador que és teu, amb qualsevol cervell.",
+      "summary": "Claude Tag porta Claude al Slack d’una organització: qualsevol en un canal l’etiqueta, fa la tasca i respon al fil. Necessita un pla Claude Team o Enterprise i viu a Slack. Un bia viu on la gent ja és —WhatsApp, Telegram, WeChat, Messenger, Instagram, trucades de veu, la seva pròpia app— en un ordinador que és teu, amb qualsevol cervell.",
       "own": "Les notes i la feina de Claude Tag es queden al servei d’Anthropic, lligades a la teva organització de Claude. Les notes, fitxers i comptes d’un bia són al seu propi ordinador, el teu.",
       "open": "Claude Tag és tancat. bia és de codi obert sota la GPL 3.",
       "any": "Claude Tag treballa en un sandbox amb les connexions que fixa un propietari. Un bia té un ordinador complet que es manté: les seves sessions a Chrome, apps d’escriptori, fitxers que es conserven, missatgeria i trucades.",
@@ -331,7 +331,7 @@
       "faq": [
         {
           "q": "Pot bia treballar en grups?",
-          "a": "Sí. Un bia s’uneix a grups, i fins i tot els gestiona, a Telegram, WhatsApp, Messenger i Instagram: respon quan el mencionen, dona la benvinguda i manté l’ordre."
+          "a": "Sí. Un bia s’uneix a grups, i fins i tot els gestiona, a Telegram, WhatsApp, WeChat, Messenger i Instagram: respon quan el mencionen, dona la benvinguda i manté l’ordre."
         },
         {
           "q": "Necessita bia un pla empresarial?",
@@ -351,7 +351,7 @@
       "summary": "Tasklet s’acosta a la idea de bia: agents amb ordinadors propis que treballen a totes hores. La diferència és de qui són. Els agents de Tasklet i els seus ordinadors viuen al núvol de Tasklet. Un bia és programari de codi obert en un ordinador que controles —a casa, en qualsevol servidor o a bia cloud— amb els seus propis comptes de missatgeria i la seva veu, i el model d’IA que vulguis.",
       "own": "Els agents de Tasklet i els seus ordinadors pertanyen al servei de Tasklet. Un bia, el seu ordinador, la seva memòria i els seus comptes són teus i es mouen en un sol fitxer.",
       "open": "Tasklet és tancat. bia és de codi obert sota la GPL 3.",
-      "any": "Tots dos tenen un ordinador. El d’un bia és un escriptori complet amb les seves sessions a Chrome, a més de WhatsApp, Telegram, Messenger, Instagram i trucades de veu en un centenar d’idiomes.",
+      "any": "Tots dos tenen un ordinador. El d’un bia és un escriptori complet amb les seves sessions a Chrome, a més de WhatsApp, Telegram, WeChat, Messenger, Instagram i trucades de veu en un centenar d’idiomes.",
       "c_kind": "Una plataforma d’agents persistents, un per rol.",
       "c_owner": "La gestiona Tasklet; tens un compte.",
       "c_source": "Codi tancat.",
@@ -366,7 +366,7 @@
       "c_best": "Un agent diferent per a cada rol, cadascun amb les seves eines i el seu límit de crèdits.",
       "bia_if": [
         "vols que l’agent i el seu ordinador siguin teus, no d’una plataforma",
-        "la gent l’ha de trobar a WhatsApp, Telegram, Messenger, Instagram o per trucada de veu",
+        "la gent l’ha de trobar a WhatsApp, Telegram, WeChat, Messenger, Instagram o per trucada de veu",
         "vols triar el model d’IA o portar la teva pròpia clau"
       ],
       "them_if": [
@@ -393,7 +393,7 @@
       "maker": "Lindy",
       "kind": "Company IA per a equips",
       "tagline": "L’«empleat IA per a tot el teu equip» de Lindy, a Slack i al xat de Lindy, amb el seu propi número de telèfon i trucades.",
-      "summary": "Lindy Teammate és un assistent d’equip capaç: primer Slack, amb xat web, iMessage, una extensió de Chrome i trucades al seu propi número, i una wiki d’empresa que manté al dia. Es factura per usuari actiu i viu al núvol de Lindy. Un bia és de codi obert, viu en un ordinador que és teu, atén tantes persones com vulguis sense quotes per usuari i també hi arriba per WhatsApp, Telegram, Messenger i Instagram.",
+      "summary": "Lindy Teammate és un assistent d’equip capaç: primer Slack, amb xat web, iMessage, una extensió de Chrome i trucades al seu propi número, i una wiki d’empresa que manté al dia. Es factura per usuari actiu i viu al núvol de Lindy. Un bia és de codi obert, viu en un ordinador que és teu, atén tantes persones com vulguis sense quotes per usuari i també hi arriba per WhatsApp, Telegram, WeChat, Messenger i Instagram.",
       "own": "La memòria i la wiki de Lindy viuen al servei de Lindy. El diari, les notes i els comptes d’un bia són al seu propi ordinador i són teus.",
       "open": "Lindy és tancat. bia és de codi obert sota la GPL 3.",
       "any": "Lindy fa servir integracions i control de l’ordinador. Un bia té un ordinador sencer propi, amb apps d’escriptori, terminal, les seves sessions a Chrome, missatgeria i trucades de veu.",
@@ -412,7 +412,7 @@
       "bia_if": [
         "no vols quotes per usuari: un bia atén totes les persones que permetis",
         "vols la seva memòria i els seus comptes en un ordinador que és teu",
-        "la gent l’ha de trobar a WhatsApp, Telegram, Messenger i Instagram"
+        "la gent l’ha de trobar a WhatsApp, Telegram, WeChat, Messenger i Instagram"
       ],
       "them_if": [
         "el teu equip viu a Slack i vol una wiki d’empresa feta per a ell",
@@ -421,7 +421,7 @@
       "faq": [
         {
           "q": "Atén bia trucades?",
-          "a": "Sí: trucades de veu a Telegram i WhatsApp, trucades a la seva pròpia app web i veu a Google Meet, amb parla en un centenar d’idiomes."
+          "a": "Sí: trucades de veu a Telegram, WhatsApp i WeChat, trucades a la seva pròpia app web i veu a Google Meet, amb parla en un centenar d’idiomes."
         },
         {
           "q": "Com cobra bia a un equip?",
@@ -441,7 +441,7 @@
       "summary": "Grok Bot comparteix amb bia la idea que un assistent necessita un ordinador propi i ha de continuar treballant amb el teu portàtil tancat; els seus Bots també s’uneixen a trucades i telefonen a empreses. Però l’ordinador i els Bots són d’xAI, i el model també. Un bia és de codi obert, el seu ordinador és teu i pot pensar amb Grok, o amb qualsevol altre model que prefereixis.",
       "own": "Els Grok Bots i els seus ordinadors viuen al servei d’xAI. Un bia, el seu ordinador, la seva memòria i els seus comptes et pertanyen.",
       "open": "Grok Bot és tancat. bia és de codi obert sota la GPL 3.",
-      "any": "Tots dos tenen un ordinador persistent. Un bia hi afegeix els seus propis comptes a WhatsApp, Telegram, Messenger i Instagram, i treballa per a totes les persones a qui li deixis atendre.",
+      "any": "Tots dos tenen un ordinador persistent. Un bia hi afegeix els seus propis comptes a WhatsApp, Telegram, WeChat, Messenger i Instagram, i treballa per a totes les persones a qui li deixis atendre.",
       "c_kind": "Bots d’IA sempre actius amb un ordinador persistent al núvol.",
       "c_owner": "El gestiona xAI; els Team Bots necessiten un pla Team o Enterprise.",
       "c_source": "Codi tancat.",
@@ -457,7 +457,7 @@
       "bia_if": [
         "vols que l’ordinador sempre encès sigui teu, no d’un proveïdor",
         "vols triar el model —Grok inclòs— o fer servir la teva pròpia clau",
-        "la gent l’ha de trobar a WhatsApp, Telegram, Messenger o Instagram"
+        "la gent l’ha de trobar a WhatsApp, Telegram, WeChat, Messenger o Instagram"
       ],
       "them_if": [
         "vols l’entorn propi de Grok i les seves funcions de reunions i trucades a empreses",
@@ -474,7 +474,7 @@
         },
         {
           "q": "S’uneix bia a trucades?",
-          "a": "Sí: trucades de Telegram i WhatsApp, trucades a la seva app web i veu a Google Meet."
+          "a": "Sí: trucades de Telegram, WhatsApp i WeChat, trucades a la seva app web i veu a Google Meet."
         }
       ]
     },
