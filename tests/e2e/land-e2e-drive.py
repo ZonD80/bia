@@ -95,7 +95,7 @@ elif NEW:
     land.send(fmm.get("provider", ""))
     land.expect("model question", r"Model ID \(Enter", 30)
     land.send(fmm.get("model", ""))
-    land.expect("key accepted", r"key accepted", 120, fail=r"refused this key|Keep this key")
+    land.expect("key accepted", r"\(it answered\)", 120, fail=r"refused this key|Keep this model")
     land.expect("language question", r"language, as a code", 30)
     land.send("")
     land.expect("name question", r"bia's name", 30)

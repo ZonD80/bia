@@ -1,4 +1,4 @@
-//! MAX voice calls, on the Rust side: bia_max_call.py does the signalling and the WebRTC media;
+//! MAX and WeChat voice calls, on this side: the helper does the signalling and the media;
 //! here its audio meets bia's speech. What is heard becomes `[speech]` messages, what bia says is
 //! synthesized and paced back as 60 ms frames of 16 kHz mono.
 
@@ -50,7 +50,7 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
 }
 
 fn channel(chat: &str) -> String {
-    format!("max:{chat}")
+    inbound::platform().channel(chat)
 }
 
 fn pcm_bytes(frame: &[i16]) -> String {
@@ -266,10 +266,10 @@ pub fn status() -> Result<String, String> {
     let n = |k: &str| r.get(k).and_then(Value::as_i64).unwrap_or(0);
     if !s(&r, "state").is_empty() {
         lines.push(format!(
-            "call {} with {} on max:{} ({}): heard {} frames (peak {}), sent {} frames",
+            "call {} with {} on {} ({}): heard {} frames (peak {}), sent {} frames",
             s(&r, "state"),
             inbound::label(s(&r, "peer"), s(&r, "name")),
-            s(&r, "chat"),
+            channel(s(&r, "chat")),
             if r.get("incoming").and_then(Value::as_bool).unwrap_or(false) {
                 "incoming"
             } else {
@@ -307,8 +307,8 @@ pub fn accept(chat: &str, greeting: &str) -> Result<String, String> {
     set_greeting(chat, greeting);
     let r = helper::get().call("call_accept", json!({"chat": chat}), NORMAL)?;
     Ok(format!(
-        "answering max:{}; wait for [call ready]",
-        s(&r, "chat")
+        "answering {}; wait for [call ready]",
+        channel(s(&r, "chat"))
     ))
 }
 
@@ -341,13 +341,13 @@ pub fn hangup(chat: &str, goodbye: &str) -> Result<String, String> {
     };
     let r = helper::get().call("call_hangup", params, NORMAL)?;
     Ok(format!(
-        "{} max:{}",
+        "{} {}",
         if s(&r, "reason") == "REJECTED" {
             "rejected"
         } else {
             "hung up"
         },
-        s(&r, "chat")
+        channel(s(&r, "chat"))
     ))
 }
 
@@ -382,7 +382,7 @@ pub fn say(chat: &str, text: &str, lang: &str) -> Result<String, String> {
     }
     bia_speech::calllog::add(&channel(chat), "bia", text);
     crate::tts::speak(text.to_string(), lang, chat.to_string(), feed);
-    Ok(format!("speaking on max:{chat}"))
+    Ok(format!("speaking on {}", channel(chat)))
 }
 
 #[cfg(test)]

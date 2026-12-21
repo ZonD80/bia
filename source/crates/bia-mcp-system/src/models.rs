@@ -326,7 +326,11 @@ pub fn cli(check: bool) -> i32 {
             }
         }
     }
-    println!("{} key {}", e.label(), mask(&e.api_key));
+    if e.api_key.is_empty() {
+        println!("{} (no key)", e.label());
+    } else {
+        println!("{} key {}", e.label(), mask(&e.api_key));
+    }
     0
 }
 

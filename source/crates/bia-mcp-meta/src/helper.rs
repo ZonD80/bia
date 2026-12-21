@@ -1,4 +1,4 @@
-//! The helper process (bia-meta or bia_max.py): requests go in as JSON lines and are answered by id; events come
+//! The helper process (bia-meta, bia_max.py, or this program as the WeChat helper): requests go in as JSON lines and are answered by id; events come
 //! out unasked and are handled in order on one thread. When it dies it is started again on
 //! the next call (and by the supervisor while an account is logged in).
 
@@ -143,6 +143,10 @@ impl Helper {
             let mut c = Command::new("python3");
             c.arg("-I").arg(&script).env_remove("LD_LIBRARY_PATH");
             (script, c)
+        } else if self.p == Platform::Wechat {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let c = Command::new(&exe);
+            (exe, c)
         } else {
             let b = binary()?;
             let c = Command::new(&b);

@@ -143,8 +143,10 @@ fn chat_completions(
     });
     let mut req = agent
         .post(&format!("{base}/chat/completions"))
-        .header("Authorization", &format!("Bearer {}", c.api_key))
         .header("Content-Type", "application/json");
+    if !c.api_key.is_empty() {
+        req = req.header("Authorization", &format!("Bearer {}", c.api_key));
+    }
     if c.provider == "openrouter" {
         req = req
             .header("HTTP-Referer", "https://bia.local")

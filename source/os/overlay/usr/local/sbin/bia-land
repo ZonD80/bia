@@ -420,11 +420,10 @@ pick_agent() {
   say "bia thinks with a model over its API: OpenRouter, OpenAI, Anthropic (Claude), Google Gemini, xAI (Grok), DeepSeek, Qwen, or any other API by its address."
   say "(A ChatGPT plan without a key: start with any key, then ask bia to switch to your ChatGPT plan.)"
   while true; do
-    ask_hidden "API key of the model"
-    [ -n "$REPLY" ] || { say "bia needs a key."; continue; }
+    ask_hidden "API key of the model (Enter: your own server that needs no key)"
     NEW_KEY=$REPLY
     provider= base_url=
-    ask "Provider, or the API's address for another API (Enter: tell from the key)"
+    ask "Provider, or the API's address for another API or your own server (Enter: tell from the key)"
     case $REPLY in
       http://*|https://*) base_url=$REPLY ;;
       *) provider=$REPLY ;;
@@ -441,9 +440,9 @@ pick_agent() {
     rc=$?
     set -e
     case $rc in
-      0) say "Model: $out (key accepted)"; break ;;
+      0) say "Model: $out (it answered)"; break ;;
       3) say "Model: $out"
-         ask_yn "Keep this key without the check?" && break ;;
+         ask_yn "Keep this model without the check?" && break ;;
       *) say "$out" ;;
     esac
   done

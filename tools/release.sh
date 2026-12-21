@@ -315,6 +315,11 @@ both_arches() {
     [[ -f source/flash/MCPs/max/py/$r/.requirements.sha256 ]] || missing+=("max/py/$r")
   done
   [[ ${#missing[@]} -eq 0 ]] || die "max MCP packages missing: ${missing[*]} (make ARCH=arm64 mcps; make ARCH=x86_64 mcps)"
+  # wechat's daemon, for both architectures
+  for r in aarch64 x86_64; do
+    [[ -x source/flash/MCPs/wechat/bin/$r/wx ]] || missing+=("wechat/bin/$r/wx")
+  done
+  [[ ${#missing[@]} -eq 0 ]] || die "wechat MCP daemon missing: ${missing[*]} (make ARCH=arm64 mcps; make ARCH=x86_64 mcps)"
   # the bia serves bia-bridge for every platform, from the same build
   for f in linux-x86_64 linux-arm64 windows-x86_64.exe macos; do
     [[ -s source/flash/MCPs/web/bridge/bia-bridge-$f ]] || missing+=("web/bridge/bia-bridge-$f")

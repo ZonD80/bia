@@ -406,8 +406,9 @@ impl FmmInput {
             }
             return Ok(());
         }
-        if self.api_key.trim().is_empty() {
-            bail!("api_key is required");
+        // the user's own server may want no key (resolve() still asks for a known provider's)
+        if self.api_key.trim().is_empty() && self.base_url.trim().is_empty() {
+            bail!("an API key is required, or the address of your own server (base URL) if it needs none");
         }
         let mut p = self.provider.trim().to_lowercase();
         match p.as_str() {
@@ -559,7 +560,7 @@ mod tests {
                 let mut line = String::new();
                 r.read_line(&mut line).unwrap();
                 let path = line.split_whitespace().nth(1).unwrap_or("").to_string();
-                let (mut len, mut keyed) = (0usize, false);
+                let (mut len, mut keyed) = (0usize, key_header.is_empty());
                 loop {
                     let mut h = String::new();
                     if r.read_line(&mut h).unwrap_or(0) == 0 || h.trim().is_empty() {
@@ -587,6 +588,26 @@ mod tests {
             }
         });
         format!("http://{addr}")
+    }
+
+    #[test]
+    fn own_server_needs_no_key() {
+        let api = fake_api("/v1/chat/completions", "");
+        let i = |provider: &str, base: &str| FmmInput {
+            provider: provider.into(),
+            model: "m".into(),
+            base_url: base.into(),
+            ..Default::default()
+        };
+        let r = i("", &api).resolve().unwrap();
+        assert_eq!((r.api.as_str(), r.base_url.clone(), r.api_key.as_str()), ("openai", format!("{api}/v1"), ""));
+        let j = fmm_config_json(&i("", &api)).unwrap();
+        let p = bia_models::Models::parse(&j).unwrap();
+        assert_eq!((p.models.models.len(), p.skipped.len()), (1, 0), "the agent takes the entry");
+        // no address, or a known provider's: a key is still needed
+        assert!(i("", "").resolve().is_err());
+        assert!(i("openrouter", "").resolve().is_err());
+        assert!(i("", "https://openrouter.ai/api/v1").resolve().is_err());
     }
 
     #[test]

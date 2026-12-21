@@ -95,6 +95,28 @@ max_mcp() {
      BIA_MAX_SITE=\$(/tmp/v/bin/python -c 'import site; print(site.getsitepackages()[0])') python3 -I tests/integration/max-mcp-e2e.py /cache/target-$ARCH-test/debug/bia-mcp-max source/flash/MCPs/max/bia_max.py"
 }
 
+# wechat MCP against agent-wechat's own simulator and call fixture, built once from the tag of the
+# shipped daemon (builders/build.sh WX_VERSION); chats and calls run side by side. Optimised:
+# unoptimised, the key derivation of its encrypted profile alone holds a login up for 28 s
+wechat_mcp() {
+  local v
+  v=$(sed -n 's/^WX_VERSION=//p' builders/build.sh)
+  builder "set -e; cargo build -q -p bia-mcp-meta; d=/cache/agent-wechat-$v-opt
+    if [ ! -x \$d/bin/wx-calls-fixture ]; then
+      rm -rf \$d; git clone -q --depth 1 -b $v https://github.com/thisnick/agent-wechat \$d/src; cd \$d/src/packages/native-client-rust
+      command -v cmake >/dev/null || { apt-get update -qq; apt-get install -y -qq cmake >/dev/null; }
+      export RUSTUP_TOOLCHAIN=\$(rustup default | cut -d' ' -f1) CARGO_TARGET_DIR=\$d/target CARGO_PROFILE_DEV_OPT_LEVEL=2 CARGO_PROFILE_DEV_DEBUG=false
+      cargo build -q --locked -p wechat-simulator --features calls-fixture --bin wx-dev --bin wx-calls-fixture
+      mkdir -p \$d/bin; cp \$d/target/debug/wx-dev \$d/target/debug/wx-calls-fixture \$d/bin/; rm -rf \$d/target
+    fi" || return 1
+  docker run --rm --platform "$PLATFORM" -v "$ROOT":/work:ro -v "bia-cache-$ARCH":/cache -w /work debian:trixie-slim bash -c \
+    "apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends python3 ffmpeg ca-certificates libssl3t64 >/dev/null 2>&1
+     b=/cache/target-$ARCH-test/debug/bia-mcp-wechat; s=/cache/agent-wechat-$v-opt/bin
+     python3 -I tests/integration/wechat-calls-e2e.py \$b \$s/wx-calls-fixture >/tmp/calls 2>&1 & p=\$!
+     python3 -I tests/integration/wechat-mcp-e2e.py \$b \$s/wx-dev; a=\$?
+     wait \$p; c=\$?; cat /tmp/calls; exit \$((a | c))"
+}
+
 # .biaconfig: the real web MCP makes one, the real chrome MCP opens it into a real NSS database
 biaconfig() {
   builder 'cargo build -q -p bia-mcp-chrome -p bia-mcp-web' || return 1
@@ -197,6 +219,7 @@ for stage in "$@"; do
       run status-agent status_agent
       run fallback-agent fallback_agent
       run max-mcp max_mcp
+      run wechat-mcp wechat_mcp
       run screen-desktop screen_desktop
       run chrome-cert chrome_cert
       run chrome-passkey chrome_passkey

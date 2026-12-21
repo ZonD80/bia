@@ -756,7 +756,15 @@ Haltia Messenger, GPL-3.0-or-later) talks to MAX's call service as a web client 
 bia's speech. One-to-one voice only, after a QR login. Blocking
 and contact cards use raw requests PyMax does not wrap. Its version catalog stays local and its telemetry off.
 
-Its state is `files/<platform>/session.json` (cookies, 0600) and `meta.db`
+`wechat` is WeChat: the same Rust side (bin `bia-mcp-wechat`), and the helper is the same binary again
+(`--platform wechat --dir …`, `src/wechat/`). It runs [agent-wechat](https://github.com/thisnick/agent-wechat)'s
+daemon `wx serve` (release binary next to it, version and hashes in `builders/build.sh`) on a loopback port with its
+data in `files/wechat/hub`, and turns its HTTP API, event stream and call WebSockets into the same JSON lines.
+Message ids are WeChat's server ids. `cursor` is how far the daemon's event log was read; it exists while an account
+is logged in. Calls are one-to-one voice, 16 kHz PCM both ways. WeChat has no edits (no such tool) and no reactions
+(`react` sends a quoted emoji). Tests run against agent-wechat's simulator (`run-all.sh integration`, wechat-mcp).
+
+Messenger's and Instagram's state is `files/<platform>/session.json` (cookies, 0600) and `meta.db`
 (SQLite via modernc: whatsmeow's device keys plus bia's chat, people and
 message index for edits, reactions, replies and history). Incoming files are
 not downloaded until the message's turn in its chat lane: the event carries a
@@ -770,7 +778,7 @@ chats have no server history for linked devices).
 
 A busy group the model does not need to follow can be ignored
 (`chat_ignore(chat, except_people, wake_on_regex, why)`, the model's own
-decision; Telegram, WhatsApp, Messenger, Instagram and MAX chats).
+decision; Telegram, WhatsApp, Messenger, Instagram, MAX and WeChat chats).
 The rules are `files/state/ignore.json` (`bia_mcp::ignore`), written by the
 agent and re-read by the chat MCPs when the file changes. A rule's fields are
 `except_people` and `wake_on_regex`. A file from before 2.7.4 has `wake`

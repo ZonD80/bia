@@ -76,6 +76,7 @@ QEMU) and Yaaia's communication features (messengers, calls, contacts,
 | [NTgCalls](https://github.com/pytgcalls/ntgcalls) | native call media library, LGPL-3.0 (vendored binding in `source/vendor/ntgcalls`, `libntgcalls.so` shipped) |
 | [whatsapp-rust](https://crates.io/crates/whatsapp-rust) | WhatsApp linked-device client and VoIP |
 | [PyMax](https://github.com/MaxApiTeam/PyMax) (MIT) | MAX protocol behind the max MCP (`bia_max.py`); its Python packages are listed in `builders/max-requirements.txt` |
+| [agent-wechat](https://github.com/thisnick/agent-wechat) (MIT) | WeChat protocol behind the wechat MCP: its daemon `wx`, shipped as released |
 | [Haltia Messenger](https://github.com/haltia-de/messenger) (GPL-3.0-or-later) | MAX's call protocol and the code `bia_max_call.py` is adapted from |
 | [GStreamer](https://gstreamer.freedesktop.org/) (LGPL-2.1-or-later) | WebRTC media of MAX voice calls (`webrtcbin`, from Debian) |
 | [AT-SPI](https://gitlab.gnome.org/GNOME/at-spi2-core) (LGPL-2.1-or-later), [wmctrl](https://packages.debian.org/trixie/wmctrl), [xclip](https://github.com/astrand/xclip) | desktop apps as elements, windows and the clipboard in the screen MCP. Its ref-based way of working follows the idea of [agent-desktop](https://github.com/vercel-labs/agent-desktop) (Apache-2.0); none of its code is used |

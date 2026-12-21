@@ -29,8 +29,12 @@ fn list(api: &str, base: &str, key: &str) -> Result<(u16, String), String> {
             .header("x-api-key", key.trim())
             .header("anthropic-version", "2023-06-01")
     } else {
-        a.get(&format!("{base}/models"))
-            .header("Authorization", &format!("Bearer {}", key.trim()))
+        let r = a.get(&format!("{base}/models"));
+        if key.trim().is_empty() {
+            r
+        } else {
+            r.header("Authorization", &format!("Bearer {}", key.trim()))
+        }
     };
     let r = req.call().map_err(|e| e.to_string())?;
     let st = r.status().as_u16();

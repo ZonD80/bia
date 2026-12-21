@@ -3611,7 +3611,7 @@ fn send_file(stream: &mut dyn Write, p: &Path, name: &str, attachment: bool, ran
 /// Login QRs the chat MCPs are showing (each writes its current one to files/<bus>/qr.png
 /// and deletes it once logged in): root's app shows them in a popup, as the screen does in
 /// a window. A file older than two minutes is a leftover (the QRs rotate every ~20–30 s).
-const QR_BUSES: [(&str, &str, &str); 3] = [
+const QR_BUSES: [(&str, &str, &str); 4] = [
     (
         "telegram",
         "Telegram",
@@ -3626,6 +3626,11 @@ const QR_BUSES: [(&str, &str, &str); 3] = [
         "max",
         "MAX",
         "Scan it in the MAX app on a phone already logged in.",
+    ),
+    (
+        "wechat",
+        "WeChat",
+        "Scan it in the WeChat app on the phone with that account (+ › Scan), then confirm there.",
     ),
 ];
 

@@ -3,7 +3,7 @@
 #   builders/build.sh <arm64|x86_64> [rust|mcps|rootfs|all] [mcp…]
 # For rust, optional trailing names limit which crates to build:
 #   system secrets chrome screen carry telegram whatsapp meta agent
-# (meta = the messenger, instagram and max MCPs, bia-meta in Go and max's Python packages)
+# (meta = the messenger, instagram, max and wechat MCPs, bia-meta in Go and max's Python packages)
 set -euo pipefail
 ARCH=${1:-arm64}; WHAT=${2:-all}
 if [ "$#" -ge 2 ]; then shift 2; else shift "$#" || true; fi
@@ -91,6 +91,27 @@ max_py() {
   du -sh "$dest"
 }
 
+# agent-wechat's daemon for the wechat MCP: the release binary, pinned by hash (the test stage in
+# tests/run-all.sh builds its simulator from the same tag, WX_VERSION).
+WX_VERSION=v4.13.0
+wx_bin() {
+  local dest=/work/source/flash/MCPs/wechat/bin/$RARCH/wx name sum
+  case $ARCH in
+    arm64) name=wx-$WX_VERSION-linux-arm64-gnu sum=5a646f8f1e4517113d8c501c96403ae692214cfb6cc605739ffde2324b6671be ;;
+    x86_64) name=wx-$WX_VERSION-linux-x64-gnu sum=a76482b15bac2394f5addf859071ff26405f08e781e89a5507aeda55378aa489 ;;
+  esac
+  if [ -f "$dest" ] && echo "$sum  $dest" | sha256sum -c --quiet 2>/dev/null; then
+    echo "== wx $WX_VERSION for $RARCH up to date"
+    return
+  fi
+  echo "== wx $WX_VERSION for $RARCH"
+  mkdir -p "$(dirname "$dest")"
+  curl -fsSL --retry 3 -o "$dest.part" "https://github.com/thisnick/agent-wechat/releases/download/$WX_VERSION/$name"
+  echo "$sum  $dest.part" | sha256sum -c --quiet || { rm -f "$dest.part"; echo "wx $WX_VERSION: wrong checksum" >&2; exit 1; }
+  chmod 755 "$dest.part"
+  mv "$dest.part" "$dest"
+}
+
 rust() {
   local triple rf_var
   triple=$(rustc -vV | sed -n 's/^host: //p')
@@ -125,7 +146,7 @@ rust() {
         bridge) main_pkgs+=(bia-bridge) ;;
         telegram) want_tg=1 ;;
         whatsapp) want_wa=1 ;;
-        meta|messenger|instagram|max) want_meta=1 ;;
+        meta|messenger|instagram|max|wechat) want_meta=1 ;;
         *) echo "unknown rust filter: $f (want agent|system|web|secrets|chrome|screen|carry|lang|bridge|telegram|whatsapp|meta)" >&2; exit 1 ;;
       esac
     done
@@ -207,16 +228,18 @@ rust() {
   fi
   if [ "$want_meta" = 1 ]; then
     export "$rf_var=$base_flags"
-    echo "   building bia-mcp-meta (messenger + instagram + max)"
+    echo "   building bia-mcp-meta (messenger + instagram + max + wechat)"
     cargo build --release --target "$triple" -p bia-mcp-meta
     strip -o "$OUT/bia-mcp-messenger" "$CARGO_TARGET_DIR/$triple/release/bia-mcp-messenger"
     strip -o "$OUT/bia-mcp-instagram" "$CARGO_TARGET_DIR/$triple/release/bia-mcp-instagram"
     strip -o "$OUT/bia-mcp-max" "$CARGO_TARGET_DIR/$triple/release/bia-mcp-max"
+    strip -o "$OUT/bia-mcp-wechat" "$CARGO_TARGET_DIR/$triple/release/bia-mcp-wechat"
     echo "   building bia-mcp-phone"
     cargo build --release --target "$triple" -p bia-mcp-phone
     strip -o "$OUT/bia-mcp-phone" "$CARGO_TARGET_DIR/$triple/release/bia-mcp-phone"
     go_meta
     max_py
+    wx_bin
   fi
   ls -l "$OUT"/bia-* 2>/dev/null || true
 }
@@ -224,7 +247,7 @@ rust() {
 mcps() {
   echo "== assembling MCP folders for $RARCH"
   local M=/work/source/flash/MCPs
-  mkdir -p "$M/system/bin/$RARCH" "$M/web/bin/$RARCH" "$M/telegram/bin/$RARCH" "$M/whatsapp/bin/$RARCH" "$M/secrets/bin/$RARCH" "$M/chrome/bin/$RARCH" "$M/screen/bin/$RARCH" "$M/carry/bin/$RARCH" "$M/lang/bin/$RARCH" "$M/messenger/bin/$RARCH" "$M/instagram/bin/$RARCH" "$M/max/bin/$RARCH" "$M/phone/bin/$RARCH"
+  mkdir -p "$M/system/bin/$RARCH" "$M/web/bin/$RARCH" "$M/telegram/bin/$RARCH" "$M/whatsapp/bin/$RARCH" "$M/secrets/bin/$RARCH" "$M/chrome/bin/$RARCH" "$M/screen/bin/$RARCH" "$M/carry/bin/$RARCH" "$M/lang/bin/$RARCH" "$M/messenger/bin/$RARCH" "$M/instagram/bin/$RARCH" "$M/max/bin/$RARCH" "$M/wechat/bin/$RARCH" "$M/phone/bin/$RARCH"
   cp "$OUT/bia-mcp-system" "$M/system/bin/$RARCH/"
   cp "$OUT/bia-mcp-web" "$M/web/bin/$RARCH/"
   # the bia serves bia-bridge to agents (web/bridge/); macOS comes from tools/bridge-macos.sh
@@ -244,8 +267,10 @@ mcps() {
   cp "$OUT/bia-mcp-messenger" "$OUT/bia-meta" "$M/messenger/bin/$RARCH/"
   cp "$OUT/bia-mcp-instagram" "$M/instagram/bin/$RARCH/"
   cp "$OUT/bia-mcp-max" "$M/max/bin/$RARCH/"
+  cp "$OUT/bia-mcp-wechat" "$M/wechat/bin/$RARCH/"
   [ -x "$OUT/bia-mcp-phone" ] && cp "$OUT/bia-mcp-phone" "$M/phone/bin/$RARCH/"
   max_py
+  wx_bin
 }
 
 rootfs() {

@@ -324,6 +324,7 @@ pub fn on_event(ev: Value) {
                 Platform::Messenger => "Sign in to https://www.facebook.com again in Chrome (chrome MCP), then call messenger_login.".to_string(),
                 Platform::Instagram => "Sign in to https://www.instagram.com again in Chrome (chrome MCP), then call instagram_login.".to_string(),
                 Platform::Max => "Log in again with max_login and scan the QR.".to_string(),
+                Platform::Wechat => "Log in again with wechat_login and scan the QR.".to_string(),
             };
             console(&format!(
                 "[{} logged out: {}] {again}",
@@ -333,10 +334,27 @@ pub fn on_event(ev: Value) {
         }
         "logged_in" => logged_in(&ev),
         "call" => crate::calls::changed(&ev),
-        "qr" => match crate::qr_win::show(s(&ev, "link")) {
-            Ok(()) => {}
-            Err(e) => log(&format!("{} QR window: {e}", p.name())),
-        },
+        "qr" => {
+            let shown = match s(&ev, "png") {
+                "" => crate::qr_win::show(s(&ev, "link")),
+                png => crate::qr_win::show_png(png),
+            };
+            if let Err(e) = shown {
+                log(&format!("{} QR window: {e}", p.name()));
+            }
+        }
+        "login_step" => console(&format!("[{} login] {}", p.name(), s(&ev, "text"))),
+        "friend_request" => {
+            let hello = match s(&ev, "text").trim() {
+                "" => String::new(),
+                t => format!(": \"{t}\""),
+            };
+            console(&format!(
+                "[{n} friend request] {}{hello} — {n}_accept_friend accepts it; ask root when bia does not know them.",
+                label(s(&ev, "id"), s(&ev, "name")),
+                n = p.name()
+            ));
+        }
         "status" => {
             let st = s(&ev, "state");
             let err = s(&ev, "error");

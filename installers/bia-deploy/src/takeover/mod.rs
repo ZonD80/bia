@@ -734,16 +734,16 @@ fn takeover(a: Args) -> Result<()> {
                 key = c.access_token.clone();
             }
         }
-        if key.trim().is_empty() {
+        // the operator's own server may need no key: its address is enough (with an empty
+        // api_key beside it, or nobody to ask)
+        let own_server = !fc.base_url.as_deref().unwrap_or("").trim().is_empty();
+        let typed = key.trim().is_empty() && !(own_server && (fc.api_key.is_some() || !ask.interactive()));
+        if typed {
             if !ask.interactive() {
-                bail!("an API key for bia's model is required (fmm.api_key in a config, --key or --fmm); see `bia-deploy keys`");
+                bail!("an API key for bia's model is required (fmm.api_key in a config, --key or --fmm), or your own server's address and model ID if it needs no key (--base-url, --model); see `bia-deploy keys`");
             }
-            key = ask.secret("API key for bia's model (OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek, Qwen, or any API by its address; not shown as you type)")?;
-            if key.is_empty() {
-                bail!("an API key is required; see `bia-deploy keys`");
-            }
+            key = ask.secret("API key for bia's model (OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek, Qwen, or any API by its address; not shown as you type; Enter: your own server that needs no key)")?;
         }
-        let typed = fc.api_key.as_deref().unwrap_or("").trim().is_empty() && fc.chatgpt.is_none();
         let mut base_url = fc.base_url.clone().unwrap_or_default();
         let mut model = fc.model.clone().unwrap_or_default();
         let provider = fc.provider.clone().unwrap_or_default();
@@ -756,10 +756,16 @@ fn takeover(a: Args) -> Result<()> {
                 && crate::fmm::needs_base_url(&key)
                 && ask.interactive()
             {
-                say!("This key belongs to no provider bia knows (OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek, Qwen): give its API.");
+                if key.trim().is_empty() {
+                    say!("No key: give the address of your own server (llama.cpp, Ollama, LM Studio, vLLM and the like).");
+                } else {
+                    say!("This key belongs to no provider bia knows (OpenRouter, OpenAI, Anthropic, Gemini, xAI, DeepSeek, Qwen): give its API.");
+                }
                 base_url = ask.line("API base URL (e.g. https://llm.example.com/v1)", "")?;
-                model = ask.line("Model ID", &model)?;
-                custom = true;
+                if !base_url.trim().is_empty() {
+                    model = ask.line("Model ID", &model)?;
+                    custom = true;
+                }
             }
             if custom {
                 say!("Trying {} at {} …", model.trim(), base_url.trim());
@@ -784,7 +790,7 @@ fn takeover(a: Args) -> Result<()> {
                 // typed here: say why and ask again, never end the installer over it
                 Err(e) if typed && ask.interactive() => {
                     say!("{e:#}");
-                    key = ask.secret("API key for bia's model (not shown as you type)")?;
+                    key = ask.secret("API key for bia's model (not shown as you type; Enter: your own server that needs no key)")?;
                     base_url.clear();
                     model = fc.model.clone().unwrap_or_default();
                     custom = false;
@@ -804,10 +810,14 @@ fn takeover(a: Args) -> Result<()> {
         rows.push(Row(
             "fmm".into(),
             format!(
-                "{} {} key {}",
+                "{} {} {}",
                 fmm.label(),
                 fmm.model,
-                config::mask(&fmm.api_key)
+                if fmm.api_key.is_empty() {
+                    "no key".to_string()
+                } else {
+                    format!("key {}", config::mask(&fmm.api_key))
+                }
             ),
             src("fmm", "asked"),
         ));

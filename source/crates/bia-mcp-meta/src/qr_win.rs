@@ -6,8 +6,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-const CLASS: &str = "bia-max-qr";
-const TITLE: &str = "MAX QR";
+fn class() -> String {
+    format!("bia-{}-qr", crate::inbound::platform().name())
+}
+
+fn title() -> String {
+    format!("{} QR", crate::inbound::platform().title())
+}
 
 static WINDOW_PID: AtomicU32 = AtomicU32::new(0);
 
@@ -75,7 +80,7 @@ fn kill_pid(pid: u32) {
         libc::kill(pid as i32, libc::SIGTERM);
     }
     let _ = Command::new("xdotool")
-        .args(["search", "--class", CLASS, "windowkill"])
+        .args(["search", "--class", &class(), "windowkill"])
         .env("DISPLAY", display())
         .env("XAUTHORITY", xauthority())
         .stdout(Stdio::null())
@@ -121,9 +126,9 @@ done
     let mut cmd = Command::new("kitty");
     cmd.args([
         "--class",
-        CLASS,
+        &class(),
         "--title",
-        TITLE,
+        &title(),
         "--override",
         "confirm_os_window_close=0",
         "--override",
@@ -165,6 +170,21 @@ fn shell_quote(s: &str) -> String {
 /// open (no display): root's web app shows it.
 pub fn show(code: &str) -> Result<(), String> {
     write_png(code)?;
+    window()
+}
+
+/// [`show`] for a QR that comes as a picture (WeChat).
+pub fn show_png(file: &str) -> Result<(), String> {
+    let path = png_path();
+    // whole or not at all: the web app and the window read it while it changes
+    let part = path.with_extension("part");
+    fs::copy(file, &part)
+        .and_then(|_| fs::rename(&part, &path))
+        .map_err(|e| format!("write {}: {e}", path.display()))?;
+    window()
+}
+
+fn window() -> Result<(), String> {
     if !gui_available() {
         return Err("display :0 / kitty not available".into());
     }
@@ -181,7 +201,7 @@ pub fn show(code: &str) -> Result<(), String> {
                 "search",
                 "--sync",
                 "--class",
-                CLASS,
+                &class(),
                 "windowactivate",
                 "--sync",
             ])

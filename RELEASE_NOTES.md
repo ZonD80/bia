@@ -5,6 +5,15 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.11.0
+
+### Changes
+- Installing a new bia from the rescue disc or by takeover works without an API key when its model runs on your own server (llama.cpp, Ollama, LM Studio, vLLM and the like): press Enter at the key question, then give the server's address and the model ID. An empty answer no longer ends the installer.
+- WeChat is here: bia can use its own WeChat account like any person, with chats, files, voice messages, replies, tags, pats, contact cards, groups, friend requests and one-to-one voice calls. It logs in by QR. WeChat itself has no message edits and no reactions, so an emoji goes as a short quoted reply.
+
+### For bia
+- New MCP wechat (discover path mcp/wechat): wechat_login shows a QR. Tell root before the first login that bia needs its own account with its own phone number, that the client is unofficial and that WeChat may restrict the account. Calls: wechat_call_start only when root asks, never redial.
+
 ## 2.10.6
 
 ### Changes

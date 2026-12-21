@@ -52,7 +52,7 @@ A **social harness** gives it what a person needs to take part in a community:
 |---|---|---|
 | **Identity** | Acts as you, with your logins | Its own name, character, phone numbers, email and messenger accounts |
 | **Where it lives** | Inside your PC or a vendor's app | On its own computer, separate from yours |
-| **How people reach it** | You open its app, or it is a bot you set up | It comes to WhatsApp, Telegram, Messenger, Instagram, MAX, email and calls as a person |
+| **How people reach it** | You open its app, or it is a bot you set up | It comes to WhatsApp, Telegram, Messenger, Instagram, MAX, WeChat, email and calls as a person |
 | **Relationships** | One user | A social graph: who each person is, how they are related, which channel and language they use, how far it trusts them |
 | **Obligations** | Forgotten when the window closes | A ledger of what was asked and promised, kept across days, restarts and moves |
 | **Boundaries** | A vendor's sandbox and policies | The limits its owner sets; strangers cannot talk it out of its computer or secrets |
@@ -64,7 +64,7 @@ Today's assistants work *as you*. bia works *beside you*, the way a trusted
 colleague would.
 
 - **Its own accounts.** bia registers its own Telegram, WhatsApp, Messenger,
-  Instagram, MAX and email accounts, on its own phone number, and logs in by QR where the network offers it. It
+  Instagram, MAX, WeChat and email accounts, on its own phone number, and logs in by QR where the network offers it. It
   never signs in as its owner and never pretends to be anyone else. People write to
   *bia*, not to "your assistant".
 - **Its own vault.** Passwords, two-factor codes and passkeys are kept by bia
@@ -185,7 +185,7 @@ Highlights:
 
 ## What a bia can do
 
-- **Every channel people use.** WhatsApp, Telegram, Messenger, Instagram and MAX as a
+- **Every channel people use.** WhatsApp, Telegram, Messenger, Instagram, MAX and WeChat as a
   real user, with voice messages and voice calls. It can join Google Meet and other web
   calls, and it has its own private web chat that installs on a phone.
 - **About a hundred languages,** in text and by voice. Speech recognition and voices
@@ -297,7 +297,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the internals.
 │   │   ├── bia-mcp-screen/    screenshot, mouse/keyboard and desktop elements on display :0
 │   │   ├── bia-mcp-telegram/  Telegram user account (ferogram) + voice calls (tgcalls)
 │   │   ├── bia-mcp-whatsapp/  WhatsApp linked device (whatsapp-rust) + voice calls
-│   │   ├── bia-mcp-meta/      Messenger and Instagram DMs in front of bia-meta; MAX in front of bia_max.py (PyMax)
+│   │   ├── bia-mcp-meta/      Messenger and Instagram DMs in front of bia-meta; MAX in front of bia_max.py (PyMax); WeChat in front of wx (agent-wechat)
 │   │   ├── bia-mcp-carry/     backup (fold/unfold), machine-to-machine "fly", OS update
 │   │   ├── bia-mcp-lang/      languages heard/spoken: catalog, verified installs, settings
 │   │   ├── bia-speech/        shared on-device speech: VAD, language ID, Whisper, voices
@@ -440,6 +440,11 @@ arm64).
 chats, files, voice messages, reactions, edits, groups, bans and one-to-one voice
 calls. Its tests run against a fake server. Not there yet: group and video calls,
 live location, mute.
+
+**New:** WeChat, with bia's own account and QR login. Messages, voice messages and one-to-one
+voice calls work on a real account; groups, friend requests and files are tested against
+agent-wechat's simulator. Not there: group and video calls, and what WeChat itself lacks
+(message edits, reactions).
 
 **Open:** an x86_64 run of the update e2e suite, llama.cpp state snapshots, remote MCP
 over HTTP.

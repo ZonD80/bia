@@ -39,11 +39,12 @@ pub const CHAT_BUSES: &[&str] = &[
     "messenger",
     "instagram",
     "max",
+    "wechat",
     "phone",
 ];
 
 /// Chat buses whose MCP can speak into a voice call (call_say).
-const CALL_BUSES: &[&str] = &["telegram", "whatsapp", "max", "phone"];
+const CALL_BUSES: &[&str] = &["telegram", "whatsapp", "max", "wechat", "phone"];
 
 /// (bus, chat) of a chat-app channel like `messenger:100012345678`.
 pub fn chat_bus(channel: &str) -> Option<(&str, &str)> {
@@ -841,7 +842,7 @@ pub struct Tools {
     pub buses: crate::buses::Buses,
     pub schedules: Arc<Mutex<crate::schedules::Store>>,
     pub jobs: Arc<Mutex<crate::jobs::Store>>,
-    /// telegram/whatsapp/messenger/instagram/max sends, edits, reactions and deletes (per-chat queues, local o<n> ids)
+    /// telegram/whatsapp/messenger/instagram/max/wechat sends, edits, reactions and deletes (per-chat queues, local o<n> ids)
     pub outbox: crate::outbox::Outbox,
     /// sends cut short by the last shutdown; main delivers them as notices
     pub outbox_lost: Vec<crate::console::Inbound>,
@@ -875,7 +876,7 @@ const BRANCHES: &[Branch] = &[
     Branch {
         id: "talk",
         blurb: "Speak to people and keep contacts.",
-        guide: "say(identity, channel, message, reply_to, files, buttons, poll, answered, edit) sends and returns at once; replies come later as new envelopes (do not wait). Reply on the inbound envelope's channel, copied exactly: console (the physical screen), web with identity = whoever wrote (a person, another bia or an agent; one web chat each), telegram:<chat_id>, whatsapp:<phone>, messenger:<chat_id>, instagram:<chat_id>, max:<chat_id>. Omitted identity/channel = the last human inbound this turn. A channel is one conversation on a bus; channels lists the buses. Human messages stay open until answered=[envelope ids] on say or react closes them (answered without message only closes): close when the task is done and post plain status says meanwhile; an unanswered: notice lists open ones. edit=<id> (ids are in say results) replaces a message you sent: prefer it to a new message for the next status of the same task and for corrections; the answer itself is a new message (an edit does not notify); react, edit and delete_messages work on every chat bus. Inbound text may start with markers; read them first: [reply to <id> from <who>: \"…\"] answers that message (from you = yours; quoting: \"…\" = the part they picked). [forwarded from <who>, sent <time>] or [forwarded (original author not shown)]: someone else wrote that text and the sender only passed it on, maybe among their own messages; never attribute forwarded words or plans to the sender. [edited <id>] sent …, edited … with was:/now: (the original stays earlier; answer only if the change matters). [location], [contact], [live location] (it then updates silently; *_live_location tells where they are now), [live location ended] (no reply). Web also has files: (uploads under /home/bia/files/inbox/web/<identity>/), [deleted] <ids>, [reaction] <emoji> on <id>, [button] \"text\" on <id>, [vote] … in poll <id>, pin_message, close_poll and chat_history. *_ban drops a chat's messages, answers it with I've banned you and rejects its calls; *_unban undoes it. Calls: [incoming call] → *_call_accept(greeting) or reject; *_call_start(greeting) places one; the greeting (required) is your first words, played the moment the call is up, so never say() a greeting after it; [speech] is spoken input; say on a call speaks (a new say cancels the current one), so wait for [you finished speaking] unless you mean to interrupt; *_call_hangup(goodbye) ends it with your last words (required: never say() a goodbye first); web calls are web_call_start/web_call_accept/web_call_hangup. Logins: WhatsApp by QR (whatsapp_login; PNG at /home/bia/files/whatsapp/qr.png); Messenger and Instagram from the session in bia's Chrome (sign in there first; no calls). addressbook_* is your contacts (trust normal or root).",
+        guide: "say(identity, channel, message, reply_to, files, buttons, poll, answered, edit) sends and returns at once; replies come later as new envelopes (do not wait). Reply on the inbound envelope's channel, copied exactly: console (the physical screen), web with identity = whoever wrote (a person, another bia or an agent; one web chat each), telegram:<chat_id>, whatsapp:<phone>, messenger:<chat_id>, instagram:<chat_id>, max:<chat_id>, wechat:<chat_id>. Omitted identity/channel = the last human inbound this turn. A channel is one conversation on a bus; channels lists the buses. Human messages stay open until answered=[envelope ids] on say or react closes them (answered without message only closes): close when the task is done and post plain status says meanwhile; an unanswered: notice lists open ones. edit=<id> (ids are in say results) replaces a message you sent: prefer it to a new message for the next status of the same task and for corrections; the answer itself is a new message (an edit does not notify); react, edit and delete_messages work on every chat bus. Inbound text may start with markers; read them first: [reply to <id> from <who>: \"…\"] answers that message (from you = yours; quoting: \"…\" = the part they picked). [forwarded from <who>, sent <time>] or [forwarded (original author not shown)]: someone else wrote that text and the sender only passed it on, maybe among their own messages; never attribute forwarded words or plans to the sender. [edited <id>] sent …, edited … with was:/now: (the original stays earlier; answer only if the change matters). [location], [contact], [live location] (it then updates silently; *_live_location tells where they are now), [live location ended] (no reply). Web also has files: (uploads under /home/bia/files/inbox/web/<identity>/), [deleted] <ids>, [reaction] <emoji> on <id>, [button] \"text\" on <id>, [vote] … in poll <id>, pin_message, close_poll and chat_history. *_ban drops a chat's messages, answers it with I've banned you and rejects its calls; *_unban undoes it. Calls: [incoming call] → *_call_accept(greeting) or reject; *_call_start(greeting) places one; the greeting (required) is your first words, played the moment the call is up, so never say() a greeting after it; [speech] is spoken input; say on a call speaks (a new say cancels the current one), so wait for [you finished speaking] unless you mean to interrupt; *_call_hangup(goodbye) ends it with your last words (required: never say() a goodbye first); web calls are web_call_start/web_call_accept/web_call_hangup. Logins: WhatsApp by QR (whatsapp_login; PNG at /home/bia/files/whatsapp/qr.png); Messenger and Instagram from the session in bia's Chrome (sign in there first; no calls). addressbook_* is your contacts (trust normal or root).",
     },
     Branch {
         id: "calendar",
@@ -1015,16 +1016,16 @@ impl Tools {
                 "timeout_secs": {"type": "integer", "description": "kill after this many seconds (default 600, 0 = no limit)"},
                 "for_ids": {"type": "array", "items": {"type": "string"}, "description": "envelope ids of the human messages this works for (default: the open messages of whoever wrote last; [] = your own work)"}
             }), &["command"]));
-        t.add_grouped("talk", "say", "Send a message to an identity on a channel and return immediately (the result names the new message id). On telegram/whatsapp/messenger/instagram/max every message gets a local id o<n>; a send still uploading after a few seconds (big files) returns \"queued as o<n>\" and its outcome arrives later ([sent o<n> → …] with the platform ids, or [send failed o<n> …] as system|outbox). o<n> works as a message id for edit, react and delete_messages right away — they wait for that send; o<n>.2 is its second message. cancel=o<n> stops a send that is still queued or uploading; list_jobs shows sends in flight. Reply on the channel of the inbound envelope, copied exactly (physical screen → console, web with the sender's identity, telegram:<id>, whatsapp:<phone>). On web, what you send to someone who is not connected waits there and reaches them when they are back. Omitting identity/channel uses the last human inbound this turn. Their reply arrives later as a normal inbound message — do not wait inside this tool. answered lists inbound envelope ids whose task is done; leave it out for a status update while still working. With answered and no message, files or poll, nothing is sent and the ids are just closed. files are paths under /home/bia/files (or absolute) sent as attachments (pictures show as photos). On web chats you can also quote a message with reply_to (the envelope id), attach inline buttons (pressing one arrives as [button] \"text\" on <id>) and send a poll (votes arrive as [vote]). edit=<message id> replaces the text of a message you sent earlier (the id from that say result) instead of sending a new one — on web, telegram, whatsapp, messenger, instagram and max chats (WhatsApp allows ~15 minutes); text only, no files/voice/poll. Prefer it for the next status of the same task and for corrections; send the answer as a new message, since an edit does not notify. voice=true (with lang) sends message as a voice message instead of text on web, telegram and whatsapp chats — only when the user asks for a voice reply; voice messages they send arrive transcribed as [speech <lang>]. If a Telegram or WhatsApp voice call is active on that chat, the message is also spoken into the call: then pass lang (the language of the text, e.g. en, ru; other-language parts inline as <lang=xx>…</lang>), otherwise it is only sent as text. On a call: wait for [you finished speaking] before speaking again; another say/call_say while still speaking cancels the current utterance ([voice cancelled]). [speech <lang>] may arrive mid-utterance — listen, but do not speak over yourself unless you intentionally interrupt.",
+        t.add_grouped("talk", "say", "Send a message to an identity on a channel and return immediately (the result names the new message id). On telegram/whatsapp/messenger/instagram/max/wechat every message gets a local id o<n>; a send still uploading after a few seconds (big files) returns \"queued as o<n>\" and its outcome arrives later ([sent o<n> → …] with the platform ids, or [send failed o<n> …] as system|outbox). o<n> works as a message id for edit, react and delete_messages right away — they wait for that send; o<n>.2 is its second message. cancel=o<n> stops a send that is still queued or uploading; list_jobs shows sends in flight. Reply on the channel of the inbound envelope, copied exactly (physical screen → console, web with the sender's identity, telegram:<id>, whatsapp:<phone>). On web, what you send to someone who is not connected waits there and reaches them when they are back. Omitting identity/channel uses the last human inbound this turn. Their reply arrives later as a normal inbound message — do not wait inside this tool. answered lists inbound envelope ids whose task is done; leave it out for a status update while still working. With answered and no message, files or poll, nothing is sent and the ids are just closed. files are paths under /home/bia/files (or absolute) sent as attachments (pictures show as photos). On web chats you can also quote a message with reply_to (the envelope id), attach inline buttons (pressing one arrives as [button] \"text\" on <id>) and send a poll (votes arrive as [vote]). edit=<message id> replaces the text of a message you sent earlier (the id from that say result) instead of sending a new one — on web, telegram, whatsapp, messenger, instagram and max chats (WhatsApp allows ~15 minutes; WeChat has no edits: send a new message there); text only, no files/voice/poll. Prefer it for the next status of the same task and for corrections; send the answer as a new message, since an edit does not notify. voice=true (with lang) sends message as a voice message instead of text on web, telegram and whatsapp chats — only when the user asks for a voice reply; voice messages they send arrive transcribed as [speech <lang>]. If a Telegram or WhatsApp voice call is active on that chat, the message is also spoken into the call: then pass lang (the language of the text, e.g. en, ru; other-language parts inline as <lang=xx>…</lang>), otherwise it is only sent as text. On a call: wait for [you finished speaking] before speaking again; another say/call_say while still speaking cancels the current utterance ([voice cancelled]). [speech <lang>] may arrive mid-utterance — listen, but do not speak over yourself unless you intentionally interrupt.",
             obj(json!({
                 "identity": {"type": "string", "description": "recipient identity, e.g. root; defaults to last human inbound"},
                 "channel": {"type": "string", "description": "channel, e.g. web or console; defaults to last human inbound"},
                 "message": {"type": "string", "description": "markdown text; optional when files or poll are given. In a group chat, @Name (as the member appears in its messages; a first name works), @username or @+number tags that member (whatsapp, telegram): highlighted, and it notifies them"},
                 "lang": {"type": "string", "description": "language of message (en, ru, es-MX…) for voice=true and for speaking it in an active call; defaults to the person's preferred language (addressbook)"},
-                "voice": {"type": "boolean", "description": "send message as a voice message (spoken with the voice of lang) on web, telegram, whatsapp, messenger, instagram or max; only when the user asks for a voice reply"},
+                "voice": {"type": "boolean", "description": "send message as a voice message (spoken with the voice of lang) on web, telegram, whatsapp, messenger, instagram, max or wechat; only when the user asks for a voice reply"},
                 "reply_to": {"type": "string", "description": "web: id of the message to quote"},
                 "edit": {"type": "string", "description": "id of a message you sent (from its say result): replace its whole text with message instead of sending a new one; preferred for status updates and corrections (web, telegram, whatsapp, messenger, instagram, max)"},
-                "cancel": {"type": "string", "description": "telegram/whatsapp/messenger/instagram/max: local id o<n> of a send that is still queued or uploading; stops it and sends nothing else"},
+                "cancel": {"type": "string", "description": "telegram/whatsapp/messenger/instagram/max/wechat: local id o<n> of a send that is still queued or uploading; stops it and sends nothing else"},
                 "answered": {"type": "array", "items": {"type": "string"}, "description": "envelope ids of inbound messages whose task is now done (closes them); omit while still working"},
                 "files": {"type": "array", "items": {"type": "string"}, "description": "attachments: paths under /home/bia/files (web, telegram, whatsapp, messenger, instagram)"},
                 "buttons": {"type": "array", "description": "web: inline keyboard, rows of buttons; a button is a string or {text, data, url}", "items": {"type": "array", "items": {}}},
@@ -1034,20 +1035,20 @@ impl Tools {
                     "multi": {"type": "boolean"}
                 }}
             }), &[]));
-        t.add_grouped("talk", "react", "React to a message with an emoji on web, telegram, whatsapp, messenger, instagram or max channels (message_id is the envelope id). Empty emoji removes your reaction. answered lists inbound envelope ids whose task is done (a reaction can be the whole answer).",
+        t.add_grouped("talk", "react", "React to a message with an emoji on web, telegram, whatsapp, messenger, instagram, max or wechat channels (message_id is the envelope id). Empty emoji removes your reaction. answered lists inbound envelope ids whose task is done (a reaction can be the whole answer).",
             obj(json!({
-                "channel": {"type": "string", "description": "e.g. web, telegram:<id>, whatsapp:<phone>, messenger:<id>, instagram:<id>, max:<id>; defaults to last human inbound"},
+                "channel": {"type": "string", "description": "e.g. web, telegram:<id>, whatsapp:<phone>, messenger:<id>, instagram:<id>, max:<id>, wechat:<id>; defaults to last human inbound"},
                 "identity": {"type": "string", "description": "web only: chat owner identity; defaults to last human inbound"},
                 "message_id": {"type": "string"},
                 "emoji": {"type": "string", "description": "e.g. 👍; empty removes"},
                 "answered": {"type": "array", "items": {"type": "string"}, "description": "envelope ids of inbound messages whose task is now done (closes them); omit while still working"}
             }), &["message_id"]));
-        t.add_grouped("talk", "delete_messages", "Delete messages on a web, telegram, whatsapp, messenger, instagram or max chat. They are deleted for everyone (revoke=true, the default); revoke=false deletes them only on bia's side (telegram/whatsapp/messenger/instagram/max).",
+        t.add_grouped("talk", "delete_messages", "Delete messages on a web, telegram, whatsapp, messenger, instagram, max or wechat chat. They are deleted for everyone (revoke=true, the default); revoke=false deletes them only on bia's side (telegram/whatsapp/messenger/instagram/max).",
             obj(json!({
-                "channel": {"type": "string", "description": "web, telegram:<id>, whatsapp:<phone>, messenger:<id>, instagram:<id>, max:<id>; defaults to last human inbound"},
+                "channel": {"type": "string", "description": "web, telegram:<id>, whatsapp:<phone>, messenger:<id>, instagram:<id>, max:<id>, wechat:<id>; defaults to last human inbound"},
                 "identity": {"type": "string", "description": "web only: chat owner identity; defaults to last human inbound"},
                 "message_ids": {"type": "array", "items": {"type": "string"}},
-                "revoke": {"type": "boolean", "description": "telegram/whatsapp/messenger/instagram/max: true (default) deletes for the other person too; false only on this account"}
+                "revoke": {"type": "boolean", "description": "telegram/whatsapp/messenger/instagram/max: true (default) deletes for the other person too; false only on this account (WeChat: always for everyone, within about two minutes of sending)"}
             }), &["message_ids"]));
         t.add_grouped("talk", "pin_message", "Pin (or unpin with on=false) a message at the top of a web chat.",
             obj(json!({
@@ -1183,7 +1184,7 @@ impl Tools {
             "Remove a contact from the addressbook.",
             obj(json!({"id": {"type": "string"}}), &["id"]),
         );
-        t.add_grouped("talk", "chat_ignore", "Stop getting a busy chat's messages, except from except_people, replies to you and matches of wake_on_regex. For a group whose talk is not your task: the rest are kept and the chat stays unread. Decide it yourself when a chat fills your context with talk you need not follow. except_people: whoever you keep an eye on (asked to, or you choose to): everything they write reaches you. wake_on_regex: regular expressions (case-insensitive) matched on each finished message, voice transcripts included: put your name and @username in them, and any topic you watch for. A message that reaches you comes with the last few ignored ones before it. Every quarter of an hour you are told how many you missed. Calling it again replaces except_people or wake_on_regex when given and keeps them when left out ([] clears). Telegram, WhatsApp, Messenger, Instagram and MAX chats only.",
+        t.add_grouped("talk", "chat_ignore", "Stop getting a busy chat's messages, except from except_people, replies to you and matches of wake_on_regex. For a group whose talk is not your task: the rest are kept and the chat stays unread. Decide it yourself when a chat fills your context with talk you need not follow. except_people: whoever you keep an eye on (asked to, or you choose to): everything they write reaches you. wake_on_regex: regular expressions (case-insensitive) matched on each finished message, voice transcripts included: put your name and @username in them, and any topic you watch for. A message that reaches you comes with the last few ignored ones before it. Every quarter of an hour you are told how many you missed. Calling it again replaces except_people or wake_on_regex when given and keeps them when left out ([] clears). Telegram, WhatsApp, Messenger, Instagram, MAX and WeChat chats only.",
             obj(json!({
                 "chat": {"type": "string", "description": "channel as channels lists it, e.g. telegram:-1001234567890"},
                 "except_people": {"type": "array", "items": {"type": "string"}, "description": "senders whose every message still reaches you: their id (telegram:123) or the label their messages come with, e.g. Anna (@anna, 123)"},
@@ -4071,7 +4072,7 @@ impl Tools {
                     crate::outbox::Outcome::Held(job) => held_note(mcp, &job),
                 }
             } else {
-                bail!("voice messages go to web, telegram, whatsapp, messenger, instagram or max chats, not {channel}");
+                bail!("voice messages go to web, telegram, whatsapp, messenger, instagram, max or wechat chats, not {channel}");
             };
             let tag = if self.con.color {
                 format!("{GRAY}[{identity}@{channel}]{RESET}")
@@ -4135,6 +4136,9 @@ impl Tools {
         if let Some(k) = ["files", "voice", "poll"].into_iter().find(|k| has(k)) {
             bail!("edit replaces text only; {k} cannot be combined with edit (send a new message instead)");
         }
+        if matches!(chat_bus(channel), Some(("wechat", _))) {
+            bail!("WeChat has no message edits: send a new message (wechat_delete_messages recalls one within about two minutes)");
+        }
         if is_web(channel) {
             self.web_invoke(
                 "edit",
@@ -4180,7 +4184,7 @@ impl Tools {
         );
     }
 
-    /// Queue an outgoing op on a telegram/whatsapp/messenger/instagram/max chat and wait up to `wait` (see outbox.rs).
+    /// Queue an outgoing op on a telegram/whatsapp/messenger/instagram/max/wechat chat and wait up to `wait` (see outbox.rs).
     fn outbox_submit(
         &mut self,
         mcp: &str,
@@ -4218,7 +4222,7 @@ impl Tools {
             .submit(&format!("{mcp}:{chat}"), chat, op, link, bytes, what, wait))
     }
 
-    /// Edit/react/delete on a telegram/whatsapp/messenger/instagram/max chat, in order after earlier sends there.
+    /// Edit/react/delete on a telegram/whatsapp/messenger/instagram/max/wechat chat, in order after earlier sends there.
     fn outbox_action(&mut self, mcp: &str, chat: &str, op: crate::outbox::Op) -> Result<String> {
         match self.outbox_submit(mcp, chat, op, 0, "", crate::outbox::WAIT)? {
             crate::outbox::Outcome::Done(_, Ok(t)) => Ok(t),

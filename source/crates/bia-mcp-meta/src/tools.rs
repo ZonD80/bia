@@ -1,5 +1,5 @@
-//! The tools of the messenger, instagram and max MCPs (the agent prefixes them: messenger_send,
-//! max_send, …). Each one is a call to the helper.
+//! The tools of the messenger, instagram, max and wechat MCPs (the agent prefixes them:
+//! messenger_send, max_send, …). Each one is a call to the helper.
 
 use crate::helper::{self, LONG, NORMAL, QUICK};
 use crate::inbound::{self, format_chat};
@@ -217,8 +217,8 @@ fn restore() -> ToolResult {
             } else {
                 format!(" ({})", s(&st, "error"))
             };
-            let again = if p == Platform::Max {
-                "log in again with max_login and scan the QR".to_string()
+            let again = if p.qr_login() {
+                format!("log in again with {}_login and scan the QR", p.name())
             } else {
                 format!("sign in again in Chrome and call {}_login", p.name())
             };
@@ -248,8 +248,8 @@ fn logout() -> ToolResult {
         c.last_seen = 0;
     });
     r?;
-    Ok(if p == Platform::Max {
-        "logged out of MAX on this computer".to_string()
+    Ok(if p.qr_login() {
+        format!("logged out of {} on this computer", p.title())
     } else {
         format!(
             "logged out of {} on this computer (the account stays signed in in Chrome)",
@@ -370,6 +370,14 @@ fn react(a: &Value) -> ToolResult {
         json!({"chat": chat, "id": id, "emoji": emoji}),
         NORMAL,
     )?;
+    if platform() == Platform::Wechat {
+        let to = format_chat(&chat, "");
+        return Ok(if emoji.is_empty() {
+            format!("took back the emoji reply to message {id} → {to}")
+        } else {
+            format!("answered message {id} with {emoji} as a quoted reply (WeChat has no reactions) → {to}")
+        });
+    }
     Ok(if emoji.is_empty() {
         format!(
             "removed reaction on message {id} → {}",
@@ -962,13 +970,13 @@ pub fn serve(p: Platform) {
         Platform::Messenger => format!(
             "Log in to Messenger with bia's Facebook account, signed in to bia's Chrome: Meta has no QR login here. {own} (bia never asks for the password here; the session is taken from Chrome). If Chrome is not signed in: start it (chrome MCP), open https://www.facebook.com/ and sign in there (passwords and 2FA codes from the secrets MCP), then call {n}_login again. variant=messenger takes the session from messenger.com instead. cookies is only for a session a person pasted (a Cookie header or a JSON object). This is an unofficial client: Meta may ask for a security check in the browser. Afterwards messages arrive on {n}:<chat>."
         ),
-        Platform::Max => String::new(),
+        Platform::Max | Platform::Wechat => String::new(),
         Platform::Instagram => format!(
             "Log in to Instagram with bia's account, signed in to bia's Chrome: Instagram has no QR login here. {own} (No password here; the session is taken from Chrome). If Chrome is not signed in: start it (chrome MCP), open https://www.instagram.com/accounts/login/ and sign in (passwords and 2FA codes from the secrets MCP), then call {n}_login again. cookies is only for a session a person pasted (a Cookie header or a JSON object). This is an unofficial client: Instagram may ask for a security check in the browser. Afterwards messages arrive on {n}:<chat>."
         ),
     };
     let mut server = Server::new(n, env!("CARGO_PKG_VERSION"));
-    if p != Platform::Max {
+    if !p.qr_login() {
         server = server.tool("login", &login_desc, json!({"type": "object", "properties": {
             "variant": {"type": "string", "description": "Messenger only: facebook (default) or messenger (messenger.com)"},
             "cookies": {"description": "optional: a session a person pasted, as a Cookie header string or a JSON object of cookie names to values"}
@@ -982,7 +990,7 @@ pub fn serve(p: Platform) {
             inbound::set_ctx(ctx.clone());
             status()
         })
-        .tool("logout", &format!("Log out of {t} on this computer (forgets the session here{}). Call {n}_login to log in again.", if p == Platform::Max { "" } else { " and the chat index; Chrome stays signed in" }), json!({"type": "object", "properties": {}}), |ctx, _| {
+        .tool("logout", &format!("Log out of {t} on this computer (forgets the session here{}). Call {n}_login to log in again.", if p.qr_login() { "" } else { " and the chat index; Chrome stays signed in" }), json!({"type": "object", "properties": {}}), |ctx, _| {
             inbound::set_ctx(ctx.clone());
             logout()
         })
@@ -990,7 +998,8 @@ pub fn serve(p: Platform) {
             inbound::set_ctx(ctx.clone());
             restore()
         })
-        .tool("send", &format!("Send a {t} message. text is the message ({}). files are paths under /home/bia/files: pictures and videos are sent as media, .ogg/.opus as a voice message, anything else as a file. reply_to quotes a message id.", if p == Platform::Max { "markdown is shown as formatting" } else { "markdown is turned into plain text; links keep their address" }), obj(json!({
+        .tool("send", &format!("Send a {t} message. text is the message ({}). files are paths under /home/bia/files: pictures and videos are sent as media, .ogg/.opus as a voice message, anything else as a file. reply_to quotes a message id.{}", if p == Platform::Max { "markdown is shown as formatting" } else { "markdown is turned into plain text; links keep their address" },
+            if p == Platform::Wechat { " WeChat messages cannot be edited afterwards. In a group, @Name of a member tags them." } else { "" }), obj(json!({
             "chat_id": chat(),
             "text": {"type": "string", "description": "the message; optional with files"},
             "files": {"type": "array", "items": {"type": "string"}, "description": "file paths under /home/bia/files"},
@@ -1007,15 +1016,11 @@ pub fn serve(p: Platform) {
             inbound::set_ctx(ctx.clone());
             send_voice(&a)
         })
-        .tool("edit", &format!("Replace the text of a message this account sent on {t} (message_id from the send result or {n}_history)."), obj(json!({
-            "chat_id": chat(),
-            "message_id": {"type": "string", "description": "id of your message"},
-            "text": {"type": "string", "description": "the new text"}
-        }), &["chat_id", "message_id", "text"]), |ctx, a| {
-            inbound::set_ctx(ctx.clone());
-            edit(&a)
-        })
-        .tool("react", &format!("React to a {t} message with an emoji (message_id from an inbound envelope or {n}_history). An empty emoji removes this account's reaction."), obj(json!({
+        .tool("react", &if p == Platform::Wechat {
+            "Answer a WeChat message with one emoji: WeChat has no reactions, so it goes as a short reply quoting the message. An empty emoji takes that reply back (within about two minutes). For a nudge without text use wechat_pat.".to_string()
+        } else {
+            format!("React to a {t} message with an emoji (message_id from an inbound envelope or {n}_history). An empty emoji removes this account's reaction.")
+        }, obj(json!({
             "chat_id": chat(),
             "message_id": {"type": "string", "description": "the message to react to"},
             "emoji": {"type": "string", "description": "e.g. 👍; empty removes the reaction"}
@@ -1023,8 +1028,10 @@ pub fn serve(p: Platform) {
             inbound::set_ctx(ctx.clone());
             react(&a)
         })
-        .tool("delete_messages", &format!("Delete messages on {t}. revoke true (default) unsends this account's messages for everyone; false removes them only here{}. This cannot be undone.",
-            if p == Platform::Instagram { " (Instagram has no remove-for-me: false is refused)" } else { "" }), obj(json!({
+        .tool("delete_messages", &if p == Platform::Wechat {
+            "Recall messages bia sent on WeChat, for everyone. WeChat allows it only for about two minutes after sending. This cannot be undone.".to_string()
+        } else { format!("Delete messages on {t}. revoke true (default) unsends this account's messages for everyone; false removes them only here{}. This cannot be undone.",
+            if p == Platform::Instagram { " (Instagram has no remove-for-me: false is refused)" } else { "" }) }, obj(json!({
             "chat_id": chat(),
             "message_ids": {"type": "array", "items": {"type": "string"}, "description": "ids from inbound envelopes or history"},
             "revoke": {"type": "boolean", "description": "true (default) for everyone; false only on this account"}
@@ -1048,7 +1055,11 @@ pub fn serve(p: Platform) {
             chats(&a)
         })
         .tool("search", &format!("Find people and groups on {t} by name{}. Returns lines whose chat id works with {n}_send.",
-            if p == Platform::Instagram { " or @username" } else { "" }), obj(json!({
+            match p {
+                Platform::Instagram => " or @username",
+                Platform::Wechat => ", remark or WeChat ID; the exact WeChat ID also finds people who are no contacts yet",
+                _ => "",
+            }), obj(json!({
             "query": {"type": "string", "description": "a name, part of one, or a username"},
             "limit": {"type": "integer", "description": "how many (default 20)"}
         }), &["query"]), |ctx, a| {
@@ -1056,7 +1067,7 @@ pub fn serve(p: Platform) {
             search(&a)
         })
         .tool("resolve", &format!("Turn one name, @username, profile link or id into the {t} chat id {n}_send needs."), obj(json!({
-            "query": {"type": "string", "description": "e.g. @ann, https://www.facebook.com/ann.lee, a name, an id"}
+            "query": {"type": "string", "description": if p == Platform::Wechat { "a name, a WeChat ID, an id" } else { "e.g. @ann, https://www.facebook.com/ann.lee, a name, an id" }}
         }), &["query"]), |ctx, a| {
             inbound::set_ctx(ctx.clone());
             resolve(&a)
@@ -1079,7 +1090,11 @@ pub fn serve(p: Platform) {
             Ok(String::new())
         })
         .tool("create_group", &format!("Create a {t} group with people (names, @usernames, profile links or ids from {n}_search). Returns its chat id.{}",
-            if p == Platform::Instagram { " Instagram needs at least two other people." } else { "" }), obj(json!({
+            match p {
+                Platform::Instagram => " Instagram needs at least two other people.",
+                Platform::Wechat => " WeChat needs at least two other people, all of them contacts.",
+                _ => "",
+            }), obj(json!({
             "title": {"type": "string", "description": "the group's name"},
             "members": {"type": "array", "items": {"type": "string"}, "description": "people to add"}
         }), &["title", "members"]), |ctx, a| {
@@ -1091,22 +1106,20 @@ pub fn serve(p: Platform) {
             inbound::set_ctx(ctx.clone());
             group_info(&a)
         })
-        .tool("set_admin", &format!("Make a member an admin of a {t} group (admin=true, default) or take it back (admin=false). {t} admins all have the same rights. You must be an admin."), obj(json!({
+        .tool("set_group_info", &if p == Platform::Wechat {
+            "Change a WeChat group's name (title) and/or its announcement (description; empty clears it). Only what you pass changes. The announcement needs the owner or an admin; the group picture cannot be changed here.".to_string()
+        } else { format!("Change a {t} group's title{} and/or photo (an image under /home/bia/files{}). Only what you pass changes.",
+            if p == Platform::Messenger { ", description (encrypted groups; empty clears it)" } else { "" },
+            if p == Platform::Messenger { "; JPEG for encrypted groups" } else { "" }) }, obj(if p == Platform::Wechat { json!({
             "chat_id": chat(),
-            "member": {"type": "string", "description": "name, @username, link or id of a member"},
-            "admin": {"type": "boolean", "description": "true makes them admin (default), false takes it away"}
-        }), &["chat_id", "member"]), |ctx, a| {
-            inbound::set_ctx(ctx.clone());
-            set_admin(&a)
-        })
-        .tool("set_group_info", &format!("Change a {t} group's title{}{} and/or photo (an image under /home/bia/files{}). Only what you pass changes.",
-            if p == Platform::Messenger { ", description (encrypted groups; empty clears it)" } else { "" }, "",
-            if p == Platform::Messenger { "; JPEG for encrypted groups" } else { "" }), obj(json!({
+            "title": {"type": "string", "description": "new name"},
+            "description": {"type": "string", "description": "new announcement; empty clears it"}
+        }) } else { json!({
             "chat_id": chat(),
             "title": {"type": "string", "description": "new name"},
             "description": {"type": "string", "description": "Messenger encrypted groups: new description; empty clears it"},
             "photo": {"type": "string", "description": "image path under /home/bia/files"}
-        }), &["chat_id"]), |ctx, a| {
+        }) }, &["chat_id"]), |ctx, a| {
             inbound::set_ctx(ctx.clone());
             set_group_info(&a)
         })
@@ -1147,27 +1160,36 @@ pub fn serve(p: Platform) {
             let user = arg_str(&a, "user")?;
             let on = arg_bool(&a, "on", true);
             simple("block", json!({"user": user, "on": on}), format!("{} {user} on {t}", if on { "blocked" } else { "unblocked" }))
-        })
-        .tool("delete_chat", &format!("Delete a whole {t} chat from this account's inbox{}. This cannot be undone.", if p == Platform::Max { "; everyone=true deletes it for the other people too, where MAX allows it" } else { " (not for the other people)" }), obj(json!({
-            "chat_id": chat(),
-            "everyone": {"type": "boolean", "description": "MAX only: also for the other people (default false)"}
-        }), &["chat_id"]), |ctx, a| {
-            inbound::set_ctx(ctx.clone());
-            let chat = chat_arg(&a)?;
-            simple("delete_chat", json!({"chat": chat, "everyone": arg_bool(&a, "everyone", false)}), format!("deleted chat {}", format_chat(&chat, "")))
         });
-    if p != Platform::Max {
+    if p != Platform::Wechat {
         server = server
-            .tool("join_group", &format!("Join a {t} group by its invite link ({}): this answers how, through bia's Chrome.",
-                if p == Platform::Instagram { "ig.me/j/…" } else { "m.me/j/…" }), obj(json!({
-                "link": {"type": "string", "description": "the group's invite link"}
-            }), &["link"]), move |_ctx, a| join_group(p, a.get("link").and_then(Value::as_str).unwrap_or(""))
-            )
-            .tool("accept_request", &format!("Accept a {t} message request (a chat flagged message request) so it moves to the inbox."), obj(json!({"chat_id": chat()}), &["chat_id"]), |ctx, a| {
+            .tool("edit", &format!("Replace the text of a message this account sent on {t} (message_id from the send result or {n}_history)."), obj(json!({
+                "chat_id": chat(),
+                "message_id": {"type": "string", "description": "id of your message"},
+                "text": {"type": "string", "description": "the new text"}
+            }), &["chat_id", "message_id", "text"]), |ctx, a| {
+                inbound::set_ctx(ctx.clone());
+                edit(&a)
+            })
+            .tool("set_admin", &format!("Make a member an admin of a {t} group (admin=true, default) or take it back (admin=false). {t} admins all have the same rights. You must be an admin."), obj(json!({
+                "chat_id": chat(),
+                "member": {"type": "string", "description": "name, @username, link or id of a member"},
+                "admin": {"type": "boolean", "description": "true makes them admin (default), false takes it away"}
+            }), &["chat_id", "member"]), |ctx, a| {
+                inbound::set_ctx(ctx.clone());
+                set_admin(&a)
+            })
+            .tool("delete_chat", &format!("Delete a whole {t} chat from this account's inbox{}. This cannot be undone.", if p == Platform::Max { "; everyone=true deletes it for the other people too, where MAX allows it" } else { " (not for the other people)" }), obj(json!({
+                "chat_id": chat(),
+                "everyone": {"type": "boolean", "description": "MAX only: also for the other people (default false)"}
+            }), &["chat_id"]), |ctx, a| {
                 inbound::set_ctx(ctx.clone());
                 let chat = chat_arg(&a)?;
-                simple("accept", json!({"chat": chat}), format!("accepted {}", format_chat(&chat, "")))
-            })
+                simple("delete_chat", json!({"chat": chat, "everyone": arg_bool(&a, "everyone", false)}), format!("deleted chat {}", format_chat(&chat, "")))
+            });
+    }
+    if p != Platform::Max {
+        server = server
             .tool("mute", &format!("Mute a {t} chat's notifications: seconds to mute, -1 forever, 0 unmutes."), obj(json!({
                 "chat_id": chat(),
                 "seconds": {"type": "integer", "description": "-1 forever, 0 unmute, else seconds"}
@@ -1183,8 +1205,27 @@ pub fn serve(p: Platform) {
                 simple("mute", json!({"chat": chat, "seconds": secs}), format!("{what} {}", format_chat(&chat, "")))
             });
     }
+    if !p.qr_login() {
+        server = server
+            .tool("join_group", &format!("Join a {t} group by its invite link ({}): this answers how, through bia's Chrome.",
+                if p == Platform::Instagram { "ig.me/j/…" } else { "m.me/j/…" }), obj(json!({
+                "link": {"type": "string", "description": "the group's invite link"}
+            }), &["link"]), move |_ctx, a| join_group(p, a.get("link").and_then(Value::as_str).unwrap_or(""))
+            )
+            .tool("accept_request", &format!("Accept a {t} message request (a chat flagged message request) so it moves to the inbox."), obj(json!({"chat_id": chat()}), &["chat_id"]), |ctx, a| {
+                inbound::set_ctx(ctx.clone());
+                let chat = chat_arg(&a)?;
+                simple("accept", json!({"chat": chat}), format!("accepted {}", format_chat(&chat, "")))
+            });
+    }
     if p == Platform::Max {
         server = max_tools(server);
+    }
+    if p == Platform::Wechat {
+        server = wechat_tools(server);
+    }
+    if p.qr_login() {
+        server = call_tools(server, p);
     }
     if p == Platform::Messenger {
         server = server
@@ -1308,7 +1349,7 @@ fn max_set_profile(a: &Value) -> ToolResult {
     Ok("MAX profile updated".into())
 }
 
-fn max_send_location(a: &Value) -> ToolResult {
+fn send_location(a: &Value) -> ToolResult {
     require_login()?;
     let chat = chat_arg(a)?;
     let coord = |k: &str| {
@@ -1331,8 +1372,9 @@ fn max_send_location(a: &Value) -> ToolResult {
     };
     let res = call("send", json!({"chat": chat, "text": text}), NORMAL)?;
     Ok(format!(
-        "{} (as a map link: this client cannot send a MAX location pin)",
-        sent_line(&res, &chat, "location, ")
+        "{} (as a map link: this client cannot send a {} location pin)",
+        sent_line(&res, &chat, "location, "),
+        platform().title()
     ))
 }
 
@@ -1379,7 +1421,7 @@ fn max_tools(server: Server) -> Server {
             "address": {"type": "string", "description": "optional address"}
         }), &["chat_id", "latitude", "longitude"]), |ctx, a| {
             inbound::set_ctx(ctx.clone());
-            max_send_location(&a)
+            send_location(&a)
         })
         .tool("send_contact", "Send a MAX user as a contact card. user is their id, or a phone number if they are on MAX. Received contacts arrive as [contact] lines.", obj(json!({
             "chat_id": chat(),
@@ -1435,41 +1477,6 @@ fn max_tools(server: Server) -> Server {
             simple("answer_join", json!({"chat": chat, "member": m, "approve": approve}),
                 format!("{} {m}'s request to join {}", if approve { "approved" } else { "declined" }, format_chat(&chat, "")))
         })
-        .tool("call_status", "Whether a MAX voice call is on or ringing, whether calls can work here, and how much audio has passed.", json!({"type": "object", "properties": {}}), |ctx, _| {
-            inbound::set_ctx(ctx.clone());
-            crate::calls::status()
-        })
-        .tool("call_start", "Start a MAX voice call to one person, only when root asked for this call: never redial or call around, because MAX may restrict an account for odd calls. chat_id is a dialog from max_chats or max_search, or the person's id. greeting is bia's first words (required: they play the moment they pick up). Wait for [call ready] or [call ended]. When the talk is over, end it yourself with call_hangup(goodbye). Needs a QR login.", obj(json!({"chat_id": chat(), "greeting": {"type": "string", "description": "required: bia's first words, one short sentence; call them by their name, never by your own (e.g. \"Hi Anna, Milo here.\"); the voice warms up on it first and it plays the moment the call is up. Do not say() a greeting again."}}), &["chat_id", "greeting"]), |ctx, a| {
-            inbound::set_ctx(ctx.clone());
-            require_login()?;
-            crate::calls::start(&chat_arg(&a)?, &bia_mcp::required(&a, "greeting")?)
-        })
-        .tool("call_accept", "Accept the ringing MAX voice call with greeting, bia's first words (required: they play the moment the call is up). chat_id is the max:<chat> of the [incoming call] message. It rings for at most 90 seconds. Speak with say or call_say after [you finished speaking] for the greeting.", obj(json!({"chat_id": chat(), "greeting": {"type": "string", "description": "required: bia's first words, one short sentence; call them by their name, never by your own (e.g. \"Hi Anna, Milo here.\"); the voice warms up on it first and it plays the moment the call is up. Do not say() a greeting again."}}), &["chat_id", "greeting"]), |ctx, a| {
-            inbound::set_ctx(ctx.clone());
-            require_login()?;
-            crate::calls::accept(&chat_arg(&a)?, &bia_mcp::required(&a, "greeting")?)
-        })
-        .tool("call_hangup", "End the MAX voice call with goodbye, bia's last words (required): they replace whatever bia is still saying and the call ends the moment they have played. A call that is still ringing is cancelled (no goodbye is said). Use it when the talk is done or they say goodbye; do not wait for them to disconnect.", json!({"type": "object", "required": ["goodbye"], "properties": {
-            "chat_id": {"type": "string", "description": "optional: the call's chat"},
-            "goodbye": {"type": "string", "description": "required: bia's last words, one short sentence; call them by their name, never by your own (e.g. \"Bye, talk soon.\"); they replace whatever bia is still saying and the call ends the moment they have played. Do not say() a goodbye first."}
-        }}), |ctx, a| {
-            inbound::set_ctx(ctx.clone());
-            crate::calls::hangup(&platform().chat_id(arg_str_opt(&a, "chat_id").unwrap_or("")), &bia_mcp::required(&a, "goodbye")?)
-        })
-        .tool("call_reject", "Reject the ringing MAX voice call.", json!({"type": "object", "properties": {
-            "chat_id": {"type": "string", "description": "optional: the chat of the [incoming call]"}
-        }}), |ctx, a| {
-            inbound::set_ctx(ctx.clone());
-            crate::calls::hangup(&platform().chat_id(arg_str_opt(&a, "chat_id").unwrap_or("")), "")
-        })
-        .tool("call_say", "Speak text into the active MAX call with a local voice. lang is the language of the text (defaults to the person's preferred language from the addressbook); mark other-language parts inline: <lang=fr>Le Petit Bistro</lang>. A language without a voice fails at once: lang_install it (lang MCP). Keep it short, and do not call again until [you finished speaking] arrives.", obj(json!({
-            "chat_id": chat(),
-            "text": {"type": "string", "description": "short text to speak"},
-            "lang": {"type": "string", "description": "en, ru, es-MX, …"}
-        }), &["chat_id", "text"]), |ctx, a| {
-            inbound::set_ctx(ctx.clone());
-            crate::calls::say(&chat_arg(&a)?, arg_str(&a, "text")?, arg_str_opt(&a, "lang").unwrap_or(""))
-        })
         .tool("pin", "Pin one message in a MAX chat. Unpinning is done in the MAX app.", obj(json!({
             "chat_id": chat(),
             "message_id": {"type": "string", "description": "the message to pin"}
@@ -1478,6 +1485,202 @@ fn max_tools(server: Server) -> Server {
             let chat = chat_arg(&a)?;
             let id = arg_str(&a, "message_id")?.trim().to_string();
             simple("pin", json!({"chat": chat, "id": id, "on": true}), format!("pinned message {id} → {}", format_chat(&chat, "")))
+        })
+}
+
+fn call_tools(server: Server, p: Platform) -> Server {
+    let (n, t) = (p.name(), p.title());
+    let hint = p.chat_hint();
+    let chat = || json!({"type": "string", "description": hint});
+    server
+        .tool("call_status", &format!("Whether a {t} voice call is on or ringing, whether calls can work here, and how much audio has passed."), json!({"type": "object", "properties": {}}), |ctx, _| {
+            inbound::set_ctx(ctx.clone());
+            crate::calls::status()
+        })
+        .tool("call_start", &format!("Start a {t} voice call to one person, only when root asked for this call. Never redial or call around, because {t} may restrict an account for odd calls. chat_id is a dialog from {n}_chats or {n}_search, or the person's id. greeting is bia's first words (required: they play the moment they pick up). Wait for [call ready] or [call ended]. When the talk is over, end it yourself with call_hangup(goodbye).{}", if p == Platform::Max { " Needs a QR login." } else { " WeChat ends a call after 20 minutes." }), obj(json!({"chat_id": chat(), "greeting": {"type": "string", "description": "required: bia's first words, one short sentence; call them by their name, never by your own (e.g. \"Hi Anna, Milo here.\"); the voice warms up on it first and it plays the moment the call is up. Do not say() a greeting again."}}), &["chat_id", "greeting"]), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            require_login()?;
+            crate::calls::start(&chat_arg(&a)?, &bia_mcp::required(&a, "greeting")?)
+        })
+        .tool("call_accept", &format!("Accept the ringing {t} voice call with greeting, bia's first words (required: they play the moment the call is up). chat_id is the {n}:<chat> of the [incoming call] message. {} Speak with say or call_say after [you finished speaking] for the greeting.", if p == Platform::Max { "It rings for at most 90 seconds." } else { "It rings for about a minute." }), obj(json!({"chat_id": chat(), "greeting": {"type": "string", "description": "required: bia's first words, one short sentence; call them by their name, never by your own (e.g. \"Hi Anna, Milo here.\"); the voice warms up on it first and it plays the moment the call is up. Do not say() a greeting again."}}), &["chat_id", "greeting"]), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            require_login()?;
+            crate::calls::accept(&chat_arg(&a)?, &bia_mcp::required(&a, "greeting")?)
+        })
+        .tool("call_hangup", &format!("End the {t} voice call with goodbye, bia's last words (required). They replace whatever bia is still saying and the call ends the moment they have played. A call that is still ringing is cancelled (no goodbye is said). Use it when the talk is done or they say goodbye; do not wait for them to disconnect."), json!({"type": "object", "required": ["goodbye"], "properties": {
+            "chat_id": {"type": "string", "description": "optional: the call's chat"},
+            "goodbye": {"type": "string", "description": "required: bia's last words, one short sentence; call them by their name, never by your own (e.g. \"Bye, talk soon.\"); they replace whatever bia is still saying and the call ends the moment they have played. Do not say() a goodbye first."}
+        }}), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            crate::calls::hangup(&platform().chat_id(arg_str_opt(&a, "chat_id").unwrap_or("")), &bia_mcp::required(&a, "goodbye")?)
+        })
+        .tool("call_reject", &format!("Reject the ringing {t} voice call."), json!({"type": "object", "properties": {
+            "chat_id": {"type": "string", "description": "optional: the chat of the [incoming call]"}
+        }}), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            crate::calls::hangup(&platform().chat_id(arg_str_opt(&a, "chat_id").unwrap_or("")), "")
+        })
+        .tool("call_say", &format!("Speak text into the active {t} call with a local voice. lang is the language of the text (defaults to the person's preferred language from the addressbook); mark other-language parts inline: <lang=fr>Le Petit Bistro</lang>. A language without a voice fails at once: lang_install it (lang MCP). Keep it short, and do not call again until [you finished speaking] arrives."), obj(json!({
+            "chat_id": chat(),
+            "text": {"type": "string", "description": "short text to speak"},
+            "lang": {"type": "string", "description": "en, ru, es-MX, …"}
+        }), &["chat_id", "text"]), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            crate::calls::say(&chat_arg(&a)?, arg_str(&a, "text")?, arg_str_opt(&a, "lang").unwrap_or(""))
+        })
+}
+
+// --- WeChat: what only it has ---
+
+fn wechat_login() -> ToolResult {
+    let res = call("login_qr", json!({}), NORMAL)?;
+    if s(&res, "state") == "ready" {
+        inbound::on_event(json!({"event": "logged_in", "id": res["id"], "name": res["name"]}));
+        return Ok(format!(
+            "already logged in to WeChat as {}, id {}. Messages arrive on wechat:<chat>. For another account call wechat_logout first.",
+            s(&res, "name"),
+            s(&res, "id")
+        ));
+    }
+    Ok(format!(
+        "auth: waiting_qr — root scans the QR with the WeChat app on the phone with bia's account (+ > Scan), then confirms there. It is in a WeChat QR window on display :0 and at {}; it renews itself for some minutes. You are told when it is done.",
+        crate::qr_win::png_path().display()
+    ))
+}
+
+fn wechat_set_profile(a: &Value) -> ToolResult {
+    require_login()?;
+    let mut params = json!({});
+    for k in ["name", "description"] {
+        if let Some(v) = arg_str_opt(a, k) {
+            params[k] = json!(v);
+        }
+    }
+    if let Some(ph) = arg_str_opt(a, "photo").filter(|x| !x.trim().is_empty()) {
+        params["photo"] = json!(file_path(ph)?);
+    }
+    if params.as_object().is_none_or(|o| o.is_empty()) {
+        return Err("pass name, description and/or photo".into());
+    }
+    call("set_profile", params, LONG)?;
+    Ok("WeChat profile updated".into())
+}
+
+fn friend_requests() -> ToolResult {
+    require_login()?;
+    let rows = call("friend_requests", json!({}), NORMAL)?;
+    let rows = rows.as_array().cloned().unwrap_or_default();
+    if rows.is_empty() {
+        return Ok("no friend requests are waiting".into());
+    }
+    Ok(rows
+        .iter()
+        .map(|r| {
+            let hello = s(r, "message").trim();
+            format!(
+                "{}  asked {}{}",
+                inbound::label(s(r, "peer"), s(r, "name")),
+                bia_mcp::share::rfc3339(r["ts"].as_i64().unwrap_or(0)),
+                if hello.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {hello}")
+                }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+fn wechat_tools(server: Server) -> Server {
+    let hint = Platform::Wechat.chat_hint();
+    let chat = || json!({"type": "string", "description": hint});
+    server
+        .tool("login", &format!("Log in to WeChat by QR: it is scanned with the WeChat app on the phone that has bia's account. {} The QR shows in a WeChat QR window on display :0 and in root's web app; a line says when the login is done. The phone keeps the account and must stay logged in. bia uses an unofficial WeChat client (agent-wechat), so WeChat may restrict the account: say that too.", bia_mcp::own_account("WeChat")), json!({"type": "object", "properties": {}}), |ctx, _| {
+            inbound::set_ctx(ctx.clone());
+            wechat_login()
+        })
+        .tool("pat", "Pat someone on WeChat (its nudge: \"… tickled …\"), the light answer WeChat has instead of reactions.", obj(json!({
+            "chat_id": chat(),
+            "member": {"type": "string", "description": "in a group: whom to pat (id or name)"},
+            "message_id": {"type": "string", "description": "optional: the message it is about"}
+        }), &["chat_id"]), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            require_login()?;
+            let chat = chat_arg(&a)?;
+            let r = call("pat", json!({"chat": chat, "user": arg_str_opt(&a, "member").unwrap_or(""),
+                "id": arg_str_opt(&a, "message_id").unwrap_or("").trim()}), NORMAL)?;
+            Ok(format!("patted {} → {}", s(&r, "name"), format_chat(&chat, "")))
+        })
+        .tool("add_friend", "Send a WeChat friend request: WeChat lets only contacts chat. user is the person's exact WeChat ID.", obj(json!({
+            "user": {"type": "string", "description": "exact WeChat ID"},
+            "message": {"type": "string", "description": "who bia is and why it asks, one short line"}
+        }), &["user", "message"]), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            require_login()?;
+            let r = call("add_friend", json!({"user": arg_str(&a, "user")?.trim(), "message": arg_str(&a, "message")?}), NORMAL)?;
+            Ok(format!("friend request sent to {}; the chat works once they accept", s(&r, "name")))
+        })
+        .tool("friend_requests", "People who asked to add bia on WeChat and wait for an answer. Accept one with wechat_accept_friend.", json!({"type": "object", "properties": {}}), |ctx, _| {
+            inbound::set_ctx(ctx.clone());
+            friend_requests()
+        })
+        .tool("accept_friend", "Accept a WeChat friend request, so that person can chat with bia. Ask root first when bia does not know them.", obj(json!({
+            "user": {"type": "string", "description": "id or name from wechat_friend_requests"}
+        }), &["user"]), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            require_login()?;
+            let q = platform().chat_id(arg_str(&a, "user")?);
+            let r = call("accept_friend", json!({"id": q}), NORMAL)?;
+            Ok(format!("{} is a contact now: {}", s(&r, "name"), platform().channel(s(&r, "peer"))))
+        })
+        .tool("group_qr_code", "The QR code that invites people to a WeChat group, as a picture to send them. WeChat has no invite links.", obj(json!({
+            "chat_id": chat()
+        }), &["chat_id"]), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            require_login()?;
+            let chat = chat_arg(&a)?;
+            let dir = state::account_dir(platform());
+            let name = format!("group-{}.png", state::safe_name(&chat));
+            call("group_qr", json!({"chat": chat, "path": dir.join(&name)}), NORMAL)?;
+            Ok(format!("file: {}/{name} — people scan it in WeChat to join {}; it stops working after some days", platform().name(), format_chat(&chat, "")))
+        })
+        .tool("set_profile", "Change this account's WeChat profile: name, description (the \"What's Up\" line; empty clears it) and/or photo.", json!({"type": "object", "properties": {
+            "name": {"type": "string", "description": "the name people see"},
+            "description": {"type": "string", "description": "the What's Up line; empty clears it"},
+            "photo": {"type": "string", "description": "image path under /home/bia/files"}
+        }}), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            wechat_set_profile(&a)
+        })
+        .tool("send_location", "Send a place on WeChat: it goes as text with its coordinates and a map link, because this client cannot send a location pin. Received locations arrive as [location] lines.", obj(json!({
+            "chat_id": chat(),
+            "latitude": {"type": "number"},
+            "longitude": {"type": "number"},
+            "name": {"type": "string", "description": "optional place name"},
+            "address": {"type": "string", "description": "optional address"}
+        }), &["chat_id", "latitude", "longitude"]), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            send_location(&a)
+        })
+        .tool("send_contact", "Send a WeChat contact's card. Received cards arrive as [contact] lines.", obj(json!({
+            "chat_id": chat(),
+            "user": {"type": "string", "description": "id, WeChat ID or name of a contact"}
+        }), &["chat_id", "user"]), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            require_login()?;
+            let chat = chat_arg(&a)?;
+            let res = call("send_contact", json!({"chat": chat, "user": arg_str(&a, "user")?}), NORMAL)?;
+            Ok(sent_line(&res, &chat, "contact, "))
+        })
+        .tool("pin", "Pin (on=true) or unpin a WeChat chat at the top of the list.", obj(json!({
+            "chat_id": chat(),
+            "on": {"type": "boolean", "description": "true pins (default), false unpins"}
+        }), &["chat_id"]), |ctx, a| {
+            inbound::set_ctx(ctx.clone());
+            let chat = chat_arg(&a)?;
+            let on = arg_bool(&a, "on", true);
+            simple("pin", json!({"chat": chat, "on": on}), format!("{} {}", if on { "pinned" } else { "unpinned" }, format_chat(&chat, "")))
         })
 }
 

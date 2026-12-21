@@ -766,7 +766,7 @@ dependencies = [
 
 [[package]]
 name = "bia-agent"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -787,7 +787,7 @@ dependencies = [
 
 [[package]]
 name = "bia-bridge"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -802,7 +802,7 @@ dependencies = [
 
 [[package]]
 name = "bia-deploy"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -832,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "bia-deploy-mobile"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "bia-disk"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "anyhow",
  "gpt",
@@ -853,7 +853,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "regex",
  "serde",
@@ -863,7 +863,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-carry"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "bia-mcp",
  "libc",
@@ -875,7 +875,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-chrome"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "base64 0.22.1",
  "bia-mcp",
@@ -892,7 +892,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-lang"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "bia-mcp",
  "bia-speech",
@@ -905,7 +905,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-meta"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "base64 0.22.1",
  "bia-mcp",
@@ -915,11 +915,13 @@ dependencies = [
  "qrcode",
  "serde",
  "serde_json",
+ "tungstenite",
+ "ureq",
 ]
 
 [[package]]
 name = "bia-mcp-phone"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "bia-mcp",
  "bia-speech",
@@ -930,7 +932,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-screen"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "bia-mcp",
  "bia-ocr",
@@ -939,7 +941,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-secrets"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "base64 0.22.1",
  "bia-mcp",
@@ -954,7 +956,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-system"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -969,7 +971,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-telegram"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -989,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-web"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "base64 0.22.1",
  "bia-mcp",
@@ -1010,7 +1012,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mcp-whatsapp"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "anyhow",
  "bia-mcp",
@@ -1029,7 +1031,7 @@ dependencies = [
 
 [[package]]
 name = "bia-mkimage"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "anyhow",
  "bia-disk",
@@ -1037,7 +1039,7 @@ dependencies = [
 
 [[package]]
 name = "bia-models"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1046,7 +1048,7 @@ dependencies = [
 
 [[package]]
 name = "bia-ocr"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "bia-ort",
  "libc",
@@ -1059,14 +1061,14 @@ dependencies = [
 
 [[package]]
 name = "bia-ort"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "ort",
 ]
 
 [[package]]
 name = "bia-pki"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "aes 0.8.4",
  "anyhow",
@@ -1087,7 +1089,7 @@ dependencies = [
 
 [[package]]
 name = "bia-speech"
-version = "2.10.6"
+version = "2.11.0"
 dependencies = [
  "base64 0.22.1",
  "bia-models",
@@ -7263,6 +7265,22 @@ name = "ttf-parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
+
+[[package]]
+name = "tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.9.5",
+ "sha1 0.10.7",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "type-map"
