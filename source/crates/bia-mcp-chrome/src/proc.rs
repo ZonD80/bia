@@ -67,6 +67,7 @@ pub fn status() -> Result<serde_json::Value, String> {
         "debug_ready": debug_ready(),
         "user": USER,
         "display": display(),
+        "webgpu": webgpu(),
     }))
 }
 
@@ -127,6 +128,41 @@ pub fn restart() -> Result<u32, String> {
     spawn(&require()?)
 }
 
+/// How Chrome draws without a graphics card. WebGL (maps, 3D pages) comes from Chrome's own
+/// SwiftShader and costs ordinary pages nothing. WebGPU is a choice: measured with Chrome 159, its
+/// canvas only shows when Mesa draws every page too (else the GPU process crashes, or the canvas
+/// stays blank while sites believe it works), and then scrolling a full screen fills two cores.
+fn graphics_flags(webgpu: bool) -> &'static [&'static str] {
+    if webgpu {
+        &["--use-angle=gl", "--ignore-gpu-blocklist", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"]
+    } else {
+        &["--disable-gpu", "--enable-unsafe-swiftshader"]
+    }
+}
+
+/// There when WebGPU is on.
+fn webgpu_path() -> PathBuf {
+    log_path().with_file_name("webgpu")
+}
+
+pub fn webgpu() -> bool {
+    webgpu_path().exists()
+}
+
+/// Kept across restarts and reboots; counts from the next start of Chrome.
+pub fn set_webgpu(on: bool) -> Result<(), String> {
+    let p = webgpu_path();
+    let r = if on {
+        fs::create_dir_all(p.parent().unwrap_or(Path::new("/"))).and_then(|()| fs::write(&p, "on\n"))
+    } else {
+        fs::remove_file(&p)
+    };
+    match r {
+        Err(e) if on || e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", p.display())),
+        _ => Ok(()),
+    }
+}
+
 /// Chrome always runs as `bia` on the machine display `:0`.
 const USER: &str = "bia";
 pub const DISPLAY: &str = ":0";
@@ -160,12 +196,12 @@ fn spawn(bin: &Path) -> Result<u32, String> {
             "--no-first-run",
             "--no-default-browser-check",
             "--disable-infobars",
-            "--disable-gpu",
             // readable as elements (screen_snapshot): its own dialogs, like Select a certificate
             "--force-renderer-accessibility",
             // the bus below has no keyring: the profile's saved logins stay readable as they are
             "--password-store=basic",
         ])
+        .args(graphics_flags(webgpu()))
         .env("HOME", &home)
         .env("USER", USER)
         .env("LOGNAME", USER)
@@ -185,6 +221,9 @@ fn spawn(bin: &Path) -> Result<u32, String> {
         .env_remove("QT_IM_MODULE")
         .env_remove("XMODIFIERS")
         .stdin(Stdio::null());
+    if webgpu() {
+        cmd.env("LIBGL_ALWAYS_SOFTWARE", "1");
+    }
     // bia's processes are the last the kernel ends when memory runs out (bia-memguard); Chrome is not
     unsafe {
         cmd.pre_exec(|| {
@@ -291,6 +330,14 @@ fn scoped(child: &mut std::process::Child) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn webgpu_never_goes_with_disable_gpu() {
+        // together the GPU process crashes, or the canvas stays blank
+        assert!(super::graphics_flags(false).contains(&"--disable-gpu"));
+        let on = super::graphics_flags(true);
+        assert!(on.contains(&"--enable-unsafe-webgpu") && !on.iter().any(|f| f.starts_with("--disable-gpu")));
+    }
+
     #[test]
     fn chrome_gets_a_share_of_the_ram() {
         assert_eq!(super::limits_mb(3996176), (2341, 487));

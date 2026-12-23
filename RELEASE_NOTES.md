@@ -5,6 +5,15 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.11.2
+
+### Changes
+- Maps, 3D viewers and other pages that need WebGL now work in Chrome on servers and computers without a graphics card: the processor draws them. Ordinary pages cost the same as before.
+- WebGPU can be turned on for pages that need it: ask bia to turn on WebGPU. It is off by default because the processor then draws every page, so pages are slower and scrolling can fill two cores. Chrome shows a bar about an unsupported flag while it is on.
+
+### For bia
+- Nothing to do now. When root asks for WebGPU, or a page root needs requires it: say what it costs, then chrome_restart(webgpu=true); chrome_restart(webgpu=false) turns it off. The choice is kept across reboots. Close WebGPU and 3D pages you are done with: they use the processor even in a background tab.
+
 ## 2.11.1
 
 ### Changes

@@ -138,11 +138,17 @@ fn main() {
         )
         .tool(
             "restart",
-            "Stop Chrome and start it again (same profile + remote debugging). Restarts chrome-devtools-mcp too.",
-            json!({"type": "object", "properties": {}}),
+            "Stop Chrome and start it again (same profile + remote debugging); webgpu=true or false switches WebGPU. Restarts chrome-devtools-mcp too. WebGL always works; WebGPU is off because the processor has to draw it.",
+            json!({"type": "object", "properties": {
+                "webgpu": {"type": "boolean", "description": "optional, kept until changed: true = pages can use WebGPU, drawn by the processor (every page then draws slower and scrolling can fill two cores; Chrome shows a bar about an unsupported flag, which is expected); false = off (default). Only when root asks or a page root needs requires WebGPU: say what it costs. Not a way past captchas"}
+            }}),
             {
                 let b = bridge.clone();
-                move |_, _a| {
+                move |_, a| {
+                    if let Some(on) = a["webgpu"].as_bool() {
+                        proc::require()?;
+                        proc::set_webgpu(on)?;
+                    }
                     install::publish(&dir_restart, &updates_restart)?;
                     let pid = proc::restart()?;
                     let connected = proc::wait_connected(|| b.connected(), 20);
@@ -150,6 +156,7 @@ fn main() {
                     dt_restart.restart()?;
                     Ok(json!({
                         "pid": pid,
+                        "webgpu": proc::webgpu(),
                         "connected": connected,
                         "debug_ready": debug,
                         "debug_url": proc::DEBUG_URL
