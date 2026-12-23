@@ -4,7 +4,7 @@
 
 // the smallest bia cloud computer a month, ex VAT (platform/website/app/data/site.ts PRICES.hosting), as the
 // page's language writes it
-const CLOUD_HOSTING = 11.99
+const CLOUD_HOSTING = 14.99
 export const cloudFrom = (locale: string) => (decimalComma(locale) ? CLOUD_HOSTING.toFixed(2).replace('.', ',') : CLOUD_HOSTING.toFixed(2))
 
 // Yes, partly, no, or not described on the vendor's public pages

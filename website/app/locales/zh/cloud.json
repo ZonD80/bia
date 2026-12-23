@@ -11,11 +11,11 @@
   "pay_as_you_go": "按量付费",
   "one_balance_no_plan": "一份余额，没有套餐",
   "its_computer": "它的电脑",
-  "17_99_a_month_vat_for": "<0>每月 11.99 欧元</0> + 增值税：2 个 vCore、4 GB 内存和 80 GB 磁盘，每月从你的银行卡扣款；思考费用来自 AI 额度。随时可以扩容，一切内容都会保留。",
+  "17_99_a_month_vat_for": "<0>每月 14.99 欧元</0> + 增值税：2 个 vCore、4 GB 内存和 80 GB 磁盘，每月从你的银行卡扣款；思考费用来自 AI 额度。随时可以扩容，一切内容都会保留。",
   "its_brain": "它的大脑",
   "it_starts_on_deepseek_paid_from": "它从 DeepSeek 开始，按 AI 服务商价格 + 10% 从余额扣费。想换别的大脑，或改用你自己的密钥或 ChatGPT 订阅，告诉 bia 就行。",
   "to_start": "开始使用",
-  "the_first_two_weeks_of_its": "电脑首月费用加 8 欧元 AI 额度：<0>€19.99</0> + 增值税。没用完的钱自动结转；如果你改变主意，14 天内可退还第一个 bia 的付款。",
+  "the_first_two_weeks_of_its": "电脑首月费用加 5 欧元 AI 额度：<0>€19.99</0> + 增值税。没用完的钱自动结转；如果你改变主意，14 天内可退还第一个 bia 的付款。",
   "prices_are_drafts_during_early_access": "抢先体验期间的价格为暂定价。最新价格始终以<0>bia cloud 价格页</0>为准。",
   "still_yours": "依然属于你",
   "we_run_the_computer_the_bia": "电脑由我们运行，bia 属于你。",
@@ -35,5 +35,5 @@
   "say_hello": "打个招呼",
   "its_own_server_starts_and_bia": "它的专属服务器启动，bia 搬进去——大约半小时。领取它的密钥，在 bia deploy 应用里打开，就可以开始了。",
   "bia_cloud_a_bia_on_its": "bia cloud——住在专属服务器上的 bia，由我们替你运行",
-  "bia_cloud_gives_a_bia_its": "bia cloud 给 bia 一台专属服务器，持续运行并有备份，按量付费，每月 11.99 欧元起。密钥只在你手里；随时可以带回家。"
+  "bia_cloud_gives_a_bia_its": "bia cloud 给 bia 一台专属服务器，持续运行并有备份，按量付费，每月 14.99 欧元起。密钥只在你手里；随时可以带回家。"
 }
