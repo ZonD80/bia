@@ -437,12 +437,29 @@ const isMine = m => m.from !== 'bia';
 // ======================================================================
 // start: this browser's key (keys.js) or the no-key page
 // ======================================================================
+// Who this browser's session is, or null without one. No answer throws kind 'network'.
 async function whoami() {
-  try { const r = await fetch('/v1/whoami', { credentials: 'same-origin', cache: 'no-store' }); if (r.ok) return r.json(); } catch {}
+  const r = await BiaKeys.ask('/v1/whoami');
+  if (r.ok) return JSON.parse(r.text);
+  if (r.status >= 500) throw Object.assign(new Error('HTTP ' + r.status), { kind: 'network', status: r.status });
   return null;
 }
 
-(async function boot() {
+// `f` again when bia did not answer: three tries, each noted for the loader's details.
+async function patient(what, f) {
+  const MAX = 3;
+  for (let n = 1; ; n++) {
+    try { return await f(); } catch (e) {
+      if (!e || e.kind !== 'network') throw e;
+      BiaLoad.note(`${what}: try ${n} of ${MAX}, ${e.message}`);
+      if (n >= MAX || navigator.onLine === false) throw e;
+      BiaLoad.step('RETRY', { n: n + 1, max: MAX });
+      await new Promise(r => setTimeout(r, n * 1000));
+    }
+  }
+}
+
+(function boot() {
   // an old human task link (/hitl/<id>) arrives as /?task=<id> with its own #enroll=…: the
   // task is a route of the app now (#task/<id>), next to the link's key grant
   const oldTask = new URLSearchParams(location.search).get('task');
@@ -452,21 +469,33 @@ async function whoami() {
   }
   // bia cloud's first access: the .biaconfig comes in the link, the password is typed here
   const fromLink = BiaKeys.fromHash();
-  if (fromLink) { showBoot({ file: fromLink, name: tr('THE_LINK') }); return; }
-  // a link bia sent may carry a one-time key for a browser that has none
-  const token = BiaKeys.enrollToken();
-  let who = await whoami(), problem = null;
-  if (!who) {
-    try {
-      if (await BiaKeys.current()) { await BiaKeys.signin(); who = await whoami(); }
-    } catch (e) { problem = e; }
+  // a link bia sent may carry a one-time key for a browser that has none; it is out of the
+  // address now, so "Try again" must come back here and not reload the page
+  const token = fromLink ? null : BiaKeys.enrollToken();
+
+  async function signIn() {
+    BiaLoad.step('CHECKING');
+    let who = await patient('session', whoami), problem = null;
+    if (!who && await BiaKeys.current()) {
+      BiaLoad.step('SIGNING_IN');
+      try { await patient('sign-in', () => BiaKeys.signin()); who = await patient('session', whoami); }
+      catch (e) { if (e && e.kind === 'network') throw e; problem = e; }
+    }
+    if (!who && token) {
+      BiaLoad.step('SIGNING_IN');
+      try { await BiaKeys.enrollWithToken(token); who = await patient('session', whoami); problem = null; }
+      catch (e) { if (e && e.kind === 'network') throw e; problem = e; }
+    }
+    if (who && who.identity) await start(who);
+    else await showBoot({ problem });
   }
-  if (!who && token) {
-    try { await BiaKeys.enrollWithToken(token); who = await whoami(); problem = null; }
-    catch (e) { problem = e; }
-  }
-  if (who && who.identity) start(who);
-  else showBoot({ problem });
+  const enter = () => (fromLink ? showBoot({ file: fromLink, name: tr('THE_LINK') }) : signIn()).catch(e => {
+    BiaLoad.note((e && e.message) || String(e));
+    if (e && e.kind === 'network') BiaLoad.fail(e.status ? 'HTTP' : 'NO_ANSWER', { status: e.status }, enter);
+    else if (e && e.kind === 'storage') BiaLoad.fail('STORAGE', null, () => location.reload());
+    else BiaLoad.fail('BROWSER', null, () => location.reload());
+  });
+  enter();
 })();
 
 // The PKCS#12 reader is big and only this page needs it.
@@ -526,7 +555,7 @@ async function showBoot({ problem = null, file = null, name = '' } = {}) {
   const box = $('#boot');
   box.hidden = false;
   let info = { root_issued: true, ca_sha256: '' };
-  try { info = await GET('/v1/pki/bootstrap'); } catch {}
+  try { const r = await BiaKeys.ask('/v1/pki/bootstrap', {}, 8000); if (r.ok) info = JSON.parse(r.text); } catch {}
   I18N.guest(info.lang);
   const draw = () => render();
   const err = h('div', { class: 'err-line' });
@@ -582,7 +611,7 @@ async function showBoot({ problem = null, file = null, name = '' } = {}) {
       if (!who) { set(status); if (shownFile) { shownFile = false; draw(); } return false; }
       set(status, tr('SIGNED_IN_AS_THIS_BROWSER_NOW', { id: who.identity }));
       box.hidden = true;
-      start(await whoami() || who);
+      start(await whoami().catch(() => null) || who);
       return true;
     } catch (e) {
       set(status); err.textContent = why(e);
@@ -687,6 +716,7 @@ async function showBoot({ problem = null, file = null, name = '' } = {}) {
     drawPw();
   }
   render();
+  BiaLoad.done();
   if (file) bring(file, name || tr('THE_FILE'));
 }
 
@@ -708,6 +738,7 @@ async function start(who) {
   // focus moving into an iframe (display, task pages) blurs the window but keeps the tab in front
   window.addEventListener('blur', () => setTimeout(sendActive, 0));
   notifInit();
+  BiaLoad.done();
 }
 
 // The HTTP session (cookie) for the root views, downloads and task pages. bia keeps sessions

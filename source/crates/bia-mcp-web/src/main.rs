@@ -53,6 +53,9 @@ fn port_env(k: &str, default: u16) -> u16 {
 }
 
 fn main() {
+    // People wait for this server: it answers before the other programs when the processor is
+    // full. Set before any thread starts, so they all get it; refused without root, no harm.
+    unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, -10) };
     let files = files_dir();
     let bus = Arc::new(bus::Bus::new(files.clone()));
     let target = || {

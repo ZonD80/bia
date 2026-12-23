@@ -26,6 +26,8 @@ const BiaKeys = (() => {
   // ---- IndexedDB ----
   const db = () => new Promise((ok, no) => {
     const r = indexedDB.open(DB, 1);
+    // some browsers never answer when their storage is stuck
+    setTimeout(() => no(Object.assign(new Error('the browser storage does not answer'), { kind: 'storage' })), 8000);
     r.onupgradeneeded = () => r.result.createObjectStore(STORE);
     r.onsuccess = () => ok(r.result);
     r.onerror = () => no(r.error);
@@ -40,7 +42,7 @@ const BiaKeys = (() => {
     });
   };
   /** This browser's key: {key: CryptoKey, chain: [base64url DER], identity, serial, not_after} or null. */
-  const current = () => tx('readonly', s => s.get(ME)).catch(() => null);
+  const current = () => tx('readonly', s => s.get(ME)).catch(e => { if (e && e.kind === 'storage') throw e; return null; });
   const save = rec => tx('readwrite', s => s.put(rec, ME));
   const forget = () => tx('readwrite', s => s.delete(ME));
 
@@ -58,11 +60,24 @@ const BiaKeys = (() => {
     return { t: 'auth', chain: rec.chain, ts, sig, nonce };
   }
 
+  /** A small request with a time limit: {ok, status, text}. No answer throws kind 'network'. */
+  async function ask(url, opts = {}, ms = 10000) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), ms);
+    try {
+      const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...opts, signal: stop.signal });
+      return { ok: r.ok, status: r.status, text: await r.text() };
+    } catch (e) {
+      const why = stop.signal.aborted ? `no answer in ${ms / 1000} s` : (e && e.message) || String(e);
+      throw Object.assign(new Error(why), { kind: 'network' });
+    } finally { clearTimeout(timer); }
+  }
+
   /** The server's challenge for an HTTP sign-in: {nonce, ca_sha256}. */
   async function challenge() {
-    const r = await fetch('/v1/auth/challenge', { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
+    const r = await ask('/v1/auth/challenge');
+    if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { kind: 'network', status: r.status });
+    return JSON.parse(r.text);
   }
 
   /** Sign in for the session cookie with `rec` (default: this browser's key). Returns who. */
@@ -71,13 +86,12 @@ const BiaKeys = (() => {
     if (!rec) throw Object.assign(new Error('no key in this browser'), { kind: 'nokey' });
     const ch = await challenge();
     const body = JSON.stringify(await auth(rec, ch.nonce, ch.ca_sha256));
-    const r = await fetch('/v1/auth/signin', { method: 'POST', body, headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' });
+    const r = await ask('/v1/auth/signin', { method: 'POST', body, headers: { 'Content-Type': 'application/json' } });
     if (!r.ok) {
-      const text = await r.text();
-      const kind = (text.match(/\((\w+)\)/) || [])[1] || 'refused';
-      throw Object.assign(new Error(text || 'HTTP ' + r.status), { kind, status: r.status });
+      const kind = (r.text.match(/\((\w+)\)/) || [])[1] || (r.status >= 500 ? 'network' : 'refused');
+      throw Object.assign(new Error(r.text || 'HTTP ' + r.status), { kind, status: r.status });
     }
-    return r.json();
+    return JSON.parse(r.text);
   }
 
   // ---- importing ----
@@ -235,6 +249,6 @@ const BiaKeys = (() => {
     return signin(rec);
   }
 
-  return { current, save, forget, signin, auth, challenge, importFile, enroll, enrollToken, enrollWithToken, fromHash, isBiaconfig, openBiaconfig, readP12, b64u, P12_DEFAULT };
+  return { ask, current, save, forget, signin, auth, challenge, importFile, enroll, enrollToken, enrollWithToken, fromHash, isBiaconfig, openBiaconfig, readP12, b64u, P12_DEFAULT };
 })();
 if (typeof module !== 'undefined') module.exports = BiaKeys;

@@ -5,6 +5,16 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.11.3
+
+### Changes
+- The web app opens better on slow or unreliable connections: it arrives as one compressed file, a third of the size, and the browser keeps it until the next update. It shows how much has loaded and tries again by itself after a cut.
+- "The console did not load" is gone. When the app cannot open, the page says why (offline, bia does not answer, the connection was cut, something changed the file, the browser is too old), offers Try again, and lists details to send to support. A sign-in check without an answer no longer looks like a bad key.
+- When the processor is full, bia comes before Chrome, its web server comes first, and the shell jobs bia runs give way.
+
+### For bia
+- Nothing to do. If someone cannot open your web app, ask them for a picture of the details under the message: they list every try and the reason.
+
 ## 2.11.2
 
 ### Changes

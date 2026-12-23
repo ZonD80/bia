@@ -79,8 +79,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path in ("/", "/index.html"):
             with open(os.path.join(web, "index.html")) as f:
-                page = f.read().replace('<script src="/link.js"></script>', '<script src="/link.js"></script>\n<script src="/demo.js"></script>')
-            return self.reply(page.encode(), "text/html; charset=utf-8")
+                return self.reply(f.read().encode(), "text/html; charset=utf-8")
+        if path == "/bundle.js":  # as server.rs `bundle` makes it, with demo.js after link.js
+            css = open(os.path.join(web, "app.css")).read()
+            code = "'use strict';\n(function () { const s = document.createElement('style'); s.textContent = %s; document.head.appendChild(s); })();\n" % json.dumps(css)
+            for n in "i18n-en i18n-es i18n-ca i18n emoji term pki md link demo keys app".split():
+                with open(os.path.join(here if n == "demo" else web, n + ".js")) as f:
+                    code += f.read() + "\n;\n"
+            return self.reply((code + "BiaLoad.ran = true;\n//bia-end\n").encode(), "text/javascript; charset=utf-8")
         if path == "/demo.js":
             with open(os.path.join(here, "demo.js"), "rb") as f:
                 return self.reply(f.read(), "text/javascript")

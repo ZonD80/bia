@@ -234,6 +234,7 @@ for stage in "$@"; do
       run web-keys bash -c 'd=$(mktemp -d) && python3 -I tests/integration/web-keys-fixtures.py "$d" && node tests/integration/web-keys-test.js "$d"'
       # the web app in headless Chrome, on this host (skips when there is no Chrome here)
       run web-app bash -c 'cargo build -q -p bia-mcp-web && python3 -I tests/integration/web-app-e2e.py target/debug/bia-mcp-web'
+      run web-loader bash -c 'cargo build -q -p bia-mcp-web && node tests/integration/web-loader-e2e.js target/debug/bia-mcp-web'
       run update-internet-stage env ARCH="$ARCH" tests/integration/update-net-test.sh ;;
     e2e)
       run update-e2e env ARCH="$ARCH" bash -c 'tests/e2e/update-e2e.sh images && tests/e2e/update-e2e.sh patch && tests/e2e/update-e2e.sh all internet disk flash rescue fsck twin'

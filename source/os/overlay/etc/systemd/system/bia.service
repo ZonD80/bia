@@ -20,6 +20,9 @@ Restart=always
 # every process of the service, the agent with them.
 OOMPolicy=continue
 RestartSec=2
+# With the processor full, bia (agent, web server, chats, screen) gets four times the share of
+# anything else; Chrome runs in a scope of its own (mcp/chrome) with the usual 100.
+CPUWeight=400
 StandardOutput=append:/var/log/bia.log
 StandardError=append:/var/log/bia.err
 

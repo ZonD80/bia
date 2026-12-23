@@ -510,6 +510,8 @@ pub fn start(
         .stderr(Stdio::null());
     unsafe {
         cmd.pre_exec(move || {
+            // a heavy job gives way to the agent and its MCPs when the processor is full
+            libc::setpriority(libc::PRIO_PROCESS, 0, 5);
             if libc::close(master_fd) < 0 {
                 return Err(std::io::Error::last_os_error());
             }

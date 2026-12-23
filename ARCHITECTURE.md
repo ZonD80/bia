@@ -700,6 +700,14 @@ a local proxy that holds root's certificate, since a headless browser cannot pic
 `tests/integration/web-link-test.js` (`link.js`'s SHA-256 and chunk framing), and
 `make peer-e2e` (two QEMU agents).
 
+The page loads in one piece: `server.rs` `bundle` joins the stylesheet and every script into
+`/bundle.js?v=<hash>` (gzip, kept by browsers under that name). The loader inside `index.html`
+fetches it, shows the progress, tries again by itself and names the cause when it gives up
+(`BiaLoad`); the app reports its sign-in steps to it. A new script must be added to `bundle`.
+`tests/integration/web-loader-e2e.js` covers bad connections. When the processor is full,
+`bia.service` (`CPUWeight=400`) comes before Chrome's scope, the web server (nice -10) before the
+rest of bia, and bash jobs (nice 5) after it.
+
 The page (`web/index.html`, `app.js`, `app.css`, `term.js`, `emoji.js`) is a
 Telegram-style app with one chat. `chat.rs` keeps each identity's chat in
 `files/state/web/<identity>/`. Messages carry replies, attachments (files land in

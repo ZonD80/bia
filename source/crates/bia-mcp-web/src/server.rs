@@ -39,6 +39,49 @@ const APPLE_ICON: &[u8] = include_bytes!("../web/apple-touch-icon.png");
 const SW_JS: &str = include_str!("../web/sw.js");
 const MANIFEST: &str = include_str!("../web/manifest.webmanifest");
 
+/// The web app in one file: the stylesheet and every script of index.html, in this order.
+struct Bundle {
+    code: String,
+    gz: Vec<u8>,
+    /// Names the content: a page of this version asks for exactly this file, so browsers keep it.
+    rev: String,
+}
+
+fn bundle() -> &'static Bundle {
+    static B: std::sync::OnceLock<Bundle> = std::sync::OnceLock::new();
+    B.get_or_init(|| {
+        let css = serde_json::to_string(APP_CSS).unwrap_or_default();
+        let mut code = format!("'use strict';\n(function () {{ const s = document.createElement('style'); s.textContent = {css}; document.head.appendChild(s); }})();\n");
+        for js in [
+            I18N_EN_JS, I18N_ES_JS, I18N_CA_JS, I18N_JS, EMOJI_JS, TERM_JS, PKI_JS, MD_JS, LINK_JS,
+            KEYS_JS, APP_JS,
+        ] {
+            code.push_str(js);
+            code.push_str("\n;\n");
+        }
+        // the loader checks both: everything arrived, and it ran to its end
+        code.push_str("BiaLoad.ran = true;\n//bia-end\n");
+        let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        let gz = z
+            .write_all(code.as_bytes())
+            .and_then(|_| z.finish())
+            .unwrap_or_default();
+        let sum = ring::digest::digest(&ring::digest::SHA256, code.as_bytes());
+        let rev = sum.as_ref()[..8].iter().map(|b| format!("{b:02x}")).collect();
+        Bundle { code, gz, rev }
+    })
+}
+
+/// The page with the address and size of the app's one file.
+fn with_bundle(page: String) -> String {
+    let b = bundle();
+    page.replacen(
+        "data-bundle=\"/bundle.js\" data-size=\"0\"",
+        &format!("data-bundle=\"/bundle.js?v={}\" data-size=\"{}\"", b.rev, b.code.len()),
+        1,
+    )
+}
+
 /// A page whose `<title>bia…` names this bia ("Fred · bia"), so the tabs of several bias
 /// differ; app.js keeps whatever title the page came with.
 fn titled(page: &str, name: Option<&str>) -> String {
@@ -287,6 +330,7 @@ fn is_public(method: &str, path: &str) -> bool {
         (
             "GET",
             "/"
+            | "/bundle.js"
             | "/app.js"
             | "/app.css"
             | "/term.js"
@@ -1293,11 +1337,30 @@ impl Web {
             ("GET", "/") => asset(
                 stream,
                 "text/html; charset=utf-8",
-                &with_version(with_icon(
+                &with_bundle(with_version(with_icon(
                     titled(INDEX, self.pki.chosen_name().as_deref()),
                     &crate::icon::rev(),
-                )),
+                ))),
             ),
+            ("GET", "/bundle.js") => {
+                let b = bundle();
+                let zip = !b.gz.is_empty()
+                    && req.header("accept-encoding").is_some_and(|e| {
+                        e.split(',').any(|p| p.trim().split(';').next() == Some("gzip"))
+                    });
+                // kept for good only under its own name: a page of another version asks for another
+                let mut extra = String::from("Vary: Accept-Encoding\r\nCache-Control: ");
+                extra.push_str(if req.q("v") == b.rev && req.q("try").is_empty() {
+                    "public, max-age=31536000, immutable"
+                } else {
+                    "no-store"
+                });
+                if zip {
+                    extra.push_str("\r\nContent-Encoding: gzip");
+                }
+                let body = if zip { &b.gz[..] } else { b.code.as_bytes() };
+                respond(stream, 200, "text/javascript; charset=utf-8", body, Some(&extra))
+            }
             ("GET", "/app.js") => asset(stream, "text/javascript; charset=utf-8", APP_JS),
             ("GET", "/term.js") => asset(stream, "text/javascript; charset=utf-8", TERM_JS),
             ("GET", "/emoji.js") => asset(stream, "text/javascript; charset=utf-8", EMOJI_JS),
@@ -3026,6 +3089,8 @@ fn ws_shell(stream: SharedTls, mut reader: BufReader<SharedTls>, req: &Req) {
         .stderr(std::process::Stdio::null());
     unsafe {
         cmd.pre_exec(move || {
+            // what root runs here gets no part of this server's priority (main.rs)
+            libc::setpriority(libc::PRIO_PROCESS, 0, 0);
             libc::close(master_fd);
             if libc::setsid() < 0 {
                 return Err(std::io::Error::last_os_error());
@@ -3761,7 +3826,10 @@ pub(crate) fn respond(
         503 => "Service Unavailable",
         _ => "OK",
     };
-    let mut head = format!("HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n", body.len());
+    let mut head = format!("HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n", body.len());
+    if !extra.is_some_and(|e| e.contains("Cache-Control:")) {
+        head.push_str("Cache-Control: no-store\r\n");
+    }
     if let Some(e) = extra {
         head.push_str(e);
         head.push_str("\r\n");

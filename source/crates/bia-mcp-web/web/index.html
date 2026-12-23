@@ -11,8 +11,8 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="alternate" type="text/markdown" href="/AGENTS.md" title="For AI agents: read this first">
-<link rel="stylesheet" href="/app.css">
-<style>.js #for-agents { display: none }</style>
+<noscript><link rel="stylesheet" href="/app.css"></noscript>
+<style>.js #for-agents { display: none } .js body { background: #0e1621 } .js.light body { background: #fff }</style>
 <script>document.documentElement.classList.add('js'); try { var t = localStorage.getItem('bia.theme'); if (t === 'light' || (t !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches)) document.documentElement.classList.add('light'); } catch (e) {}</script>
 </head>
 <body>
@@ -29,17 +29,170 @@
 </div>
 <div id="toasts"></div>
 <noscript>bia's web app needs JavaScript.</noscript>
-<script>setTimeout(function () { if (document.getElementById('boot').hidden && document.getElementById('app').hidden) document.body.insertAdjacentHTML('beforeend', '<p style="text-align:center;margin-top:30vh;font:15px system-ui;color:#888">The console did not load. <a href="" onclick="location.reload();return false">Reload</a></p>'); }, 8000);</script>
-<script src="/i18n-en.js"></script>
-<script src="/i18n-es.js"></script>
-<script src="/i18n-ca.js"></script>
-<script src="/i18n.js"></script>
-<script src="/emoji.js"></script>
-<script src="/term.js"></script>
-<script src="/pki.js"></script>
-<script src="/md.js"></script>
-<script src="/link.js"></script>
-<script src="/keys.js"></script>
-<script src="/app.js"></script>
+<script id="loader" data-bundle="/bundle.js" data-size="0">
+// Fetches the app (every script and the stylesheet in one file, server.rs `bundle`), shows how it
+// goes, tries again by itself, and says what went wrong. Plain ES5: it must run in a browser too
+// old for the app, to say so.
+window.BiaLoad = (function () {
+  var TEXT = {
+    en: {
+      LOADING: 'Loading bia…', CHECKING: 'Checking your sign-in…', SIGNING_IN: 'Signing in…',
+      RETRY: 'The connection is slow or was cut. Trying again ({n} of {max})…',
+      WAITING: 'No answer for {s} s, still waiting…',
+      OFFLINE: 'This device is offline. bia opens by itself once it is back online.',
+      NO_ANSWER: 'bia does not answer. Its computer may be restarting or very busy, or something between you and it blocks the connection.',
+      CUT: 'The connection was cut before everything arrived. Another network may work better.',
+      HTTP: 'bia answered with an error ({status}).',
+      CHANGED: 'What arrived is not what bia sent. A proxy, VPN or antivirus may be changing it.',
+      BROWSER: 'This browser could not run the app. Update it, or try without extensions.',
+      STORAGE: "This browser's storage does not answer. Close bia's other tabs or restart the browser.",
+      AGAIN: 'Try again', DETAILS: 'If it keeps happening, send bia\'s owner or support a picture of this:'
+    },
+    es: {
+      LOADING: 'Cargando bia…', CHECKING: 'Comprobando tu acceso…', SIGNING_IN: 'Iniciando sesión…',
+      RETRY: 'La conexión es lenta o se ha cortado. Reintentando ({n} de {max})…',
+      WAITING: 'Sin respuesta desde hace {s} s, seguimos esperando…',
+      OFFLINE: 'Este dispositivo no tiene conexión. bia se abrirá sola cuando vuelva.',
+      NO_ANSWER: 'bia no responde. Puede que su ordenador se esté reiniciando o esté muy ocupado, o que algo entre tú y bia bloquee la conexión.',
+      CUT: 'La conexión se cortó antes de que llegara todo. Quizá funcione mejor con otra red.',
+      HTTP: 'bia respondió con un error ({status}).',
+      CHANGED: 'Lo que ha llegado no es lo que envió bia. Puede que un proxy, una VPN o un antivirus lo modifique.',
+      BROWSER: 'Este navegador no pudo ejecutar la aplicación. Actualízalo o prueba sin extensiones.',
+      STORAGE: 'El almacenamiento de este navegador no responde. Cierra las otras pestañas de bia o reinicia el navegador.',
+      AGAIN: 'Reintentar', DETAILS: 'Si sigue pasando, envía una captura de esto al dueño de bia o a soporte:'
+    },
+    ca: {
+      LOADING: 'Carregant bia…', CHECKING: 'Comprovant el teu accés…', SIGNING_IN: 'Iniciant sessió…',
+      RETRY: 'La connexió és lenta o s\'ha tallat. Tornant-ho a provar ({n} de {max})…',
+      WAITING: 'Sense resposta des de fa {s} s, continuem esperant…',
+      OFFLINE: 'Aquest dispositiu no té connexió. bia s\'obrirà sola quan torni.',
+      NO_ANSWER: 'bia no respon. Pot ser que el seu ordinador s\'estigui reiniciant o estigui molt ocupat, o que alguna cosa entre tu i bia bloquegi la connexió.',
+      CUT: 'La connexió s\'ha tallat abans que arribés tot. Potser funciona millor amb una altra xarxa.',
+      HTTP: 'bia ha respost amb un error ({status}).',
+      CHANGED: 'El que ha arribat no és el que va enviar bia. Pot ser que un proxy, una VPN o un antivirus ho modifiqui.',
+      BROWSER: 'Aquest navegador no ha pogut executar l\'aplicació. Actualitza\'l o prova-ho sense extensions.',
+      STORAGE: 'L\'emmagatzematge d\'aquest navegador no respon. Tanca les altres pestanyes de bia o reinicia el navegador.',
+      AGAIN: 'Torna-ho a provar', DETAILS: 'Si continua passant, envia una captura d\'això al propietari de bia o a suport:'
+    }
+  };
+  var me = document.getElementById('loader'), t0 = Date.now(), log = [], box = null, line = null;
+  var finished = false, retry = null, since = t0, current = '', shown = false, lastError = '';
+  var MAX = 5, STALL = 20000;
+
+  function pick(l) { l = String(l || '').toLowerCase().split(/[-_]/)[0]; return TEXT[l] ? l : ''; }
+  var lang = '';
+  try { lang = pick(localStorage.getItem('bia.lang')); } catch (e) {}
+  var langs = navigator.languages || [navigator.language];
+  for (var i = 0; !lang && i < langs.length; i++) lang = pick(langs[i]);
+  lang = lang || 'en';
+  function say(key, vars) {
+    return TEXT[lang][key].replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] !== undefined ? vars[k] : m; });
+  }
+  function note(what) {
+    log.push(((Date.now() - t0) / 1000).toFixed(1) + ' s  ' + what);
+    if (log.length > 14) log.splice(1, 1);
+  }
+  function view() {
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'loading';
+      box.style.cssText = 'position:fixed;left:0;right:0;top:0;max-height:100%;overflow:auto;box-sizing:border-box;margin:auto;max-width:520px;padding:22vh 20px 20px;text-align:center;font:15px/1.5 system-ui,sans-serif;color:#808890;z-index:9';
+      line = document.createElement('div');
+      line.setAttribute('role', 'status');
+      box.appendChild(line);
+      document.body.appendChild(box);
+    }
+    return box;
+  }
+  function show(text) { if (finished) return; view(); line.textContent = text; }
+
+  // Where it is now. Nothing is shown in the first second: usually it is over by then.
+  function step(key, vars) {
+    if (finished) return;
+    if (retry) { retry = null; if (box) { box.parentNode.removeChild(box); box = null; } }
+    current = say(key, vars); since = Date.now();
+    if (shown) show(current);
+  }
+  setTimeout(function () { shown = true; if (current && !retry) show(current); }, 1000);
+  setInterval(function () {
+    var s = Math.round((Date.now() - since) / 1000);
+    if (shown && !finished && !retry && s >= 8) show(current + ' ' + say('WAITING', { s: s }));
+  }, 1000);
+
+  function done() {
+    if (finished) return;
+    finished = true;
+    if (box) box.parentNode.removeChild(box);
+  }
+
+  // It did not work: why, a button for `again`, and the details to pass on.
+  function fail(key, vars, again) {
+    if (finished) return;
+    if (navigator.onLine === false) key = 'OFFLINE';
+    note('stopped: ' + key);
+    show(say(key, vars));
+    retry = again;
+    var go = document.createElement('button');
+    go.textContent = say('AGAIN');
+    go.style.cssText = 'margin:16px 0;padding:8px 18px;font:inherit;color:#fff;background:#3390ec;border:0;border-radius:8px;cursor:pointer';
+    go.onclick = function () { again(); };
+    box.appendChild(go);
+    var d = document.createElement('div');
+    d.style.fontSize = '13px';
+    d.textContent = say('DETAILS');
+    var pre = document.createElement('pre');
+    pre.style.cssText = 'text-align:left;white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,monospace;border:1px solid #80889055;border-radius:8px;padding:10px';
+    var v = document.querySelector('meta[name="bia-version"]');
+    pre.textContent = location.host + '  bia ' + (v && v.content) + '\n' + new Date().toISOString() + '\n' + navigator.userAgent + '\n' + log.join('\n');
+    d.appendChild(pre);
+    box.appendChild(d);
+    if (window.console) console.error('bia: ' + key + '\n' + pre.textContent);
+  }
+  window.addEventListener('online', function () { if (retry && !finished) retry(); });
+  window.addEventListener('error', function (e) {
+    if (!finished && e.message) { lastError = e.message + ' (line ' + e.lineno + ')'; note('error: ' + lastError); }
+  });
+
+  function get(n) {
+    var url = me.getAttribute('data-bundle'), size = +me.getAttribute('data-size') || 0;
+    var x = new XMLHttpRequest(), got = 0, over = false, timer = null;
+    function stalled() { note('nothing arrived for ' + STALL / 1000 + ' s'); x.abort(); again(got ? 'CUT' : 'NO_ANSWER'); }
+    function alive() { clearTimeout(timer); timer = setTimeout(stalled, STALL); }
+    function again(key, vars) {
+      if (over) return;
+      over = true; clearTimeout(timer);
+      note('app: try ' + n + ' of ' + MAX + ', ' + key + (vars ? ' ' + vars.status : '') + ', ' + got + ' bytes');
+      if (n >= MAX || navigator.onLine === false) return fail(key, vars, load);
+      step('RETRY', { n: n + 1, max: MAX });
+      setTimeout(function () { get(n + 1); }, 1000 * Math.pow(2, n - 1));
+    }
+    x.onprogress = function (e) {
+      alive(); got = e.loaded; since = Date.now();
+      current = say('LOADING') + (size ? ' ' + Math.min(99, Math.floor(got / size * 100)) + '%' : '');
+      if (shown) show(current);
+    };
+    x.onerror = function () { again(got ? 'CUT' : 'NO_ANSWER'); };
+    x.onload = function () {
+      if (over) return;
+      if (x.status !== 200) return again('HTTP', { status: x.status });
+      var code = x.responseText;
+      if (!/\/\/bia-end\s*$/.test(code)) return again('CHANGED');
+      over = true; clearTimeout(timer);
+      note('app: arrived, ' + got + ' bytes');
+      var s = document.createElement('script');
+      s.textContent = code + '\n//# sourceURL=bia-app.js';
+      document.head.appendChild(s); // runs here and now
+      if (!BiaLoad.ran) fail('BROWSER', null, function () { location.reload(); });
+    };
+    // a broken copy must not come back from the browser's cache
+    x.open('GET', n > 1 ? url + (url.indexOf('?') < 0 ? '?' : '&') + 'try=' + n : url);
+    alive();
+    x.send();
+  }
+  function load() { step('LOADING'); get(1); }
+  return { load: load, step: step, note: note, done: done, fail: fail, ran: false };
+})();
+BiaLoad.load();
+</script>
 </body>
 </html>
