@@ -655,6 +655,9 @@ pub struct Repl {
     pub yielding: bool,
 }
 
+/// How often an idle bia looks for MCPs that died.
+const MCP_CHECK: std::time::Duration = std::time::Duration::from_secs(3);
+
 pub enum Exit {
     Reboot,
     Poweroff,
@@ -748,10 +751,19 @@ impl Repl {
                         s.clamp(1, crate::unanswered::TICK_SECS)
                             .min(DREAM_IDLE_SECS)
                     });
-                match self
-                    .con
-                    .read_inbound_timeout(std::time::Duration::from_secs(wait))
-                {
+                // meanwhile an MCP that died comes back: with the web server down nobody could
+                // write to bia to wake it
+                let until = std::time::Instant::now() + std::time::Duration::from_secs(wait);
+                let got = loop {
+                    let left = until.saturating_duration_since(std::time::Instant::now());
+                    match self.con.read_inbound_timeout(left.min(MCP_CHECK)) {
+                        Err(()) if std::time::Instant::now() < until => {
+                            self.tools.reap_dead_mcps()
+                        }
+                        r => break r,
+                    }
+                };
+                match got {
                     Ok(ib) => break ib,
                     Err(()) => {
                         if let Some(n) = self.unanswered_due() {
@@ -4178,6 +4190,8 @@ now: {now}",
         // no brain has answered this turn yet: a command that ends it here only delays it
         let mut unheard = true;
         loop {
+            // a long task must not keep a dead web server down until its end
+            self.tools.reap_dead_mcps();
             if self.pending.iter().any(|ib| console_command(ib).is_some()) {
                 self.resume = unheard;
                 break;

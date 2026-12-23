@@ -466,6 +466,20 @@ impl McpServer {
         matches!(self.child.try_wait(), Ok(None))
     }
 
+    /// Why the process is gone, for the log.
+    pub fn end_reason(&mut self) -> String {
+        use std::os::unix::process::ExitStatusExt;
+        match self.child.try_wait() {
+            Ok(Some(st)) => match (st.signal(), st.code()) {
+                (Some(9), _) => "killed (signal 9; out of memory? see files/state/memguard/memory.log)".into(),
+                (Some(n), _) => format!("ended by signal {n}"),
+                (_, Some(c)) => format!("exit code {c}"),
+                _ => "ended".into(),
+            },
+            _ => "not answering".into(),
+        }
+    }
+
     /// Stop the MCP: SIGTERM, then SIGKILL if it is still there after 3 s (the web MCP
     /// says goodbye to its peers on SIGTERM).
     pub fn kill(&mut self) {

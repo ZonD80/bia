@@ -10,6 +10,7 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 ### Changes
 - The web app opens better on slow or unreliable connections: it arrives as one compressed file, a third of the size, and the browser keeps it until the next update. It shows how much has loaded and tries again by itself after a cut.
 - "The console did not load" is gone. When the app cannot open, the page says why (offline, bia does not answer, the connection was cut, something changed the file, the browser is too old), offers Try again, and lists details to send to support. A sign-in check without an answer no longer looks like a bad key.
+- If the web server (or another of bia's programs) stops unexpectedly, bia starts it again within seconds, also while idle. Before, it could stay down until something else woke bia. The log says why it stopped.
 - When the processor is full, bia comes before Chrome, its web server comes first, and the shell jobs bia runs give way.
 
 ### For bia

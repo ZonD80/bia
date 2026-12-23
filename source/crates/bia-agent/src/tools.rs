@@ -801,6 +801,18 @@ pub struct PendingExit {
     pub poweroff: bool,
 }
 
+/// How long after its last restart an MCP that died again stays down: the first time it is back at
+/// once, one that keeps dying is tried less and less often, at least every five minutes.
+fn restart_wait(restarts: u32) -> std::time::Duration {
+    std::time::Duration::from_secs(match restarts {
+        0 | 1 => 0,
+        n => (5u64 << (n - 2).min(6)).min(300),
+    })
+}
+
+/// An MCP that ran this long since its last restart counts as healthy again.
+const RESTARTS_FORGOTTEN: std::time::Duration = std::time::Duration::from_secs(600);
+
 pub struct Tools {
     /// every known tool: built-ins first, then all MCP functions (prefixed with the server name)
     pub specs: Vec<ToolSpec>,
@@ -816,6 +828,8 @@ pub struct Tools {
     sent_mcp: HashMap<String, String>,
     /// MCPs restarted by themselves (a crash, a preferred copy): their changed block, for the next tool result
     reload_notes: Vec<String>,
+    /// MCPs that died and were restarted: how often lately, and when last (`restart_wait`)
+    restarts: HashMap<String, (u32, std::time::Instant)>,
     /// MCP servers starting in the background (start_job), by name: attached when done
     starting: HashMap<String, Starting>,
     /// sends to a messenger MCP that is still starting: into the outbox once it is up
@@ -963,6 +977,7 @@ impl Tools {
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or_default(),
             reload_notes: vec![],
+            restarts: HashMap::new(),
             starting: HashMap::new(),
             held: vec![],
             servers: vec![],
@@ -3543,28 +3558,38 @@ impl Tools {
         notes
     }
 
-    /// Restart MCP servers whose child process has exited.
+    /// Restart MCP servers whose child process has exited. Cheap when all run: the agent asks
+    /// every few seconds while idle, as nobody can wake bia through a dead web server.
     pub fn reap_dead_mcps(&mut self) {
         for i in 0..self.servers.len() {
             if self.servers[i].alive() {
                 continue;
             }
             let name = self.servers[i].name.clone();
+            let n = match self.restarts.get(&name) {
+                Some((_, at)) if at.elapsed() > RESTARTS_FORGOTTEN => 0,
+                Some((n, at)) if at.elapsed() < restart_wait(*n) => continue,
+                Some((n, _)) => *n,
+                None => 0,
+            };
+            let why = self.servers[i].end_reason();
             let r = match self.refresh_named(&name) {
                 Ok(s) if !s.is_empty() => Ok(()),
                 // the new process may bring other functions (it was updated, then it died)
                 Ok(_) => self.revive(i),
                 Err(e) => Err(e),
             };
+            // from here, not from before: a start itself can take a while
+            self.restarts
+                .insert(name.clone(), (n + 1, std::time::Instant::now()));
             match r {
-                Ok(()) => self.con.writeln(
-                    &self
-                        .con
-                        .c(crate::console::GRAY, &format!("  MCP {name} restarted")),
-                ),
+                Ok(()) => self.con.writeln(&self.con.c(
+                    crate::console::GRAY,
+                    &format!("  MCP {name} restarted: {why}"),
+                )),
                 Err(e) => self.con.writeln(&self.con.c(
                     crate::console::GRAY,
-                    &format!("  MCP {name} restart failed: {e:#}"),
+                    &format!("  MCP {name} ({why}) restart failed: {e:#}"),
                 )),
             }
         }
@@ -5128,6 +5153,12 @@ done
             );
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_dying_mcp_is_restarted_less_and_less_often() {
+        let s: Vec<u64> = (0..12).map(|n| restart_wait(n).as_secs()).collect();
+        assert_eq!(s, [0, 0, 5, 10, 20, 40, 80, 160, 300, 300, 300, 300]);
     }
 
     #[test]
