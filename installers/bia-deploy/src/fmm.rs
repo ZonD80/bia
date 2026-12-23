@@ -95,6 +95,7 @@ pub const PROVIDERS: &[&str] = &[
     "qwen",
 ];
 
+pub use bia_models::defaults::is_default;
 pub use bia_models::{is_deepseek_or_qwen_key, provider_for_key};
 
 /// Qwen keys from the mainland China region only work against this address.
@@ -163,7 +164,10 @@ pub fn list_models(provider: &str, key: &str, base_url: &str) -> Result<Vec<Clou
         data: Vec<Item>,
     }
     let base = match base_url.trim().trim_end_matches('/') {
-        "" => api_base(provider),
+        "" => {
+            bia_models::defaults::refresh(); // the starting model is picked from this list
+            api_base(provider)
+        }
         b => b,
     };
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -228,17 +232,10 @@ pub fn filter_models<'a>(models: &'a [CloudModel], query: &str) -> Vec<&'a Cloud
         .collect()
 }
 
-/// Same defaults as the agent (`remote::default_model`).
-pub fn default_model(provider: &str) -> &'static str {
-    match provider {
-        "anthropic" | "claude" => "claude-opus-4-6",
-        "openrouter" => "deepseek/deepseek-v4.1-flash-1017",
-        "xai" => "grok-4.6",
-        "deepseek" => "deepseek-chat",
-        "qwen" => "qwen-max",
-        "gemini" | "google" => "gemini-4-argon",
-        _ => "gpt-5",
-    }
+/// The model for a key that comes without one, as known now: the site's default-models.json once
+/// `list_models` or `resolve` has read it, else the built-in one. Does not wait.
+pub fn default_model(provider: &str) -> String {
+    bia_models::defaults::default_model(provider).unwrap_or_else(|| "gpt-5".into())
 }
 
 /// The model to start from once the key's list is in: OpenRouter's `default_model` if listed, else
@@ -247,7 +244,12 @@ pub fn default_model(provider: &str) -> &'static str {
 pub fn starting_model<'a>(provider: &str, models: &'a [CloudModel]) -> Option<&'a CloudModel> {
     if provider == "openrouter" {
         let d = default_model(provider);
-        models.iter().find(|m| m.id == d).or_else(|| models.first())
+        let built_in = bia_models::preset(provider).map_or("", |p| p.default_model);
+        models
+            .iter()
+            .find(|m| m.id == d)
+            .or_else(|| models.iter().find(|m| m.id == built_in))
+            .or_else(|| models.first())
     } else {
         None
     }
@@ -444,7 +446,7 @@ impl FmmInput {
         }
         self.model = self.model.trim().to_string();
         if self.model.is_empty() && !self.provider.is_empty() {
-            self.model = default_model(&self.provider).into();
+            self.model = default_model(&self.provider);
         }
         self.base_url = self.base_url.trim().to_string();
         if self.ctx == 0 {
@@ -480,7 +482,7 @@ mod tests {
         let list = [m("top/model"), m("x-ai/grok-4.6")];
         assert_eq!(starting_model("openrouter", &list).unwrap().id, "top/model");
         assert!(starting_model("openrouter", &[]).is_none());
-        let with_default = [m("top/model"), m(default_model("openrouter"))];
+        let with_default = [m("top/model"), m(&default_model("openrouter"))];
         assert_eq!(
             starting_model("openrouter", &with_default).unwrap().id,
             default_model("openrouter")

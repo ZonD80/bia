@@ -175,7 +175,10 @@ added once (`gguf_seen`): first when the list is empty, else last.
 Written by the system MCP (`system_model_use`, `_chatgpt`, `_pick`, `_back`, `_delete`;
 `bia_models::detect::resolve` finds the provider from the key, or for a key no provider
 issues asks `base_url` with a one-token chat request whether it speaks OpenAI or
-Anthropic), or seeded at first boot from `EFI/bia/models.json` (bia-deploy; the ESP copy
+Anthropic; a key without a model gets the provider's default from
+`https://ownbia.com/default-models.json`, `website/public/default-models.json`, read by
+`bia_models::defaults`, which falls back to the built-in one: edit it and deploy the site to
+change the default without a release), or seeded at first boot from `EFI/bia/models.json` (bia-deploy; the ESP copy
 is deleted once seeded; an older `EFI/bia/fmm.json` too) or QEMU fw_cfg
 `opt/bia/models.json`. The agent waits for DNS unless the first entry is on loopback.
 Before 2.9.0 the files were `fmm.json` (with `enabled`), `fmm.prev.json`,

@@ -29,7 +29,7 @@ pub use check::{test_model, Greeting};
 pub use disk::{list_removable, DiskInfo};
 pub use fmm::{
     api_base, default_model, detect_api, filter_models, fmm_config_json, is_deepseek_or_qwen_key, list_models, needs_base_url,
-    probe_key, provider_for_key, starting_model, CloudModel, FmmInput, KeyGuide, ESP_FMM_REL,
+    is_default, probe_key, provider_for_key, starting_model, CloudModel, FmmInput, KeyGuide, ESP_FMM_REL,
     KEY_GUIDES, KEY_STEPS, LOCAL_FMM_CANDIDATES, PROVIDERS,
 };
 pub use image::{build_image, ImageSources};

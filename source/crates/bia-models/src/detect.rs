@@ -207,6 +207,10 @@ pub fn resolve(mut e: Entry) -> Result<Entry, String> {
             e.base_url = base;
         }
     }
+    if e.model.is_empty() && preset(&e.provider).is_some() {
+        crate::defaults::refresh();
+        e.model = crate::defaults::default_model(&e.provider).unwrap_or_default();
+    }
     e.normalize()?;
     Ok(e)
 }

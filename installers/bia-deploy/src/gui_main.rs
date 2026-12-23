@@ -7,7 +7,7 @@
 use bia_deploy::chatgpt::{self, ChatGptAuth};
 use bia_deploy::hf::{self, HfModel, HfRepo};
 use bia_deploy::{
-    default_model, filter_models, is_deepseek_or_qwen_key, list_models, list_removable,
+    default_model, filter_models, is_default, is_deepseek_or_qwen_key, list_models, list_removable,
     parse_progress, probe_key, provider_for_key, starting_model, test_model, write_stick,
     CloudModel, DiskInfo, FlashOptions, FmmInput, LocalFiles, KEY_GUIDES, KEY_STEPS,
     LOCAL_FILES_NAME, LOCAL_FMM_CANDIDATES, PROVIDERS,
@@ -196,7 +196,7 @@ impl FlashApp {
             chatgpt: None,
             signing_in: false,
             signin_error: None,
-            model: default_model("openrouter").into(),
+            model: default_model("openrouter"),
             model_chosen: false,
             ctx: "131072".into(),
             use_fmm: true,
@@ -379,8 +379,8 @@ impl FlashApp {
     /// Switch provider, carrying the model along if it was the old provider's default.
     fn set_provider(&mut self, provider: &str, base_url: String) {
         let m = self.model.trim();
-        if m.is_empty() || m == default_model(self.provider.trim()) {
-            self.model = default_model(provider).into();
+        if m.is_empty() || is_default(self.provider.trim(), m) {
+            self.model = default_model(provider);
         }
         self.provider = provider.into();
         self.base_url = base_url;
@@ -495,7 +495,7 @@ impl FlashApp {
             });
         } else if !key.is_empty() {
             // no provider's key: its API's address and model ID come from the person
-            if PROVIDERS.contains(&self.provider.trim()) && self.model.trim() == default_model(self.provider.trim()) {
+            if PROVIDERS.contains(&self.provider.trim()) && is_default(self.provider.trim(), self.model.trim()) {
                 self.model.clear();
                 self.model_chosen = false;
             }
@@ -1578,6 +1578,9 @@ impl eframe::App for FlashApp {
                             if d.ctx > 0 {
                                 self.ctx = d.ctx.min(131_072).to_string();
                             }
+                        } else if is_default(self.provider.trim(), self.model.trim()) {
+                            // filled in before the site's default-models.json was read
+                            self.model = default_model(self.provider.trim());
                         }
                     }
                     if self.provider == "chatgpt" && self.model.trim().is_empty() {

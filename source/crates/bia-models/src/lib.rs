@@ -16,6 +16,7 @@ mod keys;
 pub use keys::*;
 #[cfg(feature = "detect")]
 pub mod detect;
+pub mod defaults;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -46,7 +47,7 @@ pub struct Preset {
 /// Known providers. Their keys are told apart by format (see bia-deploy), so a key alone
 /// picks the preset; any other API needs its address.
 pub const PRESETS: &[Preset] = &[
-    Preset { provider: "openrouter", api: "openai", base_url: "https://openrouter.ai/api/v1", default_model: "deepseek/deepseek-v4.1-flash-1017" },
+    Preset { provider: "openrouter", api: "openai", base_url: "https://openrouter.ai/api/v1", default_model: "deepseek/deepseek-v4.1-flash-1214" },
     Preset { provider: "openai", api: "openai", base_url: "https://api.openai.com/v1", default_model: "gpt-5" },
     Preset { provider: "anthropic", api: "anthropic", base_url: "https://api.anthropic.com", default_model: "claude-opus-4-6" },
     Preset { provider: "gemini", api: "openai", base_url: "https://generativelanguage.googleapis.com/v1beta/openai", default_model: "gemini-4-argon" },

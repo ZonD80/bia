@@ -1,0 +1,12 @@
+{
+  "_about": "The model bia starts with when a key comes without one. bia-deploy, takeover, the phone apps and bia read this file (source/crates/bia-models/src/defaults.rs); change an ID here and deploy the site: no release needed. Without this file they use the ones they were built with.",
+  "models": {
+    "openrouter": "deepseek/deepseek-v4.1-flash-1214",
+    "openai": "gpt-5",
+    "anthropic": "claude-opus-4-6",
+    "gemini": "gemini-4-argon",
+    "xai": "grok-4.6",
+    "deepseek": "deepseek-chat",
+    "qwen": "qwen-max"
+  }
+}

@@ -11,6 +11,9 @@
 /robots.txt
   Cache-Control: public, max-age=3600
 
+/default-models.json
+  Cache-Control: public, max-age=300, must-revalidate
+
 /llms.txt
   Cache-Control: public, max-age=3600
 

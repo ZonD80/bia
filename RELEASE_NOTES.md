@@ -5,6 +5,16 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.11.1
+
+### Changes
+- The default model for an OpenRouter key is now the newer DeepSeek V4.1 Flash of 14 December 2026 (deepseek/deepseek-v4.1-flash-1214), in bia, bia-deploy and takeover. OpenRouter lists it at a lower starting price than the one before. A bia that already runs keeps its model until root agrees to switch.
+- The default model of each AI provider is now read from ownbia.com/default-models.json when a key is given without a model, so a newer one reaches the installers and apps without an update. Without internet or that file, the built-in one is used. Nothing about bia, its key or its owner is sent.
+
+### For bia
+- Run system_model_list. If #1 (the brain) is at openrouter.ai and is not deepseek/deepseek-v4.1-flash-1214, tell root which model you think with now and ask once whether to switch to the newer one. The switch itself is the one step here that needs root's answer: never do it on your own. If it is another maker's model, say that the new one is a cheap everyday model and that staying is fine. Only after root says yes: system_model_use(model="deepseek/deepseek-v4.1-flash-1214"), which keeps the same key; the model before stays in the list and system_model_back returns to it. If root says no or does not answer, change nothing and do not ask again.
+- If your brain is not at openrouter.ai, do nothing.
+
 ## 2.11.0
 
 ### Changes

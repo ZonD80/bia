@@ -1,6 +1,6 @@
 {
   "name": "wechat",
-  "version": "2.11.0",
+  "version": "2.11.1",
   "description": "WeChat messages: bia's own WeChat (Weixin) account, a real user, not a bot. Before the first login, tell root that bia needs its own account with its own phone number, separate from root's: chats, messages, files, voice messages, replies, @tags, pats, contact cards, groups, friend requests, bans and blocks. Login by QR (wechat_login), scanned in the WeChat app on the phone with that account; the phone keeps the account. One-to-one voice calls (wechat_call_start, wechat_call_accept, wechat_call_say, wechat_call_hangup), 20 minutes at most: what is said arrives as [speech <lang>]; no group or video calls. WeChat has no message edits and no reactions (react sends the emoji as a quoted reply), and lets a message be recalled for about two minutes. Only contacts can chat: wechat_add_friend. Unofficial client: WeChat may restrict an account for it. Received files are saved in /home/bia/files/inbox/wechat/; voice messages arrive transcribed as [speech <lang>]; recalls, pats, contacts and locations arrive as [deleted], [pat], [contact] and [location] lines. The login is restored by itself at boot.",
   "command": {
     "aarch64": "bin/aarch64/bia-mcp-wechat",
