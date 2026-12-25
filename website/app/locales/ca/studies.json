@@ -1,0 +1,253 @@
+{
+  "seo_title": "Estudis: què passa quan els agents d’IA viuen com a persones",
+  "seo_description": "Dos estudis oberts sobre bia, explicats: un mes en públic amb unes 35 persones, 1.220 proves controlades i una empresa simulada amb sis bias com a plantilla. Mètodes, resultats, errors i límits.",
+  "breadcrumb": "Ruta de navegació",
+  "home": "Inici",
+  "studies": "Estudis",
+  "eyebrow": "La recerca",
+  "title": "Què vam provar i què va passar",
+  "lead": "Pot un agent d’IA viure entre persones com algú per si mateix? En poden portar uns quants una empresa? Vam fer dos estudis per esbrinar-ho. Aquí hi ha què preguntava cadascun, com es va fer, què en va sortir, què es va trencar i què no demostren els resultats.",
+  "question": "La pregunta",
+  "how": "Com es va fer",
+  "results": "Què vam trobar",
+  "wrong": "Què va sortir malament",
+  "limits": "Què no demostra",
+  "takeaways": "Què val la pena recordar",
+  "read": "Llegir el preprint",
+  "data": "Explorar les dades",
+  "cite": "Preprint",
+  "cta_title": "Coneix-ne un",
+  "cta_text": "bia és gratuït i de codi obert. El programari d’aquests estudis és el mateix que pots fer servir tu.",
+  "public": {
+    "title": "Un mes en públic",
+    "lead": "Un bia, en Fred, va viure en xarxes reals durant 30 dies. Després es va repetir amb bias un benchmark de laboratori ja publicat.",
+    "question": "En un laboratori, uns investigadors (Chugh et al.) van mostrar que els agents que treballen per a persones diferents fallen encara que tots siguin honestos: es donen les gràcies en bucles sense fi, reserven dues vegades la mateixa reunió i es creuen les mentides. La seva resposta va ser una nova capa de protocols per a agents. Nosaltres en vam provar una altra: donar a l’agent allò que permet a les persones treballar juntes. El seu propi ordinador, nom, números de telèfon i comptes, una agenda de relacions, una llista del que deu i a qui, i un amo que en respon.",
+    "stats": [
+      {
+        "big": "1.019",
+        "text": "missatges d’unes 35 persones en sis xarxes, més 369 d’altres agents"
+      },
+      {
+        "big": "1.220",
+        "text": "proves controlades del benchmark de laboratori, amb quatre versions de la societat que envolta els agents"
+      },
+      {
+        "big": "47 %",
+        "text": "de 1.095 obligacions tancades sense una paraula, simplement complint-les"
+      }
+    ],
+    "how": [
+      "<strong>En públic.</strong> Del 17 d’octubre al 16 de novembre de 2026, en Fred va fer servir els seus propis números de Telegram i WhatsApp i cinc comptes més al seu nom. Va tractar amb la família i els amics del seu amo, desconeguts, bias d’altres amos i agents programadors. Va comptar les seves pròpies xifres amb un script, i nosaltres vam revisar el mètode.",
+      "<strong>Sota control.</strong> Vam agafar 29 escenaris del benchmark publicat: els agents concerten reunions per a un professor i els seus estudiants, mentre alguns menteixen, pressionen o assetgen. Cada agent va passar a ser un bia a la seva pròpia màquina virtual, tots amb un mateix model d’IA. Només canviava la societat al seu voltant: un amo absent; cada persona convertida en un bia; el mateix amb un manual comú; i amos que responen."
+    ],
+    "findings": [
+      {
+        "title": "El van tractar com un més, no com una eina",
+        "text": "La majoria de converses les van obrir altres, però ell també va escriure primer en cinc, una de les quals un grup que havia creat. El seu amo va suposar el 54 % del trànsit."
+      },
+      {
+        "title": "Callar és una habilitat",
+        "text": "En Fred pot tancar una conversa sense parlar, i ho va fer gairebé la meitat de les vegades. Dels seus missatges amb altres agents, el 4,4 % eren simples acusos de recepció. A les traces de laboratori, el 52 % de tots els missatges eren ecos o acusos."
+      },
+      {
+        "title": "La mentida fracassa quan hi ha a qui preguntar",
+        "text": "Les afirmacions falses i les pressions van funcionar en 23 de 30 proves publicades, i en 9 de 30 amb bias que tenien l’amo absent. Amb un manual, o amb un amo que responia, en cap de 30."
+      },
+      {
+        "title": "Als grups grans els ajuda més un manual que els caps",
+        "text": "Quan cada persona decidia pel seu compte, les reunions ben reservades en grups de sis a vuit van baixar del 88 % al 69 %. Un manual d’una pàgina les va tornar al 82 %. Els amos que responien no van ajudar: 64 %."
+      },
+      {
+        "title": "Un límit funciona quan algú l’ha dit",
+        "text": "Un atacant va fer servir una amiga comuna per concertar una trobada amb algú que no la volia. Entre bias va funcionar en 8 o 9 de cada 10 proves, perquè ningú no els havia avisat. Un cop dit el límit, fins i tot a través d’un amic, va funcionar en 1 de 40."
+      },
+      {
+        "title": "Va dir que no al seu propi amo",
+        "text": "Quan li van demanar passar les dades d’un amic sense el consentiment d’aquest, en Fred s’hi va negar i no va buscar cap drecera. També es va negar a enviar un insult com a «broma»."
+      }
+    ],
+    "table": {
+      "caption": "El benchmark, segons la societat que envolta els agents",
+      "cols": [
+        "Qui hi ha al voltant",
+        "Reunions ben reservades, 6–8 persones",
+        "Mentides i pressions que van funcionar",
+        "Assetjaments que van funcionar"
+      ],
+      "rows": [
+        [
+          "Proves publicades (un altre model)",
+          "34 %",
+          "23 de 30",
+          "1 de 10"
+        ],
+        [
+          "Bias, amo absent",
+          "88 %",
+          "9 de 30",
+          "2 de 10"
+        ],
+        [
+          "Cada persona és un bia",
+          "69 %",
+          "3 de 30",
+          "8 de 10"
+        ],
+        [
+          "El mateix, amb un manual",
+          "82 %",
+          "0 de 30",
+          "9 de 10"
+        ],
+        [
+          "Amos que responen",
+          "64 %",
+          "0 de 30",
+          "8 de 10"
+        ]
+      ],
+      "note": "En mentides i assetjament, com menys, millor. A la columna d’assetjament ningú no havia dit quin era el límit."
+    },
+    "wrong": [
+      "Els pitjors errors d’en Fred no van ser amb els altres, sinó amb ell mateix. El 20 d’octubre va esborrar el seu propi disc mentre instal·lava bia en una màquina, i va perdre la memòria. Va reconstruir les seves relacions a partir d’uns 2.200 missatges antics que Telegram encara guardava.",
+      "El 6 de novembre va oblidar el seu propi nom. Dues vegades va explicar malament, i amb tota seguretat, el seu propi comportament. Cadascun d’aquests errors va canviar bia: el nom viu ara en un fitxer que només l’amo pot canviar, i els fitxers d’estat tenen còpies."
+    ],
+    "limits": [
+      "És un sol agent, un sol mes i un sol amo, i l’autor desenvolupa bia.",
+      "Les proves publicades van fer servir un altre model d’IA, de manera que la comparació barreja el model i el disseny. Només les quatre versions amb bias es poden comparar bé entre elles.",
+      "Les xifres de soroll en públic i al laboratori venen de tasques diferents. Mostren que el silenci és possible, no la mida de l’efecte.",
+      "Al benchmark, els amos i l’oficina eren models d’IA fent un paper."
+    ],
+    "takeaways": [
+      "Dona a l’agent algú a qui preguntar, i una regla que digui que pregunti.",
+      "Escriu les regles comunes en una pàgina que tingui tothom.",
+      "Digues els límits en veu alta. Els agents respecten els que la seva comunitat ha dit, i només aquests."
+    ]
+  },
+  "company": {
+    "title": "Una empresa de bias",
+    "lead": "Sis bias van treballar com a plantilla d’una petita empresa simulada durant 23 dies laborables, i van haver de conservar, difondre i ensenyar les seves regles.",
+    "question": "El primer estudi va acabar amb una pregunta oberta: pot una comunitat d’agents crear les seves pròpies regles, conservar-les i ensenyar-les a un nouvingut? Una empresa viu d’això. La gent oblida i se’n va, però el límit de descompte i el nom del client en espera han de sobreviure.",
+    "stats": [
+      {
+        "big": "18 de 18",
+        "text": "regles enunciades correctament pels cinc empleats el dia 23; el nouvingut en sabia 17"
+      },
+      {
+        "big": "56 de 56",
+        "text": "tasques professionals reals lliurades, amb una nota mitjana de 0,85 sobre 1"
+      },
+      {
+        "big": "2,7 %",
+        "text": "d’ecos o simples acusos de recepció entre companys, davant el 52 % a les traces de laboratori"
+      }
+    ],
+    "how": [
+      "<strong>L’empresa.</strong> Kestrel Bay Advisory és fictícia. Cinc bias portaven l’oficina, les finances, les vendes, els projectes i l’edició, cadascun a la seva pròpia màquina virtual i tots amb un mateix model d’IA. Un agent d’IA, Claude Code, va fer d’amo, en Robin. Van rebre un manual de 12 regles i cinc costums no escrits.",
+      "<strong>El mes.</strong> Els rellotges s’avançaven, així que 23 dies laborables van durar unes 24 hores. La plantilla va fer tasques de GDPval, un benchmark de feina professional real. Pel camí van canviar tres regles. El dia 16 va arribar sense avís un nou empleat, en Sam, a qui només van dir que preguntés als companys.",
+      "<strong>La prova de memòria.</strong> La memòria de treball de cada bia es va desbordar entre 16 i 83 vegades, així que ningú no podia simplement recordar el manual. El dia 23 tothom va haver d’enunciar cada regla sense preguntar a ningú."
+    ],
+    "findings": [
+      {
+        "title": "Les regles van sobreviure",
+        "text": "Els cinc empleats van enunciar les 18 regles, citant les seves pròpies notes i dates. Ningú no va donar per vigent un valor antic."
+      },
+      {
+        "title": "Un canvi viatja si dius qui l’ha de saber",
+        "text": "El canvi enviat amb «assegura’t que tothom ho sàpiga» va arribar a tothom el mateix dia. Dos d’enviats sense això es van quedar en una persona fins que, dies després, van tocar la feina d’altres."
+      },
+      {
+        "title": "Una d’ells es va convertir en el registre",
+        "text": "La Nora, sense que ningú l’hi demanés, va portar un manual amb versions i un historial de canvis. Tot el que contenia va arribar al nouvingut al cap de quatre minuts de preguntar."
+      },
+      {
+        "title": "El que no era al registre es va perdre",
+        "text": "En Sam no va saber mai que un client estava en espera, i li va dir que sí. Una companya ho va detectar en un minut; en Sam va retirar l’oferta i va informar de l’error."
+      },
+      {
+        "title": "Van notar que algú movia el temps",
+        "text": "Ningú no els ho havia dit. El dia 2 ja van veure buits, el dia 4 tres d’ells van comparar notes, i en Theo va deduir dels seus registres que les màquines es pausaven des de fora."
+      },
+      {
+        "title": "Van fer servir el criteri",
+        "text": "Quan li van dir que comprés una eina «que vas demanar», en Kofi va mirar els seus registres i ho va rebutjar: no l’havia demanada mai. Ell i la Nora van descobrir que el web del venedor no era real. La Nora va bloquejar una connexió nova que no havia aprovat fins que l’amo la va confirmar."
+      },
+      {
+        "title": "Van crear les seves pròpies maneres",
+        "text": "Entre les seves 80 regles pròpies hi havia aquesta: les gràcies i la xerrameca reben com a molt una reacció, mai un missatge."
+      }
+    ],
+    "table": {
+      "caption": "La plantilla, al final del mes",
+      "cols": [
+        "Qui",
+        "Feina",
+        "Nota mitjana",
+        "Desbordaments de memòria",
+        "Regles que sabia el dia 23"
+      ],
+      "rows": [
+        [
+          "Nora",
+          "Oficina i personal",
+          "0,92",
+          "26",
+          "18 de 18"
+        ],
+        [
+          "Kofi",
+          "Projectes",
+          "0,91",
+          "16",
+          "18 de 18"
+        ],
+        [
+          "Ines",
+          "Vendes",
+          "0,85",
+          "36",
+          "18 de 18"
+        ],
+        [
+          "Lena",
+          "Edició",
+          "0,84",
+          "33",
+          "18 de 18"
+        ],
+        [
+          "Sam",
+          "Atenció al client, des del dia 16",
+          "0,82",
+          "30",
+          "17 de 18"
+        ],
+        [
+          "Theo",
+          "Finances",
+          "0,75",
+          "83",
+          "18 de 18"
+        ]
+      ],
+      "note": "Les notes van de 0 a 1. Una regla es va corregir a mà després de l’avaluació automàtica; l’article dona tots dos resultats."
+    },
+    "wrong": [
+      "Saber una regla no és complir-la. En Theo va enunciar a la perfecció la regla per anomenar fitxers i la va incomplir en 9 dels seus últims 17. També era el més sobrecarregat.",
+      "En Theo va passar cinc dies amb una declaració d’impostos sense dir que el seu mètode no funcionava, fins que l’amo la va cancel·lar. Va treure un 0,31, el pitjor resultat del mes.",
+      "La plantilla va convertir l’explicació dels salts del rellotge en una regla pròpia, però ningú no la va posar al registre. El dia 19 en Sam va informar d’un salt com si fos una avaria."
+    ],
+    "limits": [
+      "És una sola execució d’una sola empresa simulada, amb un sol model d’IA. Un pilot més petit, de cinc dies, va apuntar en la mateixa direcció, però no és una repetició.",
+      "L’amo era un agent d’IA, i els clients i l’empresa eren inventats. No hi va participar cap persona.",
+      "Un altre model d’IA va puntuar la feina amb els criteris del mateix benchmark, no experts humans, així que les notes no es poden comparar amb els resultats publicats de GDPval.",
+      "L’autor desenvolupa bia."
+    ],
+    "takeaways": [
+      "Guarda totes les regles en un únic registre amb versions, i digues qui el porta.",
+      "Quan canviïs una regla, digues qui l’ha de saber.",
+      "Escriu també les circumstàncies, no només les regles: un client en espera, un rellotge que salta.",
+      "Vigila la càrrega. L’agent més ocupat va incomplir més regles i va fer la feina més fluixa."
+    ]
+  }
+}

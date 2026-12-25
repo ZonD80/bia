@@ -1,8 +1,7 @@
 {
-  "meta_title": "bia vs ChatGPT, Claude, Viktor, OpenClaw i més — la IA que és teva",
-  "meta_desc": "Comparatives detallades i amb fonts de bia davant de ChatGPT, Claude, Claude Cowork, Claude Tag, Viktor, OpenClaw, Tasklet, Lindy, Grok Bot, Microsoft Copilot, Superhuman Go i coworker.ai. bia és de codi obert, és teu i té un ordinador sencer propi.",
-  "vs_meta_title": "bia vs {{name}}: propietat, codi obert, capacitats i preu",
-  "vs_meta_desc": "bia davant de {{name}}, de costat: de qui és, on funciona, què pot fer, amb quina IA pensa, com te’n vas i quant costa.",
+  "meta_title": "bia vs ChatGPT, Claude, Gemini, Muse, Grok Bot, Hermes i més — la IA que és teva",
+  "meta_desc": "Què prometen els altres i què fa bia en lloc seu: Claude, ChatGPT i Dots, Gemini, Muse de Meta, Grok Bot, Hermes Agent, OpenClaw, Viktor, Tasklet, Lindy, Microsoft 365 Copilot, Superhuman Go i coworker.ai.",
+  "vs_meta_title": "bia vs {{name}}: les seves promeses i una alternativa que és teva",
   "breadcrumb": "Ruta de navegació",
   "home": "Inici",
   "comparisons": "Comparatives",
@@ -33,38 +32,11 @@
   "vs": "bia vs {{name}}",
   "read": "Llegir la comparativa",
   "method_title": "Com comparem",
-  "method_text": "Llegim les pàgines públiques i la documentació de cada producte i el descrivim amb paraules senzilles, sense suposicions. Els productes canvien ràpid: cada pàgina mostra les seves fonts i quan les vam llegir. Si trobes un error, escriu-nos des del centre de suport i el corregim.",
-  "honest": "La imatge honesta",
-  "why_title": "En què és diferent bia",
-  "table_title": "De costat",
-  "table_lead": "bia i {{name}}, fila a fila.",
-  "feature": "Pregunta",
-  "row_kind": "Què és",
-  "row_owner": "De qui és",
-  "row_source": "Codi font",
-  "row_runs": "On funciona",
-  "row_reach": "On el troba la gent",
-  "row_abilities": "Què pot fer",
-  "row_memory": "Memòria",
-  "row_brain": "Model d’IA",
-  "row_leaving": "Si te’n vas",
-  "row_people": "Per a qui treballa",
-  "row_price": "Preu",
-  "row_best": "Ideal per a",
-  "bia_kind": "Algú, no una app: una IA amb el seu propi nom, el seu propi ordinador i els seus propis comptes, que es configura parlant-hi.",
-  "bia_owner": "Tu. El seu ordinador, disc, memòria, comptes i claus són teus, i cap altra empresa no els pot llegir, canviar ni apagar-lo.",
-  "bia_source": "Codi obert sota la GPL 3. Cada línia és pública a GitHub: pots auditar-lo, canviar-lo i compilar la teva pròpia versió.",
-  "bia_runs": "En un ordinador propi: un USB en un PC que no fas servir, un portàtil, un servidor a casa, qualsevol servidor al núvol, o bia cloud, on mantenim el seu servidor en marxa. Treballa dia i nit, amb el teu portàtil tancat.",
-  "bia_reach": "Els seus propis comptes a WhatsApp, Telegram, WeChat, Messenger i Instagram, trucades de veu a Telegram, WhatsApp i WeChat, Google Meet, la seva app web privada en qualsevol mòbil o portàtil, i altres agents d’IA a través de bia-bridge.",
-  "bia_abilities": "Tot el que fa una persona davant d’un ordinador: el seu propi Chrome amb les seves sessions, apps d’escriptori, terminal, fitxers, un gestor de contrasenyes, llegir la pantalla, documents i fulls de càlcul, tasques programades. Instal·la eines noves des de bia market o se n’escriu de pròpies.",
-  "bia_memory": "Un diari al seu propi disc: cada conversa, les persones de la teva vida, els seus idiomes, promeses i notes. Una persona continua sent una sola persona a totes les missatgeries.",
-  "bia_brain": "Qualsevol: DeepSeek, Claude, GPT, Gemini, Grok i centenars més a través d’OpenRouter, la teva sessió de ChatGPT, la teva pròpia clau o un model al teu propi ordinador. Es canvia amb un missatge.",
-  "bia_leaving": "Un fitxer carry ho guarda tot: records, comptes, fitxers, ajustos. Porta’l a un altre ordinador, a casa o de tornada, quan vulguis. Sense lligams, per disseny.",
-  "bia_people": "Qualsevol: tu, la teva família, el teu equip, la teva comunitat, els teus clients. Cada persona té els seus xats, i els nivells de confiança decideixen qui li pot demanar coses serioses.",
-  "bia_price": "Programari lliure: al teu propi maquinari només pagues el teu proveïdor d’IA, o res amb un model local. bia cloud: des de {{price}} € al mes pel seu ordinador, IA al preu del proveïdor + 10 % o amb la teva pròpia clau.",
-  "bia_best": "Qualsevol que vulgui una IA que sigui de debò seva, que faci feina real en un ordinador real i que visqui on la gent ja parla.",
-  "pick_bia": "Tria bia si",
-  "pick_them": "Tria {{name}} si",
+  "method_text": "Llegim el que cada producte diu de si mateix a les seves pròpies pàgines, agafem les seves promeses principals una a una i hi posem bia al costat. Les citacions estan traduïdes. Els productes canvien ràpid: cada pàgina mostra les seves fonts i quan les vam llegir. Si trobes un error, escriu-nos des del centre de suport i el corregim.",
+  "why_title": "Raons per tenir un bia",
+  "table_title": "Promesa a promesa",
+  "table_lead": "Què anuncia {{name}}, què hi ha al darrere i com ho fa un bia.",
+  "feature": "La promesa",
   "faq_title": "Preguntes",
   "sources_title": "Fonts",
   "sources_note": "Llegit a les pàgines públiques de {{name}} el desembre de 2026. Els plans, preus i funcions canvien: consulta el proveïdor per veure la situació actual. La part de bia està comprovada amb el seu propi codi i les notes de versió.",
@@ -72,544 +44,715 @@
   "all": "Totes les comparatives",
   "cta_title": "Tingues una IA que sigui teva",
   "cta_text": "Codi obert, en un ordinador propi, amb qualsevol cervell. Executa’l tu gratis, o deixa que portem el seu ordinador a bia cloud.",
+  "promise_title": "El que promet {{name}}",
+  "answer_title": "El que és bia en lloc d’això",
+  "fits": "On encaixa {{name}}:",
   "items": {
-    "viktor": {
-      "name": "Viktor",
-      "maker": "Viktor",
-      "kind": "Empleat IA a Slack i Teams",
-      "tagline": "Un «empleat IA» gestionat que un equip etiqueta a Slack o Microsoft Teams per tirar endavant feina amb les seves eines connectades.",
-      "summary": "Viktor és un servei tancat i polit per a equips que viuen a Slack o Microsoft Teams: qualsevol de l’espai de treball l’etiqueta, treballa amb milers d’apps connectades i retorna el resultat al fil. bia està fet per a qui vol que tot sigui seu. És de codi obert, viu en un ordinador que és teu, arriba a la gent per WhatsApp, Telegram, WeChat, Messenger i Instagram, no només en un xat d’empresa, i pensa amb la IA que triïs.",
-      "own": "La memòria i la feina de Viktor viuen al núvol de Viktor, sota el pla de Viktor. La memòria, els comptes i les claus d’un bia viuen al seu propi ordinador, el teu, a casa o en un servidor, i viatgen amb tu en un sol fitxer.",
-      "open": "Viktor és un producte tancat. El codi de bia és públic sota la GPL 3: pots llegir exactament què fa amb les teves dades, i canviar-ho.",
-      "any": "Viktor treballa amb integracions i un navegador. Un bia té un ordinador sencer: apps d’escriptori, terminal, el seu propi Chrome i els seus comptes de missatgeria, trucades de veu, i aprèn habilitats noves quan les hi ensenyes.",
-      "c_kind": "Un empleat IA gestionat per a equips, que treballa a Slack i Microsoft Teams.",
-      "c_owner": "El gestiona l’empresa de Viktor; el teu equip té una subscripció.",
-      "c_source": "Codi tancat.",
-      "c_runs": "El núvol de Viktor.",
-      "c_reach": "Slack i Microsoft Teams, al canal on l’equip ja parla.",
-      "c_abilities": "Més de 9.800 integracions, un navegador, execució de codi i documents i apps publicats.",
-      "c_memory": "Context compartit de l’espai de treball: el que ensenya una persona pot ajudar l’equip.",
-      "c_brain": "El tria Viktor; les seves pàgines no el presenten com una opció.",
-      "c_leaving": "El context de l’espai de treball es queda al servei de Viktor.",
-      "c_people": "Un equip en un espai de Slack o Teams.",
-      "c_price": "Inici gratuït amb fins a 100 USD en crèdits; pla Team a 100 USD al mes per 40.000 crèdits compartits.",
-      "c_best": "Equips que volen un ajudant llest dins de Slack o Teams i no els fa res llogar-lo.",
-      "bia_if": [
-        "vols que la teva IA, la seva memòria i els seus comptes siguin teus, no llogar-los per espai de treball",
-        "la gent l’ha de trobar a WhatsApp, Telegram, WeChat, Messenger o Instagram: família, clients, una comunitat, no només companys",
-        "vols triar el model d’IA, fer servir la teva pròpia clau o tenir-ho tot al teu propi maquinari"
-      ],
-      "them_if": [
-        "tot el teu equip treballa a Slack o Microsoft Teams i vol un ajudant allà avui mateix",
-        "necessites milers d’integracions SaaS ja fetes més que la propietat"
-      ],
-      "faq": [
-        {
-          "q": "bia és una alternativa a Viktor?",
-          "a": "Sí, amb una altra idea. Viktor és un servei que llogues per a l’espai de Slack o Teams d’un equip. bia és programari de codi obert que es converteix en algú amb el seu propi ordinador i els seus comptes; el pots executar tu gratis o deixar que bia cloud porti el seu ordinador."
-        },
-        {
-          "q": "Pot bia treballar per a tot un equip?",
-          "a": "Sí. Un bia atén moltes persones alhora, cadascuna amb els seus xats, a la seva app web o en grups de Telegram, WhatsApp i les altres missatgeries, amb nivells de confiança per decidir qui pot demanar què."
-        },
-        {
-          "q": "Com es comparen els preus?",
-          "a": "El pla Team de Viktor costa 100 USD al mes per 40.000 crèdits. bia és gratuït al teu propi maquinari; bia cloud comença a {{price}} € al mes pel seu ordinador, més la IA al preu del proveïdor + 10 %, o la teva pròpia clau."
-        }
-      ]
-    },
-    "claude-chat": {
-      "name": "Claude",
-      "maker": "Anthropic",
-      "kind": "App de xat amb IA",
-      "tagline": "L’app Claude d’Anthropic per a respostes, esborranys i artefactes, amb tasques delegades als plans de pagament.",
-      "summary": "Claude és un dels millors llocs per pensar, escriure i analitzar amb una IA, i els plans de pagament ja deleguen tasques. Però és una app on vas tu, amb el seient d’una persona. Un bia és algú que va cap a la gent: té el seu propi ordinador que continua treballant quan no hi ets, els seus propis comptes de WhatsApp i Telegram, i una memòria en un disc que és teu. Fins i tot pot fer servir Claude com a cervell.",
-      "own": "Els teus xats, projectes i memòria de Claude viuen al servei d’Anthropic, amb el teu pla. Un bia ho guarda tot al seu propi ordinador, que et pertany.",
-      "open": "L’app Claude és tancada. bia és de codi obert sota la GPL 3.",
-      "any": "Claude respon, redacta i, als plans de pagament, fa tasques delegades. Un bia té un ordinador sencer: les seves sessions a Chrome, apps d’escriptori, terminal, missatgeria, trucades de veu i tasques programades.",
-      "c_kind": "Una app de xat amb IA per a respostes, esborranys, artefactes i, als plans de pagament, tasques delegades.",
-      "c_owner": "La gestiona Anthropic; cada persona té un seient.",
-      "c_source": "Codi tancat.",
-      "c_runs": "El núvol d’Anthropic.",
-      "c_reach": "claude.ai al web, a l’escriptori i al mòbil, més complements per a Chrome i Microsoft 365 als plans de pagament.",
-      "c_abilities": "Respostes i esborranys a Free; tasques delegades i programades als plans de pagament; connectors, MCP remot i extensions d’escriptori.",
-      "c_memory": "Cada usuari i cada projecte té la seva; Team i Enterprise permeten compartir.",
-      "c_brain": "Els models Claude d’Anthropic.",
-      "c_leaving": "Els xats es poden exportar; projectes, memòria i connectors es queden al servei d’Anthropic.",
-      "c_people": "Una persona per seient; Team i Enterprise hi afegeixen administració i SSO.",
-      "c_price": "Pla gratuït i després plans de pagament per usuari; consulta els preus d’Anthropic.",
-      "c_best": "Escriure, analitzar i raonar a títol individual en una app dedicada.",
-      "bia_if": [
-        "vols una IA que treballi quan no mires: que contesti la gent, compleixi promeses i faci tasques programades",
-        "vols la seva memòria i els seus comptes en un ordinador que és teu",
-        "la teva família, els teus amics o els teus clients l’han de trobar a les missatgeries que ja fan servir"
-      ],
-      "them_if": [
-        "sobretot vols un gran lloc per escriure, pensar i analitzar tu",
-        "vols les apps, els complements i l’administració d’Anthropic"
-      ],
-      "faq": [
-        {
-          "q": "bia és un xatbot com Claude?",
-          "a": "No. Pots xatejar amb un bia, però s’assembla més a una persona amb un ordinador: actua pel seu compte, té comptes, respon altres persones i continua treballant quan tanques la finestra."
-        },
-        {
-          "q": "Pot un bia pensar amb Claude?",
-          "a": "Sí, a través d’OpenRouter o un altre proveïdor, o amb qualsevol altre model. Es canvia amb un missatge."
-        },
-        {
-          "q": "Necessito un seient per persona?",
-          "a": "No. Un bia parla amb tantes persones com permetis, cadascuna amb els seus xats; pagues el seu ordinador i el seu ús d’IA, no per persona."
-        }
-      ]
-    },
     "chatgpt": {
       "name": "ChatGPT",
       "maker": "OpenAI",
-      "kind": "App de xat amb IA",
-      "tagline": "L’app d’OpenAI per xatejar, treballar i programar, amb feina d’agent, navegador integrat i tasques programades als plans que ho inclouen.",
-      "summary": "ChatGPT és l’app d’IA més coneguda del món, amb bones funcions d’agent pròpies. Tot i això, és l’app d’OpenAI, amb els models d’OpenAI i al núvol d’OpenAI. bia gira la idea: algú de codi obert en un ordinador que és teu, amb els seus propis comptes de missatgeria i la seva veu, i fins i tot el pots connectar amb el teu compte de ChatGPT i fer-lo servir com a cervell.",
-      "own": "La memòria i els xats de ChatGPT viuen al servei d’OpenAI, amb una mida de memòria que depèn del teu pla. La memòria d’un bia és al seu propi disc, sense límit de pla, i es mou amb tu en un sol fitxer.",
-      "open": "ChatGPT és tancat. bia és de codi obert sota la GPL 3.",
-      "any": "L’agent de ChatGPT treballa al navegador d’OpenAI. Un bia té un ordinador sencer propi que manté les seves sessions, a més de WhatsApp, Telegram, WeChat, Messenger, Instagram i trucades de veu.",
-      "c_kind": "Una app de xat amb IA amb feina d’agent, plugins i navegador integrat.",
-      "c_owner": "La gestiona OpenAI; cada persona té un pla.",
-      "c_source": "Codi tancat.",
-      "c_runs": "El núvol d’OpenAI.",
-      "c_reach": "chatgpt.com i apps d’escriptori i mòbil; @ChatGPT a Slack i Teams a Business, Enterprise i Edu.",
-      "c_abilities": "Respostes, esborranys i feina d’agent; plugins, skills i navegador integrat; tasques programades als plans que ho inclouen.",
-      "c_memory": "Segons el pla, des de memòria limitada a Free fins a la més gran a Pro.",
-      "c_brain": "Els models d’OpenAI.",
-      "c_leaving": "Els xats es poden exportar; la memòria, els GPT i els ajustos es queden al servei d’OpenAI.",
-      "c_people": "Free, Go i Plus són per a persones; Business i Enterprise, per a organitzacions.",
-      "c_price": "Gratuït i després plans de pagament; consulta els preus d’OpenAI.",
-      "c_best": "Investigar, escriure i redactar a títol personal en una app coneguda.",
-      "bia_if": [
-        "vols una IA que visqui al seu propi ordinador i treballi dia i nit",
-        "vols que la seva memòria i els seus comptes siguin teus, i triar qualsevol model, inclòs ChatGPT amb la teva sessió",
-        "la gent l’ha de trobar a WhatsApp, Telegram, WeChat, Messenger o Instagram, o amb una trucada de veu"
+      "kind": "App de xat amb IA, ara amb Dots",
+      "tagline": "Els Dots d’OpenAI converteixen ChatGPT en un assistent proactiu amb el seu propi ordinador. Continua sent l’ordinador d’OpenAI.",
+      "promise": "«Ara pots, tot en un sol lloc». ChatGPT xerra, treballa i programa. Els seus Dots són «assistents proactius» que aprenen com treballes i continuen endavant entre converses.",
+      "answer": "Un dot es presenta com «una extensió de tu». Un bia no és l’extensió de ningú: té el seu nom, el seu número i els seus comptes, i altres persones també el poden conèixer. I el seu ordinador és teu, no d’OpenAI.",
+      "rows": [
+        {
+          "topic": "Dots: «una extensió de tu»",
+          "them": "Un assistent personal dins del compte de ChatGPT d’una persona.",
+          "bia": "Algú per si mateix. La teva família, els amics, l’equip i els clients hi tenen cadascun el seu propi xat."
+        },
+        {
+          "topic": "Dots: «fa servir el seu propi ordinador»",
+          "them": "Un ordinador al núvol d’OpenAI. El teu queda a part, si no el connectes.",
+          "bia": "Un ordinador sencer que és teu, amb un escriptori que pots obrir i mirar, a casa o en un servidor."
+        },
+        {
+          "topic": "«Just on el necessites»",
+          "them": "Les apps de ChatGPT, Slack i Microsoft Teams, i iMessage per a usuaris de Pro.",
+          "bia": "WhatsApp, Telegram, WeChat, Messenger, Instagram, trucades de veu i la seva pròpia app web."
+        },
+        {
+          "topic": "«Aprèn el que t’importa»",
+          "them": "La memòria creix amb el pla: limitada a Free, la més gran a Pro.",
+          "bia": "La seva memòria és un diari al seu propi disc. Cap pla no l’escurça."
+        },
+        {
+          "topic": "El cervell",
+          "them": "Els models GPT d’OpenAI.",
+          "bia": "Qualsevol model, inclòs GPT amb la teva sessió de ChatGPT."
+        },
+        {
+          "topic": "Preu",
+          "them": "Els Dots demanen Plus (23 € al mes), Pro (des de 103 €), Business o Enterprise.",
+          "bia": "Gratuït al teu propi equip. bia cloud des de {{price}} € al mes més l’ús d’IA, per a totes les persones amb qui parla."
+        }
       ],
-      "them_if": [
-        "vols una app coneguda per a les teves pròpies preguntes i esborranys",
-        "vols les novetats d’OpenAI el mateix dia que surten"
+      "why": [
+        "Vols un assistent a qui altres persones puguin escriure i trucar",
+        "Ja pagues ChatGPT i el vols com a cervell d’una cosa que sigui teva",
+        "Vols veure l’ordinador on treballa, i quedar-te’l"
       ],
+      "fit": "preguntes personals, esborranys i imatges en una app que ja coneixes.",
       "faq": [
         {
-          "q": "Pot bia fer servir la meva subscripció de ChatGPT?",
-          "a": "Sí. Un bia pot iniciar sessió amb ChatGPT en lloc de fer servir una clau d’API, així la teva subscripció es converteix en el seu cervell. Més endavant pots canviar a qualsevol altre model."
+          "q": "En què es diferencia un bia d’un dot de ChatGPT?",
+          "a": "Tots dos són proactius i tots dos tenen un ordinador. Un dot treballa per a un usuari de ChatGPT, al núvol d’OpenAI i amb els seus models. Un bia té els seus propis comptes, atén moltes persones, funciona en un ordinador teu i fa servir qualsevol model."
         },
         {
-          "q": "Què pot fer bia que ChatGPT no fa?",
-          "a": "Viure en un ordinador que és teu, tenir els seus propis comptes de WhatsApp, Telegram, WeChat, Messenger i Instagram, atendre trucades de veu, mantenir sessions en webs amb el seu propi Chrome i passar a un altre ordinador en un sol fitxer."
-        },
-        {
-          "q": "bia és més difícil de configurar que ChatGPT?",
-          "a": "Amb bia cloud n’hi ha prou amb un nom, un idioma i un pagament; acabes la configuració parlant-hi. Executar-lo tu porta uns vint minuts."
+          "q": "bia pot fer servir la meva subscripció de ChatGPT?",
+          "a": "Sí. Inicia sessió amb ChatGPT i el teu pla serà el seu cervell. Pots canviar a un altre model quan vulguis."
         }
       ]
     },
-    "claude-cowork": {
-      "name": "Claude Cowork",
+    "claude": {
+      "name": "Claude",
       "maker": "Anthropic",
-      "kind": "Agent de tasques a l’app Claude",
-      "tagline": "L’agent autònom d’Anthropic, ja integrat a l’app Claude, que treballa amb els teus fitxers i eines i retorna feina acabada.",
-      "summary": "Cowork és la resposta d’Anthropic a «fes-ho per mi»: delegues un objectiu, treballa amb els teus fitxers i connectors i et retorna un resultat per revisar, fins i tot amb el portàtil tancat. És feina personal a l’entorn d’Anthropic. Un bia fa aquest mateix tipus de feina en un ordinador que et pertany, per a totes les persones a qui li deixis atendre, a les missatgeries que ja fan servir, i amb el model que triïs.",
-      "own": "Les tasques, projectes i memòria de Cowork viuen al servei d’Anthropic. La feina, els fitxers i la memòria d’un bia viuen al seu propi ordinador, que és teu.",
-      "open": "Cowork és tancat. bia és de codi obert: pots llegir com planifica i actua.",
-      "any": "Cowork té un navegador integrat, carpetes locals i connectors. Un bia té un ordinador Linux sencer: el seu propi Chrome amb sessions desades, apps d’escriptori, terminal, missatgeria i trucades de veu.",
-      "c_kind": "Un agent de tasques dins de l’app Claude: entra un objectiu, surt feina acabada.",
-      "c_owner": "El gestiona Anthropic; tens un pla de pagament de Claude.",
-      "c_source": "Codi tancat.",
-      "c_runs": "El núvol d’Anthropic; continua treballant quan tanques el portàtil.",
-      "c_reach": "Claude al web, a l’escriptori i al mòbil, i el panell lateral de Claude in Chrome.",
-      "c_abilities": "Tasques delegades i programades; connectors i plugins; carpetes locals; un navegador integrat que omple formularis.",
-      "c_memory": "Per usuari i per projecte; els projectes es poden compartir a Team i Enterprise.",
-      "c_brain": "Els models Claude d’Anthropic.",
-      "c_leaving": "Les tasques i la memòria es queden al servei d’Anthropic.",
-      "c_people": "Una persona amb un pla de pagament; Anthropic remet la feina en canals d’equip a Claude Tag.",
-      "c_price": "Inclòs als plans de pagament de Claude; consulta els preus d’Anthropic.",
-      "c_best": "Delegar tasques personals sobre els teus propis fitxers i revisar el resultat a Claude.",
-      "bia_if": [
-        "vols l’agent i tot el que aprèn en un ordinador que és teu",
-        "també ha de treballar per a altres persones —família, clients, un equip— a les seves missatgeries",
-        "vols triar el model o fer servir la teva pròpia clau"
+      "kind": "Assistent d’IA per a la feina: xat, Cowork, Duet i Tag",
+      "tagline": "Anthropic ofereix avui Claude com a app de xat, agent de tasques, agent proactiu i company a Slack. bia és un sol algú que fa les quatre feines.",
+      "promise": "«Dona a Claude una tasca, no només una pregunta». Cowork acaba tasques amb els teus fitxers, Duet «ve a tu primer», i Claude Tag respon quan un equip escriu @Claude a Slack.",
+      "answer": "Amb Claude, l’agent que reps depèn del pla i del lloc. Un bia és el mateix algú a tot arreu: accepta tasques, escriu primer, treballa en grups i ho recorda tot en un sol lloc, en un ordinador teu. Fins i tot pot pensar amb Claude.",
+      "rows": [
+        {
+          "topic": "Cowork: «Claude treballa quan tu no»",
+          "them": "Les tasques i els horaris corren al núvol d’Anthropic amb el teu portàtil tancat. L’ús intensiu topa amb els límits del pla, cada cinc hores i cada setmana.",
+          "bia": "Viu al seu propi ordinador dia i nit. No hi ha finestra de cinc hores: el límit és el que decideixis gastar, i amb un model local no n’hi ha cap."
+        },
+        {
+          "topic": "Duet: «ve a tu primer»",
+          "them": "Un agent proactiu per a un professional, amb el seu propi ordinador al núvol, dins de les apps de Claude.",
+          "bia": "També escriu primer, a qui tu vulguis: a tu, a la teva mare, a un client. Al seu missatger i des del seu propi compte."
+        },
+        {
+          "topic": "Tag: «Etiqueta Claude a Slack»",
+          "them": "Per als plans Team i Enterprise, a Slack. Per a Microsoft Teams hi ha llista d’espera.",
+          "bia": "Entra en grups de Telegram, WhatsApp, WeChat, Messenger i Instagram, i els porta. Sense pla d’empresa."
+        },
+        {
+          "topic": "Una sola memòria",
+          "them": "La memòria pertany al teu compte de Claude; a Slack, a cada canal.",
+          "bia": "Un diari per a tot. Qui va conèixer a Telegram és la mateixa persona quan truca."
+        },
+        {
+          "topic": "El cervell",
+          "them": "Només models Claude.",
+          "bia": "Claude, o qualsevol altre model. Si un proveïdor falla o surt car, passa al següent."
+        },
+        {
+          "topic": "Preu",
+          "them": "Des de 20 USD al mes per una persona a Pro i 100 USD a Max. Els equips paguen per seient.",
+          "bia": "Un bia per a tothom. Gratuït al teu propi equip, des de {{price}} € al mes a bia cloud, més l’ús d’IA."
+        }
       ],
-      "them_if": [
-        "ja vius a Claude i vols delegar-hi tasques personals",
-        "necessites els controls empresarials d’Anthropic"
+      "why": [
+        "Vols un sol algú, no un Claude diferent a cada producte",
+        "Les persones a qui ha d’ajudar no són al teu pla de Claude",
+        "T’agrada Claude com a cervell, però vols la memòria i els comptes a casa"
       ],
+      "fit": "la feina d’oficina dins de les apps d’Anthropic, com ara documents, presentacions i codi.",
       "faq": [
         {
-          "q": "Continua treballant bia quan tanco el portàtil?",
-          "a": "Sí. Un bia té el seu propi ordinador, així que mai no depèn del teu. Executa tasques programades, contesta la gent i acaba feines dia i nit."
+          "q": "Un bia pot pensar amb Claude?",
+          "a": "Sí, a través d’OpenRouter o d’un altre proveïdor. La seva memòria, els seus comptes i el seu caràcter no canvien quan canvies de model."
         },
         {
-          "q": "Pot bia treballar amb els meus fitxers?",
-          "a": "Sí. Envia’ls en qualsevol xat o posa’ls al seu ordinador; llegeix, edita i crea documents, fulls de càlcul i més, i els guarda al seu propi disc."
-        },
-        {
-          "q": "Un bia és només per a una persona?",
-          "a": "No. Un bia et pot atendre a tu, a la teva família o al teu equip alhora, cada persona amb els seus xats i el seu nivell de confiança."
+          "q": "Necessito també Cowork, Duet o Tag?",
+          "a": "No. Un bia fa tasques i horaris, escriu primer quan alguna cosa importa i treballa en xats de grup. No són productes ni plans separats."
         }
       ]
     },
-    "openclaw": {
-      "name": "OpenClaw",
-      "maker": "OpenClaw",
-      "kind": "Assistent autoallotjat de codi obert",
-      "tagline": "Un assistent d’IA de codi obert i autoallotjat que es connecta a canals de missatgeria com Slack, WhatsApp i Telegram.",
-      "summary": "OpenClaw i bia comparteixen la idea més important: la teva IA ha de ser oberta i teva. La diferència és el que reps. OpenClaw és un kit que un operador configura, actualitza i en fa còpies. bia és algú acabat: el seu propi sistema operatiu que arrenca des d’un USB, un portàtil o un servidor, es configura parlant amb tu, s’actualitza sol i té els seus propis comptes; i si no vols portar cap servidor, bia cloud porta el seu ordinador per tu.",
-      "own": "Tots dos són teus. Amb bia també tens una imatge d’ordinador sencera: el sistema, l’agent, els seus comptes i la seva memòria, en un fitxer carry que pots portar a qualsevol lloc.",
-      "open": "Tots dos són de codi obert. bia és GPL 3, des del sistema operatiu cap amunt, així que les millores continuen obertes per a tothom.",
-      "any": "Tots dos fan servir la teva màquina. Un bia porta l’ordinador sencer a punt: el seu propi Chrome, escriptori, trucades de veu a Telegram, WhatsApp i WeChat, veu en un centenar d’idiomes, lectura de pantalla i eines de bia market.",
-      "c_kind": "Un framework d’assistent autoallotjat que configures tu.",
-      "c_owner": "Tu, com a operador.",
-      "c_source": "Codi obert.",
-      "c_runs": "La teva pròpia màquina o un servidor que llogues; dispositius aparellats o workers al núvol.",
-      "c_reach": "Canals de missatgeria com Slack, WhatsApp i Telegram; apps d’escriptori per a macOS, Windows i Linux.",
-      "c_abilities": "El que configuris: skills, eines, plugins i accions en dispositius locals.",
-      "c_memory": "Local, gestionada per tu.",
-      "c_brain": "Els proveïdors de models que triïs, inclòs un catàleg allotjat.",
-      "c_leaving": "Els teus fitxers són teus; moure la instal·lació és cosa teva.",
-      "c_people": "Un operador, o un equip que comparteix una passarel·la autoallotjada.",
-      "c_price": "Programari lliure; pagues la màquina, el model i el teu temps per mantenir-lo. El projecte no ofereix versió allotjada.",
-      "c_best": "Usuaris tècnics que volen muntar i mantenir el seu propi assistent.",
-      "bia_if": [
-        "vols codi obert sense fer-te administrador de sistemes: configuració, actualitzacions i còpies hi van incloses",
-        "vols algú acabat, amb els seus comptes, trucades de veu i memòria, no un framework",
-        "potser el voldràs allotjat: bia cloud porta el seu ordinador, i te’l pots endur a casa quan vulguis"
+    "gemini": {
+      "name": "Gemini",
+      "maker": "Google",
+      "kind": "Assistent i agent d’IA de Google",
+      "tagline": "El nou agent de Gemini és «personal, proactiu i potent», si vius al país adequat. bia viu al teu.",
+      "promise": "«Ara en una sola conversa contínua». L’agent de Gemini envia un resum al matí, vigila el teu Gmail i el teu Calendar, accepta diverses tasques alhora i continua treballant quan penges.",
+      "answer": "Gemini coneix el tu que hi ha dins del teu compte de Google. Un bia et coneix parlant amb tu i amb la gent que t’envolta. Té els seus propis comptes, treballa des de qualsevol país i no necessita el teu correu per ser útil.",
+      "rows": [
+        {
+          "topic": "«Prova’l gratis»",
+          "them": "L’agent està arribant als Estats Units, el Canadà, Austràlia i Corea del Sud. L’ajuda de Google exclou la UE, el Regne Unit i Suïssa de les tasques en segon pla.",
+          "bia": "Programari gratuït, en qualsevol país, des del primer dia."
+        },
+        {
+          "topic": "«Pensat per al teu dia»",
+          "them": "El teu dia vist des de Gmail, Calendar i Drive.",
+          "bia": "El teu dia tal com tu l’expliques. Connecta un correu o un calendari només si vols."
+        },
+        {
+          "topic": "«Encarrega tasques i penja»",
+          "them": "Treballa en segon pla amb un navegador al núvol. Als webs on tens la sessió iniciada fa servir el Chrome del teu ordinador, que ha de continuar encès.",
+          "bia": "Treballa al seu propi ordinador, al seu propi Chrome i amb les seves sessions. El teu pot estar apagat."
+        },
+        {
+          "topic": "«Personal»",
+          "them": "Un adult, un compte personal de Google. Les tasques encara no admeten comptes de feina ni d’estudis.",
+          "bia": "Tu, la teva família, el teu equip i els teus clients, cadascú amb el seu xat i el seu nivell de confiança."
+        },
+        {
+          "topic": "On hi parles",
+          "them": "Les apps de Gemini i els productes de Google.",
+          "bia": "WhatsApp, Telegram, WeChat, Messenger, Instagram, trucades de veu i la seva pròpia app web."
+        },
+        {
+          "topic": "El cervell",
+          "them": "Els models Gemini de Google.",
+          "bia": "Gemini, si vols. O qualsevol altre model, amb la teva clau o a casa."
+        }
       ],
-      "them_if": [
-        "gaudeixes muntant i configurant el teu propi agent per peces",
-        "el necessites dins d’un escriptori que ja fas servir, no en un ordinador propi"
+      "why": [
+        "Vius on l’agent de Gemini no ha arribat",
+        "No vols una altra cosa més que llegeixi el teu Gmail",
+        "Vols un assistent a qui pugui escriure tota la família"
       ],
+      "fit": "persones que tenen tota la vida a Google i volen ajuda allà dins.",
       "faq": [
         {
-          "q": "bia i OpenClaw són tots dos de codi obert?",
-          "a": "Sí. bia és GPL 3, des del seu sistema operatiu fins a l’agent i les seves apps."
+          "q": "bia pot pensar amb Gemini?",
+          "a": "Sí, a través d’OpenRouter, com amb centenars d’altres models. Tens el model sense mudar la teva vida a un compte de Google."
         },
         {
-          "q": "Necessito un servidor per a bia?",
-          "a": "No. bia arrenca des d’un USB en un ordinador que no fas servir, s’instal·la en un portàtil o servidor, o funciona a bia cloud. S’actualitza sol."
-        },
-        {
-          "q": "Puc passar de casa a allotjat i al revés?",
-          "a": "Sí. Un fitxer carry guarda el bia sencer; porta’l de bia cloud al teu propi ordinador, o porta’n un, quan vulguis."
+          "q": "bia funciona a Europa?",
+          "a": "Sí. El pots tenir al teu propi ordinador a qualsevol lloc, o a bia cloud. No depèn que arribi al teu país."
         }
       ]
     },
-    "claude-tag": {
-      "name": "Claude Tag",
-      "maker": "Anthropic",
-      "kind": "Claude en canals de Slack",
-      "tagline": "Claude d’Anthropic en canals de Slack: etiqueta @Claude per donar-li feina i rebre el resultat al fil.",
-      "summary": "Claude Tag porta Claude al Slack d’una organització: qualsevol en un canal l’etiqueta, fa la tasca i respon al fil. Necessita un pla Claude Team o Enterprise i viu a Slack. Un bia viu on la gent ja és —WhatsApp, Telegram, WeChat, Messenger, Instagram, trucades de veu, la seva pròpia app— en un ordinador que és teu, amb qualsevol cervell.",
-      "own": "Les notes i la feina de Claude Tag es queden al servei d’Anthropic, lligades a la teva organització de Claude. Les notes, fitxers i comptes d’un bia són al seu propi ordinador, el teu.",
-      "open": "Claude Tag és tancat. bia és de codi obert sota la GPL 3.",
-      "any": "Claude Tag treballa en un sandbox amb les connexions que fixa un propietari. Un bia té un ordinador complet que es manté: les seves sessions a Chrome, apps d’escriptori, fitxers que es conserven, missatgeria i trucades.",
-      "c_kind": "Claude dins de canals i fils de Slack.",
-      "c_owner": "El gestiona Anthropic amb el pla Claude de la teva organització.",
-      "c_source": "Codi tancat.",
-      "c_runs": "El núvol d’Anthropic.",
-      "c_reach": "Canals, fils i missatges directes de Slack i el panell d’assistent de Slack; Microsoft Teams anunciat com a proper.",
-      "c_abilities": "S’encarrega de tasques en un fil, puntuals o programades, amb accés per canal i els seus propis comptes d’eines.",
-      "c_memory": "Notes per canal i de l’espai de treball; els fitxers del sandbox no es conserven quan la sessió queda inactiva.",
-      "c_brain": "Els models Claude d’Anthropic.",
-      "c_leaving": "Es queda al servei d’Anthropic i al teu espai de Slack.",
-      "c_people": "Organitzacions amb Claude Team o Enterprise; els membres de Slack no necessiten seient per etiquetar-lo.",
-      "c_price": "Ús facturat a l’organització des d’un saldo prepagat, amb límit de despesa.",
-      "c_best": "Organitzacions que viuen a Slack i ja fan servir Claude.",
-      "bia_if": [
-        "la teva gent no és tota a Slack: família, clients o una comunitat escriuen per WhatsApp, Telegram o Instagram",
-        "vols fitxers i memòria que es conservin en un ordinador que és teu",
-        "no vols necessitar un pla empresarial per tenir una IA als teus grups"
-      ],
-      "them_if": [
-        "la teva organització ja funciona amb Slack i Claude",
-        "necessites els controls d’organització i límits de despesa d’Anthropic"
-      ],
-      "faq": [
+    "muse": {
+      "name": "Muse",
+      "maker": "Meta",
+      "kind": "Agent personal d’IA",
+      "tagline": "Muse, de Meta, promet a tothom un agent en un ordinador segur. Amb bia, l’ordinador també és teu.",
+      "promise": "«La IA que ho fa per tu». Cada persona rep un Muse al seu propi ordinador al núvol que endreça el correu, reserva, compra i estalvia diners, des de l’app de Muse o des de WhatsApp.",
+      "answer": "Muse i bia estan d’acord que un agent personal necessita el seu propi ordinador. No estan d’acord en de qui és. Muse, la seva memòria i el seu model viuen a Meta. Un bia viu on tu el posis, i el seu codi és obert perquè qualsevol el revisi.",
+      "rows": [
         {
-          "q": "Pot bia treballar en grups?",
-          "a": "Sí. Un bia s’uneix a grups, i fins i tot els gestiona, a Telegram, WhatsApp, WeChat, Messenger i Instagram: respon quan el mencionen, dona la benvinguda i manté l’ordre."
+          "topic": "«És el teu ordinador i el teu navegador»",
+          "them": "Una màquina virtual al núvol de Meta. Per a finals de 2026 es va anunciar una versió que ni Meta podria obrir.",
+          "bia": "Un ordinador que pots tenir a la mà si vols: una memòria USB, un portàtil vell, un servidor a casa o un al núvol."
         },
         {
-          "q": "Necessita bia un pla empresarial?",
-          "a": "No. bia és programari lliure; bia cloud és un preu mensual pel seu ordinador més l’ús d’IA."
+          "topic": "«Segur, protegit, privat»",
+          "them": "Codi tancat. Les converses poden entrenar els models de Meta si no ho desactives.",
+          "bia": "Codi obert sota la GPL 3. No hi ha al darrere cap empresa que reculli les seves converses."
         },
         {
-          "q": "Pot bia fer servir Claude?",
-          "a": "Sí, com un dels molts models amb què pot pensar."
+          "topic": "«Xateja directament a WhatsApp»",
+          "them": "Escrius al teu Muse a WhatsApp o a les apps de Muse.",
+          "bia": "Té el seu propi compte de WhatsApp, i també de Telegram, WeChat, Messenger i Instagram. Els teus amics també li poden escriure."
+        },
+        {
+          "topic": "«Pensat per a tota la teva vida»",
+          "them": "Un agent per a un adult amb compte de Meta.",
+          "bia": "Un bia per a una casa, una botiga o un club, amb un xat i un nivell de confiança diferents per a cada persona."
+        },
+        {
+          "topic": "El cervell",
+          "them": "Els models Muse de Meta.",
+          "bia": "Qualsevol model de qualsevol proveïdor, o un que funcioni a casa."
+        },
+        {
+          "topic": "Preu",
+          "them": "Gratuït amb un límit d’ús; després, 20 o 100 USD al mes.",
+          "bia": "Programari gratuït, sense límits nostres. bia cloud des de {{price}} € al mes, més l’ús d’IA."
         }
-      ]
-    },
-    "tasklet": {
-      "name": "Tasklet",
-      "maker": "Tasklet",
-      "kind": "Plataforma d’agents",
-      "tagline": "Una plataforma d’agents d’IA: agents persistents amb els seus propis ordinadors al núvol que actuen a les teves eines connectades.",
-      "summary": "Tasklet s’acosta a la idea de bia: agents amb ordinadors propis que treballen a totes hores. La diferència és de qui són. Els agents de Tasklet i els seus ordinadors viuen al núvol de Tasklet. Un bia és programari de codi obert en un ordinador que controles —a casa, en qualsevol servidor o a bia cloud— amb els seus propis comptes de missatgeria i la seva veu, i el model d’IA que vulguis.",
-      "own": "Els agents de Tasklet i els seus ordinadors pertanyen al servei de Tasklet. Un bia, el seu ordinador, la seva memòria i els seus comptes són teus i es mouen en un sol fitxer.",
-      "open": "Tasklet és tancat. bia és de codi obert sota la GPL 3.",
-      "any": "Tots dos tenen un ordinador. El d’un bia és un escriptori complet amb les seves sessions a Chrome, a més de WhatsApp, Telegram, WeChat, Messenger, Instagram i trucades de veu en un centenar d’idiomes.",
-      "c_kind": "Una plataforma d’agents persistents, un per rol.",
-      "c_owner": "La gestiona Tasklet; tens un compte.",
-      "c_source": "Codi tancat.",
-      "c_runs": "El núvol de Tasklet, a totes hores, cada agent amb el seu propi ordinador al núvol.",
-      "c_reach": "Les apps de Tasklet per a web, Mac, iPhone i iPad; per agent, un bot de Slack, una adreça de correu i un número per a SMS; Microsoft Teams.",
-      "c_abilities": "Més de 3.000 integracions, qualsevol API HTTP o servidor MCP i un navegador; horaris, webhooks i esdeveniments d’apps.",
-      "c_memory": "Per agent, al llarg dels seus fils; unitats compartides per a fitxers.",
-      "c_brain": "El tria Tasklet.",
-      "c_leaving": "Els agents i la seva memòria es queden al servei de Tasklet.",
-      "c_people": "Una persona o un equip; membres il·limitats sense quota per usuari.",
-      "c_price": "Plans per crèdits; consulta els preus de Tasklet.",
-      "c_best": "Un agent diferent per a cada rol, cadascun amb les seves eines i el seu límit de crèdits.",
-      "bia_if": [
-        "vols que l’agent i el seu ordinador siguin teus, no d’una plataforma",
-        "la gent l’ha de trobar a WhatsApp, Telegram, WeChat, Messenger, Instagram o per trucada de veu",
-        "vols triar el model d’IA o portar la teva pròpia clau"
       ],
-      "them_if": [
-        "vols molts agents especialitzats gestionats des d’un tauler",
-        "depens del seu gran catàleg d’integracions a punt"
+      "why": [
+        "T’estimes més no donar a Meta el teu correu, el calendari i les compres",
+        "Vols un agent que coneguin la família i els amics, no un per a cadascú",
+        "Vols triar el model i llegir el codi"
       ],
+      "fit": "una persona que vol un agent gratuït per a encàrrecs i compres i s’hi troba bé dins de Meta.",
       "faq": [
         {
-          "q": "Té un bia el seu propi ordinador com un agent de Tasklet?",
-          "a": "Sí, i és teu: un USB, un portàtil, un servidor a casa, qualsevol servidor al núvol o bia cloud."
+          "q": "bia és una alternativa a Muse?",
+          "a": "Sí. Tots dos actuen al seu propi ordinador i responen a WhatsApp. Muse funciona al núvol de Meta amb els models de Meta; bia és de codi obert i funciona a l’ordinador que triïs, amb qualsevol model."
         },
         {
-          "q": "Pot bia connectar-se a les meves apps?",
-          "a": "Sí: amb el seu propi navegador i sessions desades, amb eines MCP de bia market o amb eines que s’escriu ell mateix."
-        },
-        {
-          "q": "Pot un bia fer molts papers?",
-          "a": "Sí. Un bia porta xats separats per persona i projecte, així que un sol algú pot ser el teu assistent, la recepció d’una botiga i l’ajudant d’una família alhora."
-        }
-      ]
-    },
-    "lindy-teammate": {
-      "name": "Lindy Teammate",
-      "maker": "Lindy",
-      "kind": "Company IA per a equips",
-      "tagline": "L’«empleat IA per a tot el teu equip» de Lindy, a Slack i al xat de Lindy, amb el seu propi número de telèfon i trucades.",
-      "summary": "Lindy Teammate és un assistent d’equip capaç: primer Slack, amb xat web, iMessage, una extensió de Chrome i trucades al seu propi número, i una wiki d’empresa que manté al dia. Es factura per usuari actiu i viu al núvol de Lindy. Un bia és de codi obert, viu en un ordinador que és teu, atén tantes persones com vulguis sense quotes per usuari i també hi arriba per WhatsApp, Telegram, WeChat, Messenger i Instagram.",
-      "own": "La memòria i la wiki de Lindy viuen al servei de Lindy. El diari, les notes i els comptes d’un bia són al seu propi ordinador i són teus.",
-      "open": "Lindy és tancat. bia és de codi obert sota la GPL 3.",
-      "any": "Lindy fa servir integracions i control de l’ordinador. Un bia té un ordinador sencer propi, amb apps d’escriptori, terminal, les seves sessions a Chrome, missatgeria i trucades de veu.",
-      "c_kind": "Un company IA per a equips, primer a Slack.",
-      "c_owner": "El gestiona Lindy; es factura per cada persona que el fa servir.",
-      "c_source": "Codi tancat.",
-      "c_runs": "El núvol de Lindy.",
-      "c_reach": "Slack, xat web, iMessage, una extensió de Chrome i trucades al seu propi número.",
-      "c_abilities": "Respostes amb fonts, esborranys de feina, rutines programades; més de 1.500 integracions, qualsevol servidor MCP, control de l’ordinador i més de 40 skills.",
-      "c_memory": "Lindy Brain: una wiki d’empresa feta a partir de reunions, correu i Slack, que els usuaris poden editar.",
-      "c_brain": "Selecció de model dins de Lindy.",
-      "c_leaving": "La wiki i les rutines es queden al servei de Lindy.",
-      "c_people": "Tot l’equip, facturat per usuari actiu.",
-      "c_price": "Per usuari actiu; consulta els preus de Lindy.",
-      "c_best": "Equips que volen un assistent centrat en Slack i amb trucades telefòniques.",
-      "bia_if": [
-        "no vols quotes per usuari: un bia atén totes les persones que permetis",
-        "vols la seva memòria i els seus comptes en un ordinador que és teu",
-        "la gent l’ha de trobar a WhatsApp, Telegram, WeChat, Messenger i Instagram"
-      ],
-      "them_if": [
-        "el teu equip viu a Slack i vol una wiki d’empresa feta per a ell",
-        "necessites trucades a números de telèfon normals"
-      ],
-      "faq": [
-        {
-          "q": "Atén bia trucades?",
-          "a": "Sí: trucades de veu a Telegram, WhatsApp i WeChat, trucades a la seva pròpia app web i veu a Google Meet, amb parla en un centenar d’idiomes."
-        },
-        {
-          "q": "Com cobra bia a un equip?",
-          "a": "No cobra per persona. Autoallotjat, bia és gratuït; a bia cloud pagues el seu ordinador i el seu ús d’IA."
-        },
-        {
-          "q": "Pot bia mantenir una base de coneixement compartida?",
-          "a": "Sí. Guarda notes i un diari al seu propi disc, recorda qui és qui i escriu documents que el teu equip pot llegir."
+          "q": "bia pregunta abans de fer una cosa important?",
+          "a": "Tu decideixes qui li pot demanar coses serioses, amb els nivells de confiança, i li pots dir que et consulti abans. Tot el que fa passa en un ordinador que pots obrir i mirar."
         }
       ]
     },
     "grok-bot": {
       "name": "Grok Bot",
       "maker": "xAI",
-      "kind": "Bots d’IA sempre actius",
-      "tagline": "Els Bots sempre actius d’xAI, en un ordinador persistent al núvol, a les apps d’xAI i, per a equips, a Slack i Microsoft Teams.",
-      "summary": "Grok Bot comparteix amb bia la idea que un assistent necessita un ordinador propi i ha de continuar treballant amb el teu portàtil tancat; els seus Bots també s’uneixen a trucades i telefonen a empreses. Però l’ordinador i els Bots són d’xAI, i el model també. Un bia és de codi obert, el seu ordinador és teu i pot pensar amb Grok, o amb qualsevol altre model que prefereixis.",
-      "own": "Els Grok Bots i els seus ordinadors viuen al servei d’xAI. Un bia, el seu ordinador, la seva memòria i els seus comptes et pertanyen.",
-      "open": "Grok Bot és tancat. bia és de codi obert sota la GPL 3.",
-      "any": "Tots dos tenen un ordinador persistent. Un bia hi afegeix els seus propis comptes a WhatsApp, Telegram, WeChat, Messenger i Instagram, i treballa per a totes les persones a qui li deixis atendre.",
-      "c_kind": "Bots d’IA sempre actius amb un ordinador persistent al núvol.",
-      "c_owner": "El gestiona xAI; els Team Bots necessiten un pla Team o Enterprise.",
-      "c_source": "Codi tancat.",
-      "c_runs": "El núvol d’xAI; continua treballant amb el teu portàtil tancat.",
-      "c_reach": "Les apps d’xAI per a escriptori i mòbil; Team Bots a Slack i Microsoft Teams; trucades de Meet, Zoom i Teams; trucades telefòniques a empreses dels EUA.",
-      "c_abilities": "Projectes de principi a fi, connectors, navegador, línia d’ordres i fitxers; aprèn per demostració.",
-      "c_memory": "Per Bot; els Team Bots guarden el que aprenen per a l’equip després d’una aprovació.",
-      "c_brain": "Els models Grok d’xAI.",
-      "c_leaving": "Els Bots i la seva memòria es queden al servei d’xAI.",
-      "c_people": "Persones amb Bots personals; equips amb Team Bots.",
-      "c_price": "Segons el pla; consulta els preus d’xAI.",
-      "c_best": "Qui vol bots amb Grok sempre actius a l’entorn d’xAI.",
-      "bia_if": [
-        "vols que l’ordinador sempre encès sigui teu, no d’un proveïdor",
-        "vols triar el model —Grok inclòs— o fer servir la teva pròpia clau",
-        "la gent l’ha de trobar a WhatsApp, Telegram, WeChat, Messenger o Instagram"
+      "kind": "Companys d’IA sempre actius",
+      "tagline": "Els Bots de Grok són «el teu nou company de feina». bia és algú a qui també donaries el telèfon de casa.",
+      "promise": "Bots que prenen la iniciativa i treballen en un ordinador permanent al núvol: inicies sessió una vegada i fan servir les teves apps com tu, aprenen una tasca mirant i assisteixen a les teves reunions.",
+      "answer": "xAI té raó: un agent necessita un ordinador de debò i no hauria d’esperar que li preguntin. Però un Grok Bot treballa a les teves sessions, a la seva màquina, amb el seu model i per a companys. Un bia té les seves pròpies sessions, a la teva màquina, amb qualsevol model i per a totes les persones de la teva vida.",
+      "rows": [
+        {
+          "topic": "«Cada Bot té el seu propi ordinador»",
+          "them": "Un ordinador al núvol de xAI per persona, compartit per tots els seus Bots.",
+          "bia": "Un ordinador que és teu. Posa’l a casa, en qualsevol servidor o a bia cloud, i muda’l quan vulguis."
+        },
+        {
+          "topic": "«Inicia la sessió del Bot una vegada»",
+          "them": "Treballa dins de les sessions que tu obres, com si fossis tu.",
+          "bia": "Entra com qui és, amb els seus comptes i la seva pròpia caixa forta de contrasenyes. Els teus accessos es queden amb tu."
+        },
+        {
+          "topic": "«Els Bots treballen a Slack i Teams»",
+          "them": "Slack, Teams i les apps de Grok. Els Bots d’equip demanen un pla Team o Enterprise.",
+          "bia": "WhatsApp, Telegram, WeChat, Messenger i Instagram, per a companys, clients, amics i família."
+        },
+        {
+          "topic": "«Convida un Bot a les teves reunions»",
+          "them": "Escolta a Meet, Zoom i Teams i respon al xat. Als plans Ultra, Team i Enterprise.",
+          "bia": "Parla. Atén trucades de WhatsApp, Telegram i WeChat i conversa a Google Meet."
+        },
+        {
+          "topic": "«Ensenya a un Bot com es fa»",
+          "them": "Aprèn un procés veient-ne una demostració.",
+          "bia": "Aprèn conversant: l’hi expliques amb les teves paraules i ell mateix escriu l’habilitat o l’eina."
+        },
+        {
+          "topic": "El cervell",
+          "them": "Els models de la mateixa xAI.",
+          "bia": "Grok, si t’agrada. O Claude, GPT, Gemini, DeepSeek o un model a casa."
+        }
       ],
-      "them_if": [
-        "vols l’entorn propi de Grok i les seves funcions de reunions i trucades a empreses",
-        "el teu equip treballa a les apps d’xAI, Slack o Teams"
+      "why": [
+        "No vols un agent amb la teva sessió iniciada",
+        "Les persones que el necessiten no treballen a Slack",
+        "T’agrada Grok, però no tant com per anar a viure a casa seva"
       ],
+      "fit": "equips amb plans de Grok que volen diversos Bots passant-se la feina.",
       "faq": [
         {
-          "q": "Pot bia pensar amb Grok?",
-          "a": "Sí, a través d’OpenRouter, com centenars d’altres models. Es canvia amb un missatge."
+          "q": "bia pot pensar amb Grok?",
+          "a": "Sí, a través d’OpenRouter, com amb centenars d’altres models. Es canvia amb un missatge."
         },
         {
-          "q": "Continua treballant bia quan estic desconnectat?",
-          "a": "Sí. Funciona al seu propi ordinador dia i nit."
+          "q": "L’ordinador d’un Grok Bot és com el d’un bia?",
+          "a": "Tots dos són ordinadors de debò, amb navegador, i continuen treballant quan no hi ets. El de Grok és una màquina al núvol de xAI. El d’un bia és teu: en pots obrir l’escriptori, fer-ne còpies, mudar-lo o desendollar-lo."
+        }
+      ]
+    },
+    "hermes-agent": {
+      "name": "Hermes Agent",
+      "maker": "Nous Research",
+      "kind": "Agent obert que millora sol",
+      "tagline": "Hermes és «l’agent que creix amb tu». bia també creix, i a més arriba com algú amb casa pròpia.",
+      "promise": "Nous Research promet un agent que es millora a si mateix: escriu les seves habilitats, mai no oblida com va resoldre un problema, funciona a qualsevol lloc i respon en més de 20 plataformes de missatgeria.",
+      "answer": "De tots els agents d’aquesta llista, Hermes és un dels més propers a bia: obert, amb qualsevol model i al teu equip. La diferència és el punt de partida. Hermes és un programa que instal·les en un sistema. bia és el sistema sencer: arrenca, es presenta, aconsegueix els seus comptes i hi viu.",
+      "rows": [
+        {
+          "topic": "«L’agent que creix amb tu»",
+          "them": "Escriu i millora les seves habilitats mentre treballa.",
+          "bia": "També escriu les seves eines i notes, repassa el dia mentre dorm i comparteix eines amb altres bias."
         },
         {
-          "q": "S’uneix bia a trucades?",
-          "a": "Sí: trucades de Telegram, WhatsApp i WeChat, trucades a la seva app web i veu a Google Meet."
+          "topic": "«Viu a tot arreu»",
+          "them": "Una passarel·la per a més de 20 plataformes. Les configures una a una, normalment com a bot, i tries qui li pot escriure.",
+          "bia": "Viu com una persona: els seus propis comptes de WhatsApp, Telegram, WeChat, Messenger i Instagram, el seu propi Chrome i el seu propi número si n’hi dones un."
+        },
+        {
+          "topic": "«S’instal·la en 60 segons»",
+          "them": "Una app o una ordre en un ordinador que tu mantens encès, actualitzat i segur.",
+          "bia": "Un sistema operatiu en una memòria USB o en un servidor. Sistema, escriptori, navegador, veu i agent s’actualitzen junts."
+        },
+        {
+          "topic": "Veu",
+          "them": "Missatges de veu, mode de veu i canals de veu de Discord.",
+          "bia": "Trucades de debò a Telegram, WhatsApp i WeChat, veu a Google Meet i uns cent idiomes compresos."
+        },
+        {
+          "topic": "La mudança",
+          "them": "Guardes una còpia de la seva carpeta de dades i prepares l’ordinador nou.",
+          "bia": "Un sol fitxer conté l’algú sencer. També pot volar sol a un altre servidor."
+        },
+        {
+          "topic": "Allotjat",
+          "them": "Nous Portal: 20, 100 o 200 USD al mes, amb límits d’ús i un agent al núvol.",
+          "bia": "bia cloud: des de {{price}} € al mes pel seu ordinador, IA al preu del proveïdor + 10 % o amb la teva clau."
+        }
+      ],
+      "why": [
+        "Vols algú a punt per parlar, no una eina per configurar",
+        "S’hi ha de poder trucar a l’app que la gent ja fa servir, no només escriure-hi",
+        "Vols que algú s’ocupi de l’ordinador sencer, no només de l’agent que hi ha"
+      ],
+      "fit": "desenvolupadors que volen un agent al seu terminal, amb subagents i moltes plataformes de bots.",
+      "faq": [
+        {
+          "q": "Quina és la diferència principal entre bia i Hermes Agent?",
+          "a": "Hermes Agent és un programa per al teu ordinador o servidor. bia és un sistema operatiu complet amb un agent que hi viu: escriptori, navegador, veu, comptes de missatgeria, còpies de seguretat i actualitzacions venen junts."
+        },
+        {
+          "q": "Tots dos són de codi obert?",
+          "a": "Sí. Hermes Agent fa servir la llicència MIT. bia fa servir la GPL 3, de manera que les versions modificades que es distribueixin també continuen obertes."
+        }
+      ]
+    },
+    "openclaw": {
+      "name": "OpenClaw",
+      "maker": "OpenClaw",
+      "kind": "Agent obert per al teu ordinador",
+      "tagline": "OpenClaw «fa servir un ordinador perquè tu no ho hagis de fer». Aquest ordinador és el teu. bia porta el seu.",
+      "promise": "«La IA que de debò fa coses». Envies una tasca des del telèfon i OpenClaw la fa al teu ordinador, amb les teves apps, els teus fitxers i el teu navegador.",
+      "answer": "Compartim la idea que el teu agent ha de ser obert i teu. Però OpenClaw treballa al teu ordinador, entre els teus fitxers i les teves sessions. Un bia no s’instal·la mai a casa teva: té un ordinador i uns comptes a part, i tu comparteixes només el que tries.",
+      "rows": [
+        {
+          "topic": "«Ho fa al teu ordinador»",
+          "them": "Fa servir les teves apps, els teus fitxers i el teu navegador. Tu tries a què pot accedir.",
+          "bia": "Fa servir les seves pròpies apps, fitxers i navegador. Un error es queda al seu ordinador, lluny del teu."
+        },
+        {
+          "topic": "«L’app mòbil necessita OpenClaw en un ordinador»",
+          "them": "Si aquest ordinador dorm, l’agent també. El servidor el muntes tu.",
+          "bia": "El seu ordinador és sempre seu: un portàtil vell en un armari, un servidor o bia cloud."
+        },
+        {
+          "topic": "«Funciona amb tot»",
+          "them": "Es connecta a més de 20 canals de xat com a bot o compte vinculat.",
+          "bia": "Viu com un contacte a WhatsApp, Telegram, WeChat, Messenger i Instagram, i hi atén trucades."
+        },
+        {
+          "topic": "Qui li pot parlar",
+          "them": "Fet per a tu o per a un equip de confiança. La seva documentació diu que no aïlla usuaris hostils en una mateixa passarel·la.",
+          "bia": "Fet per viure entre la gent: els desconeguts hi poden xerrar, les persones de confiança li poden demanar feina i només els teus toquen l’ordinador."
+        },
+        {
+          "topic": "Mantenir-lo viu",
+          "them": "Les actualitzacions, revisions de seguretat i còpies són ordres que executes o programes.",
+          "bia": "S’actualitza sol, mira què s’ha trencat, ho repara i fa les seves còpies."
+        },
+        {
+          "topic": "Allotjat",
+          "them": "Programari gratuït. El projecte no te l’allotja.",
+          "bia": "També és programari gratuït. O bia cloud porta el seu ordinador des de {{price}} € al mes, i te l’endús a casa quan vulguis."
+        }
+      ],
+      "why": [
+        "No vols un agent entre els teus fitxers i contrasenyes",
+        "Li escriurà gent que no coneixes",
+        "El vols obert sense convertir-te en el seu administrador"
+      ],
+      "fit": "persones tècniques que volen un agent dins de l’ordinador on ja treballen.",
+      "faq": [
+        {
+          "q": "bia és més segur que fer servir OpenClaw al meu portàtil?",
+          "a": "És un altre plantejament. Un bia té el seu ordinador i els seus comptes, així que no hi ha res teu si no l’hi dones. OpenClaw també pot funcionar en una màquina a part, però això ho muntes tu."
+        },
+        {
+          "q": "Necessito un servidor per a bia?",
+          "a": "No. Arrenca des d’una memòria USB en un ordinador que et sobri, s’instal·la en un portàtil o un servidor, o funciona a bia cloud."
+        }
+      ]
+    },
+    "viktor": {
+      "name": "Viktor",
+      "maker": "Viktor",
+      "kind": "Empleat d’IA per a equips",
+      "tagline": "Viktor es ven com «No és una eina. És un fitxatge». La pregunta és per a qui treballa el fitxatge quan s’acaben els crèdits.",
+      "promise": "Un sol empleat d’IA per a tota l’empresa. És a Slack, Teams, Google Chat, Discord i el correu, es connecta a més de 9800 eines i es fa càrrec d’una feina fins que està acabada.",
+      "answer": "Un bia també accepta una feina i l’acaba, però no és personal de lloguer. El seu ordinador, la seva memòria i els seus comptes són teus. Parla amb els teus clients per WhatsApp amb la mateixa facilitat que amb els companys, i ningú no et ven la seva jornada en crèdits.",
+      "rows": [
+        {
+          "topic": "«No és una eina. És un fitxatge»",
+          "them": "Un treballador compartit a l’ordinador al núvol de Viktor, mentre l’espai de treball pagui la subscripció.",
+          "bia": "Algú amb un ordinador sencer que és teu: a casa, en qualsevol servidor o a bia cloud, d’on te’l pots endur a casa en un fitxer."
+        },
+        {
+          "topic": "«Per espai de treball, no per persona»",
+          "them": "Crèdits compartits: 100 USD al mes en compren 40 000, que el mateix Viktor calcula en unes 80–400 tasques.",
+          "bia": "Sense seients ni crèdits per tasca. El programari és gratuït; pagues el que fa servir el model d’IA, o res amb un model al teu ordinador."
+        },
+        {
+          "topic": "«Més de 9800 integracions»",
+          "them": "Un catàleg d’eines d’empresa connectades, més integracions a mida que construeix Viktor.",
+          "bia": "Obre el mateix web o aplicació, al seu propi Chrome i amb les seves sessions. També connecta eines MCP i escriu les que falten."
+        },
+        {
+          "topic": "«Parla amb Viktor on treballa el teu equip»",
+          "them": "Slack, Teams, Google Chat, Discord, correu i les apps de Viktor.",
+          "bia": "On són tots els altres: WhatsApp, Telegram, WeChat, Messenger, Instagram i trucades de veu, a més de la seva pròpia app web."
+        },
+        {
+          "topic": "«Tu tries el model per a cada feina»",
+          "them": "Tres nivells: Balanced, Smart o Ultra.",
+          "bia": "El model de debò: DeepSeek, Claude, GPT, Gemini, Grok, centenars més, o un a casa. Es canvia amb un missatge."
+        },
+        {
+          "topic": "El que aprèn de tu",
+          "them": "La memòria es queda a l’espai de Viktor; els administradors poden exportar-la o esborrar-la.",
+          "bia": "Un diari al seu propi disc que recorda cada persona en tots els missatgers, i que es muda amb ell."
+        }
+      ],
+      "why": [
+        "Els teus clients escriuen per WhatsApp i Instagram, no al teu Slack",
+        "Un mes de molta feina no hauria d’obligar-te a comprar un altre paquet de crèdits",
+        "El que aprèn del teu negoci s’hauria de quedar al teu ordinador"
+      ],
+      "fit": "una empresa que viu a Slack o Teams i vol milers de connectors de negoci ja fets.",
+      "faq": [
+        {
+          "q": "bia és una alternativa a Viktor?",
+          "a": "Sí. Tots dos s’encarreguen de feines senceres, no només de preguntes. Viktor és un servei al qual se subscriu el teu espai de treball; bia és programari de codi obert que es converteix en algú en un ordinador teu."
+        },
+        {
+          "q": "Quant paga un equip?",
+          "a": "Viktor: 100 USD al mes per 40 000 crèdits compartits. bia: res al teu propi equip, o des de {{price}} € al mes a bia cloud pel seu ordinador, més la IA al preu del proveïdor + 10 % o amb la teva clau. El nombre de persones no canvia el preu."
+        }
+      ]
+    },
+    "tasklet": {
+      "name": "Tasklet",
+      "maker": "Tasklet",
+      "kind": "Equip d’empleats d’IA",
+      "tagline": "Tasklet dona a l’empresa un equip d’agents, un per càrrec. Un bia és un sol algú que coneix tothom.",
+      "promise": "«Dona a la teva empresa un equip d’empleats d’IA». Cada agent té un càrrec, una adreça de correu i un telèfon, i treballa a totes hores des de Slack, Teams, correu, SMS i ara WhatsApp.",
+      "answer": "Un comptable, un agent de suport i un assistent que saben un terç de la història cadascun encara necessiten un cap. Un bia té una sola memòria per a tot, i és teu juntament amb el seu ordinador, en lloc de viure al compte d’una plataforma.",
+      "rows": [
+        {
+          "topic": "«Un especialista per a cada càrrec»",
+          "them": "Molts agents, cadascun amb la seva memòria i les seves eines. Tu decideixes a quin preguntar.",
+          "bia": "Un algú per a molts papers. El que sent al xat d’un client li serveix en la tasca següent."
+        },
+        {
+          "topic": "«Responsabilitats reals 24x7»",
+          "them": "Horaris i avisos a totes hores al núvol de Tasklet. Cada execució gasta crèdits.",
+          "bia": "Horaris, vigilàncies i promeses a totes hores al seu propi ordinador. Esperar no costa res."
+        },
+        {
+          "topic": "«Escriu-los com a companys»",
+          "them": "Slack, Teams, correu, SMS i WhatsApp.",
+          "bia": "WhatsApp, Telegram, WeChat, Messenger i Instagram, i a més li pots trucar."
+        },
+        {
+          "topic": "«Sense quotes per usuari»",
+          "them": "És cert, però 25 USD compren 10 000 crèdits, i els mensuals no s’acumulen.",
+          "bia": "Sense seients ni crèdits per tasca. El saldo que no gastes a bia cloud continua sent teu."
+        },
+        {
+          "topic": "Si te’n vas",
+          "them": "Els agents viuen al servei de Tasklet.",
+          "bia": "Un fitxer amb els seus records, comptes, fitxers i configuració."
+        }
+      ],
+      "why": [
+        "Vols explicar les coses una vegada, no a cinc agents",
+        "És per a una família, una botiga o un equip petit, no per a un organigrama",
+        "Vols que el que l’agent ha après sigui teu"
+      ],
+      "fit": "una empresa que vol agents separats, amb aprovacions, per a cada departament.",
+      "faq": [
+        {
+          "q": "Un bia pot fer la feina de diversos agents?",
+          "a": "Sí. Porta xats separats per persona i projecte i pot treballar en diverses coses alhora, amb una sola memòria al darrere."
+        },
+        {
+          "q": "Com es comparen els preus?",
+          "a": "Tasklet comença en 25 USD al mes per 10 000 crèdits. bia és gratuït al teu propi equip, o des de {{price}} € al mes a bia cloud, més la IA que faci servir."
+        }
+      ]
+    },
+    "lindy-teammate": {
+      "name": "Lindy",
+      "maker": "Lindy",
+      "kind": "Empleat d’IA per a petites empreses",
+      "tagline": "Lindy diu: «Contracta’m per a cada càrrec que necessitis». Després, cada usuari actiu és un seient més a la factura.",
+      "promise": "«Contracta Lindy i dona-ho per fet». Un empleat d’IA que respon a clients nous, reclama factures, porta el teu correu i truca per telèfon, a punt en dos minuts i amb més de 3000 integracions.",
+      "answer": "Lindy treballa des del teu correu i les teves eines, en nom teu. Un bia escriu com qui és, des dels seus propis comptes, així que els clients sempre saben amb qui parlen. I pot parlar amb tot el teu equip sense cap altre seient.",
+      "rows": [
+        {
+          "topic": "«Rendeix per sobre del seu preu»",
+          "them": "Des de 49,99 USD al mes per cada usuari actiu, amb 5000 crèdits cadascun. Els crèdits mensuals no s’acumulen.",
+          "bia": "El mateix preu per a una persona o per a cinquanta. Gratuït al teu propi equip, des de {{price}} € al mes a bia cloud, més l’ús d’IA."
+        },
+        {
+          "topic": "«Els teus clients nous, atesos dia i nit»",
+          "them": "Respon des del teu correu, amb la teva veu.",
+          "bia": "Respon des del seu propi WhatsApp, Telegram, Instagram o Messenger, amb el seu nom, dia i nit."
+        },
+        {
+          "topic": "«Atenc les teves trucades»",
+          "them": "Rep i fa trucades telefòniques normals.",
+          "bia": "Atén trucades de WhatsApp, Telegram i WeChat, entén uns cent idiomes i després n’escriu un resum. No té una línia telefònica normal."
+        },
+        {
+          "topic": "«Tria el teu model»",
+          "them": "La majoria dels grans models, dins dels crèdits de Lindy.",
+          "bia": "Qualsevol model al preu del proveïdor, amb la teva clau o funcionant a casa."
+        },
+        {
+          "topic": "Si s’acaben els crèdits",
+          "them": "Lindy s’atura fins al cicle següent o una recàrrega.",
+          "bia": "Tu tries: un altre model, un de més barat o un al teu propi ordinador."
+        },
+        {
+          "topic": "On viuen les dades dels teus clients",
+          "them": "Al núvol de Lindy.",
+          "bia": "Al seu propi disc, en un ordinador que és teu."
+        }
+      ],
+      "why": [
+        "Els teus clients escriuen per missatgers",
+        "Sou un equip i pagar per usuari fa mal",
+        "Vols un assistent amb el seu propi nom, no un que escrigui com si fos tu"
+      ],
+      "fit": "una empresa petita que necessita trucades telefòniques normals i ajuda dins del seu propi correu.",
+      "faq": [
+        {
+          "q": "bia atén trucades?",
+          "a": "Sí, a Telegram, WhatsApp i WeChat, a la seva pròpia app web i a Google Meet. No truca a números de telèfon normals."
+        },
+        {
+          "q": "Quant costa bia per a un equip de deu?",
+          "a": "El mateix que per a un. A bia cloud pagues el seu ordinador, des de {{price}} € al mes, i la IA que faci servir. A Lindy, deu usuaris actius comencen en uns 500 USD al mes."
         }
       ]
     },
     "microsoft-copilot": {
       "name": "Microsoft 365 Copilot",
       "maker": "Microsoft",
-      "kind": "Copilot a Microsoft 365",
-      "tagline": "Copilot dins de Word, Excel, PowerPoint, Outlook i Teams, basat en les dades de Microsoft 365 de la teva organització.",
-      "summary": "Microsoft 365 Copilot és l’elecció natural quan la feina de la teva organització passa a Word, Excel, Outlook i Teams: es basa en aquestes dades i es llicencia per usuari. Un bia no està lligat a cap suite. És algú de codi obert amb el seu propi ordinador —que pot obrir documents i fulls de càlcul ell mateix—, els seus propis comptes de missatgeria i qualsevol model d’IA, i és teu en lloc d’una llicència per usuari.",
-      "own": "Copilot és una llicència per usuari dins del teu inquilí de Microsoft 365. Un bia és programari teu en un ordinador teu.",
-      "open": "Copilot és tancat. bia és de codi obert sota la GPL 3.",
-      "any": "Copilot ajuda dins de les apps de Microsoft. Un bia fa servir un ordinador sencer —navegador, apps d’escriptori, terminal— i arriba a la gent fora de l’oficina, a les seves missatgeries i per veu.",
-      "c_kind": "Un assistent integrat a les apps de Microsoft 365, més agents que construeixes tu.",
-      "c_owner": "El gestiona Microsoft; es llicencia per usuari al teu inquilí.",
-      "c_source": "Codi tancat.",
-      "c_runs": "El núvol de Microsoft.",
-      "c_reach": "Word, Excel, PowerPoint, Outlook i Teams.",
-      "c_abilities": "Ajuda a les apps de Microsoft, agents que construeixes i tasques que fa en nom teu.",
-      "c_memory": "Basat en les teves dades de Microsoft 365 a través de Microsoft Graph.",
-      "c_brain": "El tria Microsoft.",
-      "c_leaving": "Lligat al teu inquilí de Microsoft 365.",
-      "c_people": "Llicència per usuari.",
-      "c_price": "Per usuari, a més de Microsoft 365; consulta els preus de Microsoft.",
-      "c_best": "Organitzacions la feina de les quals gira al voltant de Microsoft 365.",
-      "bia_if": [
-        "no vols llicenciar una IA per usuari",
-        "vols un assistent que arribi a clients, família o una comunitat, no només a companys",
-        "vols que l’agent, la seva memòria i els seus comptes siguin teus"
+      "kind": "IA dins de Microsoft 365",
+      "tagline": "Copilot és «IA feta per a la feina». bia serveix també per a la resta de la teva vida.",
+      "promise": "Microsoft posa Copilot dins de Word, Excel, Outlook i Teams, amb les dades de la teva empresa com a base. Cowork s’encarrega de tasques més llargues i Autopilot promet un agent sempre actiu amb identitat pròpia.",
+      "answer": "Autopilot, l’agent de Microsoft amb identitat i memòria pròpies, encara és en versió preliminar. Un bia té totes dues coses des del primer dia, no necessita el compte d’una empresa i tant li fa si els teus fitxers són de Word, de Google Docs o la foto d’un rebut.",
+      "rows": [
+        {
+          "topic": "«IA que coneix la teva feina»",
+          "them": "Coneix el que hi ha al Microsoft 365 de la teva organització.",
+          "bia": "Coneix les persones: qui són, quina relació tenen, què van demanar i què els va prometre."
+        },
+        {
+          "topic": "«Integrada a les teves apps»",
+          "them": "Les apps de Microsoft, on hi hagi llicència.",
+          "bia": "Qualsevol web o aplicació d’escriptori de Linux. Obre i edita fitxers de Word i Excel al seu propi ordinador."
+        },
+        {
+          "topic": "Autopilot: «la seva identitat, memòria i eines»",
+          "them": "En versió preliminar, allotjat per Microsoft i amb les regles de la teva organització.",
+          "bia": "Ja és aquí: el seu nom, els seus comptes, la seva caixa forta, el seu diari i el seu ordinador."
+        },
+        {
+          "topic": "«Els millors models d’IA, en un sol lloc»",
+          "them": "Els models que ofereix Microsoft, amb elecció automàtica.",
+          "bia": "Tots els models d’OpenRouter, la teva clau o un al teu propi equip."
+        },
+        {
+          "topic": "Preu",
+          "them": "30 USD al mes per usuari, amb pagament anual i sense les apps de Microsoft 365. Algunes funcions avançades es cobren per ús.",
+          "bia": "No és per usuari. Gratuït al teu propi equip, des de {{price}} € al mes a bia cloud, més l’ús d’IA."
+        }
       ],
-      "them_if": [
-        "la teva organització funciona amb Microsoft 365 i vol IA dins d’aquestes apps",
-        "necessites que Copilot es basi en les dades del teu inquilí"
+      "why": [
+        "Necessites un assistent per a persones que no són empleats",
+        "No vols comprar una llicència per a cada persona",
+        "Vols un agent amb identitat pròpia ara, no en versió preliminar"
       ],
+      "fit": "organitzacions que ja tenen els documents, el correu i les normes a Microsoft 365.",
       "faq": [
         {
-          "q": "Pot bia treballar amb fitxers de Word i Excel?",
-          "a": "Sí. Obre, edita i crea documents i fulls de càlcul al seu propi ordinador, i els envia en qualsevol xat."
+          "q": "bia pot treballar amb fitxers de Word i Excel?",
+          "a": "Sí. Envia’ls-hi en qualsevol xat. Obre, edita i crea documents i fulls de càlcul al seu propi ordinador i te’ls torna."
         },
         {
-          "q": "bia té preu per usuari?",
-          "a": "No. Autoallotjat és gratuït; a bia cloud pagues el seu ordinador i el seu ús d’IA, atengui les persones que atengui."
-        },
-        {
-          "q": "Pot bia fer servir les apps web de Microsoft?",
-          "a": "Sí, amb el seu propi Chrome i un compte que li donis, com ho faria qualsevol persona."
+          "q": "Necessito Microsoft 365 per a bia?",
+          "a": "No. No necessita cap paquet d’oficina ni compte d’empresa. Si fas servir les apps web de Microsoft, les pot obrir al seu propi Chrome amb un compte que li donis."
         }
       ]
     },
     "superhuman-go": {
       "name": "Superhuman Go",
       "maker": "Superhuman",
-      "kind": "Assistent a les teves apps",
-      "tagline": "Un assistent proactiu en tot el que escrius, amb agents personalitzats, una botiga d’agents i mencions a Slack.",
-      "summary": "Superhuman Go t’ajuda a escriure i actuar a les apps que ja fas servir —correu, calendari, Slack, eines de projectes— i aprèn les teves preferències. És el teu ajudant personal al núvol de Superhuman. Un bia és algú per dret propi: de codi obert, en un ordinador que és teu, amb els seus propis comptes, que treballa per a tu i per a les persones en qui confies.",
-      "own": "Les preferències i els agents de Go viuen al servei de Superhuman. La memòria i els comptes d’un bia són al seu propi ordinador, que és teu.",
-      "open": "Superhuman Go és tancat. bia és de codi obert sota la GPL 3.",
-      "any": "Go treballa a través de les apps que connectes. Un bia té un ordinador sencer, les seves pròpies sessions, missatgeria i trucades de veu.",
-      "c_kind": "Un assistent proactiu a les teves apps, amb agents personalitzats.",
-      "c_owner": "El gestiona Superhuman; cada usuari connecta les seves apps.",
-      "c_source": "Codi tancat.",
-      "c_runs": "El núvol de Superhuman.",
-      "c_reach": "L’app web de Go, extensions de navegador, apps per a Mac, Windows, iOS i Android, i mencions a Slack.",
-      "c_abilities": "Redacta a les teves eines, coordina reunions, gestiona tasques; agents personalitzats als plans de pagament.",
-      "c_memory": "Aprèn les preferències de cada usuari.",
-      "c_brain": "El tria Superhuman.",
-      "c_leaving": "Els agents i preferències es queden al servei de Superhuman.",
-      "c_people": "Cada usuari; els agents personalitzats es poden compartir amb companys.",
-      "c_price": "Segons el pla; consulta els preus de Superhuman.",
-      "c_best": "Qui vol ajuda amb el seu correu, el seu calendari i el que escriu.",
-      "bia_if": [
-        "vols una IA que actuï com ella mateixa, amb els seus propis comptes, no només dins dels teus",
-        "el vols en un ordinador que és teu, amb qualsevol model",
-        "persones de fora de la teva empresa l’han de trobar a les seves missatgeries"
+      "kind": "Assistent d’escriptura i correu",
+      "tagline": "Go apareix allà on escrius. bia hi és quan no estàs escrivint res.",
+      "promise": "«Treu la IA del xat i porta-la als llocs on treballes de debò». Dels creadors de Grammarly: suggeriments mentre escrius, el correu endreçat i respostes redactades amb la teva veu.",
+      "answer": "Go et fa més ràpid amb els teus missatges. Un bia te’n treu uns quants de sobre: la gent li escriu a ell, respon com qui és, fa el que li han demanat i t’explica el que importa.",
+      "rows": [
+        {
+          "topic": "«Millora la teva feina mentre escrius»",
+          "them": "Subratllats, reescriptures i comprovacions al costat del cursor.",
+          "bia": "Escriu el document, l’envia i en fa el seguiment mentre tu fas una altra cosa."
+        },
+        {
+          "topic": "«T’ajuda a deixar la safata a zero»",
+          "them": "Endreça el teu correu i redacta respostes amb la teva veu.",
+          "bia": "Té la seva pròpia agenda i els seus propis xats. La gent li pregunta directament, així que el missatge no arriba mai a la teva safata."
+        },
+        {
+          "topic": "«Sempre amb tu»",
+          "them": "Al teu navegador, l’escriptori i el telèfon. Treballa amb el que hi ha a la teva pantalla.",
+          "bia": "Al seu propi ordinador, amb la seva pròpia pantalla. Treballa encara que tots els teus aparells estiguin apagats."
+        },
+        {
+          "topic": "«Crea el teu equip d’agents»",
+          "them": "Agents a mida, més com més alt és el pla.",
+          "bia": "Ensenya-li parlant. Escriu les seves pròpies habilitats i eines, sense cap pla que les desbloquegi."
+        },
+        {
+          "topic": "Preu",
+          "them": "Gratuït amb límits, Pro a 12–15 € i Business a 33–40 € per membre al mes.",
+          "bia": "No és per membre. Gratuït al teu propi equip, des de {{price}} € al mes a bia cloud, més l’ús d’IA."
+        }
       ],
-      "them_if": [
-        "vols ajuda per escriure al teu propi correu, documents i calendari",
-        "ja fas servir les apps de Superhuman"
+      "why": [
+        "Vols menys missatges, no missatges més ràpids",
+        "Ha d’actuar amb el seu propi nom, no amb la teva veu",
+        "No vols una extensió que llegeixi el que hi ha a la teva pantalla"
       ],
+      "fit": "persones que escriuen tot el dia i volen millors frases al seu correu i als seus documents.",
       "faq": [
         {
-          "q": "Pot bia gestionar correu?",
-          "a": "Sí, amb el seu propi Chrome i un compte que li donis, o amb eines de correu de bia market."
+          "q": "bia corregeix el que escric mentre ho escric?",
+          "a": "No. No és dins del teu navegador. Envia-li un text i l’editarà, o demana-li que l’escrigui sencer."
         },
         {
-          "q": "Actua bia només amb aprovació?",
-          "a": "Ho decideixes tu. Els nivells de confiança fixen qui li pot demanar coses serioses, i li pots demanar que et consulti abans d’actuar."
-        },
-        {
-          "q": "bia és personal o per a un equip?",
-          "a": "Les dues coses. Un bia atén tantes persones com permetis, cadascuna amb els seus xats."
+          "q": "bia es pot ocupar del correu?",
+          "a": "Sí, al seu propi Chrome amb un compte que li donis, o amb eines de correu de bia market."
         }
       ]
     },
     "coworker": {
       "name": "coworker.ai",
       "maker": "coworker.ai",
-      "kind": "Capa de context empresarial",
-      "tagline": "Una capa de context empresarial amb les seves pròpies apps Work, Code, Agents i Meet, i accés MCP des d’altres clients d’IA.",
-      "summary": "coworker.ai ven a grans organitzacions una capa de context d’empresa i agents en segon pla, amb abast i preu per contracte. bia és a l’altre extrem: codi obert, gratuït si l’executes tu, preus públics a bia cloud i un agent que pertany a qui el té: una família, una botiga, un equip o una gran empresa.",
-      "own": "coworker.ai és un servei empresarial amb contracte a mida. Un bia és programari teu en un ordinador que controles.",
-      "open": "coworker.ai és tancat. bia és de codi obert sota la GPL 3.",
-      "any": "coworker.ai actua a les eines connectades. Un bia té un ordinador sencer, els seus propis comptes i la seva veu, i també arriba a persones de fora de l’empresa.",
-      "c_kind": "Una capa de context empresarial i banc de treball d’agents.",
-      "c_owner": "El gestiona coworker.ai amb un contracte empresarial.",
-      "c_source": "Codi tancat.",
-      "c_runs": "El núvol de coworker.ai, amb sandboxes aïllats.",
-      "c_reach": "Les seves apps Work, Code, Agents i Meet; accés MCP des de Claude, ChatGPT, Cursor i altres; els agents publiquen a Slack.",
-      "c_abilities": "Llegeix, escriu i actua a les eines connectades; agents en segon pla amb horaris o esdeveniments.",
-      "c_memory": "Aprèn de la feina de l’empresa, per eina i per persona.",
-      "c_brain": "El seu; altres clients d’IA s’hi connecten per MCP.",
-      "c_leaving": "El context es queda al servei de coworker.ai.",
-      "c_people": "Grans empreses.",
-      "c_price": "Un únic pla Enterprise, amb preu per contracte després d’una demo.",
-      "c_best": "Empreses que volen un banc de treball amb el context de la companyia.",
-      "bia_if": [
-        "vols codi obert i un preu públic en lloc d’una trucada comercial",
-        "vols l’agent en un ordinador que controles",
-        "ets una família, una botiga, un equip o una comunitat, no només una gran empresa"
+      "kind": "Context d’empresa per a agents d’IA",
+      "tagline": "«Que la teva intel·ligència sigui teva», diu coworker.ai a les grans empreses. bia ho diu a tothom.",
+      "promise": "Una «capa de context sobirana»: un mapa de les dades de l’empresa, amb permisos, que fa més precís i barat qualsevol model o agent d’IA, al seu núvol o al teu.",
+      "answer": "Ens agrada la paraula sobirana. Però aquí ve amb una demostració, un contracte i un equip d’implantació, i el que reps és context per a altres agents. Un bia és el mateix agent. El pots descarregar aquesta nit, llegir-ne tot el codi i tenir-lo sencer.",
+      "rows": [
+        {
+          "topic": "«Que la teva capa de context sigui teva»",
+          "them": "Allotjament al teu propi AWS o Google Cloud, acordat en un pla d’empresa. El programari és tancat.",
+          "bia": "Funciona en qualsevol ordinador que tinguis, des del primer dia. Cada línia és oberta sota la GPL 3."
+        },
+        {
+          "topic": "«Un mapa de tota la teva empresa»",
+          "them": "Fet a partir de més de 50 eines de negoci connectades.",
+          "bia": "Fet de viure entre persones: converses, promeses i fitxers, en un diari que pots llegir."
+        },
+        {
+          "topic": "«Fins a 51 vegades més rendible»",
+          "them": "Estalvia tokens a empreses amb grans factures d’IA, segons la seva pròpia prova.",
+          "bia": "Tria un model barat per al dia a dia i un de potent per a les coses difícils, o fes-ne servir un a casa sense pagar."
+        },
+        {
+          "topic": "«Qualsevol agent»",
+          "them": "Alimenta Claude, ChatGPT, Cursor i les seves pròpies apps.",
+          "bia": "És algú. Té nom, comptes, veu i ordinador, i altres agents hi poden parlar amb bia-bridge."
+        },
+        {
+          "topic": "Preu",
+          "them": "Pressupost per a cada empresa després d’una demostració.",
+          "bia": "És al web: gratuït, o des de {{price}} € al mes a bia cloud, més l’ús d’IA."
+        }
       ],
-      "them_if": [
-        "ets una gran empresa que compra una capa de context gestionada, amb contracte i suport",
-        "necessites el seu context MCP per a altres clients d’IA"
+      "why": [
+        "Vols començar avui, sense una trucada de vendes",
+        "Ets una família, una botiga o un equip, no un departament de compres",
+        "Per a tu, que sigui teu inclou el codi font"
       ],
+      "fit": "grans empreses que volen una única font controlada de coneixement per a moltes eines d’IA.",
       "faq": [
         {
-          "q": "Poden altres clients d’IA fer servir bia?",
-          "a": "Sí. bia-bridge permet que Claude Code, altres agents i programes parlin amb un bia per MCP."
+          "q": "Una empresa pot tenir bia als seus propis servidors?",
+          "a": "Sí, i sense contracte. Descarrega’l, llegeix-ne el codi i instal·la’l. O deixa que bia cloud porti l’ordinador."
         },
         {
-          "q": "Cal parlar amb vendes?",
-          "a": "No. bia es descarrega gratis; bia cloud té preus públics i comença amb un pagament."
-        },
-        {
-          "q": "Pot una empresa fer servir bia de manera privada?",
-          "a": "Sí, al seu propi maquinari o servidors. El codi és obert, així que es pot revisar abans de confiar-hi."
+          "q": "Altres eines d’IA poden parlar amb un bia?",
+          "a": "Sí. bia-bridge connecta Claude Code i altres agents amb un bia, com a ordre o com a servidor MCP."
         }
       ]
     }

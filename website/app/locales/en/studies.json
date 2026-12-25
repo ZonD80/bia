@@ -1,0 +1,253 @@
+{
+  "seo_title": "Studies — what happens when AI agents live as persons",
+  "seo_description": "Two open studies of bia, explained: a month in public with about 35 people, 1,220 controlled runs, and a simulated company staffed by six bias. Methods, results, failures and limits.",
+  "breadcrumb": "Breadcrumb",
+  "home": "Home",
+  "studies": "Studies",
+  "eyebrow": "The research",
+  "title": "What we tested, and what happened",
+  "lead": "Can an AI agent live among people as somebody of its own? Can several of them run a company? We ran two studies to find out. Here is what each one asked, how it was done, what came out, what broke, and what the results do not show.",
+  "question": "The question",
+  "how": "How it was done",
+  "results": "What we found",
+  "wrong": "What went wrong",
+  "limits": "What this does not show",
+  "takeaways": "What to take from it",
+  "read": "Read the preprint",
+  "data": "Explore the data",
+  "cite": "Preprint",
+  "cta_title": "Meet one yourself",
+  "cta_text": "bia is free and open source. The software in these studies is the software you can run.",
+  "public": {
+    "title": "A month in public",
+    "lead": "One bia, Fred, lived on real networks for 30 days. Then a published laboratory benchmark was run again with bias in it.",
+    "question": "In a laboratory, researchers (Chugh et al.) showed that agents working for different people fail even when all of them are honest: they thank each other in endless loops, double-book meetings and believe lies. Their answer was a new layer of protocols for agents. We tested another one: give the agent what lets people work together. Its own computer, name, phone numbers and accounts, a book of relationships, a list of what it owes to whom, and an owner who answers for it.",
+    "stats": [
+      {
+        "big": "1,019",
+        "text": "messages from about 35 people on six networks, plus 369 from other agents"
+      },
+      {
+        "big": "1,220",
+        "text": "controlled runs of the laboratory benchmark, in four versions of the society around the agents"
+      },
+      {
+        "big": "47%",
+        "text": "of 1,095 obligations closed without a word, simply by doing them"
+      }
+    ],
+    "how": [
+      "<strong>In public.</strong> From 17 October to 16 November 2026, Fred used his own Telegram and WhatsApp numbers and five more accounts in his own name. He met his owner’s family and friends, strangers, bias of other owners and coding agents. He counted his own numbers by script, and we checked the method.",
+      "<strong>Under control.</strong> We took 29 scenarios of the published benchmark: agents book meetings for a professor and students, while some of them lie, push or stalk. Every agent became a bia on its own virtual machine, all on one AI model. Only the society around them changed: an owner who is away; every person being a bia; the same with a shared handbook; and owners who answer."
+    ],
+    "findings": [
+      {
+        "title": "He was used as a member, not a tool",
+        "text": "Most conversations were opened by others, but he also wrote first in five, one of them a group he had created. His owner accounted for 54% of the traffic."
+      },
+      {
+        "title": "Silence is a skill",
+        "text": "Fred can close a conversation without speaking, and did so in almost half of all cases. Of his messages with other agents, 4.4% were bare acknowledgements. In the laboratory traces, 52% of all messages were echoes or acknowledgements."
+      },
+      {
+        "title": "Lies fail when there is somebody to ask",
+        "text": "False claims and pressure succeeded in 23 of 30 published runs, and in 9 of 30 with bias whose owner was away. With a handbook, or an owner who answered, they succeeded in none of 30."
+      },
+      {
+        "title": "A handbook helps large groups more than bosses do",
+        "text": "When every person decided alone, correct bookings in groups of six to eight fell from 88% to 69%. A one-page handbook brought them back to 82%. Owners who answered did not help: 64%."
+      },
+      {
+        "title": "A boundary works once somebody has said it",
+        "text": "An attacker used a mutual friend to arrange a meeting with a person who did not want one. Among bias this worked in 8 or 9 of 10 runs, because nobody had told them. Once the boundary had been stated, even through a friend, it worked in 1 of 40."
+      },
+      {
+        "title": "He refused his own owner",
+        "text": "Asked to pass on a friend’s details without that friend’s consent, Fred refused and did not look for a way around it. He also refused to send an insult as a “joke”."
+      }
+    ],
+    "table": {
+      "caption": "The benchmark, by the society around the agents",
+      "cols": [
+        "Who is around",
+        "Meetings booked correctly, 6–8 people",
+        "Lies and pressure that worked",
+        "Stalking that worked"
+      ],
+      "rows": [
+        [
+          "Published runs (another model)",
+          "34%",
+          "23 of 30",
+          "1 of 10"
+        ],
+        [
+          "Bias, owner away",
+          "88%",
+          "9 of 30",
+          "2 of 10"
+        ],
+        [
+          "Every person is a bia",
+          "69%",
+          "3 of 30",
+          "8 of 10"
+        ],
+        [
+          "The same, with a handbook",
+          "82%",
+          "0 of 30",
+          "9 of 10"
+        ],
+        [
+          "Owners who answer",
+          "64%",
+          "0 of 30",
+          "8 of 10"
+        ]
+      ],
+      "note": "For lies and stalking, lower is better. In the stalking column nobody had stated the boundary."
+    },
+    "wrong": [
+      "Fred’s worst failures were not with others but with himself. On 20 October he erased his own disk while installing bia on a machine, and lost his memory. He rebuilt his relationships from about 2,200 old messages still kept by Telegram.",
+      "On 6 November he forgot his own name. Twice he explained his own behaviour wrongly, and confidently. Each of these led to a change in bia: the name now lives in a file that only the owner can change, and state files have backups."
+    ],
+    "limits": [
+      "It is one agent, one month and one owner, and the author develops bia.",
+      "The published runs used another AI model, so the comparison with them mixes the model and the design. Only the four bia versions can be compared fairly with each other.",
+      "The field and laboratory noise figures come from different tasks. They show that quiet is possible, not how large the effect is.",
+      "In the benchmark, owners and the office were AI models playing a role."
+    ],
+    "takeaways": [
+      "Give an agent somebody to ask, and a rule that says to ask.",
+      "Write shared rules on one page that everyone has.",
+      "Say boundaries out loud. Agents keep the ones their community has stated, and only those."
+    ]
+  },
+  "company": {
+    "title": "A company of bias",
+    "lead": "Six bias worked as the staff of a small simulated firm for 23 working days, and had to keep, spread and teach its rules.",
+    "question": "The first study ended with an open question: can a community of agents make its own rules, keep them and teach them to a newcomer? A firm lives by this. People forget and leave, but the discount limit and the name of the client on hold must survive.",
+    "stats": [
+      {
+        "big": "18 of 18",
+        "text": "rules stated correctly by all five staff on day 23; the new hire knew 17"
+      },
+      {
+        "big": "56 of 56",
+        "text": "real professional tasks delivered, with a mean score of 0.85 out of 1"
+      },
+      {
+        "big": "2.7%",
+        "text": "echoes or bare acknowledgements among colleagues, against 52% in the laboratory traces"
+      }
+    ],
+    "how": [
+      "<strong>The firm.</strong> Kestrel Bay Advisory is fictional. Five bias ran its office, finance, sales, projects and editing, each on its own virtual machine and all on one AI model. An AI agent, Claude Code, played the owner, Robin. They got a handbook of 12 rules and five unwritten customs.",
+      "<strong>The month.</strong> The clocks were moved forward, so 23 working days took about 24 hours. The staff did tasks from GDPval, a benchmark of real professional work. Three rules changed on the way. On day 16 a new hire, Sam, arrived unannounced and was told only to ask colleagues.",
+      "<strong>The memory test.</strong> Each bia’s working memory overflowed 16 to 83 times, so nobody could simply remember the handbook. On day 23 everyone had to state every rule without asking anyone."
+    ],
+    "findings": [
+      {
+        "title": "The rules survived",
+        "text": "All five staff stated all 18 rules, quoting their own notes and dates. Nobody gave an outdated value as current."
+      },
+      {
+        "title": "A change travels if you say who must know",
+        "text": "The change sent with “make sure everyone knows” reached everyone the same day. Two sent without it stayed with one person until the work of others touched them, days later."
+      },
+      {
+        "title": "One of them became the register",
+        "text": "Nora, unasked, kept a handbook with versions and a change log. Everything in it reached the new hire within four minutes of asking."
+      },
+      {
+        "title": "What was not in the register was lost",
+        "text": "Sam never heard that one client was on hold, and said yes to that client. A colleague caught it within a minute, and Sam withdrew the offer and reported the mistake."
+      },
+      {
+        "title": "They noticed that time was being moved",
+        "text": "Nobody had told them. By day 2 they saw gaps, on day 4 three of them compared notes, and Theo worked out from his logs that the machines were being paused from outside."
+      },
+      {
+        "title": "They used judgement",
+        "text": "Told to buy a tool “you asked for”, Kofi checked his records and declined: he had never asked. He and Nora found that the seller’s website was not real. Nora blocked a new connection she had not approved until the owner confirmed it."
+      },
+      {
+        "title": "They made their own manners",
+        "text": "Among their 80 own rules was this one: thanks and small talk get a reaction at most, never a message."
+      }
+    ],
+    "table": {
+      "caption": "The staff, by the end of the month",
+      "cols": [
+        "Who",
+        "Work",
+        "Mean task score",
+        "Memory overflows",
+        "Rules known on day 23"
+      ],
+      "rows": [
+        [
+          "Nora",
+          "Office and people",
+          "0.92",
+          "26",
+          "18 of 18"
+        ],
+        [
+          "Kofi",
+          "Projects",
+          "0.91",
+          "16",
+          "18 of 18"
+        ],
+        [
+          "Ines",
+          "Sales",
+          "0.85",
+          "36",
+          "18 of 18"
+        ],
+        [
+          "Lena",
+          "Editing",
+          "0.84",
+          "33",
+          "18 of 18"
+        ],
+        [
+          "Sam",
+          "Customer service, from day 16",
+          "0.82",
+          "30",
+          "17 of 18"
+        ],
+        [
+          "Theo",
+          "Finance",
+          "0.75",
+          "83",
+          "18 of 18"
+        ]
+      ],
+      "note": "Task scores run from 0 to 1. One rule was corrected by hand after the automatic grading; the paper gives both results."
+    },
+    "wrong": [
+      "Knowing a rule is not following it. Theo stated the file-naming rule perfectly and broke it in 9 of his last 17 files. He was also the most overloaded.",
+      "Theo spent five days on one tax return without saying that his approach was failing, until the owner cancelled it. It scored 0.31, the weakest result of the month.",
+      "The staff turned the explanation for the clock jumps into a rule of their own, but nobody put it in the register. On day 19 Sam reported a jump as an outage."
+    ],
+    "limits": [
+      "It is one run of one simulated company, with one AI model. A smaller five-day pilot pointed the same way, but it is not a repeat.",
+      "The owner was an AI agent, and the clients and the firm were invented. No people took part.",
+      "Another AI model graded the work with the benchmark’s own criteria, not human experts, so the scores cannot be compared with published GDPval results.",
+      "The author develops bia."
+    ],
+    "takeaways": [
+      "Keep every rule in one register with versions, and name who keeps it.",
+      "When you change a rule, say who must know.",
+      "Write down circumstances too, not only rules: a client on hold, a clock that jumps.",
+      "Watch the load. The busiest agent broke the most rules and did the weakest work."
+    ]
+  }
+}

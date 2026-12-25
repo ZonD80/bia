@@ -100,7 +100,7 @@
     <section id="graph" class="section section--tint graph">
       <div class="container">
         <span class="eyebrow">{{ $t('home:a_real_one') }}</span>
-        <h2 class="section-title">{{ $t('home:fred_and_the_thirty_people_around') }}</h2>
+        <h2 class="section-title">{{ $t('home:fred_and_the_people_around') }}</h2>
         <p class="section-lead">
           {{ $t('home:fred_is_the_developers_own_bia') }}
         </p>
@@ -124,19 +124,18 @@
         <span class="eyebrow">{{ $t('home:res_eyebrow') }}</span>
         <h2 class="section-title">{{ $t('home:res_title') }}</h2>
         <p class="section-lead">{{ $t('home:res_lead') }}</p>
-        <div class="grid grid--3 research__stats">
-          <div v-for="s in research" :key="s.big" class="card research__stat">
-            <strong>{{ s.big }}</strong>
-            <p>{{ s.text }}</p>
-          </div>
+        <div class="grid grid--2 research__studies">
+          <article v-for="r in research" :key="r.id" class="card research__study">
+            <h3>{{ r.title }}</h3>
+            <p>{{ r.lead }}</p>
+            <ul>
+              <li v-for="x in r.stats" :key="x.big"><strong>{{ x.big }}</strong> {{ x.text }}</li>
+            </ul>
+            <NuxtLink class="btn btn--ghost" :to="$lp(`/studies#${r.id}`)">{{ $t('home:res_more') }}</NuxtLink>
+          </article>
         </div>
-        <p class="research__finding">{{ $t('home:res_finding') }}</p>
-        <p class="research__cite">
-          Aleksei Borodin, <em>Launching Agents as Persons: A Month in Public and a Controlled Rerun of the Social-Harness Benchmark</em>, 2026.
-        </p>
-        <div class="btn-row">
-          <a class="btn btn--primary" href="https://doi.org/10.5281/zenodo.24400811" target="_blank" rel="noopener">{{ $t('home:res_read') }}</a>
-          <a class="btn btn--ghost" href="https://zond80.github.io/bia-paper-1/" target="_blank" rel="noopener">{{ $t('home:res_data') }}</a>
+        <div class="btn-row center">
+          <NuxtLink class="btn btn--primary" :to="$lp('/studies')">{{ $t('home:res_all') }}</NuxtLink>
         </div>
       </div>
     </section>
@@ -366,8 +365,8 @@ const proof = [
   { big: t('home:proof_free'), text: t('home:proof_free_text'), href: 'https://github.com/ZonD80/bia' },
   { big: t('home:proof_languages'), text: t('home:proof_languages_text') },
   { big: t('home:proof_channels'), text: t('home:proof_channels_text'), to: '/features' },
-  { big: t('home:proof_bias'), text: t('home:proof_bias_text'), to: '/cases' },
-  { big: t('home:proof_runs'), text: t('home:proof_runs_text'), href: 'https://doi.org/10.5281/zenodo.24400811' },
+  { big: t('home:proof_cases'), text: t('home:proof_cases_text'), to: '/cases' },
+  { big: t('home:proof_studies'), text: t('home:proof_studies_text'), to: '/studies' },
 ]
 
 const compare = (['where', 'identity', 'passwords', 'reach', 'leak', 'hardware'] as const).map((k) => ({
@@ -377,9 +376,26 @@ const compare = (['where', 'identity', 'passwords', 'reach', 'leak', 'hardware']
 }))
 
 const research = [
-  { big: t('home:res_messages'), text: t('home:res_messages_text') },
-  { big: t('home:res_obligations'), text: t('home:res_obligations_text') },
-  { big: t('home:res_noise'), text: t('home:res_noise_text') },
+  {
+    id: 'public',
+    title: t('home:res1_title'),
+    lead: t('home:res1_lead'),
+    stats: [
+      { big: t('home:res_messages'), text: t('home:res_messages_text') },
+      { big: t('home:res_obligations'), text: t('home:res_obligations_text') },
+      { big: t('home:res_noise'), text: t('home:res_noise_text') },
+    ],
+  },
+  {
+    id: 'company',
+    title: t('home:res2_title'),
+    lead: t('home:res2_lead'),
+    stats: [
+      { big: t('home:res2_rules'), text: t('home:res2_rules_text') },
+      { big: t('home:res2_tasks'), text: t('home:res2_tasks_text') },
+      { big: t('home:res2_noise'), text: t('home:res2_noise_text') },
+    ],
+  },
 ]
 
 const eco = computed(() => [
@@ -575,11 +591,13 @@ const life = [
 }
 
 /* research */
-.research__stats { margin-top: 2rem; }
-.research__stat strong { display: block; font-family: var(--font-display); font-size: clamp(2rem, 4vw, 2.6rem); color: var(--accent); line-height: 1.05; margin-bottom: 0.5rem; }
-.research__stat p { margin: 0; color: var(--ink-soft); }
-.research__finding { max-width: 52rem; margin: 2rem 0 0.75rem; font-size: 1.08rem; color: var(--ink); }
-.research__cite { max-width: 52rem; font-size: 0.9rem; color: var(--mute); margin-bottom: 1.5rem; }
+.research__studies { margin-top: 2rem; align-items: stretch; }
+.research__study { display: flex; flex-direction: column; gap: 0.8rem; }
+.research__study h3 { font-size: 1.5rem; margin: 0; }
+.research__study p { margin: 0; color: var(--ink-soft); }
+.research__study ul { margin: 0 0 0.6rem; padding: 0; list-style: none; display: grid; gap: 0.8rem; color: var(--ink-soft); }
+.research__study li strong { display: block; font-family: var(--font-display); font-size: 1.6rem; line-height: 1.15; color: var(--accent); }
+.research__study .btn { align-self: flex-start; margin-top: auto; }
 
 /* pricing */
 .pricing__head { text-align: center; }

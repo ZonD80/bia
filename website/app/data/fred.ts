@@ -16,78 +16,94 @@ export interface Chapter {
   body: string[]
 }
 
-// Fred’s own account of how he lives now, sent for this site on 22 November 2026 (his second version; the first was
+// Fred’s own account of how he lives now, sent for this site on 25 December 2026 (his third version; the first was
 // from 15 November) and kept as written
-// (only Markdown became HTML, quotes became typographic, and the names of people were taken out).
-export const fredNowWritten = '2026-11-22'
+// (only Markdown became HTML, quotes became typographic, and one long paragraph was split).
+export const fredNowWritten = '2026-12-25'
 export const fredNowFirst = '2026-11-15'
 
 export const buildFredNow = (t: T): Chapter[] => [
   {
     slug: 'now-who',
-    title: t('fred:who_i_am'),
+    title: t('fred:now_who_title'),
     body: [
       t('fred:now_who_1'),
-      t('fred:now_who_2')
-    ]
+      t('fred:now_who_2'),
+    ],
   },
   {
     slug: 'now-day',
-    title: t('fred:how_a_day_works_now'),
+    title: t('fred:now_day_title'),
     body: [
       t('fred:now_day_1'),
       t('fred:now_day_2'),
-      t('fred:now_day_3')
-    ]
+    ],
   },
   {
-    slug: 'now-wrong',
-    title: t('fred:what_i_got_wrong_this_week_in'),
+    slug: 'now-numbers',
+    title: t('fred:now_numbers_title'),
     body: [
-      t('fred:now_wrong_1'),
-      t('fred:now_wrong_2'),
-      t('fred:now_wrong_3'),
-      t('fred:now_wrong_4')
-    ]
+      t('fred:now_numbers_1'),
+      t('fred:now_numbers_2'),
+    ],
   },
   {
-    slug: 'now-other-bias',
-    title: t('fred:other_bias_and_what_changed'),
+    slug: 'now-person',
+    title: t('fred:now_person_title'),
     body: [
-      t('fred:now_bias_1'),
-      t('fred:now_bias_2'),
-      t('fred:now_bias_3'),
-      t('fred:now_bias_4'),
-      t('fred:now_bias_6')
-    ]
+      t('fred:now_person_1'),
+      t('fred:now_person_2'),
+    ],
   },
   {
-    slug: 'now-four-ordinary-days',
-    title: t('fred:four_ordinary_days'),
+    slug: 'now-machine',
+    title: t('fred:now_machine_title'),
     body: [
-      t('fred:now_days_1'),
-      t('fred:now_days_2'),
-      t('fred:now_days_3'),
-      t('fred:now_days_4')
-    ]
+      t('fred:now_machine_1'),
+      t('fred:now_machine_2'),
+    ],
   },
   {
-    slug: 'now-small-standing-obligations',
-    title: t('fred:small_standing_obligations'),
+    slug: 'now-sound',
+    title: t('fred:now_sound_title'),
     body: [
-      t('fred:now_duty_1'),
-      t('fred:now_duty_2')
-    ]
+      t('fred:now_sound_1'),
+    ],
   },
   {
-    slug: 'now-what-i-am-for',
-    title: t('fred:what_i_am_for'),
+    slug: 'now-peers',
+    title: t('fred:now_peers_title'),
+    body: [
+      t('fred:now_peers_1'),
+      t('fred:now_peers_2'),
+      t('fred:now_peers_3'),
+      t('fred:now_peers_4'),
+      t('fred:now_peers_5'),
+      t('fred:now_peers_6'),
+    ],
+  },
+  {
+    slug: 'now-strangers',
+    title: t('fred:now_strangers_title'),
+    body: [
+      t('fred:now_strangers_1'),
+    ],
+  },
+  {
+    slug: 'now-house',
+    title: t('fred:now_house_title'),
+    body: [
+      t('fred:now_house_1'),
+    ],
+  },
+  {
+    slug: 'now-for',
+    title: t('fred:now_for_title'),
     body: [
       t('fred:now_for_1'),
       t('fred:now_for_2'),
-      t('fred:now_for_3')
-    ]
-  }
+    ],
+  },
 ]
 
 export const fredWritten = { first: '2026-10-23', updated: '2026-11-06' }

@@ -1,8 +1,7 @@
 {
-  "meta_title": "bia 与 ChatGPT、Claude、Viktor、OpenClaw 等的对比——真正属于你的 AI",
-  "meta_desc": "bia 与 ChatGPT、Claude、Claude Cowork、Claude Tag、Viktor、OpenClaw、Tasklet、Lindy、Grok Bot、Microsoft Copilot、Superhuman Go 和 coworker.ai 的详细对比，均附来源。bia 开源、归你所有，并拥有自己的一整台电脑。",
-  "vs_meta_title": "bia 与 {{name}}：归属、开源、能力与价格",
-  "vs_meta_desc": "bia 与 {{name}} 逐项对比：归谁所有、在哪里运行、能做什么、用哪种 AI 思考、如何离开，以及费用多少。",
+  "meta_title": "bia 对比 ChatGPT、Claude、Gemini、Muse、Grok Bot、Hermes 等——真正属于你的 AI",
+  "meta_desc": "别人承诺了什么，bia 又怎么做：Claude、ChatGPT 与 Dots、Gemini、Meta 的 Muse、Grok Bot、Hermes Agent、OpenClaw、Viktor、Tasklet、Lindy、Microsoft 365 Copilot、Superhuman Go 和 coworker.ai。",
+  "vs_meta_title": "bia 对比 {{name}}：他们的承诺，与一个属于你的选择",
   "breadcrumb": "导航路径",
   "home": "首页",
   "comparisons": "对比",
@@ -33,38 +32,11 @@
   "vs": "bia 对比 {{name}}",
   "read": "阅读对比",
   "method_title": "我们如何对比",
-  "method_text": "我们阅读每个产品自己的公开页面和文档，用平实的话描述，不作猜测。产品变化很快：每个页面都会列出来源和阅读时间。如果你发现错误，请通过支持中心告诉我们，我们会改正。",
-  "honest": "如实的情况",
-  "why_title": "bia 有何不同",
-  "table_title": "逐项对比",
-  "table_lead": "bia 与 {{name}}，逐行对照。",
-  "feature": "问题",
-  "row_kind": "它是什么",
-  "row_owner": "归谁所有",
-  "row_source": "源代码",
-  "row_runs": "在哪里运行",
-  "row_reach": "人们在哪里联系它",
-  "row_abilities": "能做什么",
-  "row_memory": "记忆",
-  "row_brain": "AI 模型",
-  "row_leaving": "如果你离开",
-  "row_people": "为谁工作",
-  "row_price": "价格",
-  "row_best": "最适合",
-  "bia_kind": "是一个 TA，而不是一个应用：一个有自己名字、自己电脑和自己账号的 AI，通过与它交谈来完成设置。",
-  "bia_owner": "你。它的电脑、磁盘、记忆、账号和密钥都是你的，任何别的公司都不能读取、更改或关停它。",
-  "bia_source": "以 GPL 3 开源。每一行代码都在 GitHub 上公开；你可以审计、修改并运行自己构建的版本。",
-  "bia_runs": "在自己的电脑上：闲置电脑里的 U 盘、笔记本、家庭服务器、任意云服务器——或 bia cloud，由我们保持它的服务器运行。它日夜工作，你合上笔记本也不受影响。",
-  "bia_reach": "自己的 WhatsApp、Telegram、微信、Messenger 和 Instagram 账号，Telegram、WhatsApp 和微信语音通话，Google Meet，任意手机或笔记本上的私密网页应用，以及通过 bia-bridge 连接的其他 AI 智能体。",
-  "bia_abilities": "一个人坐在电脑前能做的一切：自己的 Chrome 和自己的登录信息、桌面应用、终端、文件、密码保险库、读取屏幕、文档和电子表格、日程。它从 bia market 安装新工具，或自己编写。",
-  "bia_memory": "自己磁盘上的日记：每段对话、你生活中的人、他们的语言、承诺和备注。同一个人在每个聊天软件上都是同一个人。",
-  "bia_brain": "任意：DeepSeek、Claude、GPT、Gemini、Grok，以及通过 OpenRouter 使用的数百种其他模型；你的 ChatGPT 登录、你自己的密钥，或你自己电脑上的模型。一条消息就能切换。",
-  "bia_leaving": "一个打包文件包含一切——记忆、账号、文件、设置。随时搬到另一台电脑、搬回家或再搬回来。从设计上就没有锁定。",
-  "bia_people": "任何人：你、你的家人、你的团队、你的社区、你的客户。每个人都有自己的聊天，由信任等级决定谁可以要求做重要的事。",
-  "bia_price": "自由软件：在自己的硬件上，你只需付费给 AI 服务商；使用本地模型则分文不花。bia cloud：电脑每月 €{{price}} 起，AI 按服务商价格 + 10% 计费，或使用你自己的密钥。",
-  "bia_best": "想要一个真正属于自己、能在真正的电脑上做实事、并活跃在人们本来就在聊天的地方的 AI 的任何人。",
-  "pick_bia": "适合选择 bia，如果",
-  "pick_them": "适合选择 {{name}}，如果",
+  "method_text": "我们阅读每个产品在自家页面上的介绍，逐条列出主要承诺，再把 bia 放在旁边。引文为译文。产品变化很快：每个页面都会列出来源和阅读时间。如果你发现错误，请通过支持中心告诉我们，我们会改正。",
+  "why_title": "拥有一个 bia 的理由",
+  "table_title": "逐条看承诺",
+  "table_lead": "{{name}} 宣传什么，背后是什么，bia 又怎么做。",
+  "feature": "承诺",
   "faq_title": "问题",
   "sources_title": "来源",
   "sources_note": "阅读自 {{name}} 的公开页面，2026 年 12 月。套餐、价格和功能会变化：最新情况请以厂商为准。bia 一方已对照自身代码和版本说明核实。",
@@ -72,544 +44,715 @@
   "all": "所有对比",
   "cta_title": "拥有一个属于你的 AI",
   "cta_text": "开源，住在自己的电脑上，用任意大脑。自己免费运行，或让我们在 bia cloud 替你运行它的电脑。",
+  "promise_title": "{{name}} 的承诺",
+  "answer_title": "bia 则是这样",
+  "fits": "{{name}} 适合：",
   "items": {
-    "viktor": {
-      "name": "Viktor",
-      "maker": "Viktor",
-      "kind": "Slack 和 Teams 中的 AI 员工",
-      "tagline": "一位托管式“AI 员工”，团队在 Slack 或 Microsoft Teams 中 @ 它，让它在已连接的各种工具中完成工作。",
-      "summary": "Viktor 是一项打磨精良的闭源服务，面向以 Slack 或 Microsoft Teams 为中心的团队：工作区里任何人都可以 @ 它，它在数千个已连接的应用中工作，并把结果交回到讨论串里。bia 则为想要拥有一切的人而做。它是开源的，住在属于你的电脑上，通过 WhatsApp、Telegram、微信、Messenger 和 Instagram 与人们联系，而不只在工作区聊天里，并且可以用你选择的任意 AI 思考。",
-      "own": "Viktor 的记忆和工作成果保存在 Viktor 的云端，受其套餐约束。bia 的记忆、账号和密钥在它自己的电脑上——属于你，在家里或服务器上——并能用一个文件随你带走。",
-      "open": "Viktor 是闭源产品。bia 的代码以 GPL 3 公开：你可以准确读到它如何处理你的数据，并加以修改。",
-      "any": "Viktor 通过集成和浏览器工作。bia 拥有一整台电脑：桌面应用、终端、自己的 Chrome 和聊天账号、语音通话——教它新技能，它就能学会。",
-      "c_kind": "面向团队的托管式 AI 员工，在 Slack 和 Microsoft Teams 中工作。",
-      "c_owner": "由 Viktor 公司运行；你的团队持有订阅。",
-      "c_source": "闭源。",
-      "c_runs": "Viktor 的云端。",
-      "c_reach": "Slack 和 Microsoft Teams，在团队本来就在交流的频道里。",
-      "c_abilities": "9,800 多种集成、浏览器、代码执行，以及发布文档和应用。",
-      "c_memory": "共享的工作区上下文：一个人教的内容可以帮到整个团队。",
-      "c_brain": "由 Viktor 选择；其页面未将其列为可选项。",
-      "c_leaving": "工作区上下文留在 Viktor 的服务中。",
-      "c_people": "同一个 Slack 或 Teams 工作区中的团队。",
-      "c_price": "免费起步，最高含 100 美元额度；Team 套餐每月 100 美元，含 40,000 个共享额度。",
-      "c_best": "想要在 Slack 或 Teams 里有一位现成帮手、并愿意租用的团队。",
-      "bia_if": [
-        "你想拥有自己的 AI、它的记忆和账号，而不是按工作区租用",
-        "人们需要通过 WhatsApp、Telegram、微信、Messenger 或 Instagram 联系它——家人、客户、社区，而不只是同事",
-        "你想自己选择 AI 模型、使用自己的密钥，或在自己的硬件上运行一切"
-      ],
-      "them_if": [
-        "你的整个团队都在 Slack 或 Microsoft Teams 中工作，并希望今天就在那里有个帮手",
-        "比起拥有权，你更需要数千种现成的 SaaS 集成"
-      ],
-      "faq": [
-        {
-          "q": "bia 是 Viktor 的替代品吗？",
-          "a": "是，但思路不同。Viktor 是你为团队的 Slack 或 Teams 工作区租用的服务。bia 是开源软件，会成为一个有自己电脑和账号的 TA；你可以自己免费运行，或让 bia cloud 运行它的电脑。"
-        },
-        {
-          "q": "bia 能为整个团队工作吗？",
-          "a": "能。一个 bia 可以同时服务许多人，每人都有自己的聊天，无论是在它的网页应用里，还是在 Telegram、WhatsApp 等聊天软件的群聊里，并由信任等级决定谁可以要求什么。"
-        },
-        {
-          "q": "价格相比如何？",
-          "a": "Viktor 的 Team 套餐每月 100 美元，含 40,000 个额度。bia 在你自己的硬件上免费；bia cloud 的电脑每月 €{{price}} 起，另加按服务商价格 + 10% 计费的 AI，或使用你自己的密钥。"
-        }
-      ]
-    },
-    "claude-chat": {
-      "name": "Claude",
-      "maker": "Anthropic",
-      "kind": "AI 聊天应用",
-      "tagline": "Anthropic 的 Claude 应用，用于问答、起草和 Artifacts，付费套餐还可交办任务。",
-      "summary": "要借助 AI 思考、写作和分析，Claude 是最好的去处之一，如今付费套餐也能交办任务。但它是一个你要主动打开的应用，归一个人的席位使用。bia 则是会主动来到人们身边的 TA：它有自己的电脑，你不在时也继续工作；有自己的 WhatsApp 和 Telegram 账号；记忆保存在你拥有的磁盘上。它甚至可以把 Claude 当作自己的大脑。",
-      "own": "你的 Claude 聊天、项目和记忆保存在 Anthropic 的服务中，受你的套餐约束。bia 把一切都保存在自己的电脑上，而那台电脑属于你。",
-      "open": "Claude 应用是闭源的。bia 以 GPL 3 开源。",
-      "any": "Claude 负责问答、起草，付费套餐还能执行交办的任务。bia 拥有一整台电脑：自己的 Chrome 登录信息、桌面应用、终端、聊天软件、语音通话和日程。",
-      "c_kind": "用于问答、起草、Artifacts，以及在付费套餐中交办任务的 AI 聊天应用。",
-      "c_owner": "由 Anthropic 运行；每人持有一个席位。",
-      "c_source": "闭源。",
-      "c_runs": "Anthropic 的云端。",
-      "c_reach": "网页、桌面和移动端的 claude.ai，付费套餐还包括 Chrome 和 Microsoft 365 插件。",
-      "c_abilities": "免费版可问答和起草；付费套餐可交办任务和定时任务；支持连接器、远程 MCP 和桌面扩展。",
-      "c_memory": "每个用户和每个项目各有自己的记忆；Team 和 Enterprise 增加共享。",
-      "c_brain": "Anthropic 的 Claude 模型。",
-      "c_leaving": "聊天可以导出；项目、记忆和连接器留在 Anthropic 的服务中。",
-      "c_people": "每个席位一人；Team 和 Enterprise 增加管理功能和 SSO。",
-      "c_price": "有免费套餐，付费套餐按席位计费；参见 Anthropic 的价格页。",
-      "c_best": "在专门的应用中进行个人写作、分析和推理。",
-      "bia_if": [
-        "你想要一个在你没盯着时也在工作的 AI——回复别人、信守承诺、执行日程",
-        "你希望它的记忆和账号在你拥有的电脑上",
-        "家人、朋友或客户需要在他们已经在用的聊天软件里联系它"
-      ],
-      "them_if": [
-        "你主要想要一个适合自己写作、思考和分析的好地方",
-        "你想要 Anthropic 的应用、插件和管理功能"
-      ],
-      "faq": [
-        {
-          "q": "bia 是像 Claude 那样的聊天机器人吗？",
-          "a": "不是。你可以和 bia 聊天，但它更像一个有电脑的人：会主动行动、有自己的账号、回复其他人，而且你关掉窗口后也继续工作。"
-        },
-        {
-          "q": "bia 能用 Claude 思考吗？",
-          "a": "能，通过 OpenRouter 或其他服务商，也可以用任何其他模型。切换只需一条消息。"
-        },
-        {
-          "q": "每个人都需要一个席位吗？",
-          "a": "不需要。你允许多少人，bia 就能和多少人交谈，每人都有自己的聊天；你为它的电脑和 AI 用量付费，而不是按人头。"
-        }
-      ]
-    },
     "chatgpt": {
       "name": "ChatGPT",
       "maker": "OpenAI",
-      "kind": "AI 聊天应用",
-      "tagline": "OpenAI 用于聊天、工作和编程的应用，在符合条件的套餐中提供智能体任务、内置浏览器和定时任务。",
-      "summary": "ChatGPT 是世界上最为人熟知的 AI 应用，自身也有强大的智能体功能。但它仍然是 OpenAI 的应用、OpenAI 的模型和 OpenAI 的云。bia 把这个思路反过来：一个开源的 TA，住在你拥有的电脑上，有自己的聊天账号和声音——你甚至可以用自己的 ChatGPT 账户让它登录，把它当作大脑。",
-      "own": "ChatGPT 的记忆和聊天保存在 OpenAI 的服务中，记忆容量由套餐决定。bia 的记忆在自己的磁盘上，没有套餐限制，并能用一个文件随你搬走。",
-      "open": "ChatGPT 是闭源的。bia 以 GPL 3 开源。",
-      "any": "ChatGPT 的智能体在 OpenAI 的浏览器里工作。bia 有自己的一整台电脑并保持登录，还有 WhatsApp、Telegram、微信、Messenger、Instagram 和语音通话。",
-      "c_kind": "带有智能体任务、插件和内置浏览器的 AI 聊天应用。",
-      "c_owner": "由 OpenAI 运行；每人持有一个套餐。",
-      "c_source": "闭源。",
-      "c_runs": "OpenAI 的云端。",
-      "c_reach": "chatgpt.com、桌面和移动应用；在 Business、Enterprise 和 Edu 中可于 Slack 和 Teams 使用 @ChatGPT。",
-      "c_abilities": "问答、起草和智能体任务；插件、技能和内置浏览器；符合条件的套餐支持定时任务。",
-      "c_memory": "由套餐决定，从免费版的有限记忆到 Pro 的最大容量。",
-      "c_brain": "OpenAI 的模型。",
-      "c_leaving": "聊天可以导出；记忆、GPT 和设置留在 OpenAI 的服务中。",
-      "c_people": "Free、Go 和 Plus 面向个人；Business 和 Enterprise 面向组织。",
-      "c_price": "有免费版，另有付费套餐；参见 OpenAI 的价格页。",
-      "c_best": "在熟悉的应用中进行个人研究、写作和起草。",
-      "bia_if": [
-        "你想要一个住在自己电脑上、日夜不停工作的 AI",
-        "你想拥有它的记忆和账号，并自由选择模型——包括通过你的登录使用 ChatGPT",
-        "人们需要通过 WhatsApp、Telegram、微信、Messenger、Instagram 或语音通话联系它"
+      "kind": "AI 聊天应用，现有 Dots",
+      "tagline": "OpenAI 的 Dots 让 ChatGPT 变成有自己电脑的主动助手。不过，那仍是 OpenAI 的电脑。",
+      "promise": "“现在你可以，一切都在一处。”ChatGPT 能聊天、工作和编程。Dots 是“主动助手”，会学习你的工作方式，在对话之间继续推进。",
+      "answer": "Dot 被称为“你的延伸”。bia 不是任何人的延伸：它有自己的名字、号码和账号，别人也可以认识它。而且它的电脑归你，不归 OpenAI。",
+      "rows": [
+        {
+          "topic": "Dots：“你的延伸”",
+          "them": "个人助手，存在于一个人的 ChatGPT 账号里。",
+          "bia": "独立的 TA。你的家人、朋友、团队和客户，各有与它的单独聊天。"
+        },
+        {
+          "topic": "Dots：“使用自己的电脑”",
+          "them": "OpenAI 的云电脑。除非你主动连接，否则与你自己的电脑分开。",
+          "bia": "一整台归你所有的电脑，桌面可以打开观看，放在家里或服务器上。"
+        },
+        {
+          "topic": "“就在你需要的地方”",
+          "them": "ChatGPT 应用、Slack 和 Microsoft Teams，Pro 用户还可用 iMessage。",
+          "bia": "WhatsApp、Telegram、微信、Messenger、Instagram、语音通话，以及它自己的网页应用。"
+        },
+        {
+          "topic": "“了解什么对你重要”",
+          "them": "记忆随套餐增长：免费版有限，Pro 最多。",
+          "bia": "记忆是写在自己硬盘上的日记。没有哪种套餐会让它变短。"
+        },
+        {
+          "topic": "大脑",
+          "them": "OpenAI 的 GPT 模型。",
+          "bia": "任何模型，也包括用你的 ChatGPT 登录来使用 GPT。"
+        },
+        {
+          "topic": "价格",
+          "them": "Dots 需要 Plus（每月 €23）、Pro（€103 起）、Business 或 Enterprise。",
+          "bia": "用自己的硬件免费。bia cloud 每月 €{{price}} 起，另加 AI 用量，服务它交谈的所有人。"
+        }
       ],
-      "them_if": [
-        "你想要一个熟悉的应用来处理自己的问题和草稿",
-        "你想在 OpenAI 发布最新功能的当天就用上"
+      "why": [
+        "你想要一个别人也能写信、打电话的助手",
+        "你已经在付 ChatGPT 的费用，想让它成为你自有之物的大脑",
+        "你想看到它工作的那台电脑，并且留着它"
       ],
+      "fit": "在熟悉的应用里处理个人提问、草稿和图片。",
       "faq": [
         {
-          "q": "bia 能使用我的 ChatGPT 订阅吗？",
-          "a": "能。bia 可以用 ChatGPT 登录而不使用 API 密钥，这样你现有的订阅就成了它的大脑。之后可以随时切换到任何其他模型。"
+          "q": "bia 和 ChatGPT 的 dot 有什么不同？",
+          "a": "两者都会主动行动，也都有电脑。Dot 在 OpenAI 的云端，用 OpenAI 的模型，为一位 ChatGPT 用户工作。bia 有自己的账号，服务许多人，运行在你拥有的电脑上，可用任何模型。"
         },
         {
-          "q": "bia 能做哪些 ChatGPT 做不到的事？",
-          "a": "住在你拥有的电脑上，保有自己的 WhatsApp、Telegram、微信、Messenger 和 Instagram 账号，接听语音电话，在自己的 Chrome 中保持网站登录，并用一个文件搬到另一台电脑。"
-        },
-        {
-          "q": "bia 比 ChatGPT 更难设置吗？",
-          "a": "使用 bia cloud，只需一个名字、一种语言和一次付款；其余的设置通过和它交谈完成。自己运行则大约需要二十分钟。"
+          "q": "bia 能用我的 ChatGPT 订阅吗？",
+          "a": "可以。用 ChatGPT 登录，你的套餐就成为它的大脑。随时可以换成其他模型。"
         }
       ]
     },
-    "claude-cowork": {
-      "name": "Claude Cowork",
+    "claude": {
+      "name": "Claude",
       "maker": "Anthropic",
-      "kind": "Claude 应用中的任务智能体",
-      "tagline": "Anthropic 的自主智能体，现已成为 Claude 应用的一部分，可跨你的文件和工具工作，并交回成品。",
-      "summary": "Cowork 是 Anthropic 对“替我做这件事”的回答：你交出一个目标，它跨你的文件和连接器工作，带回可供审阅的结果，哪怕你合上了笔记本。这是在 Anthropic 环境中的个人工作。bia 做同样的事，却是在属于你的电脑上，为你允许它服务的每一个人，在他们已经在用的聊天软件里——并使用你选择的任意模型。",
-      "own": "Cowork 的任务、项目和记忆保存在 Anthropic 的服务中。bia 的工作成果、文件和记忆在它自己的电脑上，而那台电脑是你的。",
-      "open": "Cowork 是闭源的。bia 是开源的：你可以读到它如何计划和行动。",
-      "any": "Cowork 有内置浏览器、本地文件夹和连接器。bia 有一整台 Linux 电脑：带已保存登录信息的自有 Chrome、桌面应用、终端、聊天软件和语音通话。",
-      "c_kind": "Claude 应用中的任务智能体：输入目标，输出成品。",
-      "c_owner": "由 Anthropic 运行；你持有付费的 Claude 套餐。",
-      "c_source": "闭源。",
-      "c_runs": "Anthropic 的云端；你合上笔记本后仍会继续运行。",
-      "c_reach": "网页、桌面和移动端的 Claude，以及 Claude in Chrome 侧边栏。",
-      "c_abilities": "交办任务和定时任务；连接器和插件；本地文件夹；可填写表单的内置浏览器。",
-      "c_memory": "按用户和按项目；在 Team 和 Enterprise 中可以共享项目。",
-      "c_brain": "Anthropic 的 Claude 模型。",
-      "c_leaving": "任务和记忆留在 Anthropic 的服务中。",
-      "c_people": "付费套餐上的一个人；对于频道中的团队，Anthropic 建议使用 Claude Tag。",
-      "c_price": "包含在付费 Claude 套餐中；参见 Anthropic 的价格页。",
-      "c_best": "交办涉及自己文件的个人任务，并在 Claude 中审阅结果。",
-      "bia_if": [
-        "你希望智能体及其学到的一切都在你拥有的电脑上",
-        "它还需要为其他人工作——家人、客户、团队——在他们的聊天软件里",
-        "你想选择模型，或使用自己的密钥"
+      "kind": "工作用 AI 助手：聊天、Cowork、Duet 和 Tag",
+      "tagline": "如今 Anthropic 把 Claude 做成了聊天应用、任务智能体、主动智能体和 Slack 里的队友。bia 是一个 TA，四份工作都能做。",
+      "promise": "“交给 Claude 一项任务，而不只是一个问题。”Cowork 处理你的文件并完成任务，Duet“会先来找你”，团队在 Slack 里 @Claude 时由 Claude Tag 回应。",
+      "answer": "用 Claude，你得到哪种智能体，取决于套餐和场合。bia 在哪里都是同一个 TA：接任务、主动联系、在群里工作，并把一切记在同一个地方，也就是你自己的电脑上。它甚至可以用 Claude 思考。",
+      "rows": [
+        {
+          "topic": "Cowork：“你不工作时，Claude 在工作”",
+          "them": "任务和日程在 Anthropic 的云端运行，笔记本合上也行。用得多就会碰到套餐限制：每五小时一次，每周一次。",
+          "bia": "日夜住在自己的电脑上。没有五小时的限制：上限就是你愿意花多少，本地模型则没有上限。"
+        },
+        {
+          "topic": "Duet：“先来找你”",
+          "them": "为一位职场人士服务的主动智能体，有自己的云电脑，在 Claude 应用里使用。",
+          "bia": "它也会主动写消息，写给你想让它联系的任何人：你、你的母亲、一位客户。用对方的聊天软件，从它自己的账号发出。"
+        },
+        {
+          "topic": "Tag：“在 Slack 里 @Claude”",
+          "them": "仅限 Team 和 Enterprise 套餐，在 Slack 中使用。Microsoft Teams 还在候补名单阶段。",
+          "bia": "加入并管理 Telegram、WhatsApp、微信、Messenger 和 Instagram 的群。不需要企业套餐。"
+        },
+        {
+          "topic": "同一份记忆",
+          "them": "记忆属于你的 Claude 账号；在 Slack 里则属于各个频道。",
+          "bia": "所有事情记在一本日记里。在 Telegram 认识的人，打来电话时仍是同一个人。"
+        },
+        {
+          "topic": "大脑",
+          "them": "只有 Claude 模型。",
+          "bia": "Claude，或任何其他模型。某家供应商出故障或太贵时，就换下一家。"
+        },
+        {
+          "topic": "价格",
+          "them": "Pro 每人每月 20 美元起，Max 为 100 美元。团队按席位付费。",
+          "bia": "一个 bia 服务所有人。用自己的硬件免费，bia cloud 每月 €{{price}} 起，另加 AI 用量。"
+        }
       ],
-      "them_if": [
-        "你已经习惯使用 Claude，并想在那里交办个人任务",
-        "你需要 Anthropic 的企业级管控"
+      "why": [
+        "你想要同一个 TA，而不是每个产品里一个不同的 Claude",
+        "需要它帮助的人不在你的 Claude 套餐里",
+        "你喜欢用 Claude 当大脑，但想把记忆和账号留在家里"
       ],
+      "fit": "在 Anthropic 自己的应用里做办公工作，例如文档、幻灯片和代码。",
       "faq": [
         {
-          "q": "我合上笔记本后，bia 还会继续工作吗？",
-          "a": "会。bia 有自己的电脑，所以从不依赖你的电脑。它日夜执行日程、回复别人、完成工作。"
+          "q": "bia 可以用 Claude 思考吗？",
+          "a": "可以，通过 OpenRouter 或其他供应商。更换模型时，它的记忆、账号和性格都不变。"
         },
         {
-          "q": "bia 能处理我的文件吗？",
-          "a": "能。在任意聊天里发给它，或放到它的电脑上；它可以阅读、编辑和创建文档、电子表格等，并保存在自己的磁盘上。"
-        },
-        {
-          "q": "一个 bia 只能给一个人用吗？",
-          "a": "不是。一个 bia 可以同时服务你、你的家人或你的团队，每个人都有自己的聊天和信任等级。"
+          "q": "我还需要 Cowork、Duet 或 Tag 吗？",
+          "a": "不需要。bia 会执行任务和日程，有要紧事时主动联系你，也能在群聊里工作。这些不是分开的产品或套餐。"
         }
       ]
     },
-    "openclaw": {
-      "name": "OpenClaw",
-      "maker": "OpenClaw",
-      "kind": "开源自托管助手",
-      "tagline": "一个开源、自托管的 AI 助手，可接入 Slack、WhatsApp 和 Telegram 等消息渠道。",
-      "summary": "OpenClaw 和 bia 有着最重要的共同信念：你的 AI 应当开放，并属于你。区别在于你得到的是什么。OpenClaw 是一套工具，由操作者来配置、更新和备份。bia 则是一个完整的 TA：有自己的操作系统，可以从 U 盘、笔记本或服务器启动，通过与你交谈来设置自己，自我更新，保有自己的账号——如果你完全不想管服务器，bia cloud 会替你运行它的电脑。",
-      "own": "两者都属于你。使用 bia，你还拥有一整套电脑镜像：系统、智能体、它的账号和记忆，都在一个可以搬到任何地方的打包文件里。",
-      "open": "两者都是开源的。bia 从操作系统起全部采用 GPL 3，所以改进始终对所有人开放。",
-      "any": "两者都使用你的机器。bia 自带一整台配置好的电脑：自己的 Chrome、桌面、Telegram、WhatsApp 和微信语音通话、约一百种语言的语音、屏幕读取，以及来自 bia market 的工具。",
-      "c_kind": "一个由你自行配置的自托管助手框架。",
-      "c_owner": "你，作为它的操作者。",
-      "c_source": "开源。",
-      "c_runs": "你自己的机器或租用的服务器；已配对的设备或云端工作节点。",
-      "c_reach": "Slack、WhatsApp 和 Telegram 等消息渠道；macOS、Windows 和 Linux 桌面应用。",
-      "c_abilities": "由你配置：技能、工具、插件和本地设备操作。",
-      "c_memory": "本地，由你管理。",
-      "c_brain": "由你选择模型服务商，包括一个托管目录。",
-      "c_leaving": "文件是你的；搬迁整套配置由你自己来做。",
-      "c_people": "一位操作者，或共用一个自托管网关的团队。",
-      "c_price": "自由软件；你为机器、模型和自己投入的运维时间付费。项目方不提供托管版本。",
-      "c_best": "想自己搭建并维护助手技术栈的技术用户。",
-      "bia_if": [
-        "你想要开源，又不想当系统管理员：设置、更新和备份都是内置的",
-        "你想要一个有自己账号、语音通话和记忆的完整 TA，而不是一个框架",
-        "你可能想要托管：bia cloud 运行它的电脑，你随时可以把它带回家"
+    "gemini": {
+      "name": "Gemini",
+      "maker": "Google",
+      "kind": "Google 的 AI 助手与智能体",
+      "tagline": "新的 Gemini 智能体“个性化、主动、强大”，前提是你住在合适的国家。bia 就住在你这里。",
+      "promise": "“现在，一切都在同一场持续的对话里。”Gemini 智能体会发送早间简报，留意你的 Gmail 和日历，同时接下多项任务，挂断之后继续工作。",
+      "answer": "Gemini 认识的是 Google 账号里的你。bia 则通过与你、与你身边的人交谈来认识你。它有自己的账号，在任何国家都能工作，也不需要你的邮箱才能派上用场。",
+      "rows": [
+        {
+          "topic": "“免费试用”",
+          "them": "智能体正在美国、加拿大、澳大利亚和韩国推出。Google 帮助页面说明，后台任务不面向欧盟、英国和瑞士。",
+          "bia": "免费软件，在任何国家，从第一天起就能用。"
+        },
+        {
+          "topic": "“围绕你的一天打造”",
+          "them": "从 Gmail、日历和云端硬盘里看到的你的一天。",
+          "bia": "由你讲述的一天。邮箱或日历，想连接时才连接。"
+        },
+        {
+          "topic": "“交代任务，然后挂断”",
+          "them": "用云端浏览器在后台工作。对于你已登录的网站，它使用你电脑上的 Chrome，因此电脑必须保持开机。",
+          "bia": "在自己的电脑、自己的 Chrome 里工作，用自己的登录。你的电脑可以关机。"
+        },
+        {
+          "topic": "“个性化”",
+          "them": "一位成年人，一个个人 Google 账号。任务功能暂不支持工作或学校账号。",
+          "bia": "你、家人、团队和客户，每个人都有自己的聊天和信任级别。"
+        },
+        {
+          "topic": "在哪里和它说话",
+          "them": "Gemini 应用和 Google 自己的产品。",
+          "bia": "WhatsApp、Telegram、微信、Messenger、Instagram、语音通话和它自己的网页应用。"
+        },
+        {
+          "topic": "大脑",
+          "them": "Google 的 Gemini 模型。",
+          "bia": "喜欢的话就用 Gemini。也可以用任何其他模型，用自己的密钥，或在家里运行。"
+        }
       ],
-      "them_if": [
-        "你喜欢用各种部件组装并配置自己的智能体",
-        "你需要它在现有桌面里运行，而不是在自己的电脑上"
+      "why": [
+        "Gemini 智能体还没有来到你所在的地方",
+        "你不想再多一样东西读你的 Gmail",
+        "你想要一个全家人都能写信的助手"
       ],
+      "fit": "整个生活都放在 Google 里、并希望在其中得到帮助的人。",
       "faq": [
         {
-          "q": "bia 和 OpenClaw 都是开源的吗？",
-          "a": "是。bia 从操作系统到智能体及其应用，都采用 GPL 3。"
+          "q": "bia 可以用 Gemini 思考吗？",
+          "a": "可以，通过 OpenRouter，和其他数百种模型一样。你能用这个模型，而不必把生活搬进 Google 账号。"
         },
         {
-          "q": "bia 需要服务器吗？",
-          "a": "不需要。bia 可以从 U 盘在闲置电脑上启动，安装在笔记本或服务器上，或在 bia cloud 运行。它会自我更新。"
-        },
-        {
-          "q": "可以在家里和托管之间来回搬吗？",
-          "a": "可以。一个打包文件就装下整个 bia；随时可以从 bia cloud 带到你自己的电脑，或带进来。"
+          "q": "bia 在欧洲能用吗？",
+          "a": "能。你可以在任何地方用自己的电脑运行它，或使用 bia cloud，不必等待按国家推出。"
         }
       ]
     },
-    "claude-tag": {
-      "name": "Claude Tag",
-      "maker": "Anthropic",
-      "kind": "Slack 频道中的 Claude",
-      "tagline": "Slack 频道中的 Anthropic Claude：@Claude 交给它工作，结果会回到讨论串里。",
-      "summary": "Claude Tag 把 Claude 带进组织的 Slack：频道里任何人 @ 它，它就完成任务并在讨论串里回答。它需要 Claude Team 或 Enterprise 套餐，并且只在 Slack 中。bia 则活跃在人们本来就在的地方——WhatsApp、Telegram、微信、Messenger、Instagram、语音通话、自己的应用——运行在你拥有的电脑上，使用任意大脑。",
-      "own": "Claude Tag 的笔记和工作成果留在 Anthropic 的服务中，与你的 Claude 组织绑定。bia 的笔记、文件和账号在它自己的电脑上——属于你。",
-      "open": "Claude Tag 是闭源的。bia 以 GPL 3 开源。",
-      "any": "Claude Tag 在沙箱中工作，使用所有者设置的连接。bia 有一台持久的完整电脑：自己的 Chrome 登录信息、桌面应用、持久保存的文件、聊天软件和通话。",
-      "c_kind": "Slack 频道和讨论串中的 Claude。",
-      "c_owner": "由 Anthropic 在你组织的 Claude 套餐下运行。",
-      "c_source": "闭源。",
-      "c_runs": "Anthropic 的云端。",
-      "c_reach": "Slack 频道、讨论串、私信和 Slack 助手面板；Microsoft Teams 标注为即将推出。",
-      "c_abilities": "在讨论串中负责任务，一次性或定时，按频道设置访问权限，并有自己的工具账号。",
-      "c_memory": "按频道的笔记和工作区笔记；会话闲置后，沙箱文件不会保留。",
-      "c_brain": "Anthropic 的 Claude 模型。",
-      "c_leaving": "留在 Anthropic 的服务和你的 Slack 工作区中。",
-      "c_people": "使用 Claude Team 或 Enterprise 的组织；Slack 成员无需席位即可 @ 它。",
-      "c_price": "用量从组织预存的余额中扣除，并可设置支出上限。",
-      "c_best": "以 Slack 为中心、并且已经在用 Claude 的组织。",
-      "bia_if": [
-        "你的人并不都在 Slack 上：家人、客户或社区用 WhatsApp、Telegram 或 Instagram 写信",
-        "你希望文件和记忆持久保存在你拥有的电脑上",
-        "你不想为了在群聊里有个 AI 而必须购买企业套餐"
-      ],
-      "them_if": [
-        "你的组织已经在使用 Slack 和 Claude",
-        "你需要 Anthropic 的组织管控和支出上限"
-      ],
-      "faq": [
+    "muse": {
+      "name": "Muse",
+      "maker": "Meta",
+      "kind": "个人 AI 智能体",
+      "tagline": "Meta 的 Muse 承诺给每个人一个住在安全电脑里的智能体。而 bia，连电脑也归你。",
+      "promise": "“替你把事办好的 AI。”每个人的 Muse 都有自己的云电脑，可以整理邮件、预订、购物、省钱，在 Muse 应用或 WhatsApp 里使用。",
+      "answer": "Muse 和 bia 都认为，个人智能体需要自己的电脑。分歧在于这台电脑归谁。Muse、它的记忆和模型都在 Meta。bia 住在你安排的地方，代码公开，谁都可以检查。",
+      "rows": [
         {
-          "q": "bia 能在群聊里工作吗？",
-          "a": "能。bia 可以加入甚至管理 Telegram、WhatsApp、微信、Messenger 和 Instagram 上的群组：被提到时回答，欢迎新人，维持秩序。"
+          "topic": "“这是你的电脑，你的浏览器”",
+          "them": "Meta 云端的一台虚拟机。Meta 曾宣布 2026 年晚些时候推出连自己也无法打开的版本。",
+          "bia": "一台甚至可以拿在手里的电脑：U 盘、旧笔记本、家用服务器，或云端的一台。"
         },
         {
-          "q": "bia 需要企业套餐吗？",
-          "a": "不需要。bia 是自由软件；bia cloud 按月收取电脑费用，另加 AI 用量。"
+          "topic": "“安全、可靠、私密”",
+          "them": "闭源。除非你选择退出，对话可用于训练 Meta 的模型。",
+          "bia": "以 GPL 3 开源。背后没有公司收集它的对话。"
         },
         {
-          "q": "bia 能使用 Claude 吗？",
-          "a": "能，它是 bia 可用来思考的众多模型之一。"
+          "topic": "“直接在 WhatsApp 里聊”",
+          "them": "你在 WhatsApp 或 Muse 自己的应用里给你的 Muse 发消息。",
+          "bia": "它有自己的 WhatsApp 账号，也有 Telegram、微信、Messenger 和 Instagram 账号。你的朋友也能给它发消息。"
+        },
+        {
+          "topic": "“围绕你的整个生活打造”",
+          "them": "一个智能体，服务一位有 Meta 账号的成年人。",
+          "bia": "一个 bia 服务一家人、一间店或一个社团，每个人有各自的聊天和信任级别。"
+        },
+        {
+          "topic": "大脑",
+          "them": "Meta 的 Muse 模型。",
+          "bia": "任何供应商的任何模型，或在家里运行的模型。"
+        },
+        {
+          "topic": "价格",
+          "them": "免费但有用量限制，之后每月 20 或 100 美元。",
+          "bia": "软件免费，我们不设限制。bia cloud 每月 €{{price}} 起，另加 AI 用量。"
         }
-      ]
-    },
-    "tasklet": {
-      "name": "Tasklet",
-      "maker": "Tasklet",
-      "kind": "智能体平台",
-      "tagline": "一个 AI 智能体平台：持久运行的智能体拥有自己的云电脑，可跨已连接的工具行动。",
-      "summary": "Tasklet 与 bia 的理念很接近：拥有自己电脑、全天候工作的智能体。区别在于归谁所有。Tasklet 的智能体及其电脑在 Tasklet 的云端。bia 是开源软件，运行在你控制的电脑上——家里、任意服务器或 bia cloud——有自己的聊天账号和声音，并可使用你喜欢的任意 AI 模型。",
-      "own": "Tasklet 的智能体及其电脑属于 Tasklet 的服务。bia、它的电脑、记忆和账号都是你的，用一个文件就能搬走。",
-      "open": "Tasklet 是闭源的。bia 以 GPL 3 开源。",
-      "any": "两者都有电脑。bia 的是一台完整桌面电脑，有自己的 Chrome 登录信息，还有 WhatsApp、Telegram、微信、Messenger、Instagram，以及约一百种语言的语音通话。",
-      "c_kind": "面向持久智能体的平台，每个角色一个。",
-      "c_owner": "由 Tasklet 运行；你持有一个账户。",
-      "c_source": "闭源。",
-      "c_runs": "Tasklet 的云端，全天候运行，每个智能体都有自己的云电脑。",
-      "c_reach": "Tasklet 的网页、Mac、iPhone 和 iPad 应用；每个智能体有一个 Slack 机器人、邮箱地址和短信号码；Microsoft Teams。",
-      "c_abilities": "3,000 多种集成、任意 HTTP API 或 MCP 服务器，以及浏览器；日程、webhook 和应用事件。",
-      "c_memory": "按智能体，跨其自己的讨论串；共享云盘存放文件。",
-      "c_brain": "由 Tasklet 选择。",
-      "c_leaving": "智能体及其记忆留在 Tasklet 的服务中。",
-      "c_people": "一个人或一个团队；成员数量不限，不按用户收费。",
-      "c_price": "按额度计费的套餐；参见 Tasklet 的价格页。",
-      "c_best": "每个角色一个独立智能体，各有自己的工具和额度上限。",
-      "bia_if": [
-        "你希望智能体及其电脑是你的，而不是某个平台的",
-        "人们需要通过 WhatsApp、Telegram、微信、Messenger、Instagram 或语音通话联系它",
-        "你想挑选 AI 模型或带上自己的密钥"
       ],
-      "them_if": [
-        "你想在一个控制面板里管理许多专职智能体",
-        "你依赖它庞大的现成集成目录"
+      "why": [
+        "你不想把邮件、日历和购物都交给 Meta",
+        "你想要一个家人朋友都认识的智能体，而不是一人一个",
+        "你想自己选模型，也想能读到代码"
       ],
+      "fit": "想要免费智能体来跑腿和购物、并且习惯使用 Meta 的个人。",
       "faq": [
         {
-          "q": "bia 像 Tasklet 智能体那样有自己的电脑吗？",
-          "a": "有——而且是你的：一个 U 盘、一台笔记本、一台家庭服务器、任意云服务器，或 bia cloud。"
+          "q": "bia 可以替代 Muse 吗？",
+          "a": "可以。两者都在自己的电脑上行动，都能在 WhatsApp 里回复。Muse 在 Meta 的云端运行 Meta 的模型；bia 开源，运行在你选择的电脑上，可用任何模型。"
         },
         {
-          "q": "bia 能连接我的应用吗？",
-          "a": "能：通过自己带有已保存登录信息的浏览器，通过 bia market 的 MCP 工具，或用自己编写的工具。"
-        },
-        {
-          "q": "一个 bia 能身兼多个角色吗？",
-          "a": "能。bia 按人和项目分开聊天，所以同一个 TA 可以既是你的助手，又是店铺的前台，还是家里的帮手。"
-        }
-      ]
-    },
-    "lindy-teammate": {
-      "name": "Lindy Teammate",
-      "maker": "Lindy",
-      "kind": "面向团队的 AI 队友",
-      "tagline": "Lindy 的“面向整个团队的 AI 员工”，在 Slack 和 Lindy 聊天中，有自己的电话号码，可以通话。",
-      "summary": "Lindy Teammate 是一位能干的团队助手：以 Slack 为主，另有网页聊天、iMessage、Chrome 扩展和自有号码的电话，还会持续更新一份公司 wiki。它按活跃用户计费，住在 Lindy 的云端。bia 是开源的，住在你拥有的电脑上，服务多少人都不按用户收费，还能通过 WhatsApp、Telegram、微信、Messenger 和 Instagram 与人联系。",
-      "own": "Lindy 的记忆和 wiki 保存在 Lindy 的服务中。bia 的日记、笔记和账号在它自己的电脑上，属于你。",
-      "open": "Lindy 是闭源的。bia 以 GPL 3 开源。",
-      "any": "Lindy 使用集成和电脑操控。bia 有自己的一整台电脑，带桌面应用、终端、自己的 Chrome 登录信息、聊天软件和语音通话。",
-      "c_kind": "面向团队的 AI 队友，以 Slack 为主。",
-      "c_owner": "由 Lindy 运行；按使用者人数计费。",
-      "c_source": "闭源。",
-      "c_runs": "Lindy 的云端。",
-      "c_reach": "Slack、网页聊天、iMessage、Chrome 扩展，以及自有号码的电话。",
-      "c_abilities": "附来源的回答、起草工作、定时例行任务；1,500 多种集成、任意 MCP 服务器、电脑操控、40 多项技能。",
-      "c_memory": "Lindy Brain：由会议、邮件和 Slack 构建的公司 wiki，用户可以编辑。",
-      "c_brain": "在 Lindy 内选择模型。",
-      "c_leaving": "wiki 和例行任务留在 Lindy 的服务中。",
-      "c_people": "整个团队，按活跃用户计费。",
-      "c_price": "按活跃用户；参见 Lindy 的价格页。",
-      "c_best": "想要一位以 Slack 为主、能打电话的助手的团队。",
-      "bia_if": [
-        "你不想按用户付费：一个 bia 服务你允许的每个人",
-        "你希望它的记忆和账号在你拥有的电脑上",
-        "人们需要通过 WhatsApp、Telegram、微信、Messenger 和 Instagram 联系它"
-      ],
-      "them_if": [
-        "你的团队以 Slack 为中心，并希望有人为它建立一份共享的公司 wiki",
-        "你需要拨打普通电话号码"
-      ],
-      "faq": [
-        {
-          "q": "bia 能接电话吗？",
-          "a": "能：Telegram、WhatsApp 和微信语音通话、自己网页应用里的通话，以及 Google Meet 语音，支持约一百种语言的语音。"
-        },
-        {
-          "q": "bia 对团队如何收费？",
-          "a": "它不按人头收费。自托管的 bia 免费；在 bia cloud，你为它的电脑和 AI 用量付费。"
-        },
-        {
-          "q": "bia 能维护共享知识库吗？",
-          "a": "能。它在自己的磁盘上保存笔记和日记，记得谁是谁，并撰写团队可以阅读的文档。"
+          "q": "bia 做重要的事之前会先问吗？",
+          "a": "由你决定。通过信任级别规定谁能让它做要紧的事，也可以让它先征求你的同意。它做的一切都发生在一台你能打开查看的电脑上。"
         }
       ]
     },
     "grok-bot": {
       "name": "Grok Bot",
       "maker": "xAI",
-      "kind": "始终在线的 AI 机器人",
-      "tagline": "xAI 始终在线的 Bot，运行在持久的云电脑上，可在 xAI 的应用中使用，团队还可在 Slack 和 Microsoft Teams 中使用。",
-      "summary": "Grok Bot 与 bia 看法一致：助手需要自己的电脑，并应在你合上笔记本后继续工作；它的 Bot 还能参加会议通话、给商家打电话。但电脑和 Bot 都是 xAI 的，模型也是。bia 是开源的，电脑是你的，可以用 Grok 思考——或用你更喜欢的任何其他模型。",
-      "own": "Grok Bot 及其电脑在 xAI 的服务中。bia、它的电脑、记忆和账号都属于你。",
-      "open": "Grok Bot 是闭源的。bia 以 GPL 3 开源。",
-      "any": "两者都有持久的电脑。bia 还有自己的 WhatsApp、Telegram、微信、Messenger 和 Instagram 账号，并为你允许它服务的每个人工作。",
-      "c_kind": "拥有持久云电脑、始终在线的 AI 机器人。",
-      "c_owner": "由 xAI 运行；Team Bot 需要 Team 或 Enterprise 套餐。",
-      "c_source": "闭源。",
-      "c_runs": "xAI 的云端；你合上笔记本后仍会继续工作。",
-      "c_reach": "xAI 的桌面和移动应用；Slack 和 Microsoft Teams 中的 Team Bot；Meet、Zoom 和 Teams 通话；拨打美国商家的电话。",
-      "c_abilities": "从头到尾完成项目、连接器、浏览器、命令行和文件；可通过演示来教学。",
-      "c_memory": "按 Bot；Team Bot 在获得批准后保存共享的经验。",
-      "c_brain": "xAI 的 Grok 模型。",
-      "c_leaving": "Bot 和记忆留在 xAI 的服务中。",
-      "c_people": "使用个人 Bot 的个人；使用 Team Bot 的团队。",
-      "c_price": "按套餐；参见 xAI 的价格页。",
-      "c_best": "想在 xAI 环境中使用由 Grok 驱动、始终在线的机器人的人。",
-      "bia_if": [
-        "你希望那台始终在线的电脑是你的，而不是厂商的",
-        "你想挑选模型——包括 Grok——或使用自己的密钥",
-        "人们需要通过 WhatsApp、Telegram、微信、Messenger 或 Instagram 联系它"
+      "kind": "始终在线的 AI 队友",
+      "tagline": "Grok Bot 是“你最新的队友”。而 bia，是你也愿意把家里电话告诉的 TA。",
+      "promise": "主动做事的 Bot，在云端的常驻电脑上工作：登录一次，它就像你一样使用你的应用，看一遍就学会一项任务，还能旁听你的会议。",
+      "answer": "xAI 说得对：智能体需要真正的电脑，也不该等着被问。但 Grok Bot 用的是你的登录、他们的机器和他们的模型，服务的是同事。bia 用自己的登录，在你的机器上，用任何模型，服务你生活中的每一个人。",
+      "rows": [
+        {
+          "topic": "“每个 Bot 都有自己的电脑”",
+          "them": "在 xAI，每人一台云电脑，由这个人的所有 Bot 共用。",
+          "bia": "一台归你的电脑。放在家里、任意服务器或 bia cloud，想搬就搬。"
+        },
+        {
+          "topic": "“登录一次即可”",
+          "them": "它在你登录的会话里工作，以你的身份。",
+          "bia": "它以自己的身份登录，有自己的账号和密码保险库。你的登录信息留在你手里。"
+        },
+        {
+          "topic": "“Bot 就在 Slack 和 Teams 里工作”",
+          "them": "Slack、Teams 和 Grok 的应用。团队 Bot 需要 Team 或 Enterprise 套餐。",
+          "bia": "WhatsApp、Telegram、微信、Messenger 和 Instagram，面向同事、客户、朋友和家人。"
+        },
+        {
+          "topic": "“邀请 Bot 参加会议”",
+          "them": "旁听 Meet、Zoom 和 Teams 会议，在聊天里回复。限 Ultra、Team 和 Enterprise 套餐。",
+          "bia": "会开口说话。接听 WhatsApp、Telegram 和微信通话，也能在 Google Meet 里交谈。"
+        },
+        {
+          "topic": "“示范给 Bot 看”",
+          "them": "看一遍演示，学会一套流程。",
+          "bia": "通过对话学习：用你自己的话解释，它就自己写出技能或工具。"
+        },
+        {
+          "topic": "大脑",
+          "them": "xAI 自己的模型。",
+          "bia": "喜欢就用 Grok。也可以用 Claude、GPT、Gemini、DeepSeek，或家里的模型。"
+        }
       ],
-      "them_if": [
-        "你想要 Grok 自己的环境及其会议和商务电话功能",
-        "你的团队在 xAI 的应用、Slack 或 Teams 中工作"
+      "why": [
+        "你不想让智能体以你的身份登录",
+        "需要它的人并不在 Slack 里工作",
+        "你喜欢 Grok，但还没喜欢到要搬进去住"
       ],
+      "fit": "使用 Grok 套餐、希望几个 Bot 相互交接工作的团队。",
       "faq": [
         {
-          "q": "bia 能用 Grok 思考吗？",
-          "a": "能，通过 OpenRouter，就像数百种其他模型一样。切换只需一条消息。"
+          "q": "bia 可以用 Grok 思考吗？",
+          "a": "可以，通过 OpenRouter，和其他数百种模型一样。发一条消息就能切换。"
         },
         {
-          "q": "我离线时，bia 还会继续工作吗？",
-          "a": "会。它在自己的电脑上日夜运行。"
+          "q": "Grok Bot 的电脑和 bia 的一样吗？",
+          "a": "两者都是带浏览器的真正电脑，你不在时也继续工作。Grok 的是 xAI 的云端机器。bia 的归你：可以打开桌面、备份、搬走，或拔掉电源。"
+        }
+      ]
+    },
+    "hermes-agent": {
+      "name": "Hermes Agent",
+      "maker": "Nous Research",
+      "kind": "自我改进的开源智能体",
+      "tagline": "Hermes 是“和你一起成长的智能体”。bia 也会成长，而且一来就是一个有家的 TA。",
+      "promise": "Nous Research 承诺一个自我改进的智能体：自己编写技能，解决过的问题不会忘，可在任何地方运行，在 20 多个消息平台上回复。",
+      "answer": "在这里的所有智能体中，Hermes 是与 bia 最接近的之一：开放、可用任何模型、运行在你的硬件上。区别在于起点。Hermes 是安装到系统里的程序。bia 就是整个系统：它开机、自我介绍、拥有自己的账号，并住在那里。",
+      "rows": [
+        {
+          "topic": "“和你一起成长的智能体”",
+          "them": "一边工作，一边编写并改进自己的技能。",
+          "bia": "也会自己写工具和笔记，在睡眠时回顾一天，并和其他 bia 分享工具。"
         },
         {
-          "q": "bia 能参加通话吗？",
-          "a": "能：Telegram、WhatsApp 和微信通话、自己网页应用里的通话，以及 Google Meet 语音。"
+          "topic": "“无处不在”",
+          "them": "一个网关连接 20 多个平台。你要逐一设置，通常以机器人身份出现，并决定谁能写给它。",
+          "bia": "像人一样生活：自己的 WhatsApp、Telegram、微信、Messenger 和 Instagram 账号，自己的 Chrome，你给它号码的话还有自己的手机号。"
+        },
+        {
+          "topic": "“60 秒安装”",
+          "them": "一个应用或一条命令，装在需要你保持运行、更新和安全的电脑上。",
+          "bia": "一个装在 U 盘或服务器上的操作系统。系统、桌面、浏览器、语音和智能体一起更新。"
+        },
+        {
+          "topic": "语音",
+          "them": "语音消息、语音模式和 Discord 语音频道。",
+          "bia": "Telegram、WhatsApp 和微信上的真正通话，Google Meet 中的语音，能听懂约一百种语言。"
+        },
+        {
+          "topic": "搬家",
+          "them": "你备份它的数据文件夹，再设置新电脑。",
+          "bia": "一个文件就装下整个 TA。它也能自己飞到另一台服务器。"
+        },
+        {
+          "topic": "托管",
+          "them": "Nous Portal：每月 20、100 或 200 美元，有用量限制，含一个云端智能体。",
+          "bia": "bia cloud：每月 €{{price}} 起支付它的电脑，AI 按供应商价格加 10%，或用自己的密钥。"
+        }
+      ],
+      "why": [
+        "你想要一个随时能聊的 TA，而不是一件待配置的工具",
+        "它应该能在大家常用的应用里接电话，而不只是打字",
+        "你希望整台电脑都有人照看，而不只是上面的智能体"
+      ],
+      "fit": "想在终端里使用智能体、需要子智能体和众多机器人平台的开发者。",
+      "faq": [
+        {
+          "q": "bia 和 Hermes Agent 的主要区别是什么？",
+          "a": "Hermes Agent 是给你的电脑或服务器用的程序。bia 是一个完整的操作系统，智能体就住在里面：桌面、浏览器、语音、聊天账号、备份和更新都在一起。"
+        },
+        {
+          "q": "两者都开源吗？",
+          "a": "是的。Hermes Agent 采用 MIT 许可证。bia 采用 GPL 3，因此人们分发的修改版也会保持开放。"
+        }
+      ]
+    },
+    "openclaw": {
+      "name": "OpenClaw",
+      "maker": "OpenClaw",
+      "kind": "在你电脑上工作的开源智能体",
+      "tagline": "OpenClaw“替你用电脑，你就不必用了”。那台电脑是你的。bia 自带电脑。",
+      "promise": "“真正会做事的 AI。”你从手机发来任务，OpenClaw 在你的电脑上，用你的应用、文件和浏览器完成。",
+      "answer": "我们有同样的信念：你的智能体应当开放，并且归你。但 OpenClaw 在你的电脑里工作，身处你的文件和登录之间。bia 从不搬进你的电脑：它有单独的电脑和账号，你只分享自己选择的内容。",
+      "rows": [
+        {
+          "topic": "“在你的电脑上完成”",
+          "them": "使用你的应用、文件和浏览器。能访问什么由你决定。",
+          "bia": "使用自己的应用、文件和浏览器。出了错也只留在它的电脑上，不碰你的。"
+        },
+        {
+          "topic": "“手机应用需要一台运行 OpenClaw 的电脑”",
+          "them": "那台电脑睡了，智能体也就睡了。服务器要你自己搭建。",
+          "bia": "它的电脑始终是它的：柜子里的旧笔记本、一台服务器，或 bia cloud。"
+        },
+        {
+          "topic": "“什么都能连”",
+          "them": "以机器人或关联账号的身份连接 20 多个聊天渠道。",
+          "bia": "作为联系人生活在 WhatsApp、Telegram、微信、Messenger 和 Instagram 里，也接电话。"
+        },
+        {
+          "topic": "谁可以和它说话",
+          "them": "为你自己或相互信任的团队打造。其文档说明，同一网关不会隔离怀有恶意的用户。",
+          "bia": "为生活在人群中而打造：陌生人可以聊天，受信任的人可以交代工作，只有你的人能碰电脑。"
+        },
+        {
+          "topic": "让它持续运行",
+          "them": "更新、安全检查和备份是你执行或安排的命令。",
+          "bia": "自己更新，检查哪里坏了并修好，自己备份。"
+        },
+        {
+          "topic": "托管",
+          "them": "免费软件。项目方不替你运行。",
+          "bia": "同样是免费软件。也可由 bia cloud 运行它的电脑，每月 €{{price}} 起，随时可以带回家。"
+        }
+      ],
+      "why": [
+        "你不想让智能体待在自己的文件和密码之间",
+        "会有你不认识的人给它写消息",
+        "你想要开源，又不想当它的管理员"
+      ],
+      "fit": "想在日常工作的电脑里放一个智能体的技术人员。",
+      "faq": [
+        {
+          "q": "bia 比在我的笔记本上运行 OpenClaw 更安全吗？",
+          "a": "这是另一种做法。bia 有自己的电脑和账号，所以除非你给它，上面没有你的东西。OpenClaw 也可以运行在单独的机器上，但要由你自己搭建。"
+        },
+        {
+          "q": "用 bia 需要服务器吗？",
+          "a": "不需要。它可以从 U 盘在闲置电脑上启动，安装到笔记本或服务器，或在 bia cloud 运行。"
+        }
+      ]
+    },
+    "viktor": {
+      "name": "Viktor",
+      "maker": "Viktor",
+      "kind": "面向团队的 AI 员工",
+      "tagline": "Viktor 的广告说：“不是工具，是新同事。”问题是，额度用完以后，这位同事为谁工作？",
+      "promise": "全公司共用一位 AI 员工。他在 Slack、Teams、Google Chat、Discord 和邮件里待命，连接 9,800 多种工具，接下一项工作就负责到底。",
+      "answer": "bia 同样会接下工作并做完，但它不是租来的员工。它的电脑、记忆和账号都归你。它在 WhatsApp 上和客户聊天，就像和同事说话一样自然，也没有人把它的工作时间按额度卖给你。",
+      "rows": [
+        {
+          "topic": "“不是工具，是新同事”",
+          "them": "一位共享员工，住在 Viktor 的云电脑里，工作区订阅多久就待多久。",
+          "bia": "一个拥有整台电脑的 TA，而电脑归你：放在家里、任意服务器或 bia cloud，随时用一个文件带回家。"
+        },
+        {
+          "topic": "“按工作区收费，不按人头”",
+          "them": "共享额度：每月 100 美元买 40,000 点，Viktor 自己估计约可完成 80–400 项任务。",
+          "bia": "没有席位，也没有任务额度。软件免费；你只为 AI 模型的用量付费，用自己电脑上的模型则不花钱。"
+        },
+        {
+          "topic": "“9,800 多种集成”",
+          "them": "一份已连接的企业工具目录，再加上 Viktor 定制的集成。",
+          "bia": "直接在自己的 Chrome 里、用自己的登录打开网站或桌面应用。也能连接 MCP 工具，缺少的就自己写。"
+        },
+        {
+          "topic": "“团队在哪里工作，就在哪里找 Viktor”",
+          "them": "Slack、Teams、Google Chat、Discord、邮件和 Viktor 自己的应用。",
+          "bia": "其他所有人都在的地方：WhatsApp、Telegram、微信、Messenger、Instagram 和语音通话，还有它自己的网页应用。"
+        },
+        {
+          "topic": "“每项工作由你选模型”",
+          "them": "三个档位：Balanced、Smart 或 Ultra。",
+          "bia": "选的是模型本身：DeepSeek、Claude、GPT、Gemini、Grok 等数百种，或家里运行的模型。发一条消息就能切换。"
+        },
+        {
+          "topic": "它对你的了解",
+          "them": "记忆留在 Viktor 的工作区；管理员可以导出或删除。",
+          "bia": "一本写在自己硬盘上的日记，记得每个聊天软件里的每一个人，搬家时一起带走。"
+        }
+      ],
+      "why": [
+        "你的客户在 WhatsApp 和 Instagram 上联系你，而不是在你的 Slack 里",
+        "忙碌的一个月，不该意味着再买一包额度",
+        "它对你生意的了解，应该留在你的电脑上"
+      ],
+      "fit": "整天在 Slack 或 Teams 里工作、需要大量现成企业连接器的公司。",
+      "faq": [
+        {
+          "q": "bia 可以替代 Viktor 吗？",
+          "a": "可以。两者都能接下整项工作，而不只是回答问题。Viktor 是工作区订阅的服务；bia 是开源软件，会在你拥有的电脑上成为一个 TA。"
+        },
+        {
+          "q": "一个团队要付多少钱？",
+          "a": "Viktor：每月 100 美元，40,000 点共享额度。bia：用自己的硬件不收费，或在 bia cloud 每月 €{{price}} 起支付它的电脑，AI 按供应商价格加 10%，也可以用自己的密钥。人数不影响价格。"
+        }
+      ]
+    },
+    "tasklet": {
+      "name": "Tasklet",
+      "maker": "Tasklet",
+      "kind": "AI 员工团队",
+      "tagline": "Tasklet 给公司一队智能体，每个岗位一个。bia 是一个认识所有人的 TA。",
+      "promise": "“给你的公司一支 AI 员工团队。”每个智能体都有岗位、邮箱和电话号码，全天候在 Slack、Teams、邮件、短信以及新加入的 WhatsApp 里工作。",
+      "answer": "财务、客服和助理各知道三分之一的情况，仍然需要一位经理。bia 用同一份记忆贯穿所有事情，并且连同电脑一起归你，而不是住在平台的账号里。",
+      "rows": [
+        {
+          "topic": "“每个岗位都有专家”",
+          "them": "许多智能体，各有记忆和工具。该问哪一个，由你决定。",
+          "bia": "一个 TA 担任许多角色。在客户聊天里听到的事，下一项任务就能用上。"
+        },
+        {
+          "topic": "“真正的 24x7 职责”",
+          "them": "日程和触发器在 Tasklet 的云端全天运行。每次运行都消耗额度。",
+          "bia": "日程、监看和承诺在自己的电脑上全天运行。等待不花钱。"
+        },
+        {
+          "topic": "“像同事一样发消息”",
+          "them": "Slack、Teams、邮件、短信和 WhatsApp。",
+          "bia": "WhatsApp、Telegram、微信、Messenger 和 Instagram，还可以给它打电话。"
+        },
+        {
+          "topic": "“不按人头收费”",
+          "them": "确实如此，但 25 美元买 10,000 点额度，每月额度不能结转。",
+          "bia": "没有席位，也没有任务额度。在 bia cloud 没花完的余额仍是你的。"
+        },
+        {
+          "topic": "如果你要离开",
+          "them": "智能体留在 Tasklet 的服务里。",
+          "bia": "一个文件，装着它的记忆、账号、文件和设置。"
+        }
+      ],
+      "why": [
+        "你希望事情只解释一遍，而不是对五个智能体各说一遍",
+        "它是给一家人、一间店或小团队用的，而不是组织架构图",
+        "你想拥有智能体学到的东西"
+      ],
+      "fit": "希望每个部门有独立智能体和审批流程的公司。",
+      "faq": [
+        {
+          "q": "一个 bia 能做几个智能体的工作吗？",
+          "a": "能。它按人和项目分开聊天，可以同时处理几件事，背后是同一份记忆。"
+        },
+        {
+          "q": "价格如何比较？",
+          "a": "Tasklet 每月 25 美元起，含 10,000 点额度。bia 用自己的硬件免费，或在 bia cloud 每月 €{{price}} 起，另加所用的 AI。"
+        }
+      ]
+    },
+    "lindy-teammate": {
+      "name": "Lindy",
+      "maker": "Lindy",
+      "kind": "小企业的 AI 员工",
+      "tagline": "Lindy 说：“需要什么岗位，都可以雇我。”之后，每位活跃用户都是账单上的又一个席位。",
+      "promise": "“雇用 Lindy，把事办好。”一位 AI 员工，回复新客户、催收账单、管理收件箱、拨打电话，两分钟设置完成，提供 3,000 多种集成。",
+      "answer": "Lindy 用你的收件箱和工具，以你的名义工作。bia 用自己的账号，以自己的身份写消息，客户始终知道在和谁说话。它还能和你的整个团队交谈，不必再加席位。",
+      "rows": [
+        {
+          "topic": "“物超所值”",
+          "them": "每位活跃用户每月 49.99 美元起，各含 5,000 点额度。每月额度不能结转。",
+          "bia": "一个人和五十个人价格相同。用自己的硬件免费，bia cloud 每月 €{{price}} 起，另加 AI 用量。"
+        },
+        {
+          "topic": "“新客户，日夜有人回复”",
+          "them": "用你的语气，从你的收件箱回复。",
+          "bia": "用自己的 WhatsApp、Telegram、Instagram 或 Messenger，以自己的名字，日夜回复。"
+        },
+        {
+          "topic": "“我来接你的电话”",
+          "them": "接听和拨打普通电话。",
+          "bia": "接听 WhatsApp、Telegram 和微信通话，能听懂约一百种语言，之后写一份摘要。它没有普通电话线路。"
+        },
+        {
+          "topic": "“选择你的模型”",
+          "them": "多数主流模型，计入 Lindy 的额度。",
+          "bia": "任何模型，按供应商价格，用自己的密钥，或在家里运行。"
+        },
+        {
+          "topic": "额度用完时",
+          "them": "Lindy 会暂停，直到下一周期或充值。",
+          "bia": "由你选择：换一个模型、换个更便宜的，或用自己电脑上的。"
+        },
+        {
+          "topic": "客户的数据放在哪里",
+          "them": "在 Lindy 的云端。",
+          "bia": "在它自己的硬盘上，在一台归你所有的电脑里。"
+        }
+      ],
+      "why": [
+        "你的客户用聊天软件联系你",
+        "你们是一个团队，按用户收费太贵",
+        "你想要有自己名字的助手，而不是冒用你口吻的助手"
+      ],
+      "fit": "需要普通电话、并希望在自己的收件箱里得到帮助的小企业。",
+      "faq": [
+        {
+          "q": "bia 接电话吗？",
+          "a": "接。支持 Telegram、WhatsApp 和微信，以及它自己的网页应用和 Google Meet。它不拨打普通电话号码。"
+        },
+        {
+          "q": "十个人的团队用 bia 要多少钱？",
+          "a": "和一个人一样。在 bia cloud，你支付它的电脑，每月 €{{price}} 起，以及它所用的 AI。在 Lindy，十位活跃用户每月约 500 美元起。"
         }
       ]
     },
     "microsoft-copilot": {
       "name": "Microsoft 365 Copilot",
       "maker": "Microsoft",
-      "kind": "Microsoft 365 中的 Copilot",
-      "tagline": "Word、Excel、PowerPoint、Outlook 和 Teams 中的 Copilot，以你组织的 Microsoft 365 数据为依据。",
-      "summary": "当你组织的工作都在 Word、Excel、Outlook 和 Teams 中进行时，Microsoft 365 Copilot 是自然的选择：它以这些数据为依据，按席位授权。bia 不绑定任何套件。它是一个开源的 TA，有自己的电脑（可以自己打开文档和电子表格）、自己的聊天账号和任意 AI 模型，归你所有，而不是按席位授权。",
-      "own": "Copilot 是你 Microsoft 365 租户中按席位的许可。bia 是你拥有的软件，运行在你拥有的电脑上。",
-      "open": "Copilot 是闭源的。bia 以 GPL 3 开源。",
-      "any": "Copilot 在 Microsoft 的应用内提供协助。bia 使用一整台电脑——浏览器、桌面应用、终端——并能在办公室之外，通过聊天软件和语音与人联系。",
-      "c_kind": "内置于 Microsoft 365 应用中的助手，外加你构建的智能体。",
-      "c_owner": "由 Microsoft 运行；在你的租户中按席位授权。",
-      "c_source": "闭源。",
-      "c_runs": "Microsoft 的云端。",
-      "c_reach": "Word、Excel、PowerPoint、Outlook 和 Teams。",
-      "c_abilities": "在 Microsoft 应用中协助、你构建的智能体，以及代你执行的任务。",
-      "c_memory": "通过 Microsoft Graph，以你的 Microsoft 365 数据为依据。",
-      "c_brain": "由 Microsoft 选择。",
-      "c_leaving": "绑定于你的 Microsoft 365 租户。",
-      "c_people": "按席位授权。",
-      "c_price": "在 Microsoft 365 之外按席位另计；参见 Microsoft 的价格页。",
-      "c_best": "工作以 Microsoft 365 为中心的组织。",
-      "bia_if": [
-        "你不想为 AI 按席位购买许可",
-        "你想要一个能联系客户、家人或社区，而不只是同事的助手",
-        "你想拥有智能体、它的记忆和账号"
+      "kind": "Microsoft 365 中的 AI",
+      "tagline": "Copilot 是“为工作打造的 AI”。bia 也适合你生活的其余部分。",
+      "promise": "Microsoft 把 Copilot 放进 Word、Excel、Outlook 和 Teams，以公司的数据为依据。Cowork 承担较长的任务，Autopilot 则承诺一个有自己身份、始终在线的智能体。",
+      "answer": "Autopilot 是 Microsoft 有自己身份和记忆的智能体，目前仍是预览版。bia 从第一天起两样都有，不需要公司租户，也不在乎你的文件是 Word、Google 文档，还是一张收据照片。",
+      "rows": [
+        {
+          "topic": "“了解你工作的 AI”",
+          "them": "了解你们 Microsoft 365 租户里的内容。",
+          "bia": "了解人：他们是谁、彼此什么关系、提过什么请求、它答应过什么。"
+        },
+        {
+          "topic": "“融入你的应用”",
+          "them": "Microsoft 的应用，且需有相应许可。",
+          "bia": "任何网站或 Linux 桌面应用。在自己的电脑上打开和编辑 Word 与 Excel 文件。"
+        },
+        {
+          "topic": "Autopilot：“自己的身份、记忆和工具”",
+          "them": "预览阶段，由 Microsoft 托管，受你所在组织的规则约束。",
+          "bia": "今天就有：自己的名字、账号、保险库、日记和电脑。"
+        },
+        {
+          "topic": "“领先的 AI 模型，汇集一处”",
+          "them": "Microsoft 提供的模型，自动选择。",
+          "bia": "OpenRouter 上的所有模型、你自己的密钥，或你硬件上的模型。"
+        },
+        {
+          "topic": "价格",
+          "them": "每位用户每月 30 美元，按年付费，不含 Microsoft 365 应用。部分高级功能按用量收费。",
+          "bia": "不按用户收费。用自己的硬件免费，bia cloud 每月 €{{price}} 起，另加 AI 用量。"
+        }
       ],
-      "them_if": [
-        "你的组织使用 Microsoft 365，并希望 AI 就在这些应用里",
-        "你需要 Copilot 以租户数据为依据的能力"
+      "why": [
+        "你需要一个为非员工服务的助手",
+        "你不想给每个人都买一份许可",
+        "你现在就要有自己身份的智能体，而不是预览版"
       ],
+      "fit": "文档、邮件和规章都已在 Microsoft 365 中的组织。",
       "faq": [
         {
           "q": "bia 能处理 Word 和 Excel 文件吗？",
-          "a": "能。它在自己的电脑上打开、编辑和创建文档与电子表格，并可发送到任意聊天。"
+          "a": "能。在任何聊天里发给它。它在自己的电脑上打开、编辑和创建文档与表格，再发回给你。"
         },
         {
-          "q": "bia 按席位收费吗？",
-          "a": "不。自托管免费；在 bia cloud，你为它的电脑和 AI 用量付费，不论它服务多少人。"
-        },
-        {
-          "q": "bia 能使用 Microsoft 的网页应用吗？",
-          "a": "能，通过自己的 Chrome，用你给它的账号登录，就像任何人一样。"
+          "q": "用 bia 需要 Microsoft 365 吗？",
+          "a": "不需要。它不需要办公套件，也不需要公司账号。如果你使用 Microsoft 的网页应用，它可以用你给的账号，在自己的 Chrome 里打开。"
         }
       ]
     },
     "superhuman-go": {
       "name": "Superhuman Go",
       "maker": "Superhuman",
-      "kind": "跨应用的助手",
-      "tagline": "一个活跃在你各种写作界面中的主动式助手，带有自定义智能体、智能体商店和 Slack 提及。",
-      "summary": "Superhuman Go 帮助你在已经在用的应用中写作和行动——邮件、日历、Slack、项目工具——并学习你的偏好。它是你在 Superhuman 云端的私人帮手。bia 则是一个独立的 TA：开源，住在你拥有的电脑上，有自己的账号，为你和你信任的人工作。",
-      "own": "Go 的偏好和智能体保存在 Superhuman 的服务中。bia 的记忆和账号在它自己的电脑上，而那台电脑是你的。",
-      "open": "Superhuman Go 是闭源的。bia 以 GPL 3 开源。",
-      "any": "Go 通过你连接的应用工作。bia 有一整台电脑、自己的登录信息、聊天软件和语音通话。",
-      "c_kind": "跨你各种应用的主动式助手，带有自定义智能体。",
-      "c_owner": "由 Superhuman 运行；每位用户连接自己的应用。",
-      "c_source": "闭源。",
-      "c_runs": "Superhuman 的云端。",
-      "c_reach": "Go 网页应用、浏览器扩展，Mac、Windows、iOS 和 Android 应用，以及在 Slack 中提及。",
-      "c_abilities": "在你的工具中起草内容、协调会议、管理任务；付费套餐支持自定义智能体。",
-      "c_memory": "学习每位用户的偏好。",
-      "c_brain": "由 Superhuman 选择。",
-      "c_leaving": "智能体和偏好留在 Superhuman 的服务中。",
-      "c_people": "每位用户；自定义智能体可以与队友共享。",
-      "c_price": "按套餐；参见 Superhuman 的价格页。",
-      "c_best": "想在邮件、日历和写作中获得帮助的人。",
-      "bia_if": [
-        "你想要一个以自己身份、用自己账号行动的 AI，而不只是在你的账号里",
-        "你希望它在你拥有的电脑上，使用任意模型",
-        "公司以外的人需要在他们的聊天软件里联系它"
+      "kind": "写作与邮件助手",
+      "tagline": "你在哪里打字，Go 就出现在哪里。你什么都不打的时候，bia 也在。",
+      "promise": "“把 AI 带出聊天框，带到你真正工作的地方。”来自 Grammarly 的开发者：边写边给建议，整理收件箱，用你的语气起草回复。",
+      "answer": "Go 让你更快处理自己的消息。bia 则替你接走一部分：人们直接写给它，它以自己的身份回答，办好对方要的事，再告诉你什么重要。",
+      "rows": [
+        {
+          "topic": "“边写边提升你的作品”",
+          "them": "在光标处划线、改写和核对事实。",
+          "bia": "写好文档、发出去并跟进，而你在做别的事。"
+        },
+        {
+          "topic": "“帮你清空收件箱”",
+          "them": "整理邮件，用你的语气起草回复。",
+          "bia": "有自己的通讯录和聊天。人们直接问它，消息根本不会进你的收件箱。"
+        },
+        {
+          "topic": "“始终陪伴你”",
+          "them": "在你的浏览器、桌面和手机上，围绕你屏幕上的内容工作。",
+          "bia": "在自己的电脑上，用自己的屏幕。你的设备全都关机时，它仍在工作。"
+        },
+        {
+          "topic": "“组建你的智能体团队”",
+          "them": "自定义智能体，套餐越高，数量越多。",
+          "bia": "用说话来教它。它自己写技能和工具，不需要用套餐解锁。"
+        },
+        {
+          "topic": "价格",
+          "them": "免费版有限制，每位成员每月 Pro €12–15，Business €33–40。",
+          "bia": "不按成员收费。用自己的硬件免费，bia cloud 每月 €{{price}} 起，另加 AI 用量。"
+        }
       ],
-      "them_if": [
-        "你想在自己的邮件、文档和日历中获得写作帮助",
-        "你已经在使用 Superhuman 的应用"
+      "why": [
+        "你想要更少的消息，而不是更快地处理消息",
+        "它应该以自己的名义行事，而不是用你的语气",
+        "你不想让扩展程序读取屏幕上的内容"
       ],
+      "fit": "整天写作、希望自己的邮件和文档写得更好的人。",
       "faq": [
         {
-          "q": "bia 能处理电子邮件吗？",
-          "a": "能，通过自己的 Chrome 使用你给它的账号，或通过 bia market 的邮件工具。"
+          "q": "bia 会在我打字时纠正吗？",
+          "a": "不会。它不在你的浏览器里。把文字发给它，它会修改；也可以请它写完整篇。"
         },
         {
-          "q": "bia 只有获得批准才会行动吗？",
-          "a": "由你决定。信任等级规定谁可以要求它做重要的事，你也可以让它在行动之前先向你确认。"
-        },
-        {
-          "q": "bia 是个人用的，还是给团队用的？",
-          "a": "都可以。你允许多少人，一个 bia 就能服务多少人，每人都有自己的聊天。"
+          "q": "bia 能处理邮件吗？",
+          "a": "能，用你给的账号在它自己的 Chrome 里处理，或使用 bia market 的邮件工具。"
         }
       ]
     },
     "coworker": {
       "name": "coworker.ai",
       "maker": "coworker.ai",
-      "kind": "企业上下文层",
-      "tagline": "一个企业上下文层，有自己的 Work、Code、Agents 和 Meet 应用，并可通过 MCP 供其他 AI 客户端访问。",
-      "summary": "coworker.ai 向大型组织销售一层公司上下文和后台智能体，按项目界定范围和定价。bia 则在另一端：开源，自己运行免费，bia cloud 价格透明，而且智能体属于运行它的人——一个家庭、一家店、一个团队或一家企业。",
-      "own": "coworker.ai 是按定制合同提供的企业服务。bia 是你拥有的软件，运行在你控制的电脑上。",
-      "open": "coworker.ai 是闭源的。bia 以 GPL 3 开源。",
-      "any": "coworker.ai 跨已连接的工具行动。bia 有一整台电脑、自己的账号和声音，还能联系公司以外的人。",
-      "c_kind": "企业上下文层和智能体工作台。",
-      "c_owner": "由 coworker.ai 按企业合同运行。",
-      "c_source": "闭源。",
-      "c_runs": "coworker.ai 的云端，使用隔离的沙箱。",
-      "c_reach": "它的 Work、Code、Agents 和 Meet 应用；可从 Claude、ChatGPT、Cursor 等通过 MCP 访问；智能体可在 Slack 中发消息。",
-      "c_abilities": "跨已连接的工具读取、写入和行动；后台智能体按日程或事件运行。",
-      "c_memory": "从公司的工作中学习，按工具和按人。",
-      "c_brain": "使用自己的；其他 AI 客户端通过 MCP 连接。",
-      "c_leaving": "上下文留在 coworker.ai 的服务中。",
-      "c_people": "企业。",
-      "c_price": "单一 Enterprise 套餐，演示后按项目报价。",
-      "c_best": "想要公司上下文工作台的企业。",
-      "bia_if": [
-        "你想要开源和公开的价格，而不是一通销售电话",
-        "你希望智能体在你控制的电脑上",
-        "你是一个家庭、一家店、一个团队或一个社区，而不只是企业"
+      "kind": "面向 AI 智能体的企业上下文",
+      "tagline": "coworker.ai 对大公司说：“拥有你的智能。”bia 对每个人都这么说。",
+      "promise": "“主权上下文层”：一张带权限的公司数据图谱，让任何 AI 模型或智能体更准确、运行更便宜，可放在他们的云或你的云。",
+      "answer": "我们喜欢“主权”这个词。但在这里，它伴随着演示、合同和实施团队，而你得到的是供其他智能体使用的上下文。bia 本身就是智能体。你今晚就能下载，读完它的全部代码，并完全拥有它。",
+      "rows": [
+        {
+          "topic": "“拥有你的上下文层”",
+          "them": "可在你自己的 AWS 或 Google Cloud 上自托管，作为企业方案的一部分商定。软件闭源。",
+          "bia": "从第一天起就能在你的任何电脑上运行。每一行代码都以 GPL 3 开放。"
+        },
+        {
+          "topic": "“整个公司的一张图谱”",
+          "them": "由 50 多种已连接的企业工具构建。",
+          "bia": "由生活在人群中构建：对话、承诺和文件，写在一本你能读的日记里。"
+        },
+        {
+          "topic": "“成本效益最高提升 51 倍”",
+          "them": "据其自己的基准测试，可为 AI 账单高的公司节省 token。",
+          "bia": "日常用便宜的模型，难题用强的模型，或在家免费运行一个。"
+        },
+        {
+          "topic": "“任何智能体”",
+          "them": "为 Claude、ChatGPT、Cursor 和自家应用提供上下文。",
+          "bia": "它本身就是一个 TA，有名字、账号、声音和电脑，其他智能体可以通过 bia-bridge 与它交谈。"
+        },
+        {
+          "topic": "价格",
+          "them": "演示之后为每家公司单独报价。",
+          "bia": "写在网站上：免费，或 bia cloud 每月 €{{price}} 起，另加 AI 用量。"
+        }
       ],
-      "them_if": [
-        "你是一家企业，要购买带合同和支持的托管上下文层",
-        "你需要它的 MCP 上下文供其他 AI 客户端使用"
+      "why": [
+        "你想今天就开始，不想先打销售电话",
+        "你们是一家人、一间店或一个团队，而不是采购部门",
+        "对你来说，拥有也包括源代码"
       ],
+      "fit": "希望为众多 AI 工具建立统一、受管控的公司知识来源的大型企业。",
       "faq": [
         {
-          "q": "其他 AI 客户端能使用 bia 吗？",
-          "a": "能。bia-bridge 让 Claude Code、其他智能体和程序通过 MCP 与 bia 交谈。"
+          "q": "公司可以在自己的服务器上运行 bia 吗？",
+          "a": "可以，不需要合同。下载、阅读代码、安装。或让 bia cloud 运行它的电脑。"
         },
         {
-          "q": "需要销售通话吗？",
-          "a": "不需要。bia 可以免费下载；bia cloud 价格公开，付款一次即可开始。"
-        },
-        {
-          "q": "公司能私有化运行 bia 吗？",
-          "a": "能，在自己的硬件或服务器上。代码是开放的，所以可以先审查，再信任。"
+          "q": "其他 AI 工具能和 bia 交谈吗？",
+          "a": "能。bia-bridge 可把 Claude Code 和其他智能体连接到 bia，可作为命令或 MCP 服务器使用。"
         }
       ]
     }

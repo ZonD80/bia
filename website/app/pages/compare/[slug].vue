@@ -15,20 +15,14 @@
 
     <section class="section">
       <div class="container vs-top">
-        <div>
-          <h2 class="section-title">{{ $t('compare:honest') }}</h2>
-          <p class="vs-summary">{{ $t(`${k}.summary`) }}</p>
+        <div class="say">
+          <h2>{{ $t('compare:promise_title', { name }) }}</h2>
+          <p>{{ $t(`${k}.promise`) }}</p>
         </div>
-        <aside class="vs-edges" :aria-label="$t('compare:why_title')">
-          <h2>{{ $t('compare:why_title') }}</h2>
-          <div v-for="e in EDGES" :key="e.id" class="edge">
-            <span class="edge__ico"><AppIcon :name="e.icon" size="1.25rem" /></span>
-            <div>
-              <h3>{{ $t(`compare:pillar_${e.id}_t`) }}</h3>
-              <p>{{ $t(`${k}.${e.id}`) }}</p>
-            </div>
-          </div>
-        </aside>
+        <div class="say say--bia">
+          <h2>{{ $t('compare:answer_title') }}</h2>
+          <p>{{ $t(`${k}.answer`) }}</p>
+        </div>
       </div>
     </section>
 
@@ -36,40 +30,34 @@
       <div class="container">
         <h2 class="section-title">{{ $t('compare:table_title') }}</h2>
         <p class="section-lead">{{ $t('compare:table_lead', { name }) }}</p>
-        <div class="side-wrap" tabindex="0" role="region" :aria-label="$t('compare:table_title')">
+        <div class="side-wrap">
           <table class="side">
             <thead>
               <tr>
                 <th scope="col">{{ $t('compare:feature') }}</th>
-                <th scope="col" class="side__bia">bia</th>
                 <th scope="col">{{ name }}</th>
+                <th scope="col" class="side__bia">bia</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in ROWS" :key="row">
-                <th scope="row">{{ $t(`compare:row_${row}`) }}</th>
-                <td class="side__bia">{{ $t(`compare:bia_${row}`, vars) }}</td>
-                <td>{{ $t(`${k}.c_${row}`, vars) }}</td>
+              <tr v-for="r in rows" :key="r.topic">
+                <th scope="row">{{ r.topic }}</th>
+                <td :data-who="name">{{ r.them }}</td>
+                <td class="side__bia" data-who="bia">{{ r.bia }}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <h3 class="glance">{{ $t('compare:matrix_title') }}</h3>
-        <CompareMarks :rows="[rival]" />
-        <p class="cmp-note">{{ $t('compare:matrix_note') }}</p>
       </div>
     </section>
 
     <section class="section">
-      <div class="container picks">
-        <div class="pick pick--bia">
-          <h2>{{ $t('compare:pick_bia') }}</h2>
-          <ul><li v-for="p in biaIf" :key="p">{{ p }}</li></ul>
+      <div class="container">
+        <div class="why">
+          <h2>{{ $t('compare:why_title') }}</h2>
+          <ul><li v-for="p in why" :key="p">{{ p }}</li></ul>
         </div>
-        <div class="pick">
-          <h2>{{ $t('compare:pick_them', { name }) }}</h2>
-          <ul><li v-for="p in themIf" :key="p">{{ p }}</li></ul>
-        </div>
+        <p class="fits"><strong>{{ $t('compare:fits', { name }) }}</strong> {{ $t(`${k}.fit`) }}</p>
       </div>
     </section>
 
@@ -100,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { RIVALS, ROWS, cloudFrom, compareSlug, rivalBySlug } from '~/data/compare'
+import { RIVALS, cloudFrom, compareSlug, rivalBySlug } from '~/data/compare'
 
 const t = useT()
 const tm = useTm()
@@ -115,18 +103,12 @@ const k = `compare:items.${rival.id}`
 const vars = { price: cloudFrom(useLocale().value) }
 const name = t(`${k}.name`)
 const maker = t(`${k}.maker`)
-const biaIf = tm<string[]>(`${k}.bia_if`)
-const themIf = tm<string[]>(`${k}.them_if`)
+const rows = tm<{ topic: string; them: string; bia: string }[]>(`${k}.rows`, vars)
+const why = tm<string[]>(`${k}.why`)
 const faq = tm<{ q: string; a: string }[]>(`${k}.faq`, vars)
 const others = RIVALS.filter((r) => r.id !== rival.id)
 
-const EDGES = [
-  { id: 'own', icon: 'home' },
-  { id: 'open', icon: 'book' },
-  { id: 'any', icon: 'sparkle' },
-]
-
-usePageSeo({ title: t('compare:vs_meta_title', { name }), description: t('compare:vs_meta_desc', { name }) })
+usePageSeo({ title: t('compare:vs_meta_title', { name }), description: t(`${k}.tagline`) })
 const abs = (p: string) => `${siteUrl}${lp(p).replace(/\/$/, '')}/`
 useHead({
   script: [
@@ -157,33 +139,29 @@ useHead({
 .vs-title { max-width: none; }
 .vs-title__bia { color: var(--accent); }
 .vs-title__vs { font-style: italic; font-weight: 500; color: var(--mute); font-size: 0.7em; }
-.vs-top { display: grid; gap: 2.5rem; grid-template-columns: 1.25fr 1fr; align-items: start; }
-.vs-summary { font-size: 1.12rem; line-height: 1.65; color: var(--ink-soft); }
-.vs-edges { padding: 1.5rem; border-radius: var(--radius); background: var(--accent-soft); }
-.vs-edges h2 { font-size: 1.25rem; margin: 0 0 1rem; color: var(--accent-deep); }
-.edge { display: grid; grid-template-columns: auto 1fr; gap: 0.8rem; margin-top: 1rem; }
-.edge__ico { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: 50%; background: #fff; color: var(--accent); }
-.edge h3 { font-size: 1.02rem; margin: 0.2rem 0 0.2rem; }
-.edge p { margin: 0; font-size: 0.95rem; color: var(--ink-soft); }
-.side-wrap { margin-top: 1.5rem; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); }
-.side { width: 100%; min-width: 42rem; table-layout: fixed; border-collapse: collapse; font-size: 0.95rem; line-height: 1.5; }
-.side th, .side td { padding: 0.9rem 1rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.vs-top { display: grid; gap: 1.2rem; grid-template-columns: 1fr 1fr; }
+.say { padding: 1.6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.say--bia { background: var(--accent-soft); border-color: transparent; }
+.say h2 { font-size: 1.4rem; margin: 0 0 0.6rem; }
+.say--bia h2 { color: var(--accent-deep); }
+.say p { margin: 0; font-size: 1.06rem; line-height: 1.6; color: var(--ink-soft); }
+.say--bia p { color: var(--ink); }
+.side-wrap { margin-top: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
+.side { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.97rem; line-height: 1.5; }
+.side th, .side td { padding: 1rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .side thead th { font-size: 1.05rem; font-family: var(--font-display); }
-.side thead th:first-child { width: 11rem; }
+.side thead th:first-child { width: 26%; }
 .side tbody th { color: var(--ink); font-weight: 700; }
 .side td { color: var(--ink-soft); }
 .side .side__bia { background: rgba(230, 240, 220, 0.55); color: var(--ink); }
 .side thead .side__bia { color: var(--accent-deep); }
 .side tbody tr:last-child th, .side tbody tr:last-child td { border-bottom: 0; }
-.glance { margin: 2.2rem 0 0.9rem; font-size: 1.25rem; }
 .cmp-note { margin-top: 0.9rem; font-size: 0.88rem; color: var(--mute); }
-.picks { display: grid; gap: 1.2rem; grid-template-columns: 1fr 1fr; }
-.pick { padding: 1.6rem; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card); }
-.pick--bia { background: var(--accent); color: #fff; border-color: transparent; }
-.pick h2 { font-size: 1.4rem; margin: 0 0 0.8rem; }
-.pick--bia h2 { color: #fff; }
-.pick ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.5rem; }
-.pick li { line-height: 1.5; }
+.why { padding: 1.6rem 1.8rem; border-radius: var(--radius); background: var(--accent); color: #fff; }
+.why h2 { font-size: 1.4rem; margin: 0 0 0.8rem; color: #fff; }
+.why ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.5rem; }
+.why li { line-height: 1.5; font-size: 1.05rem; }
+.fits { margin: 1.1rem 0 0; color: var(--ink-soft); }
 .vs-faq { border-bottom: 1px solid var(--line); padding: 0.9rem 0; }
 .vs-faq summary { cursor: pointer; font-weight: 700; }
 .vs-faq p { margin: 0.6rem 0 0; color: var(--ink-soft); }
@@ -193,6 +171,16 @@ useHead({
 .others .chip { text-decoration: none; }
 .chip--all { font-weight: 700; }
 @media (max-width: 860px) {
-  .vs-top, .picks { grid-template-columns: 1fr; }
+  .vs-top { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .side thead { display: none; }
+  .side, .side tbody, .side tr, .side th, .side td { display: block; width: auto; }
+  .side tbody th { padding-bottom: 0.4rem; border-bottom: 0; font-size: 1.05rem; }
+  .side td { border-bottom: 0; padding-top: 0.6rem; }
+  .side tbody tr { border-bottom: 1px solid var(--line); }
+  .side tbody tr:last-child { border-bottom: 0; }
+  .side td::before { content: attr(data-who); display: block; font-size: 0.78rem; font-weight: 700; color: var(--mute); }
+  .side td.side__bia::before { color: var(--accent-deep); }
 }
 </style>

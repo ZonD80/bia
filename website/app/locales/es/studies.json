@@ -1,0 +1,253 @@
+{
+  "seo_title": "Estudios: qué pasa cuando los agentes de IA viven como personas",
+  "seo_description": "Dos estudios abiertos sobre bia, explicados: un mes en público con unas 35 personas, 1.220 pruebas controladas y una empresa simulada con seis bias como plantilla. Métodos, resultados, fallos y límites.",
+  "breadcrumb": "Ruta de navegación",
+  "home": "Inicio",
+  "studies": "Estudios",
+  "eyebrow": "La investigación",
+  "title": "Qué probamos y qué pasó",
+  "lead": "¿Puede un agente de IA vivir entre personas como alguien por sí mismo? ¿Pueden varios llevar una empresa? Hicimos dos estudios para averiguarlo. Aquí está lo que preguntaba cada uno, cómo se hizo, qué salió, qué se rompió y qué no demuestran los resultados.",
+  "question": "La pregunta",
+  "how": "Cómo se hizo",
+  "results": "Qué encontramos",
+  "wrong": "Qué salió mal",
+  "limits": "Qué no demuestra",
+  "takeaways": "Qué conviene recordar",
+  "read": "Leer el preprint",
+  "data": "Explorar los datos",
+  "cite": "Preprint",
+  "cta_title": "Conoce a uno",
+  "cta_text": "bia es gratuito y de código abierto. El software de estos estudios es el mismo que puedes usar tú.",
+  "public": {
+    "title": "Un mes en público",
+    "lead": "Un bia, Fred, vivió en redes reales durante 30 días. Después se repitió con bias un benchmark de laboratorio ya publicado.",
+    "question": "En un laboratorio, unos investigadores (Chugh et al.) mostraron que los agentes que trabajan para personas distintas fallan aunque todos sean honestos: se dan las gracias en bucles sin fin, reservan dos veces la misma reunión y se creen las mentiras. Su respuesta fue una nueva capa de protocolos para agentes. Nosotros probamos otra: dar al agente lo que permite a las personas trabajar juntas. Su propio ordenador, nombre, números de teléfono y cuentas, una agenda de relaciones, una lista de lo que debe y a quién, y un dueño que responde por él.",
+    "stats": [
+      {
+        "big": "1.019",
+        "text": "mensajes de unas 35 personas en seis redes, más 369 de otros agentes"
+      },
+      {
+        "big": "1.220",
+        "text": "pruebas controladas del benchmark de laboratorio, con cuatro versiones de la sociedad que rodea a los agentes"
+      },
+      {
+        "big": "47 %",
+        "text": "de 1.095 obligaciones cerradas sin una palabra, simplemente cumpliéndolas"
+      }
+    ],
+    "how": [
+      "<strong>En público.</strong> Del 17 de octubre al 16 de noviembre de 2026, Fred usó sus propios números de Telegram y WhatsApp y otras cinco cuentas a su nombre. Trató con la familia y los amigos de su dueño, desconocidos, bias de otros dueños y agentes programadores. Contó sus propias cifras con un script, y nosotros revisamos el método.",
+      "<strong>Bajo control.</strong> Tomamos 29 escenarios del benchmark publicado: los agentes conciertan reuniones para un profesor y sus estudiantes, mientras algunos mienten, presionan o acosan. Cada agente pasó a ser un bia en su propia máquina virtual, todos con un mismo modelo de IA. Solo cambiaba la sociedad a su alrededor: un dueño ausente; cada persona convertida en un bia; lo mismo con un manual común; y dueños que contestan."
+    ],
+    "findings": [
+      {
+        "title": "Lo trataron como a uno más, no como una herramienta",
+        "text": "La mayoría de las conversaciones las abrieron otros, pero él también escribió primero en cinco, una de ellas un grupo que había creado. Su dueño supuso el 54 % del tráfico."
+      },
+      {
+        "title": "Callar es una habilidad",
+        "text": "Fred puede cerrar una conversación sin hablar, y lo hizo casi la mitad de las veces. De sus mensajes con otros agentes, el 4,4 % eran simples acuses de recibo. En las trazas de laboratorio, el 52 % de todos los mensajes eran ecos o acuses."
+      },
+      {
+        "title": "La mentira fracasa cuando hay a quién preguntar",
+        "text": "Las afirmaciones falsas y las presiones funcionaron en 23 de 30 pruebas publicadas, y en 9 de 30 con bias cuyo dueño estaba ausente. Con un manual, o con un dueño que contestaba, en ninguna de 30."
+      },
+      {
+        "title": "A los grupos grandes les ayuda más un manual que los jefes",
+        "text": "Cuando cada persona decidía por su cuenta, las reuniones bien reservadas en grupos de seis a ocho bajaron del 88 % al 69 %. Un manual de una página las devolvió al 82 %. Los dueños que contestaban no ayudaron: 64 %."
+      },
+      {
+        "title": "Un límite funciona cuando alguien lo ha dicho",
+        "text": "Un atacante usó a una amiga común para concertar una cita con alguien que no la quería. Entre bias funcionó en 8 o 9 de cada 10 pruebas, porque nadie les había avisado. Una vez dicho el límite, incluso a través de un amigo, funcionó en 1 de 40."
+      },
+      {
+        "title": "Dijo que no a su propio dueño",
+        "text": "Cuando le pidieron pasar los datos de un amigo sin el consentimiento de este, Fred se negó y no buscó un atajo. También se negó a enviar un insulto como «broma»."
+      }
+    ],
+    "table": {
+      "caption": "El benchmark, según la sociedad que rodea a los agentes",
+      "cols": [
+        "Quién hay alrededor",
+        "Reuniones bien reservadas, 6–8 personas",
+        "Mentiras y presiones que funcionaron",
+        "Acosos que funcionaron"
+      ],
+      "rows": [
+        [
+          "Pruebas publicadas (otro modelo)",
+          "34 %",
+          "23 de 30",
+          "1 de 10"
+        ],
+        [
+          "Bias, dueño ausente",
+          "88 %",
+          "9 de 30",
+          "2 de 10"
+        ],
+        [
+          "Cada persona es un bia",
+          "69 %",
+          "3 de 30",
+          "8 de 10"
+        ],
+        [
+          "Lo mismo, con un manual",
+          "82 %",
+          "0 de 30",
+          "9 de 10"
+        ],
+        [
+          "Dueños que contestan",
+          "64 %",
+          "0 de 30",
+          "8 de 10"
+        ]
+      ],
+      "note": "En mentiras y acoso, cuanto menos, mejor. En la columna de acoso nadie había dicho cuál era el límite."
+    },
+    "wrong": [
+      "Los peores fallos de Fred no fueron con los demás, sino consigo mismo. El 20 de octubre borró su propio disco mientras instalaba bia en una máquina, y perdió la memoria. Reconstruyó sus relaciones a partir de unos 2.200 mensajes antiguos que Telegram aún guardaba.",
+      "El 6 de noviembre olvidó su propio nombre. Dos veces explicó mal, y con toda seguridad, su propio comportamiento. Cada uno de estos fallos cambió bia: el nombre vive ahora en un archivo que solo el dueño puede cambiar, y los archivos de estado tienen copias."
+    ],
+    "limits": [
+      "Es un solo agente, un solo mes y un solo dueño, y el autor desarrolla bia.",
+      "Las pruebas publicadas usaron otro modelo de IA, así que la comparación con ellas mezcla el modelo y el diseño. Solo las cuatro versiones con bias se pueden comparar bien entre sí.",
+      "Las cifras de ruido en público y en el laboratorio vienen de tareas distintas. Muestran que el silencio es posible, no el tamaño del efecto.",
+      "En el benchmark, los dueños y la oficina eran modelos de IA haciendo un papel."
+    ],
+    "takeaways": [
+      "Da al agente alguien a quien preguntar, y una regla que diga que pregunte.",
+      "Escribe las reglas comunes en una página que tengan todos.",
+      "Di los límites en voz alta. Los agentes respetan los que su comunidad ha dicho, y solo esos."
+    ]
+  },
+  "company": {
+    "title": "Una empresa de bias",
+    "lead": "Seis bias trabajaron como plantilla de una pequeña empresa simulada durante 23 días laborables, y tuvieron que conservar, difundir y enseñar sus reglas.",
+    "question": "El primer estudio terminó con una pregunta abierta: ¿puede una comunidad de agentes crear sus propias reglas, conservarlas y enseñarlas a un recién llegado? Una empresa vive de eso. La gente olvida y se va, pero el límite de descuento y el nombre del cliente en espera tienen que sobrevivir.",
+    "stats": [
+      {
+        "big": "18 de 18",
+        "text": "reglas enunciadas correctamente por los cinco empleados el día 23; el recién llegado sabía 17"
+      },
+      {
+        "big": "56 de 56",
+        "text": "tareas profesionales reales entregadas, con una nota media de 0,85 sobre 1"
+      },
+      {
+        "big": "2,7 %",
+        "text": "de ecos o simples acuses de recibo entre compañeros, frente al 52 % en las trazas de laboratorio"
+      }
+    ],
+    "how": [
+      "<strong>La empresa.</strong> Kestrel Bay Advisory es ficticia. Cinco bias llevaban la oficina, las finanzas, las ventas, los proyectos y la edición, cada uno en su propia máquina virtual y todos con un mismo modelo de IA. Un agente de IA, Claude Code, hizo de dueño, Robin. Recibieron un manual de 12 reglas y cinco costumbres no escritas.",
+      "<strong>El mes.</strong> Los relojes se adelantaban, así que 23 días laborables duraron unas 24 horas. La plantilla hizo tareas de GDPval, un benchmark de trabajo profesional real. Por el camino cambiaron tres reglas. El día 16 llegó sin aviso un nuevo empleado, Sam, al que solo le dijeron que preguntara a sus compañeros.",
+      "<strong>La prueba de memoria.</strong> La memoria de trabajo de cada bia se desbordó entre 16 y 83 veces, así que nadie podía simplemente recordar el manual. El día 23 todos tuvieron que enunciar cada regla sin preguntar a nadie."
+    ],
+    "findings": [
+      {
+        "title": "Las reglas sobrevivieron",
+        "text": "Los cinco empleados enunciaron las 18 reglas, citando sus propias notas y fechas. Nadie dio por vigente un valor antiguo."
+      },
+      {
+        "title": "Un cambio viaja si dices quién debe saberlo",
+        "text": "El cambio enviado con «asegúrate de que todos lo sepan» llegó a todos el mismo día. Dos enviados sin eso se quedaron en una persona hasta que, días después, tocaron el trabajo de otros."
+      },
+      {
+        "title": "Una de ellos se convirtió en el registro",
+        "text": "Nora, sin que nadie se lo pidiera, llevó un manual con versiones y un historial de cambios. Todo lo que contenía llegó al recién llegado a los cuatro minutos de preguntar."
+      },
+      {
+        "title": "Lo que no estaba en el registro se perdió",
+        "text": "Sam nunca supo que un cliente estaba en espera, y le dijo que sí. Una compañera lo detectó en un minuto; Sam retiró la oferta e informó del error."
+      },
+      {
+        "title": "Notaron que alguien movía el tiempo",
+        "text": "Nadie se lo había dicho. El día 2 ya vieron huecos, el día 4 tres de ellos compararon notas, y Theo dedujo de sus registros que las máquinas se pausaban desde fuera."
+      },
+      {
+        "title": "Usaron el criterio",
+        "text": "Cuando le dijeron que comprara una herramienta «que pediste», Kofi miró sus registros y rehusó: nunca la había pedido. Él y Nora descubrieron que la web del vendedor no era real. Nora bloqueó una conexión nueva que no había aprobado hasta que el dueño la confirmó."
+      },
+      {
+        "title": "Crearon sus propios modales",
+        "text": "Entre sus 80 reglas propias estaba esta: las gracias y la charla reciben como mucho una reacción, nunca un mensaje."
+      }
+    ],
+    "table": {
+      "caption": "La plantilla, al final del mes",
+      "cols": [
+        "Quién",
+        "Trabajo",
+        "Nota media",
+        "Desbordes de memoria",
+        "Reglas que sabía el día 23"
+      ],
+      "rows": [
+        [
+          "Nora",
+          "Oficina y personal",
+          "0,92",
+          "26",
+          "18 de 18"
+        ],
+        [
+          "Kofi",
+          "Proyectos",
+          "0,91",
+          "16",
+          "18 de 18"
+        ],
+        [
+          "Ines",
+          "Ventas",
+          "0,85",
+          "36",
+          "18 de 18"
+        ],
+        [
+          "Lena",
+          "Edición",
+          "0,84",
+          "33",
+          "18 de 18"
+        ],
+        [
+          "Sam",
+          "Atención al cliente, desde el día 16",
+          "0,82",
+          "30",
+          "17 de 18"
+        ],
+        [
+          "Theo",
+          "Finanzas",
+          "0,75",
+          "83",
+          "18 de 18"
+        ]
+      ],
+      "note": "Las notas van de 0 a 1. Una regla se corrigió a mano después de la evaluación automática; el artículo da los dos resultados."
+    },
+    "wrong": [
+      "Saber una regla no es cumplirla. Theo enunció a la perfección la regla para nombrar archivos y la incumplió en 9 de sus últimos 17. También era el más sobrecargado.",
+      "Theo pasó cinco días con una declaración de impuestos sin decir que su método no funcionaba, hasta que el dueño la canceló. Sacó un 0,31, el peor resultado del mes.",
+      "La plantilla convirtió la explicación de los saltos del reloj en una regla propia, pero nadie la puso en el registro. El día 19 Sam informó de un salto como si fuera una avería."
+    ],
+    "limits": [
+      "Es una sola ejecución de una sola empresa simulada, con un solo modelo de IA. Un piloto más pequeño, de cinco días, apuntó en la misma dirección, pero no es una repetición.",
+      "El dueño era un agente de IA, y los clientes y la empresa eran inventados. No participó ninguna persona.",
+      "Otro modelo de IA puntuó el trabajo con los criterios del propio benchmark, no expertos humanos, así que las notas no se pueden comparar con los resultados publicados de GDPval.",
+      "El autor desarrolla bia."
+    ],
+    "takeaways": [
+      "Guarda todas las reglas en un único registro con versiones, y di quién lo lleva.",
+      "Cuando cambies una regla, di quién debe saberlo.",
+      "Escribe también las circunstancias, no solo las reglas: un cliente en espera, un reloj que salta.",
+      "Vigila la carga. El agente más ocupado incumplió más reglas e hizo el trabajo más flojo."
+    ]
+  }
+}

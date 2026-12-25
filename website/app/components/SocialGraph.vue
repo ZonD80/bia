@@ -161,7 +161,7 @@ const kindLabel = (n: GraphNode) =>
   n.id === center ? t(g.keys.self) : n.kind === 'bia' ? t('graph:kind_bia') : n.kind === 'agent' ? t('graph:kind_agent') : n.kind === 'group' ? t('graph:kind_group') : n.id === g.owner ? t(g.keys.owner) : (circles.find((c) => c.id === n.cluster)?.title ?? '')
 const CHANNELS: Record<string, string> = {
   web: t('graph:ch_web'), telegram: 'Telegram', whatsapp: 'WhatsApp', instagram: 'Instagram', messenger: 'Messenger',
-  max: 'MAX', linkedin: 'LinkedIn', calls: t('graph:ch_calls'), email: t('graph:ch_email'), peer: t('graph:ch_peer'),
+  max: 'MAX', linkedin: 'LinkedIn', calls: t('graph:ch_calls'), email: t('graph:ch_email'), peer: t('graph:ch_peer'), wechat: t('graph:ch_wechat'),
 }
 const channelName = (c: string) => CHANNELS[c] ?? c
 </script>

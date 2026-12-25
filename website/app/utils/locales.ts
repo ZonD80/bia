@@ -20,7 +20,13 @@ const PREFIX = new RegExp(`^/(${TAGGED.map((l) => LOCALE_TAGS[l]).join('|')})(?=
 
 /** Lines for Cloudflare's _redirects: the addresses of before the tags (/es/…, /ca/…) and /en-US/… (English
  *  lives at the root) move to where the page is now, for links already out there. */
+// The three Claude comparisons became one page (December 2026).
+const CLAUDE_PAGES = ['', ...LOCALES.filter((l) => l !== DEFAULT_LOCALE).map((l) => `/${LOCALE_TAGS[l]}`)].flatMap((p) =>
+  ['claude-chat', 'claude-cowork', 'claude-tag'].flatMap((id) => ['', '/'].map((end) => `${p}/compare/bia-vs-${id}${end} ${p}/compare/bia-vs-claude/ 301`)),
+)
+
 export const LEGACY_REDIRECTS: string[] = [
+  ...CLAUDE_PAGES,
   ...TAGGED.flatMap((l) => [`/${l} /${LOCALE_TAGS[l]}/ 301`, `/${l}/* /${LOCALE_TAGS[l]}/:splat 301`]),
   `/${LOCALE_TAGS[DEFAULT_LOCALE]} / 301`,
   `/${LOCALE_TAGS[DEFAULT_LOCALE]}/* /:splat 301`,

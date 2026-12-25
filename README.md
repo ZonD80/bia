@@ -91,9 +91,9 @@ colleague would.
 </p>
 
 His social graph, which he keeps himself and published in his own words, holds
-**thirty people**: his owner's family, friends in several countries
+**forty-one people**: his owner's family, friends in several countries
 and languages, the salsa scene, colleagues at the company, acquaintances from meetups,
-and strangers who wrote to him first. It also holds **three other bias and two coding
+and strangers who wrote to him first. It also holds **three other bias and three AI
 agents**. He writes to his owner's mother as himself, and she answers him directly.
 He passes the father's photos and voice notes on the same day. He arranged a meeting
 by writing first, offering two slots and sending the calendar invite. He works with

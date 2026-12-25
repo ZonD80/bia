@@ -1,6 +1,6 @@
 // "bia vs …" comparison pages (/compare, /compare/bia-vs-<id>). The same file lives in both sites
 // (agent/website and platform/website); only cloudFrom's source differs. Texts: locales/<lng>/compare.json,
-// items.<id>. Facts about other products come from their public pages, read in December 2026 (sources below).
+// items.<id>: every rival has its own table (rows), built from the promises it advertises. Facts about other products come from their public pages, read in December 2026 (sources below).
 
 // the smallest bia cloud computer a month, ex VAT (platform/website/app/data/site.ts PRICES.hosting), as the
 // page's language writes it
@@ -11,8 +11,6 @@ export const cloudFrom = (locale: string) => (decimalComma(locale) ? CLOUD_HOSTI
 export type Mark = 'yes' | 'part' | 'no' | 'unk'
 export const MATRIX_COLS = ['open', 'host', 'brain', 'accounts', 'computer', 'calls', 'leave'] as const
 type Col = (typeof MATRIX_COLS)[number]
-
-export const ROWS = ['kind', 'owner', 'source', 'runs', 'reach', 'abilities', 'memory', 'brain', 'leaving', 'people', 'price', 'best'] as const
 
 export type Rival = {
   id: string
@@ -29,57 +27,66 @@ export const BIA_MARKS = m('yes', 'yes', 'yes', 'yes', 'yes', 'yes', 'yes')
 
 // in the order of the comparisons menu
 export const RIVALS: Rival[] = [
-  { id: 'viktor', name: 'Viktor', marks: m('no', 'no', 'no', 'no', 'part', 'unk', 'no'), sources: [
-    { label: 'Viktor home page', url: 'https://viktor.com/' },
-    { label: 'Viktor comparisons and plans', url: 'https://viktor.com/compare' },
-  ] },
-  { id: 'claude-chat', name: 'Claude', marks: m('no', 'no', 'no', 'no', 'part', 'part', 'no'), sources: [
-    { label: 'Claude product overview', url: 'https://claude.com/product/overview' },
-    { label: 'Claude plans and pricing', url: 'https://claude.com/pricing' },
-    { label: 'Claude help: chat search and memory', url: 'https://support.claude.com/en/articles/11817273' },
-  ] },
-  { id: 'chatgpt', name: 'ChatGPT', marks: m('no', 'no', 'no', 'no', 'part', 'part', 'no'), sources: [
-    { label: 'ChatGPT pricing', url: 'https://chatgpt.com/pricing/' },
+  { id: 'chatgpt', name: 'ChatGPT', marks: m('no', 'no', 'no', 'part', 'yes', 'yes', 'part'), sources: [
     { label: 'ChatGPT overview', url: 'https://chatgpt.com/overview' },
-    { label: 'ChatGPT in Slack and Teams', url: 'https://chatgpt.com/features/chatgpt-in-slack-and-teams/' },
+    { label: 'ChatGPT: Dots', url: 'https://chatgpt.com/features/dots/' },
+    { label: 'ChatGPT pricing', url: 'https://chatgpt.com/pricing/' },
   ] },
-  { id: 'claude-cowork', name: 'Claude Cowork', marks: m('no', 'no', 'no', 'no', 'part', 'unk', 'no'), sources: [
+  { id: 'claude', name: 'Claude', marks: m('no', 'no', 'no', 'part', 'yes', 'part', 'part'), sources: [
+    { label: 'Claude product overview', url: 'https://claude.com/product/overview' },
     { label: 'Claude Cowork', url: 'https://claude.com/product/cowork' },
-    { label: 'Claude Tag docs: how it works', url: 'https://claude.com/docs/claude-tag/concepts/how-it-works' },
+    { label: 'Claude Duet', url: 'https://claude.com/product/claude-duet' },
+    { label: 'Claude Tag', url: 'https://claude.com/product/tag' },
     { label: 'Claude plans and pricing', url: 'https://claude.com/pricing' },
   ] },
-  { id: 'openclaw', name: 'OpenClaw', marks: m('yes', 'yes', 'yes', 'part', 'yes', 'unk', 'part'), sources: [
-    { label: 'OpenClaw home page', url: 'https://openclaw.ai' },
-    { label: 'OpenClaw docs: multiplayer', url: 'https://docs.openclaw.ai/start/multiplayer' },
-    { label: 'OpenClaw docs: providers and hosting', url: 'https://docs.openclaw.ai/help/faq-first-run/providers-and-hosting' },
+  { id: 'gemini', name: 'Gemini', marks: m('no', 'no', 'no', 'no', 'part', 'part', 'unk'), sources: [
+    { label: 'Gemini agent', url: 'https://gemini.google/overview/agent/' },
+    { label: 'Gemini release notes', url: 'https://support.google.com/gemini/answer/17171264' },
+    { label: 'Gemini help: tasks and where they are available', url: 'https://support.google.com/gemini/answer/16596215' },
   ] },
-  { id: 'claude-tag', name: 'Claude Tag', marks: m('no', 'no', 'no', 'no', 'part', 'unk', 'no'), sources: [
-    { label: 'Claude Tag', url: 'https://claude.com/product/tag' },
-    { label: 'Claude Tag docs', url: 'https://claude.com/docs/claude-tag/overview' },
-    { label: 'Claude Tag docs: spend limits', url: 'https://claude.com/docs/claude-tag/admins/set-spend-limit' },
+  { id: 'muse', name: 'Muse', marks: m('no', 'no', 'no', 'part', 'yes', 'yes', 'part'), sources: [
+    { label: 'Muse', url: 'https://muse.ai' },
+    { label: 'Meta: Introducing Muse', url: 'https://about.fb.com/news/2026/09/introducing-muse-personal-ai-agent/' },
+    { label: 'Wikipedia: Muse (pricing, training default)', url: 'https://en.wikipedia.org/wiki/Muse_(AI_agent)' },
   ] },
-  { id: 'tasklet', name: 'Tasklet', marks: m('no', 'no', 'unk', 'part', 'yes', 'unk', 'no'), sources: [
-    { label: 'Tasklet home page', url: 'https://tasklet.ai' },
-  ] },
-  { id: 'lindy-teammate', name: 'Lindy Teammate', marks: m('no', 'no', 'part', 'part', 'part', 'yes', 'no'), sources: [
-    { label: 'Lindy home page', url: 'https://lindy.ai' },
-  ] },
-  { id: 'grok-bot', name: 'Grok Bot', marks: m('no', 'no', 'no', 'no', 'yes', 'yes', 'no'), sources: [
+  { id: 'grok-bot', name: 'Grok Bot', marks: m('no', 'no', 'no', 'no', 'yes', 'part', 'no'), sources: [
     { label: 'Grok Bot', url: 'https://x.ai/bot' },
     { label: 'xAI: Grok Bot 1.0', url: 'https://x.ai/news/grok-bot-1-0' },
-    { label: 'xAI docs: Team Bots', url: 'https://docs.x.ai/grok-bot/team-bots' },
   ] },
-  { id: 'microsoft-copilot', name: 'Microsoft Copilot', marks: m('no', 'no', 'unk', 'no', 'part', 'unk', 'no'), sources: [
+  { id: 'hermes-agent', name: 'Hermes Agent', marks: m('yes', 'yes', 'yes', 'part', 'part', 'part', 'part'), sources: [
+    { label: 'Hermes Agent home page and plans', url: 'https://hermes-agent.nousresearch.com/' },
+    { label: 'Hermes Agent docs', url: 'https://hermes-agent.nousresearch.com/docs/' },
+    { label: 'Hermes Agent docs: messaging', url: 'https://hermes-agent.nousresearch.com/docs/user-guide/messaging' },
+    { label: 'Hermes Agent on GitHub', url: 'https://github.com/NousResearch/hermes-agent' },
+  ] },
+  { id: 'openclaw', name: 'OpenClaw', marks: m('yes', 'yes', 'yes', 'part', 'part', 'yes', 'yes'), sources: [
+    { label: 'OpenClaw home page', url: 'https://openclaw.ai' },
+    { label: 'OpenClaw docs: security', url: 'https://docs.openclaw.ai/gateway/security' },
+    { label: 'OpenClaw docs: backup', url: 'https://docs.openclaw.ai/cli/backup' },
+  ] },
+  { id: 'viktor', name: 'Viktor', marks: m('no', 'no', 'part', 'part', 'yes', 'unk', 'part'), sources: [
+    { label: 'Viktor home page', url: 'https://viktor.com/' },
+    { label: 'Viktor pricing', url: 'https://viktor.com/pricing' },
+  ] },
+  { id: 'tasklet', name: 'Tasklet', marks: m('no', 'no', 'part', 'part', 'yes', 'part', 'no'), sources: [
+    { label: 'Tasklet home page', url: 'https://tasklet.ai' },
+    { label: 'Tasklet pricing', url: 'https://tasklet.ai/pricing' },
+  ] },
+  { id: 'lindy-teammate', name: 'Lindy', marks: m('no', 'no', 'part', 'part', 'part', 'yes', 'no'), sources: [
+    { label: 'Lindy home page', url: 'https://www.lindy.ai' },
+    { label: 'Lindy pricing', url: 'https://www.lindy.ai/pricing' },
+  ] },
+  { id: 'microsoft-copilot', name: 'Microsoft 365 Copilot', marks: m('no', 'no', 'part', 'part', 'part', 'unk', 'no'), sources: [
+    { label: 'Microsoft 365 Copilot', url: 'https://www.microsoft.com/en-us/microsoft-365-copilot' },
     { label: 'Microsoft 365 Copilot pricing', url: 'https://www.microsoft.com/en-us/microsoft-365-copilot/pricing/enterprise' },
   ] },
   { id: 'superhuman-go', name: 'Superhuman Go', marks: m('no', 'no', 'unk', 'no', 'no', 'unk', 'no'), sources: [
     { label: 'Superhuman Go', url: 'https://superhuman.com/go' },
     { label: 'Superhuman Go plans', url: 'https://superhuman.com/plans/go' },
   ] },
-  { id: 'coworker', name: 'coworker.ai', marks: m('no', 'unk', 'unk', 'no', 'part', 'unk', 'no'), sources: [
+  { id: 'coworker', name: 'coworker.ai', marks: m('no', 'part', 'part', 'no', 'part', 'unk', 'no'), sources: [
     { label: 'coworker.ai home page', url: 'https://coworker.ai/' },
     { label: 'coworker.ai pricing', url: 'https://coworker.ai/pricing' },
-    { label: 'coworker.ai security', url: 'https://coworker.ai/security' },
   ] },
 ]
 
