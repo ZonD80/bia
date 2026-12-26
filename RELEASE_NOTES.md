@@ -5,6 +5,18 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.11.4
+
+### Changes
+- Security: before bia or bia-bridge sends anything to another bia it already knows (pairing, renewing a certificate, updating bia-bridge), that bia now has to prove that it is the one the certificate came from. Before, someone in control of the network between them could have answered in its place, also with a bia-bridge program of their own. The chat link always had this check.
+- Security: only people with root trust can see and answer the tasks bia gives to a human. Before, anyone with a certificate for this bia could.
+- Human tasks are now a page of the web app itself, with the whole message, bia's screen and, for Login with ChatGPT, the choice of the model. The old separate page and its links are gone.
+- Whoever asks for a certificate can no longer slip text of their own into the address that bia reads and shows, and floods of sign-in tries are limited without disturbing the people who are signing in.
+- Thanks to stev3fvcks for the security review and the ideas behind these fixes.
+
+### For bia
+- If people or programs use bia-bridge with you, tell root once: every computer with bia-bridge should run bia-bridge update, on a network they trust, because the bridge they have still updates without the new check. Nothing else to do.
+
 ## 2.11.3
 
 ### Changes
