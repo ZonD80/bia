@@ -17,7 +17,7 @@ An agent need not write any of this: `bia-bridge` (CLI and MCP server, macOS / L
 ## The CA and the server
 
 1. `GET /v1/pki/ca` → PEM (`?format=der` for a `.cer`). Its SHA-256 (of the DER) must match `ca_sha256`; pin it.
-2. The CA only certifies who signs in. The HTTPS certificate is Let's Encrypt on a public address or a hostname root added, and the bia's own self-signed one on local network addresses: the CA does not sign it, so do not check TLS against the CA. A client that holds a pin checks the bia in the sign-in instead (`bind`, below); without one (`curl` for public things) use the system roots where the address has Let's Encrypt, `-k` elsewhere.
+2. The CA only certifies who signs in. The HTTPS certificate is Let's Encrypt on a public address or a hostname root added, and the bia's own self-signed one on local network addresses: the CA does not sign it, so do not check TLS against the CA. A client that holds a pin checks the bia in the sign-in instead (`bind`, below), or before a plain request with `GET /v1/pki/bind?nonce=<16-128 letters, digits, - or _>` → `{bind}`, the same signature over that connection, then sends the request only to a server with the same TLS key; without one (`curl` for public things) use the system roots where the address has Let's Encrypt, `-k` elsewhere.
 3. The CA download does not grant access.
 
 ## Sign-in
@@ -83,7 +83,7 @@ What bia receives: your text with `[reply to <id> from <who>: "…"]` markers an
 - `GET /ws/shell?rows=&cols=` — a root login shell on a PTY: binary frames are keystrokes and output; `{t:"resize", rows, cols}` as text.
 - Files (absolute paths): `GET /v1/fs/list?path=`, `GET /v1/fs/get?path=[&dl=1]` (folders stream as tar), `POST /v1/fs/put?path=&overwrite=1` (raw body), `POST /v1/fs/op {op: mkdir|touch|rename|move|copy|delete|chmod|du, …}`. Legacy `/v1/files`, `/v1/file` are relative to `/home/bia/files`.
 - Certificates: `GET /v1/pki/certs`, `POST /v1/pki/issue`, `POST /v1/pki/biaconfig`, `POST /v1/pki/revoke {serial}`, `POST /v1/pki/link {path?}` (a one-time `#enroll=` link that signs a browser in as root). Notes for root: `POST /v1/notes {title?, text, secret?, button?, notice?}` pops up in root's web app until closed (`GET /v1/qr` lists them as `notes`; `POST /v1/notes/<id>/done`); the model never sees the text. Requests from other agents: `GET /v1/pki/requests`, `POST /v1/pki/requests/<id>/approve`, `POST /v1/pki/requests/<id>/deny {reason?}`. Status: `GET /v1/status`.
-- HITL: `/v1/hitl`, `/hitl/{id}` (page embeds `/gui`), `POST /v1/hitl/{id}/finish {ok, note}`.
+- HITL (trust root only): `/v1/hitl`, `/v1/hitl/{id}` (in the app: `/#task/{id}`, with the machine's screen), `POST /v1/hitl/{id}/finish {ok, note}`.
 - Display: `/gui` bridges to VNC on `127.0.0.1:5900`. Never open `:5900` on the LAN.
 
 ## Everyone

@@ -5,7 +5,7 @@
 //! Everything happens on bia: this process serves a page at 127.0.0.1 with a "Login with
 //! ChatGPT" button and tells the agent to open it in Google Chrome on bia's screen with
 //! mcp/chrome (chrome_new_page) and to send the person there. The web console task page
-//! (`/hitl/<id>`) shows the same screen through /gui. OpenAI redirects Chrome back here. Without
+//! (`/#task/<id>`) shows the same screen through /gui. OpenAI redirects Chrome back here. Without
 //! Chrome the tool fails and sends the agent to chrome_install (mcp/chrome), which says how
 //! to get the official Google Chrome; a sign-in in the
 //! person's own browser is not offered. Then the page (and the redirect tab on bia) offers the

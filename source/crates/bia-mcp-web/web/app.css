@@ -494,6 +494,9 @@ a.btn { text-decoration: none; }
 .task .ttitle { font-weight: 600; font-size: 16px; }
 .task .tmsg { color: var(--dim2); margin: 4px 0 10px; white-space: pre-wrap; }
 .task .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.task-info { flex-shrink: 0; max-height: 40%; overflow: auto; padding: 10px 14px; background: var(--side); border-bottom: 1px solid var(--line); }
+.task-info:empty { display: none; }
+.task-info .tmsg { white-space: pre-wrap; }
 .frame-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; background: #000; }
 .frame-wrap iframe { flex: 1; border: 0; width: 100%; background: #111; }
 .certs { width: 100%; border-collapse: collapse; font-size: 14px; }

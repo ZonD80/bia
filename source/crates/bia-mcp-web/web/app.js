@@ -368,7 +368,7 @@ async function http(method, url, body, raw) {
   }
   const r = await fetch(url, opts);
   if (raw) return r;
-  if (!r.ok) throw new Error((await r.text().catch(() => '')) || `HTTP ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error((await r.text().catch(() => '')) || `HTTP ${r.status}`), { status: r.status });
   const ct = r.headers.get('content-type') || '';
   return ct.includes('json') ? r.json() : r.text();
 }
@@ -460,13 +460,6 @@ async function patient(what, f) {
 }
 
 (function boot() {
-  // an old human task link (/hitl/<id>) arrives as /?task=<id> with its own #enroll=…: the
-  // task is a route of the app now (#task/<id>), next to the link's key grant
-  const oldTask = new URLSearchParams(location.search).get('task');
-  if (oldTask && /^[A-Za-z0-9_-]+$/.test(oldTask)) {
-    const rest = location.hash.replace(/^#/, '');
-    history.replaceState(null, '', '/#task/' + oldTask + (rest ? '&' + rest : ''));
-  }
   // bia cloud's first access: the .biaconfig comes in the link, the password is typed here
   const fromLink = BiaKeys.fromHash();
   // a link bia sent may carry a one-time key for a browser that has none; it is out of the
@@ -1276,21 +1269,21 @@ function route() {
   S.route = r;
   closeMenu();
   if (prev === 'display' && r !== 'display') { const f = $('#displayFrame'); if (f) f.src = 'about:blank'; }
+  if (prev && prev.startsWith('task/') && !r.startsWith('task/')) { const f = $('#taskFrame'); if (f) f.src = 'about:blank'; }
   document.body.classList.toggle('in-view', r !== '');
   let viewKey = r.split(/[/=]/)[0];
   if (!r) {
     if (innerWidth > 760) { go('chat/main'); return; }
     viewKey = 'empty';
   }
-  // a single task (#task/<id>) may be meant for anyone: the server says whether it is theirs
-  if (!S.root && ['console', 'shell', 'files', 'tasks', 'display'].includes(viewKey)) { go('chat/main'); return; }
+  if (!S.root && ['console', 'shell', 'files', 'tasks', 'task', 'display'].includes(viewKey)) { go('chat/main'); return; }
   switch (viewKey) {
     case 'chat': openChat('main'); break;
     case 'console': showView('console', buildConsole); break;
     case 'shell': showView('shell', buildShell); break;
     case 'files': showView('files', buildFiles); filesNavigate(r.startsWith('files=') ? r.slice(6) : null); break;
     case 'tasks': showView('tasks', buildTasks); renderTasks(); break;
-    case 'task': showView('task', buildTaskFrame); openTaskFrame(r.slice(5)); break;
+    case 'task': showView('task', buildTask); openTask(r.slice(5)); break;
     case 'display': showView('display', buildDisplay); $('#displayFrame').src = '/gui'; break;
     case 'settings': showView('settings', buildSettings); renderSettings(); break;
     case 'apps': if (window.BiaPhone) { showView('apps', buildApps); renderApps(); } break;
@@ -3256,7 +3249,7 @@ function renderTasks() {
       t.message ? h('div', { class: 'tmsg' }, t.message) : null,
       h('div', { class: 'actions' },
         h('button', { class: 'btn', onclick: () => go('task/' + t.id) }, ic('display'), tr('OPEN')),
-        h('button', { class: 'btn ghost', onclick: () => window.open('/hitl/' + t.id, '_blank', 'noopener') }, ic('external'), tr('NEW_TAB')),
+        h('button', { class: 'btn ghost', onclick: () => window.open('/#task/' + t.id, '_blank', 'noopener') }, ic('external'), tr('NEW_TAB')),
         // Login with ChatGPT is finished by picking a model on its page
         t.kind === 'chatgpt' ? null : h('button', { class: 'btn ghost', onclick: () => finishTask(t, true) }, ic('check'), tr('DONE')),
         h('button', { class: 'btn flat danger', onclick: () => finishTask(t, false) }, tr('CAN_T_DO_IT')))))));
@@ -3271,20 +3264,64 @@ async function finishTask(t, ok) {
     if (S.route.startsWith('task/')) go('tasks');
   } catch (e) { toast(e.message, true); }
 }
-function buildTaskFrame() {
+function buildTask() {
   return h('section', { class: 'view' },
     h('div', { class: 'vhead', id: 'taskHead' }),
+    h('div', { class: 'task-info', id: 'taskInfo' }),
     h('div', { class: 'frame-wrap' }, h('iframe', { id: 'taskFrame', allow: 'clipboard-read; clipboard-write; fullscreen' })));
 }
-function openTaskFrame(id) {
-  const t = S.tasks.find(x => x.id === id) || { id, title: tr('HUMAN_TASK') };
-  set($('#taskHead'), iconBtn('back', tr('BACK'), () => go('tasks')), h('div', { class: 'avatar xs c2' }, ic('hand')),
-    h('div', { class: 'tbox' }, h('div', { class: 'title ellipsis' }, t.title), h('div', { class: 'subtitle ellipsis' }, t.message || tr('DO_THE_STEP_ON_THE_MACHINE'))),
-    t.kind === 'chatgpt' ? null : h('button', { class: 'btn small', onclick: () => finishTask(t, true) }, ic('check'), tr('DONE')),
-    h('button', { class: 'btn flat danger small', onclick: () => finishTask(t, false) }, tr('FAILED')),
-    iconBtn('external', tr('NEW_TAB'), () => window.open('/hitl/' + id, '_blank', 'noopener')));
+let taskTimer = null, taskShown = '';
+function openTask(id) {
+  taskShown = '';
   const f = $('#taskFrame');
-  if (f.dataset.id !== id) { f.dataset.id = id; f.src = '/hitl/' + encodeURIComponent(id); }
+  if (f.getAttribute('src') !== '/gui') f.src = '/gui';
+  renderTask(S.tasks.find(t => t.id === id) || { id, title: tr('HUMAN_TASK') });
+  pollTask(id);
+}
+async function pollTask(id) {
+  clearTimeout(taskTimer);
+  let t = null;
+  try { t = await GET('/v1/hitl/' + encodeURIComponent(id)); }
+  catch (e) { if (e.status === 404) t = { id, title: tr('HUMAN_TASK'), done: true }; }
+  if (S.route !== 'task/' + id) return;
+  if (t) renderTask(t);
+  if (!t || !t.done) taskTimer = setTimeout(() => pollTask(id), 2000);
+}
+// drawn again only when the task changed: a model being picked stays picked
+function renderTask(t) {
+  const sig = JSON.stringify(t);
+  if (sig === taskShown) return;
+  taskShown = sig;
+  const gpt = t.kind === 'chatgpt';
+  set($('#taskHead'), iconBtn('back', tr('BACK'), () => go('tasks')), h('div', { class: 'avatar xs c2' }, ic('hand')),
+    h('div', { class: 'tbox' }, h('div', { class: 'title ellipsis' }, t.title), h('div', { class: 'subtitle ellipsis' }, t.done ? tr('THIS_TASK_IS_CLOSED') : tr('DO_THE_STEP_ON_THE_MACHINE'))),
+    // Login with ChatGPT is finished by picking a model below
+    t.done || gpt ? null : h('button', { class: 'btn small', onclick: () => finishTask(t, true) }, ic('check'), tr('DONE')),
+    t.done ? null : h('button', { class: 'btn flat danger small', onclick: () => finishTask(t, false) }, gpt ? tr('CANCEL') : tr('FAILED')),
+    iconBtn('external', tr('NEW_TAB'), () => window.open('/#task/' + t.id, '_blank', 'noopener')));
+  set($('#taskInfo'), t.message ? h('div', { class: 'tmsg' }, t.message) : null,
+    gpt && !t.done ? chatgptStep(t) : null,
+    t.error ? h('div', { class: 'err-line' }, t.error) : null);
+}
+// Login with ChatGPT (system_model_chatgpt): sign in on bia's screen, then choose the model
+function chatgptStep(t) {
+  if (t.stage === 'signing') return h('div', null, tr('FINISHING_THE_SIGN_IN'));
+  if (t.stage !== 'model') return h('div', null, tr('IN_CHROME_ON_BIA_S_SCREEN'));
+  const sel = h('select', { class: 'input', id: 'taskModel' }, (t.models || []).map(m => h('option', { value: m.id },
+    m.id + (m.name && m.name !== m.id ? ' — ' + m.name : '') + (m.ctx ? ` (${Math.round(m.ctx / 1000)}k)` : ''))));
+  if (t.model) sel.value = t.model;
+  const use = h('button', { class: 'btn', onclick: async () => {
+    use.disabled = true;
+    try {
+      await POST(`/v1/hitl/${encodeURIComponent(t.id)}/finish`, { ok: true, note: '', model: sel.value });
+      toast(tr('BIA_IS_SWITCHING_TO', { model: sel.value }));
+      await pollTasks();
+      go('tasks');
+    } catch (e) { use.disabled = false; toast(e.message, true); }
+  } }, tr('CONTINUE'));
+  return h('div', null,
+    h('div', null, (t.email ? tr('SIGNED_IN_TO_CHATGPT_AS', { email: t.email }) : tr('SIGNED_IN_TO_CHATGPT')) + ' ' + tr('WHICH_MODEL_SHOULD_BIA_THINK_WITH')),
+    h('div', { class: 'row', style: 'margin-top:8px' }, sel, use));
 }
 
 // ======================================================================

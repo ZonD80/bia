@@ -1,11 +1,6 @@
 //! Human-in-the-loop tasks: list/complete files written by system_ask_human.
-use crate::server as web;
 use serde_json::{json, Value};
-use std::io::Write;
 use std::path::{Component, Path, PathBuf};
-use std::time::Duration;
-
-const PAGE: &str = include_str!("../web/hitl.html");
 
 pub fn dir(files: &Path) -> PathBuf {
     files.join("state").join("hitl")
@@ -20,23 +15,11 @@ fn safe_id(id: &str) -> Option<&str> {
     }
 }
 
-pub fn split_path(path: &str) -> Option<(String, String)> {
-    let rest = path.strip_prefix("/hitl/")?;
-    let (id, extra) = rest.split_once('/').unwrap_or((rest, ""));
-    let id = safe_id(id)?;
-    Some((id.to_string(), extra.to_string()))
-}
-
 /// `POST /v1/hitl/<id>/<action>`: the id and the action.
 pub fn api_action(path: &str) -> Option<(&str, &str)> {
     let rest = path.strip_prefix("/v1/hitl/")?;
     let (id, action) = rest.split_once('/')?;
     Some((safe_id(id)?, action))
-}
-
-/// Tasks that change the machine (the cloud brain) are for root only.
-pub fn root_only(files: &Path, id: &str) -> bool {
-    get(files, id).is_some_and(|t| t["kind"] == "chatgpt")
 }
 
 pub fn list(files: &Path) -> Value {
@@ -94,10 +77,6 @@ pub fn finish(files: &Path, id: &str, ok: bool, note: &str, model: &str) -> Resu
     .map_err(|e| e.to_string())?;
     unsafe { libc::sync() };
     Ok(())
-}
-
-pub fn page() -> &'static str {
-    PAGE
 }
 
 pub fn dl_parts(path: &str) -> Option<(String, bool)> {
@@ -181,113 +160,4 @@ p {{ color:#8b95a7; }}
 </main></body></html>
 "#
     )
-}
-
-pub fn proxy(stream: &mut dyn Write, files: &Path, id: &str, extra: &str, query: &str) {
-    let Some(task) = get(files, id) else {
-        web::respond(stream, 404, "text/plain", b"no such task", None);
-        return;
-    };
-    let url = task
-        .get("url")
-        .and_then(|x| x.as_str())
-        .unwrap_or("")
-        .trim();
-    let Some((host, port, default_path)) = parse_http_url(url) else {
-        web::respond(
-            stream,
-            400,
-            "text/plain",
-            b"task has no local http url",
-            None,
-        );
-        return;
-    };
-    if !is_private_host(&host) {
-        web::respond(
-            stream,
-            400,
-            "text/plain",
-            b"refusing to proxy a non-local url",
-            None,
-        );
-        return;
-    }
-    let rest = extra.strip_prefix("site").unwrap_or(extra);
-    let path = if rest.is_empty() || rest == "/" {
-        default_path
-    } else {
-        rest.to_string()
-    };
-    let q = if query.is_empty() {
-        String::new()
-    } else {
-        format!("?{query}")
-    };
-    let full = format!("http://{host}:{port}{path}{q}");
-    let cfg = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(15)))
-        .http_status_as_error(false)
-        .build();
-    let agent: ureq::Agent = cfg.into();
-    match agent.get(&full).call() {
-        Ok(mut resp) => {
-            let status = resp.status().as_u16();
-            let ctype = resp
-                .headers()
-                .get(ureq::http::header::CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("text/html; charset=utf-8")
-                .to_string();
-            let body = resp
-                .body_mut()
-                .with_config()
-                .limit(8 * 1024 * 1024)
-                .read_to_vec()
-                .unwrap_or_default();
-            web::respond(stream, status, &ctype, &body, None);
-        }
-        Err(e) => {
-            let msg = format!("proxy {full}: {e}");
-            web::respond(
-                stream,
-                502,
-                "text/plain; charset=utf-8",
-                msg.as_bytes(),
-                None,
-            );
-        }
-    }
-}
-
-fn parse_http_url(url: &str) -> Option<(String, u16, String)> {
-    let rest = url.strip_prefix("http://")?;
-    let (hostport, path) = match rest.split_once('/') {
-        Some((h, p)) => (h, format!("/{p}")),
-        None => (rest, "/".into()),
-    };
-    let (host, port) = split_hostport(hostport).ok()?;
-    Some((host, port, path))
-}
-
-fn split_hostport(hostport: &str) -> Result<(String, u16), String> {
-    if let Some((h, p)) = hostport.rsplit_once(':') {
-        Ok((
-            h.trim_matches(|c| c == '[' || c == ']').to_string(),
-            p.parse::<u16>().map_err(|_| "bad port".to_string())?,
-        ))
-    } else {
-        Ok((hostport.to_string(), 80))
-    }
-}
-
-fn is_private_host(host: &str) -> bool {
-    let h = host.trim_matches(|c| c == '[' || c == ']');
-    if h.eq_ignore_ascii_case("localhost") || h == "127.0.0.1" || h == "::1" {
-        return true;
-    }
-    if let Ok(ip) = h.parse::<std::net::Ipv4Addr>() {
-        return ip.is_loopback() || ip.is_private() || ip.is_link_local();
-    }
-    false
 }

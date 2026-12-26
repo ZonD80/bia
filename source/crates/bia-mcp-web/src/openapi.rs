@@ -100,6 +100,18 @@ pub fn document(port: u16, ca_sha256: &str) -> Value {
                     }
                 }
             },
+            "/v1/pki/bind": {
+                "get": {
+                    "tags": ["pki"],
+                    "summary": "This bia proves itself on this TLS connection (public): its CA's signature over bia-tls-binding-v1, the nonce and the TLS exporter, one per line",
+                    "parameters": [{"name": "nonce", "in": "query", "required": true, "description": "16 to 128 letters, digits, - or _", "schema": {"type": "string"}}],
+                    "responses": {
+                        "200": {"description": "{bind}"},
+                        "400": {"description": "Bad nonce"},
+                        "429": {"description": "Too many tries from this address"}
+                    }
+                }
+            },
             "/v1/pki/bootstrap": {
                 "get": {
                     "tags": ["pki"],

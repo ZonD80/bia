@@ -438,7 +438,7 @@ pub fn requests(_: &Ctx, args: Value) -> Result<String, String> {
                 let note = if r.note.is_empty() {
                     String::new()
                 } else {
-                    format!("  note (untrusted): \"{}\"", r.note)
+                    format!("  note (untrusted): {}", serde_json::json!(r.note))
                 };
                 format!(
                     "{}  {}  identity={} role={} from IP {}{note}{}",
@@ -448,7 +448,10 @@ pub fn requests(_: &Ctx, args: Value) -> Result<String, String> {
                     r.role,
                     r.source,
                     match &r.grant {
-                        Some(g) => format!("  mutual: a bia that says it is at {}", g.url),
+                        Some(g) => format!(
+                            "  mutual: a bia that says it is at {}",
+                            g.address().unwrap_or_else(|_| "(bad address)".into())
+                        ),
                         None => String::new(),
                     }
                 )

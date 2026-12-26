@@ -1317,6 +1317,10 @@ fn sanitize_id(s: &str) -> Result<String> {
     {
         bail!("identity has invalid characters");
     }
+    // folders are named after identities: ".." is a path, ".root" would share root's chat
+    if s.starts_with('.') {
+        bail!("an identity does not start with a dot");
+    }
     Ok(s.to_string())
 }
 

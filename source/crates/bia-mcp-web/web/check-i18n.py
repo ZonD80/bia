@@ -9,7 +9,7 @@ def load(lang):
     return json.loads(s[s.index(f"BIA_I18N.{lang} = ") + len(f"BIA_I18N.{lang} = "):s.rindex(";")])
 en, bad = load("en"), []
 used = set()
-for f in ("app.js", "keys.js", "hitl.html", "display.html"):
+for f in ("app.js", "keys.js", "display.html"):
     used |= set(re.findall(r"\b(?:tr|keyMsg)\('([A-Z0-9_]+)'", (here / f).read_text()))
 used.add("LANGUAGE")  # i18n.js: the language menu's label
 bad += [f"used but not in English: {k}" for k in sorted(used - set(en))]

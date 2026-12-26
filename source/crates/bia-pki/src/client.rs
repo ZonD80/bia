@@ -1,24 +1,27 @@
 //! A small HTTPS client for talking to another bia's web API. There is no client
 //! certificate in TLS (since 2.3.0): a request with an identity carries a `Bia`
 //! Authorization header bound to this TLS connection (signin.rs). The server's TLS
-//! certificate is not checked (it is Let's Encrypt or self-signed, and bias are reached by
-//! addresses that change): a long-lived link checks the server's `bind` against the pinned
-//! CA instead, and what a request downloads (certificates) is checked against that CA.
+//! certificate is Let's Encrypt or self-signed and bias are reached by addresses that change,
+//! so its name and issuer say nothing: the server proves itself with `bind`, its CA's
+//! signature over the TLS connection. A long-lived link checks `bind` itself; a request with
+//! `ServerTrust::Ca` first gets that proof on a connection of its own, then goes only to a
+//! server holding the same TLS key.
 use anyhow::{anyhow, bail, Context, Result};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
-use std::io::{Read, Write};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-/// How the server is trusted. TLS takes any certificate either way; `Ca` is the CA the
-/// caller checks `bind` and downloads against.
+/// How the server is trusted.
 pub enum ServerTrust<'a> {
     /// First contact; the caller checks the CA it downloads.
     Any,
-    /// This bia's CA (PEM).
+    /// The bia with this CA (PEM): it proves that it holds the CA's key before anything of
+    /// the request is sent.
     Ca(&'a str),
     /// The server's TLS certificate must be valid for its address under the public web
     /// roots (a bia on a public IP has a Let's Encrypt one): for a request whose body or
@@ -33,6 +36,8 @@ pub struct Response {
     pub local: Option<SocketAddr>,
     /// The server's certificate chain as presented.
     pub server_chain: Vec<CertificateDer<'static>>,
+    /// This connection's channel binding.
+    exporter: [u8; 32],
 }
 
 impl Response {
@@ -117,7 +122,10 @@ fn client_config() -> Result<ClientConfig> {
     crate::install_crypto_provider();
     let mut cfg = ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AnyServer(provider_schemes())))
+        .with_custom_certificate_verifier(Arc::new(AnyServer {
+            key: None,
+            schemes: provider_schemes(),
+        }))
         .with_no_client_auth();
     cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(cfg)
@@ -144,8 +152,12 @@ pub fn exporter(conn: &rustls::ClientConnection) -> Result<[u8; 32]> {
 
 /// TCP + TLS to `url` (connect timeout 10 s, handshake done). For long-lived links.
 pub fn connect(url: &str) -> Result<(rustls::ClientConnection, TcpStream)> {
+    connect_with(url, client_config()?)
+}
+
+fn connect_with(url: &str, cfg: ClientConfig) -> Result<(rustls::ClientConnection, TcpStream)> {
     let (host, port) = split_url(url)?;
-    let (mut conn, mut tcp) = open(&host, port, client_config()?)?;
+    let (mut conn, mut tcp) = open(&host, port, cfg)?;
     while conn.is_handshaking() {
         conn.complete_io(&mut tcp)
             .map_err(|e| anyhow!("tls with {host}:{port}: {e}"))?;
@@ -203,34 +215,155 @@ pub fn request_raw(
     trust: ServerTrust<'_>,
     client: Option<(&str, &str)>,
 ) -> Result<Response> {
-    let (host, port) = split_url(url)?;
-    let cfg = match trust {
-        ServerTrust::Public => public_config()?,
-        _ => client_config()?,
+    let link = match trust {
+        ServerTrust::Public => connect_with(url, public_config()?)?,
+        ServerTrust::Any => connect(url)?,
+        ServerTrust::Ca(ca) => connect_proven(url, ca)?,
     };
-    let (mut conn, mut tcp) = open(&host, port, cfg)?;
-    while conn.is_handshaking() {
-        conn.complete_io(&mut tcp)
-            .map_err(|e| anyhow!("tls with {host}:{port}: {e}"))?;
+    send(link, url, method, path, body, client)
+}
+
+/// TLS to `url`, only to the bia whose CA is `ca_pem`. The proven TLS key is remembered while
+/// this program runs; a server that got a new one proves itself again.
+fn connect_proven(url: &str, ca_pem: &str) -> Result<(rustls::ClientConnection, TcpStream)> {
+    static PROVEN: OnceLock<Mutex<HashMap<(String, String), String>>> = OnceLock::new();
+    let proven = PROVEN.get_or_init(Default::default);
+    let id = (origin(url)?, crate::hex_sha256(ca_pem.as_bytes()));
+    let known = proven.lock().unwrap().get(&id).cloned();
+    if let Some(key) = known {
+        if let Ok(link) = connect_with(url, pinned_config(key)?) {
+            return Ok(link);
+        }
+        proven.lock().unwrap().remove(&id);
     }
+    let key = prove(&id.0, ca_pem)?;
+    let link = connect_with(url, pinned_config(key.clone())?)?;
+    proven.lock().unwrap().insert(id, key);
+    Ok(link)
+}
+
+/// Have the server at `url` prove that it holds the key of the CA `ca_pem`; the sha256 of its
+/// TLS public key. Nothing but a nonce is sent.
+fn prove(url: &str, ca_pem: &str) -> Result<String> {
+    let nonce = crate::signin::nonce();
+    let r = send(
+        connect(url)?,
+        url,
+        "GET",
+        &format!("/v1/pki/bind?nonce={nonce}"),
+        None,
+        None,
+    )?;
+    let bind = (r.status == 200)
+        .then(|| r.json().ok()?["bind"].as_str().map(str::to_string))
+        .flatten();
+    let (nonce, bind, exporter, chain) = match bind {
+        Some(b) => (nonce, b, r.exporter, r.server_chain),
+        // bias before /v1/pki/bind prove themselves at the start of the web bus
+        None => ws_bind(url).with_context(|| format!("{url} did not prove which bia it is"))?,
+    };
+    crate::signin::verify_bind(ca_pem, &nonce, &exporter, &bind).with_context(|| {
+        format!("{url} is not the bia this certificate is from; nothing was sent to it")
+    })?;
+    let leaf = chain
+        .first()
+        .ok_or_else(|| anyhow!("{url} sent no TLS certificate"))?;
+    spki_sha256(leaf).ok_or_else(|| anyhow!("{url}: unreadable TLS certificate"))
+}
+
+type Proof = (String, String, [u8; 32], Vec<CertificateDer<'static>>);
+
+/// The `challenge` a bia sends on `/ws` before any sign-in: (nonce, bind, exporter, chain).
+fn ws_bind(url: &str) -> Result<Proof> {
+    const PROTO: u64 = 3; // the web bus protocol of the bias without /v1/pki/bind
+    let (conn, tcp) = connect(url)?;
+    let exporter = exporter(&conn)?;
+    let chain = chain_of(&conn);
+    let mut rd = BufReader::new(rustls::StreamOwned::new(conn, tcp));
+    let host = hosthdr(url)?;
+    let hello = serde_json::json!({"t": "hello", "proto": PROTO}).to_string();
+    // a short masked text frame; the mask may be anything, here zeros
+    let mut out = format!(
+        "GET /ws HTTP/1.1\r\nHost: {host}\r\nUser-Agent: bia-peer\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    )
+    .into_bytes();
+    out.extend([0x81, 0x80 | hello.len() as u8, 0, 0, 0, 0]);
+    out.extend(hello.as_bytes());
+    rd.get_mut().write_all(&out)?;
+    rd.get_mut().flush()?;
+    let mut head = rd.by_ref().take(16 * 1024);
+    let mut status = String::new();
+    head.read_line(&mut status)?;
+    if !status.contains(" 101 ") {
+        bail!("the web bus answered {}", status.trim());
+    }
+    loop {
+        let mut h = String::new();
+        if head.read_line(&mut h)? == 0 {
+            bail!("the web bus closed");
+        }
+        if h.trim().is_empty() {
+            break;
+        }
+    }
+    let mut h = [0u8; 2];
+    rd.read_exact(&mut h)?;
+    let len = match h[1] {
+        126 => {
+            let mut b = [0u8; 2];
+            rd.read_exact(&mut b)?;
+            u16::from_be_bytes(b) as usize
+        }
+        n if n < 126 => n as usize,
+        _ => bail!("unexpected web bus frame"),
+    };
+    let mut b = vec![0u8; len];
+    rd.read_exact(&mut b)?;
+    let v: serde_json::Value = serde_json::from_slice(&b).context("web bus frame")?;
+    match (v["nonce"].as_str(), v["bind"].as_str()) {
+        (Some(n), Some(b)) => Ok((n.to_string(), b.to_string(), exporter, chain)),
+        _ => bail!("no proof on the web bus ({} {})", v["t"], v["reason"]),
+    }
+}
+
+fn hosthdr(url: &str) -> Result<String> {
+    let (host, port) = split_url(url)?;
+    Ok(if host.contains(':') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    })
+}
+
+fn chain_of(conn: &rustls::ClientConnection) -> Vec<CertificateDer<'static>> {
+    conn.peer_certificates()
+        .map(|c| c.iter().map(|d| d.clone().into_owned()).collect())
+        .unwrap_or_default()
+}
+
+fn send(
+    (mut conn, mut tcp): (rustls::ClientConnection, TcpStream),
+    url: &str,
+    method: &str,
+    path: &str,
+    body: Option<(&[u8], &str)>,
+    client: Option<(&str, &str)>,
+) -> Result<Response> {
+    let exporter = exporter(&conn)?;
     let auth = match client {
         Some((chain, key)) => {
             let ts = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs() as i64)
                 .unwrap_or(0);
-            let h = crate::signin::request_header(chain, key, method, path, ts, &exporter(&conn)?)?;
+            let h = crate::signin::request_header(chain, key, method, path, ts, &exporter)?;
             format!("Authorization: {h}\r\n")
         }
         None => String::new(),
     };
     let local = tcp.local_addr().ok();
     let mut tls = rustls::Stream::new(&mut conn, &mut tcp);
-    let hosthdr = if host.contains(':') {
-        format!("[{host}]:{port}")
-    } else {
-        format!("{host}:{port}")
-    };
+    let hosthdr = hosthdr(url)?;
     let mut req = format!(
         "{method} {path} HTTP/1.1\r\nHost: {hosthdr}\r\nUser-Agent: bia-peer\r\nAccept: application/json\r\nConnection: close\r\n{auth}"
     );
@@ -253,10 +386,7 @@ pub fn request_raw(
             return Err(anyhow!("read response: {e}"));
         }
     }
-    let server_chain: Vec<CertificateDer<'static>> = conn
-        .peer_certificates()
-        .map(|c| c.iter().map(|d| d.clone().into_owned()).collect())
-        .unwrap_or_default();
+    let server_chain = chain_of(&conn);
     let split = raw
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
@@ -283,6 +413,7 @@ pub fn request_raw(
         body,
         local,
         server_chain,
+        exporter,
     })
 }
 
@@ -318,19 +449,47 @@ fn provider_schemes() -> Vec<SignatureScheme> {
         .supported_schemes()
 }
 
-/// First contact: accept the server's certificate; the caller pins the CA afterwards.
+/// TLS that asks for nothing but this public key.
+fn pinned_config(key: String) -> Result<ClientConfig> {
+    crate::install_crypto_provider();
+    let mut cfg = ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(AnyServer {
+            key: Some(key),
+            schemes: provider_schemes(),
+        }))
+        .with_no_client_auth();
+    cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(cfg)
+}
+
+fn spki_sha256(cert: &[u8]) -> Option<String> {
+    let (_, c) = x509_parser::parse_x509_certificate(cert).ok()?;
+    Some(crate::hex_sha256(c.public_key().raw))
+}
+
+/// Takes a server certificate of any name and issuer. `key`: only with this public key
+/// (sha256), which the server proved before; None on first contact.
 #[derive(Debug)]
-struct AnyServer(Vec<SignatureScheme>);
+struct AnyServer {
+    key: Option<String>,
+    schemes: Vec<SignatureScheme>,
+}
 
 impl ServerCertVerifier for AnyServer {
     fn verify_server_cert(
         &self,
-        _end: &CertificateDer<'_>,
+        end: &CertificateDer<'_>,
         _inter: &[CertificateDer<'_>],
         _name: &ServerName<'_>,
         _ocsp: &[u8],
         _now: UnixTime,
     ) -> std::result::Result<ServerCertVerified, rustls::Error> {
+        if self.key.is_some() && spki_sha256(end) != self.key {
+            return Err(rustls::Error::General(
+                "the server has another TLS key than the bia that proved itself".into(),
+            ));
+        }
         Ok(ServerCertVerified::assertion())
     }
     fn verify_tls12_signature(
@@ -360,7 +519,7 @@ impl ServerCertVerifier for AnyServer {
         )
     }
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.0.clone()
+        self.schemes.clone()
     }
 }
 

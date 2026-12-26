@@ -5,7 +5,7 @@
 //! memory: after a restart the next sign-in makes a new one.
 
 use bia_pki::ClientId;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -13,6 +13,8 @@ pub const COOKIE: &str = "bia_s";
 /// A session lasts this long; the live socket hands out a new ticket before it ends.
 pub const SESSION: Duration = Duration::from_secs(3600);
 const NONCE: Duration = Duration::from_secs(120);
+/// Nonces kept at once; when full, the oldest tenth goes.
+const NONCES_MAX: usize = 10_000;
 
 #[derive(Default)]
 struct Store {
@@ -38,12 +40,52 @@ fn sweep(s: &mut Store) {
     s.sessions.retain(|_, (_, until)| *until > now);
 }
 
+/// Make room: the `n` oldest nonces go, newer sign-ins under way stay good.
+fn drop_oldest(nonces: &mut HashMap<String, Instant>, n: usize) {
+    let mut by_age: Vec<(Instant, String)> =
+        nonces.iter().map(|(k, until)| (*until, k.clone())).collect();
+    by_age.sort_unstable();
+    for (_, k) in by_age.into_iter().take(n) {
+        nonces.remove(&k);
+    }
+}
+
+/// At most `max` tries a minute from one address.
+pub struct PerMinute {
+    max: usize,
+    hits: Mutex<BTreeMap<String, Vec<Instant>>>,
+}
+
+impl PerMinute {
+    pub const fn new(max: usize) -> Self {
+        PerMinute {
+            max,
+            hits: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    pub fn admit(&self, ip: &str) -> bool {
+        let now = Instant::now();
+        let mut all = self.hits.lock().unwrap();
+        all.retain(|_, v| {
+            v.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
+            !v.is_empty()
+        });
+        let v = all.entry(ip.to_string()).or_default();
+        if v.len() >= self.max {
+            return false;
+        }
+        v.push(now);
+        true
+    }
+}
+
 /// A one-time sign-in nonce (valid two minutes).
 pub fn nonce() -> String {
     let mut s = store().lock().unwrap();
     sweep(&mut s);
-    if s.nonces.len() > 10_000 {
-        s.nonces.clear();
+    if s.nonces.len() >= NONCES_MAX {
+        drop_oldest(&mut s.nonces, NONCES_MAX / 10);
     }
     let n = bia_pki::signin::nonce();
     s.nonces.insert(n.clone(), Instant::now() + NONCE);
@@ -200,6 +242,26 @@ mod tests {
         end_serial("s1");
         assert!(lookup(&s).is_none());
         assert!(lookup("nonsense").is_none());
+    }
+
+    #[test]
+    fn a_full_store_drops_only_the_oldest() {
+        let now = Instant::now();
+        let mut m: HashMap<String, Instant> = (0..100)
+            .map(|i| (i.to_string(), now + Duration::from_secs(i)))
+            .collect();
+        drop_oldest(&mut m, 10);
+        assert_eq!(m.len(), 90);
+        assert!((0..10).all(|i| !m.contains_key(&i.to_string())));
+        assert!((10..100).all(|i| m.contains_key(&i.to_string())));
+    }
+
+    #[test]
+    fn tries_per_minute_count_per_address() {
+        let l = PerMinute::new(3);
+        assert!((0..3).all(|_| l.admit("10.0.0.1")));
+        assert!(!l.admit("10.0.0.1"));
+        assert!(l.admit("10.0.0.2"));
     }
 
     #[test]

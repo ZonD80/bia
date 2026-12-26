@@ -266,7 +266,7 @@ impl Pki {
         crate::check_csr(csr)?;
         let note: String = note
             .chars()
-            .filter(|c| !c.is_control())
+            .filter(|c| !c.is_control() && !matches!(c, '\u{2028}' | '\u{2029}'))
             .take(NOTE_MAX)
             .collect();
         let pending: Vec<CertRequest> = self

@@ -537,8 +537,8 @@ build is not sent to Apple again, all into
 `bridge.rs` serves them publicly: `GET /v1/bridge` (version, platform, size, sha256),
 `GET /bridge/<file>`; the discovery document's `bridge` entry lists them and SKILL.md
 points agents there. The bridge's daemon learns the bia's version and `status` reports a
-mismatch; `bia-bridge update` downloads the bia's build for its platform (CA pinned, sha256
-checked) and replaces itself. `tools/release.sh` refuses to release without all four. `tests/integration/bridge-e2e.py` runs it against a real
+mismatch; `bia-bridge update` downloads the bia's build for its platform (only from the bia that
+proves the CA pinned at connect, sha256 checked) and replaces itself. `tools/release.sh` refuses to release without all four. `tests/integration/bridge-e2e.py` runs it against a real
 `bia-mcp-web`.
 
 Two bias set up trust both ways in one approval (`bia-pki` `peers.rs`). Every bia
@@ -551,7 +551,10 @@ local address of the connection unless `my_url` is given). B checks the grant on
 arrival: it must be for B's agent key and verify against the CA that comes with it.
 When B's root approves, B keeps A as a peer (`pki/peers/<name>/`: `peer.json`,
 `ca.pem`, `cert.pem`); A's `web-peers` thread polls, collects its certificate and
-keeps B. The server's TLS certificate and name are not checked (addresses change); the pinned CA's `bind` in the sign-in is. A denied or
+keeps B. The server's TLS certificate and name are not checked (addresses change); the pinned CA's `bind` is:
+in the sign-in on `/ws`, and for every HTTPS request with a known CA (`ServerTrust::Ca` in `client.rs`) on a
+connection before it (`GET /v1/pki/bind?nonce=`, or the `/ws` challenge of bias without that route), after
+which the request goes only to a server with the same TLS key. A denied or
 expired request revokes the certificate A made for B. Requests show the source IP
 and, for a bia, the address it claims. Any certificate can also be limited to
 networks (`IssuedMeta.from`, IP SANs for single addresses): `check_client_from`
@@ -717,7 +720,7 @@ buttons and polls; user actions reach the model as envelopes with `[reply to …
 bus protocol (`web/link.js`, the IndexedDB outbox, pulled files as blob URLs). Voice calls run
 in the MCP (`call.rs`, `web_call_start` / `web_call_hangup`). For root the app adds a
 root shell on a PTY (`/ws/shell`), a file manager over the whole filesystem
-(`/v1/fs/*`), human tasks (`/hitl`), the display (`/gui`, noVNC → x11vnc on
+(`/v1/fs/*`), human tasks (`#task/<id>`), the display (`/gui`, noVNC → x11vnc on
 127.0.0.1:5900), machine status (from `files/state/status.json`) and certificate
 admin; there is no console in the web app. Discovery: `/.well-known/bia.json`,
 `/openapi.yaml`, `/skills/web-console/SKILL.md`. `tests/integration/web-mcp-e2e.py` drives the
@@ -1394,7 +1397,7 @@ bia-agent, bia-mcp-*}`, `dist/bia.img`, `installers/dist/<os>-<arch>/`.
   "Login with ChatGPT" button on its `127.0.0.1:1455` listener and sends the
   agent a `system|model` message to open it in Chrome with mcp/chrome
   (`chrome_new_page`) and to tell the person to switch to Chrome. The web
-  console task page `/hitl/<id>` shows the same screen through `/gui`. Without
+  console task page `/#task/<id>` shows the same screen through `/gui`. Without
   Chrome the tool fails and sends the agent to `chrome_install`, which says how
   to get the official Chrome; signing in in the person's own browser is not
   offered.

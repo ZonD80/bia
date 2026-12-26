@@ -260,7 +260,11 @@ def ctx_for(identity, trust):
 alice, bob = ctx_for("alice", "root"), ctx_for("bob", "normal")
 s, b = req("GET", "/v1/whoami", ctx=alice); check(s == 200 and json.loads(b).get("root") is True, f"alice (trust root) is root in the web app: {b[:120]!r}")
 s, b = req("GET", "/v1/whoami", ctx=bob); check(s == 200 and json.loads(b).get("root") is False, f"bob (trust normal) is not: {b[:120]!r}")
-for path in ("/v1/status", "/v1/pki/certs", "/v1/pki/requests"):
+os.makedirs(f"{files}/state/dl", exist_ok=True); open(f"{files}/shared.txt", "w").write("for bob")
+json.dump({"id": "ab12cd34", "path": "shared.txt", "name": "shared.txt"}, open(f"{files}/state/dl/ab12cd34.json", "w"))
+s, b = req("GET", "/dl/ab12cd34/file", ctx=bob); check(s == 200 and b == b"for bob", f"a shared file opens for a contact ({s} {b[:40]!r})")
+s, b = req("POST", "/v1/hitl/ab12cd34/finish", {"ok": True, "note": "x"}, ctx=bob); check(s == 403, f"a contact cannot answer root's tasks ({s})")
+for path in ("/v1/status", "/v1/pki/certs", "/v1/pki/requests", "/v1/hitl"):
     sa, _ = req("GET", path, ctx=alice); sb, _ = req("GET", path, ctx=bob)
     check(sa == 200 and sb == 403, f"{path}: alice {sa}, bob {sb}")
 for who, c, want in (("alice", alice, 101), ("bob", bob, 403)):

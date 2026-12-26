@@ -348,6 +348,26 @@ if PLAT.startswith("linux"):
     r = subprocess.run([mybin, "version"], capture_output=True, text=True)
     check(r.returncode == 0, "the updated program runs")
     shutil.copy2(bridge, f"{served}/bia-bridge-{PLAT}")
+# another server at the bia's address, with a build of its own to give away: its CA is not
+# the one pinned at connect, so the bridge takes nothing from it
+evil_files, evil_served, evil_port = f"{root}/evil", f"{root}/evil-served", 8449
+os.makedirs(evil_files); os.makedirs(evil_served)
+open(f"{evil_served}/bia-bridge-{PLAT}", "wb").write(b"not your bridge")
+evil = Mcp([web_exe], dict(web_env, BIA_FILES=evil_files, BIA_WEB_PORT=str(evil_port), BIA_BRIDGE_DIR=evil_served))
+for _ in range(200):
+    if os.path.exists(f"{evil_files}/state/web.json"):
+        break
+    time.sleep(0.05)
+prof = f"{home}/claude/home/profile.json"
+before = open(prof).read()
+mine = open(mybin, "rb").read()
+moved = json.loads(before); moved["url"] = f"https://127.0.0.1:{evil_port}"
+open(prof, "w").write(json.dumps(moved))
+r = subprocess.run([mybin, "update", "--agent", "claude", "--bia", "home"], env=benv, capture_output=True, text=True, timeout=60)
+check(r.returncode != 0 and "is not the bia this certificate is from" in r.stdout + r.stderr and open(mybin, "rb").read() == mine,
+      f"update from another server is refused, the program stays: {r.stdout.strip()}{r.stderr.strip()}")
+open(prof, "w").write(before)
+evil.p.terminate(); evil.p.wait(10)
 
 # ---- a denied request
 rc, out = br("connect", URL, "--identity", "eve", "--as", "other", agent="eve")

@@ -569,19 +569,43 @@ gone = t9.until("document.querySelector('.notesecret') ? null : true", 10)
 check(gone and not os.listdir(f"{files}/state/web/notes"), "its button closes it, and bia deletes it")
 t9.close()
 
-# ---- human task links live in the app (#task/<id>): a new browser signs up and lands on the task,
-# and an old /hitl/<id> link (from before) is sent there with its #enroll grant intact
-def grant():
+# ---- human tasks live in the app (#task/<id>): a new browser signs up and lands on the task; tasks are
+# for root trust only, a contact lands in the chat
+os.makedirs(f"{files}/state/hitl", exist_ok=True)
+def put_task(tid, **kw):
+    json.dump({"id": tid, "title": "Test task", "message": "line one\nline two", "status": "pending", "created": int(time.time()), **kw}, open(f"{files}/state/hitl/{tid}.json", "w"))
+def result(tid):
+    for _ in range(50):
+        try: return json.load(open(f"{files}/state/hitl/{tid}.result"))
+        except (OSError, ValueError): time.sleep(0.1)
+put_task("ab12cd34")
+put_task("cd34ab12", kind="chatgpt", stage="model", email="a@example.com", model="m-2", models=[{"id": "m-1"}, {"id": "m-2", "name": "Two", "ctx": 128000}])
+def grant(who, trust):
     t = os.urandom(16).hex()
-    json.dump({"identity": "gina", "trust": "normal", "created": int(time.time())}, open(f"{files}/state/applink/{t}.json", "w"))
+    json.dump({"identity": who, "trust": trust, "created": int(time.time())}, open(f"{files}/state/applink/{t}.json", "w"))
     return t
-for label, url in (("a task link", APP + "#task/ab12cd34&enroll=" + grant()),
-                   ("an old /hitl/ task link", APP + "hitl/ab12cd34#enroll=" + grant())):
+for who, trust, want in (("gina", "normal", "/#chat/main"), ("rita", "root", "/#task/ab12cd34")):
     ctx3 = cdp.call("Target.createBrowserContext")["browserContextId"]
-    t8 = fresh(url)
-    ok = t8.until(LOADED, 40) is not None and t8.js("S.me.identity") == "gina"
-    where = t8.js("location.pathname + location.search + location.hash")
-    check(ok and where == "/#task/ab12cd34", f"{label} with a key signs a new browser up and opens the task in the app: {where!r}")
+    t8 = fresh(APP + "#task/ab12cd34&enroll=" + grant(who, trust))
+    ok = t8.until(LOADED, 40) is not None and t8.js("S.me.identity") == who
+    where = t8.until(f"(location.pathname + location.search + location.hash) === {json.dumps(want)} ? {json.dumps(want)} : null", 10)
+    check(ok and where == want, f"a task link signs up {who} (trust {trust}) and opens {want}: {where!r}")
+    if trust == "root":
+        msg = t8.until("(document.querySelector('#taskInfo .tmsg') || {}).textContent || null", 10)
+        check(msg == "line one\nline two" and t8.js("document.querySelector('#taskFrame').getAttribute('src')") == "/gui", f"the task shows its whole message and the screen: {msg!r}")
+        t8.js("location.hash = 'task/cd34ab12'; 1")
+        sel = t8.until("(document.querySelector('#taskModel') || {}).value || null", 10)
+        check(sel == "m-2", f"Login with ChatGPT offers the models, the current one chosen: {sel!r}")
+        t8.js("document.querySelector('#taskModel').value = 'm-1'; 1")
+        time.sleep(2.5)
+        check(t8.js("document.querySelector('#taskModel').value") == "m-1", "a choice stays while the page asks bia for news")
+        t8.js("document.querySelector('#taskInfo .btn').click(); 1")
+        check((result("cd34ab12") or {}).get("model") == "m-1", "Continue sends the chosen model")
+        check(t8.until("S.route === 'tasks' ? true : null", 10) and t8.js("document.querySelector('#taskFrame').getAttribute('src')") == "about:blank", "back to the list, the screen is let go")
+        t8.js("location.hash = 'task/ffff0000'; 1")
+        check(t8.until("document.querySelector('#taskHead .subtitle')?.textContent === tr('THIS_TASK_IS_CLOSED') && !document.querySelector('#taskHead .btn.small') ? true : null", 10), "a task that is no more says it is closed, with nothing to press")
+        s8, _ = request(8443, "GET", "/hitl/ab12cd34", cred=Cred(f"{root}/root.pem"))
+        check(s8 == 404, f"the old task page is gone ({s8})")
     t8.close()
 
 # revoking the file's certificate says which browser keys were made with it (they still work)

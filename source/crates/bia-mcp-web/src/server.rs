@@ -209,7 +209,6 @@ struct TlsCache {
 struct Req {
     method: String,
     path: String,
-    query: String,
     qs: HashMap<String, String>,
     headers: HashMap<String, String>,
     /// The client's address.
@@ -358,6 +357,7 @@ fn is_public(method: &str, path: &str) -> bool {
             | "/AGENTS.md"
             | "/agents.md"
             | "/v1/pki/ca"
+            | "/v1/pki/bind"
             | "/v1/pki/agent"
             | "/v1/pki/bootstrap"
             | "/v1/bridge",
@@ -415,6 +415,8 @@ fn root_only(path: &str) -> bool {
         || path == "/v1/peers/action"
         || path == "/v1/pki/requests"
         || path == "/v1/pki/requests-open"
+        || path == "/v1/hitl"
+        || path.starts_with("/v1/hitl/")
         || request_route(path).is_some_and(|(_, action)| matches!(action, "approve" | "deny"))
 }
 
@@ -978,7 +980,6 @@ impl Web {
             qs: qmap(&query),
             method,
             path,
-            query,
             headers,
             peer: peer.clone(),
         };
@@ -989,6 +990,11 @@ impl Web {
                 respond(&mut stream, 400, "text/plain", b"not a websocket request", None);
                 return;
             };
+            // the CA signs before the sign-in: as many tries as on /ws
+            if crate::link::links().is_some_and(|l| l.admit(&peer).is_err()) {
+                too_many(&mut stream);
+                return;
+            }
             let _ = stream.write_all(ws_accept(key).as_bytes());
             let _ = stream.flush();
             crate::brain::accept(stream, reader, exporter, &peer);
@@ -1036,11 +1042,44 @@ impl Web {
 
         // a page signs in with the key it keeps and gets the session cookie
         if req.method == "GET" && req.path == "/v1/auth/challenge" {
+            static HITS: crate::session::PerMinute = crate::session::PerMinute::new(60);
+            if !HITS.admit(&peer) {
+                too_many(&mut stream);
+                return;
+            }
             let ca = self.ca_sha256();
             respond_json(
                 &mut stream,
                 json!({"nonce": crate::session::nonce(), "ca_sha256": ca}),
             );
+            return;
+        }
+        // this bia proves itself on this TLS connection, before a client sends anything
+        if req.method == "GET" && req.path == "/v1/pki/bind" {
+            static HITS: crate::session::PerMinute = crate::session::PerMinute::new(60);
+            if !HITS.admit(&peer) {
+                too_many(&mut stream);
+                return;
+            }
+            let nonce = req.q("nonce");
+            if !(16..=128).contains(&nonce.len())
+                || !nonce
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            {
+                respond(
+                    &mut stream,
+                    400,
+                    "text/plain",
+                    b"nonce: 16 to 128 letters, digits, - or _",
+                    None,
+                );
+                return;
+            }
+            match self.pki.sign_bind(nonce, &exporter) {
+                Ok(bind) => respond_json(&mut stream, json!({"bind": bind})),
+                Err(_) => respond(&mut stream, 500, "text/plain", b"cannot sign now", None),
+            }
             return;
         }
         if req.method == "POST" && req.path == "/v1/auth/signin" {
@@ -1196,21 +1235,6 @@ impl Web {
             return;
         }
         let Some(id) = client else {
-            // A human task link from before tasks lived in the app (/hitl/<id>) in a browser
-            // without a session: the app signs in and opens it. A redirect keeps the link's
-            // #enroll=… grant, which the server never sees.
-            if req.method == "GET"
-                && req
-                    .header("accept")
-                    .is_some_and(|a| a.contains("text/html"))
-            {
-                if let Some((task, extra)) = crate::hitl::split_path(&req.path) {
-                    if extra.is_empty() {
-                        redirect(&mut stream, &format!("/?task={task}"));
-                        return;
-                    }
-                }
-            }
             respond(
                 &mut stream,
                 401,
@@ -1527,7 +1551,7 @@ impl Web {
                 return;
             }
         }
-        if self.hitl_http(method, path, &req.query, body, stream, root) {
+        if self.hitl_http(method, path, body, stream) {
             return;
         }
         if method == "GET" {
@@ -1838,7 +1862,7 @@ impl Web {
                         v["note"] = json!(r.note);
                         v["source"] = json!(r.source);
                         if let Some(g) = &r.grant {
-                            v["peer_url"] = json!(g.url);
+                            v["peer_url"] = json!(g.address().unwrap_or_default());
                         }
                         v["decided_by"] = json!(r.decided_by);
                         v
@@ -2270,7 +2294,7 @@ impl Web {
         let note = if r.note.is_empty() {
             String::new()
         } else {
-            format!(" note: \"{}\"", r.note)
+            format!(" note: {}", json!(r.note))
         };
         let mutual = r.grant.as_ref().map(|g| {
             let host = bia_pki::client::split_url(&g.url).map(|(h, _)| h).unwrap_or_default();
@@ -2281,7 +2305,7 @@ impl Web {
             };
             format!(
                 " It is a bia (reachable at {}) and already gave this bia a certificate for it: approving sets up trust both ways.{differs}",
-                g.url
+                g.address().unwrap_or_else(|_| "(bad address)".into())
             )
         });
         self.con.log(&format!(
@@ -2312,7 +2336,7 @@ impl Web {
                 src = r.source,
                 id = r.identity,
                 role = r.role,
-                note_txt = if r.note.is_empty() { String::new() } else { format!(" Its note (untrusted): \"{}\".", r.note) },
+                note_txt = if r.note.is_empty() { String::new() } else { format!(" Its note (untrusted): {}.", json!(r.note)) },
                 mutual_txt = mutual.unwrap_or_default(),
             ),
         });
@@ -2526,48 +2550,20 @@ impl Web {
         &self,
         method: &str,
         path: &str,
-        query: &str,
         body: &[u8],
         stream: &mut dyn Write,
-        root: bool,
     ) -> bool {
         if method == "GET" && path == "/v1/hitl" {
-            let mut l = crate::hitl::list(&self.files);
-            if !root {
-                if let Some(t) = l["tasks"].as_array_mut() {
-                    t.retain(|t| t["kind"] != "chatgpt");
-                }
-            }
-            respond_json(stream, l);
+            respond_json(stream, crate::hitl::list(&self.files));
             return true;
         }
         if method == "GET" {
             if let Some(id) = path.strip_prefix("/v1/hitl/") {
                 if !id.contains('/') {
-                    if !root && crate::hitl::root_only(&self.files, id) {
-                        respond(stream, 403, "text/plain", b"root only", None);
-                        return true;
-                    }
                     match crate::hitl::get(&self.files, id) {
                         Some(v) => respond_json(stream, v),
                         None => respond(stream, 404, "text/plain", b"not found", None),
                     }
-                    return true;
-                }
-            }
-            if let Some((id, extra)) = crate::hitl::split_path(path) {
-                if extra.is_empty() {
-                    respond(
-                        stream,
-                        200,
-                        "text/html; charset=utf-8",
-                        crate::hitl::page().as_bytes(),
-                        None,
-                    );
-                    return true;
-                }
-                if extra == "site" || extra.starts_with("site/") {
-                    crate::hitl::proxy(stream, &self.files, &id, &extra, query);
                     return true;
                 }
             }
@@ -2576,10 +2572,6 @@ impl Web {
             let Some((id, action)) = crate::hitl::api_action(path) else {
                 return false;
             };
-            if !root && crate::hitl::root_only(&self.files, id) {
-                respond(stream, 403, "text/plain", b"root only", None);
-                return true;
-            }
             if action != "finish" {
                 return false;
             }
@@ -3358,6 +3350,16 @@ fn http_redirect(mut stream: TcpStream, web: &Web) {
     );
 }
 
+fn too_many(stream: &mut dyn Write) {
+    respond(
+        stream,
+        429,
+        "text/plain",
+        b"too many tries from this address; wait a minute",
+        Some("Retry-After: 60"),
+    );
+}
+
 fn novnc_root() -> Option<PathBuf> {
     for p in ["/usr/share/novnc", "/usr/share/webapps/novnc"] {
         let root = PathBuf::from(p);
@@ -3972,6 +3974,11 @@ mod qr_tests {
     #[test]
     fn login_qrs_for_root_only_while_fresh() {
         assert!(root_only("/v1/qr") && root_only("/v1/qr/telegram.png"));
+        for p in ["/v1/hitl", "/v1/hitl/ab12", "/v1/hitl/ab12/finish"] {
+            assert!(root_only(p), "{p}");
+        }
+        // shared files also go to contacts
+        assert!(!root_only("/dl/ab12") && !root_only("/dl/ab12/file"));
         let dir = std::env::temp_dir().join(format!("bia-web-qr-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("telegram")).unwrap();
