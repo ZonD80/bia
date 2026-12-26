@@ -7,11 +7,11 @@ use base64::Engine;
 use bia_pki::{CertProblem, ClientId, Pki};
 use rustls::ServerConnection;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 const INDEX: &str = include_str!("../web/index.html");
@@ -358,6 +358,7 @@ fn is_public(method: &str, path: &str) -> bool {
             | "/AGENTS.md"
             | "/agents.md"
             | "/v1/pki/ca"
+            | "/v1/pki/bind"
             | "/v1/pki/agent"
             | "/v1/pki/bootstrap"
             | "/v1/bridge",
@@ -1172,7 +1173,7 @@ impl Web {
                 body = vec![0u8; (req.content_length() as usize).min(MAX_BODY)];
                 let _ = reader.read_exact(&mut body);
             }
-            self.public(&req, &body, &peer, &mut stream, problem.as_ref());
+            self.public(&req, &body, &peer, &exporter, &mut stream, problem.as_ref());
             return;
         }
         if client.is_none() && req.content_length() > 0 {
@@ -1327,6 +1328,7 @@ impl Web {
         req: &Req,
         body: &[u8],
         peer: &str,
+        exporter: &[u8; 32],
         stream: &mut SharedTls,
         problem: Option<&CertProblem>,
     ) {
@@ -1446,6 +1448,38 @@ impl Web {
                 asset(stream, "text/markdown; charset=utf-8", &text)
             }
             ("GET", "/v1/pki/ca") => self.serve_ca(stream, req.q("format")),
+            ("GET", "/v1/pki/bind") => {
+                if !allow_bind(peer) {
+                    respond(
+                        stream,
+                        429,
+                        "text/plain; charset=utf-8",
+                        b"too many bind requests; try later",
+                        Some("Retry-After: 60"),
+                    );
+                    return;
+                }
+                let nonce = req.q("nonce");
+                if nonce.is_empty()
+                    || nonce.len() > 128
+                    || !nonce
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+                {
+                    respond(stream, 400, "text/plain; charset=utf-8", b"bad nonce", None);
+                    return;
+                }
+                match self.pki.sign_bind(nonce, exporter) {
+                    Ok(bind) => respond_json(stream, json!({"bind": bind})),
+                    Err(e) => respond(
+                        stream,
+                        500,
+                        "text/plain; charset=utf-8",
+                        format!("{e:#}").as_bytes(),
+                        None,
+                    ),
+                }
+            }
             ("GET", "/v1/pki/bootstrap") => respond_json(
                 stream,
                 json!({
@@ -3356,6 +3390,26 @@ fn http_redirect(mut stream: TcpStream, web: &Web) {
         b"",
         Some(&format!("Location: {loc}")),
     );
+}
+
+/// Per-address rate limit for the public CA `bind` proof (`GET /v1/pki/bind`).
+fn allow_bind(peer: &str) -> bool {
+    static HITS: OnceLock<Mutex<HashMap<String, VecDeque<Instant>>>> = OnceLock::new();
+    let hits = HITS.get_or_init(|| Mutex::new(HashMap::new()));
+    let now = Instant::now();
+    let mut map = hits.lock().unwrap();
+    let q = map.entry(peer.to_string()).or_default();
+    while q
+        .front()
+        .is_some_and(|t| now.duration_since(*t) > Duration::from_secs(60))
+    {
+        q.pop_front();
+    }
+    if q.len() >= 60 {
+        return false;
+    }
+    q.push_back(now);
+    true
 }
 
 fn novnc_root() -> Option<PathBuf> {
