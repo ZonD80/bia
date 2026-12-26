@@ -415,6 +415,12 @@ fn root_only(path: &str) -> bool {
         || path == "/v1/peers/action"
         || path == "/v1/pki/requests"
         || path == "/v1/pki/requests-open"
+        || path == "/v1/hitl"
+        || path.starts_with("/v1/hitl/")
+        || path == "/hitl"
+        || path.starts_with("/hitl/")
+        || path == "/dl"
+        || path.starts_with("/dl/")
         || request_route(path).is_some_and(|(_, action)| matches!(action, "approve" | "deny"))
 }
 
@@ -989,6 +995,19 @@ impl Web {
                 respond(&mut stream, 400, "text/plain", b"not a websocket request", None);
                 return;
             };
+            // The brain handshake does CA work before auth: share the /ws admission limit.
+            if let Some(links) = crate::link::links() {
+                if links.admit(&peer).is_err() {
+                    respond(
+                        &mut stream,
+                        429,
+                        "text/plain",
+                        b"too many connections; try later",
+                        None,
+                    );
+                    return;
+                }
+            }
             let _ = stream.write_all(ws_accept(key).as_bytes());
             let _ = stream.flush();
             crate::brain::accept(stream, reader, exporter, &peer);
@@ -1037,10 +1056,16 @@ impl Web {
         // a page signs in with the key it keeps and gets the session cookie
         if req.method == "GET" && req.path == "/v1/auth/challenge" {
             let ca = self.ca_sha256();
-            respond_json(
-                &mut stream,
-                json!({"nonce": crate::session::nonce(), "ca_sha256": ca}),
-            );
+            match crate::session::nonce_for(&peer) {
+                Ok(nonce) => respond_json(&mut stream, json!({"nonce": nonce, "ca_sha256": ca})),
+                Err(()) => respond(
+                    &mut stream,
+                    429,
+                    "text/plain; charset=utf-8",
+                    b"too many challenge requests; try later",
+                    Some("Retry-After: 60"),
+                ),
+            }
             return;
         }
         if req.method == "POST" && req.path == "/v1/auth/signin" {
@@ -2312,7 +2337,12 @@ impl Web {
                 src = r.source,
                 id = r.identity,
                 role = r.role,
-                note_txt = if r.note.is_empty() { String::new() } else { format!(" Its note (untrusted): \"{}\".", r.note) },
+                note_txt = if r.note.is_empty() {
+                    String::new()
+                } else {
+                    let quoted = serde_json::to_string(&r.note).unwrap_or_else(|_| "\"\"".into());
+                    format!(" Its note (untrusted): {quoted}.")
+                },
                 mutual_txt = mutual.unwrap_or_default(),
             ),
         });
@@ -3344,11 +3374,18 @@ fn http_redirect(mut stream: TcpStream, web: &Web) {
         }
         return;
     }
-    let loc = web
-        .http_redirect
-        .lock()
-        .unwrap()
-        .location(&host, &path, web.port);
+    let redirect = web.http_redirect.lock().unwrap().clone();
+    let loc = if redirect.url.is_empty() && !redirect_host_allowed(&web.origins(), &host) {
+        // Never reflect an arbitrary Host header: fall back to a known address of this bia.
+        let fallback = web
+            .origins()
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| "https://localhost".into());
+        format!("{}/", fallback.trim_end_matches('/'))
+    } else {
+        redirect.location(&host, &path, web.port)
+    };
     respond(
         &mut stream,
         301,
@@ -3356,6 +3393,16 @@ fn http_redirect(mut stream: TcpStream, web: &Web) {
         b"",
         Some(&format!("Location: {loc}")),
     );
+}
+
+fn redirect_host_allowed(origins: &[String], host: &str) -> bool {
+    let host = host.trim();
+    let host = host.strip_suffix(":443").unwrap_or(host);
+    origins.iter().any(|o| {
+        let h = o.strip_prefix("https://").unwrap_or(o).trim_end_matches('/');
+        let h = h.strip_suffix(":443").unwrap_or(h);
+        h.eq_ignore_ascii_case(host)
+    })
 }
 
 fn novnc_root() -> Option<PathBuf> {
@@ -3972,6 +4019,12 @@ mod qr_tests {
     #[test]
     fn login_qrs_for_root_only_while_fresh() {
         assert!(root_only("/v1/qr") && root_only("/v1/qr/telegram.png"));
+        assert!(
+            root_only("/v1/hitl")
+                && root_only("/v1/hitl/ab12/finish")
+                && root_only("/hitl/ab12")
+                && root_only("/dl/ab12/file")
+        );
         let dir = std::env::temp_dir().join(format!("bia-web-qr-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("telegram")).unwrap();
@@ -4071,7 +4124,7 @@ mod agents_md_tests {
 
 #[cfg(test)]
 mod http_redirect_tests {
-    use super::HttpRedirect;
+    use super::{redirect_host_allowed, HttpRedirect};
 
     #[test]
     fn default_goes_to_bias_own_https_address() {
@@ -4085,6 +4138,18 @@ mod http_redirect_tests {
             r.location("[fd00::5]", "/", 8443),
             "https://[fd00::5]:8443/"
         );
+    }
+
+    #[test]
+    fn only_known_hosts_are_redirected() {
+        let origins = vec![
+            "https://bia.example".to_string(),
+            "https://10.0.0.5:8443".to_string(),
+        ];
+        assert!(redirect_host_allowed(&origins, "bia.example"));
+        assert!(redirect_host_allowed(&origins, "BIA.EXAMPLE:443"));
+        assert!(redirect_host_allowed(&origins, "10.0.0.5:8443"));
+        assert!(!redirect_host_allowed(&origins, "evil.example"));
     }
 
     #[test]

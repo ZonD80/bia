@@ -438,7 +438,8 @@ pub fn requests(_: &Ctx, args: Value) -> Result<String, String> {
                 let note = if r.note.is_empty() {
                     String::new()
                 } else {
-                    format!("  note (untrusted): \"{}\"", r.note)
+                    let quoted = serde_json::to_string(&r.note).unwrap_or_else(|_| "\"\"".into());
+                    format!("  note (untrusted): {quoted}")
                 };
                 format!(
                     "{}  {}  identity={} role={} from IP {}{note}{}",
