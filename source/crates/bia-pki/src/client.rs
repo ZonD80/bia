@@ -1,9 +1,9 @@
 //! A small HTTPS client for talking to another bia's web API. There is no client
 //! certificate in TLS (since 2.3.0): a request with an identity carries a `Bia`
-//! Authorization header bound to this TLS connection (signin.rs). The server's TLS
-//! certificate is not checked (it is Let's Encrypt or self-signed, and bias are reached by
-//! addresses that change): a long-lived link checks the server's `bind` against the pinned
-//! CA instead, and what a request downloads (certificates) is checked against that CA.
+//! Authorization header bound to this TLS connection (signin.rs). `ServerTrust::Ca` first
+//! authenticates the server's TLS certificate key via `/v1/pki/bind` (a CA signature over
+//! the connection's exporter) and pins that key for the actual request; `Public` checks the
+//! public web roots; `Any` accepts any certificate on first contact.
 use anyhow::{anyhow, bail, Context, Result};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
@@ -26,6 +26,7 @@ pub enum ServerTrust<'a> {
     Public,
 }
 
+#[derive(Debug)]
 pub struct Response {
     pub status: u16,
     pub body: Vec<u8>,
@@ -33,6 +34,8 @@ pub struct Response {
     pub local: Option<SocketAddr>,
     /// The server's certificate chain as presented.
     pub server_chain: Vec<CertificateDer<'static>>,
+    /// This TLS connection's channel binding (RFC 9266), 32 bytes.
+    pub exporter: [u8; 32],
 }
 
 impl Response {
@@ -203,23 +206,69 @@ pub fn request_raw(
     trust: ServerTrust<'_>,
     client: Option<(&str, &str)>,
 ) -> Result<Response> {
+    match trust {
+        ServerTrust::Public => request_once(url, method, path, body, client, public_config()?),
+        ServerTrust::Any => request_once(url, method, path, body, client, client_config()?),
+        ServerTrust::Ca(ca_pem) => {
+            // Authenticate the peer on its TLS exporter with its CA key before sending any
+            // request body, then pin the server certificate key we learned on that
+            // authenticated connection for the actual request.
+            let (host, port) = split_url(url)?;
+            let nonce = crate::signin::nonce();
+            let probe_url = if host.contains(':') {
+                format!("https://[{host}]:{port}")
+            } else {
+                format!("https://{host}:{port}")
+            };
+            let probe = request_once(
+                &probe_url,
+                "GET",
+                &format!("/v1/pki/bind?nonce={nonce}"),
+                None,
+                None,
+                client_config()?,
+            )
+            .with_context(|| format!("authenticate {url}"))?;
+            if probe.status != 200 {
+                bail!(
+                    "{url} did not answer /v1/pki/bind (HTTP {}); cannot authenticate peer",
+                    probe.status
+                );
+            }
+            let v = probe.json()?;
+            let bind = v["bind"]
+                .as_str()
+                .ok_or_else(|| anyhow!("{url} /v1/pki/bind: missing bind"))?;
+            crate::signin::verify_bind(ca_pem, &nonce, &probe.exporter, bind)
+                .with_context(|| format!("{url}: peer did not prove its CA identity"))?;
+            let key_hash = server_key_hash(&probe.server_chain).context("peer server key")?;
+            request_once(url, method, path, body, client, pinned_config(&key_hash)?)
+        }
+    }
+}
+
+fn request_once(
+    url: &str,
+    method: &str,
+    path: &str,
+    body: Option<(&[u8], &str)>,
+    client: Option<(&str, &str)>,
+    cfg: ClientConfig,
+) -> Result<Response> {
     let (host, port) = split_url(url)?;
-    let cfg = match trust {
-        ServerTrust::Public => public_config()?,
-        _ => client_config()?,
-    };
     let (mut conn, mut tcp) = open(&host, port, cfg)?;
     while conn.is_handshaking() {
         conn.complete_io(&mut tcp)
             .map_err(|e| anyhow!("tls with {host}:{port}: {e}"))?;
     }
+    let conn_exporter = exporter(&conn)?;
     let auth = match client {
         Some((chain, key)) => {
             let ts = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs() as i64)
                 .unwrap_or(0);
-            let h = crate::signin::request_header(chain, key, method, path, ts, &exporter(&conn)?)?;
+            let h = crate::signin::request_header(chain, key, method, path, ts, &conn_exporter)?;
             format!("Authorization: {h}\r\n")
         }
         None => String::new(),
@@ -283,7 +332,30 @@ pub fn request_raw(
         body,
         local,
         server_chain,
+        exporter: conn_exporter,
     })
+}
+
+fn server_key_hash(chain: &[CertificateDer<'static>]) -> Result<String> {
+    let leaf = chain
+        .first()
+        .ok_or_else(|| anyhow!("peer sent no TLS certificate"))?;
+    let (_, cert) = x509_parser::parse_x509_certificate(leaf.as_ref())
+        .map_err(|e| anyhow!("peer TLS certificate: {e}"))?;
+    Ok(crate::hex_sha256(cert.public_key().raw))
+}
+
+fn pinned_config(key_hash: &str) -> Result<ClientConfig> {
+    crate::install_crypto_provider();
+    let mut cfg = ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(PinnedKeyServer {
+            key_hash: key_hash.to_string(),
+            schemes: provider_schemes(),
+        }))
+        .with_no_client_auth();
+    cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(cfg)
 }
 
 fn dechunk(b: &[u8]) -> Vec<u8> {
@@ -361,6 +433,65 @@ impl ServerCertVerifier for AnyServer {
     }
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         self.0.clone()
+    }
+}
+
+/// A server certificate key pinned to the SPKI hash learned on an authenticated connection.
+#[derive(Debug)]
+struct PinnedKeyServer {
+    key_hash: String,
+    schemes: Vec<SignatureScheme>,
+}
+
+impl ServerCertVerifier for PinnedKeyServer {
+    fn verify_server_cert(
+        &self,
+        end: &CertificateDer<'_>,
+        _inter: &[CertificateDer<'_>],
+        _name: &ServerName<'_>,
+        _ocsp: &[u8],
+        _now: UnixTime,
+    ) -> std::result::Result<ServerCertVerified, rustls::Error> {
+        let ok = x509_parser::parse_x509_certificate(end.as_ref())
+            .ok()
+            .map(|(_, c)| crate::hex_sha256(c.public_key().raw).eq_ignore_ascii_case(&self.key_hash))
+            .unwrap_or(false);
+        if ok {
+            Ok(ServerCertVerified::assertion())
+        } else {
+            Err(rustls::Error::General(
+                "peer TLS certificate key does not match the authenticated bia".into(),
+            ))
+        }
+    }
+    fn verify_tls12_signature(
+        &self,
+        m: &[u8],
+        c: &CertificateDer<'_>,
+        d: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(
+            m,
+            c,
+            d,
+            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+        )
+    }
+    fn verify_tls13_signature(
+        &self,
+        m: &[u8],
+        c: &CertificateDer<'_>,
+        d: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(
+            m,
+            c,
+            d,
+            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+        )
+    }
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.schemes.clone()
     }
 }
 

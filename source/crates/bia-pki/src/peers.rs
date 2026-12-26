@@ -750,6 +750,10 @@ mod tests {
                 let who = b.verify_request(&auth, &m, &path, &exporter, now, Some(peer));
                 let (code, out) = match (m.as_str(), path.as_str()) {
                     ("GET", "/v1/pki/ca") => (200, b.ca_pem().unwrap()),
+                    ("GET", p) if p.starts_with("/v1/pki/bind?nonce=") => {
+                        let nonce = &p["/v1/pki/bind?nonce=".len()..];
+                        (200, json!({"bind": b.sign_bind(nonce, &exporter).unwrap()}).to_string())
+                    }
                     ("GET", "/v1/pki/agent") => (
                         200,
                         json!({"name": b.agent_name(), "csr": b.agent_csr().unwrap()}).to_string(),
@@ -836,6 +840,19 @@ mod tests {
         // without the identity: refused
         let r = client::request(&url, "GET", "/whoami", None, ServerTrust::Ca(&ca), None).unwrap();
         assert_eq!(r.status, 401);
+        // a server that cannot prove its identity with the pinned CA is refused before the
+        // request is sent (the /v1/pki/bind challenge fails)
+        let wrong_ca = a.ca_pem().unwrap();
+        let err = client::request(
+            &url,
+            "GET",
+            "/whoami",
+            None,
+            ServerTrust::Ca(&wrong_ca),
+            None,
+        )
+        .unwrap_err();
+        assert!(format!("{err:#}").contains("did not prove"), "{err:#}");
         // the link connects (TLS 1.3, so there is a channel binding)
         let (conn, _tcp) = client::connect(&url).unwrap();
         assert!(!conn.is_handshaking());
