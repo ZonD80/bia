@@ -126,6 +126,28 @@ fn valid_uuid(s: &str) -> bool {
 /// Why a request is refused while requests are closed (the web server answers 403 to it).
 pub const REQUESTS_CLOSED: &str = "this bia takes no certificate requests now";
 
+/// The lossy directory segment chat/inbox storage gives an identity (chat.rs `safe_seg`).
+/// Kept in sync so request approval cannot merge two identities onto one chat directory.
+fn identity_segment(identity: &str) -> String {
+    let t: String = identity
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(80)
+        .collect();
+    let t = t.trim_start_matches('.');
+    if t.is_empty() {
+        "_".into()
+    } else {
+        t.to_string()
+    }
+}
+
 impl Pki {
     fn requests_dir(&self) -> PathBuf {
         self.dir.join("requests")
@@ -255,8 +277,12 @@ impl Pki {
             self.check_grant(g)?;
         }
         let identity = sanitize_id(identity)?;
-        if identity == "root" {
-            bail!("root certificates are not requested; root issues them on this machine");
+        match identity.as_str() {
+            "root" => {
+                bail!("root certificates are not requested; root issues them on this machine")
+            }
+            "system" | "bia" | "model" => bail!("this identity is reserved"),
+            _ => {}
         }
         let role = match role.trim() {
             "" | "agent" => "agent",
@@ -266,7 +292,7 @@ impl Pki {
         crate::check_csr(csr)?;
         let note: String = note
             .chars()
-            .filter(|c| !c.is_control())
+            .filter(|c| !c.is_control() && !matches!(c, '\u{2028}' | '\u{2029}'))
             .take(NOTE_MAX)
             .collect();
         let pending: Vec<CertRequest> = self
@@ -279,6 +305,18 @@ impl Pki {
         }
         if pending.iter().filter(|r| r.source == source).count() >= MAX_PENDING_PER_SOURCE {
             bail!("this address already has {MAX_PENDING_PER_SOURCE} requests waiting");
+        }
+        // Two identities that map to the same chat/inbox directory must not both be issued.
+        let seg = identity_segment(&identity);
+        let clashes = |other: &str| identity_segment(other) == seg;
+        if self
+            .list_issued()
+            .unwrap_or_default()
+            .iter()
+            .any(|m| clashes(&m.identity))
+            || pending.iter().any(|p| clashes(&p.identity))
+        {
+            bail!("an identity with the same storage name already exists");
         }
         let r = CertRequest {
             id: new_uuid(),
@@ -511,6 +549,36 @@ mod tests {
         assert!(m
             .iter()
             .any(|m| m.serial == after.serial && m.identity == "peer-bia" && m.trust == "normal"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn identities_are_canonical_and_unique() {
+        crate::install_crypto_provider();
+        let (pki, dir) = temp_pki("ids");
+        let (pem, _) = csr("x");
+        for bad in [".root", "system", "bia", "model"] {
+            assert!(
+                pki.create_request(bad, "agent", "", "1.2.3.4", &pem)
+                    .is_err(),
+                "{bad} must be refused"
+            );
+        }
+        let first = pki
+            .create_request("alice_1", "agent", "", "1.2.3.4", &pem)
+            .unwrap();
+        assert_eq!(first.identity, "alice_1");
+        assert!(
+            pki.create_request("alice@1", "agent", "", "1.2.3.4", &pem)
+                .is_err(),
+            "storage-name collision with a pending request"
+        );
+        pki.decide_request(&first.id, true, "root", "").unwrap();
+        assert!(
+            pki.create_request("alice@1", "agent", "", "1.2.3.4", &pem)
+                .is_err(),
+            "storage-name collision with an issued identity"
+        );
         let _ = fs::remove_dir_all(dir);
     }
 

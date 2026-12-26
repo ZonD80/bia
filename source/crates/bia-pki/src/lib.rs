@@ -1317,6 +1317,11 @@ fn sanitize_id(s: &str) -> Result<String> {
     {
         bail!("identity has invalid characters");
     }
+    // A leading dot collides with the trimmed chat storage segment (".root" -> "root"),
+    // and "." / ".." are path components, not identities.
+    if s.starts_with('.') {
+        bail!("identity may not start with '.'");
+    }
     Ok(s.to_string())
 }
 
