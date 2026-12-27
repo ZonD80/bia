@@ -514,9 +514,11 @@ impl Web {
                 let mut last = String::new();
                 let mut called = w.pki.chosen_name();
                 // the addresses as they were for SETTLE: a lease being renewed or a link that
-                // drops for a moment does not reach the certificate
+                // drops for a moment does not reach the certificate. Names and addresses added
+                // on purpose (web_pki_biaconfig, self_set) do not wait for that.
                 const SETTLE: Duration = Duration::from_secs(30);
                 let mut seen = lan_ips();
+                let mut settled = seen.clone();
                 let mut since = Instant::now();
                 loop {
                     std::thread::sleep(Duration::from_secs(2));
@@ -531,8 +533,10 @@ impl Web {
                         seen = ips;
                         since = Instant::now();
                     }
-                    if since.elapsed() >= SETTLE && w.pki.ensure_server_sans(&seen).unwrap_or(false)
-                    {
+                    if since.elapsed() >= SETTLE && settled != seen {
+                        settled = seen.clone();
+                    }
+                    if w.pki.ensure_server_sans(&settled).unwrap_or(false) {
                         w.reset_tls();
                         w.con.log("  web: server certificate reissued");
                     }

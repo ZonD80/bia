@@ -331,7 +331,8 @@ if speech:
 else:
     print("no speech models (BIA_SPEECH_DIR): speaking and transcription are not checked")
     out = tool("call_close", goodbye="Bye.")
-    check("Left the call" in out, f"call_close: {out}")
+    # the goodbye cannot be spoken here: bia leaves at once, or as soon as the voice has failed
+    check("Left the call" in out or "as soon as" in out, f"call_close: {out}")
 end = line("[call ended]", 40, "system")
 check(end is not None, f"the call ended: {end and end['message']}")
 if speech and end:

@@ -89,7 +89,7 @@ publish() { bash tools/release.sh --publish --allow-dirty >"$WORK/out" 2>&1; }
 uploads() { grep -c "^upload $1\$" "$STATE/log" || true; }
 is_latest() { [[ "$(cat "$STATE/latest" 2>/dev/null)" == "$1" ]]; }
 
-SOME=(bia-x86_64.img.xz bia-arm64.img.xz bia-land-x86_64.iso.xz bia-land-arm64.iso.xz
+SOME=(bia-x86_64.img.xz bia-x86_64-boot.cpio bia-arm64.img.xz bia-arm64-boot.cpio bia-land-x86_64.iso.xz bia-land-arm64.iso.xz
   bia-deploy-macos-universal.dmg bia-deploy-cli-macos-universal.zip
   bia-deploy-linux-x86_64.tar.gz bia-deploy-linux-arm64.tar.gz bia-deploy-windows-x86_64.zip
   takeover.sh mcp-one.tar.gz bia-deploy-android.apk bia-deploy-android.aab

@@ -5,6 +5,15 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.11.6
+
+### Changes
+- bia leaves a web call (Google Meet and others in its Chrome) even when its voice fails during the goodbye. Before, it stayed in the call with its microphone open and could not leave.
+- An address added when bia makes a .biaconfig, and a new name for bia, reach its server certificate within seconds, also right after a start or a change of the network. Before, that could take half a minute or more, and the address showed a certificate warning until then.
+
+### For bia
+- Nothing to do.
+
 ## 2.11.5
 
 ### Changes

@@ -718,17 +718,7 @@ impl Calls {
                 return;
             }
             if let Err(e) = r {
-                if let Some(c) = me
-                    .inner
-                    .call
-                    .lock()
-                    .unwrap()
-                    .as_mut()
-                    .filter(|c| c.gen == gen)
-                {
-                    c.speaking = false;
-                }
-                me.system(&format!("[voice failed: {e}]"));
+                me.voice_failed(tab, gen, &e);
                 return;
             }
             let _ = me.to_page(tab, json!({"t": "end", "gen": gen}));
@@ -763,6 +753,25 @@ impl Calls {
             }
         });
         Ok("Speaking into the call; [you finished speaking] arrives when it has played.".into())
+    }
+
+    /// What bia was saying could not be spoken. When that was its goodbye, it leaves all the
+    /// same: no [you finished speaking] will ever come for it.
+    fn voice_failed(&self, tab: i64, gen: u64, why: &str) {
+        let closing = {
+            let mut g = self.inner.call.lock().unwrap();
+            match g.as_mut().filter(|c| c.tab == tab && c.gen == gen) {
+                Some(c) => {
+                    c.speaking = false;
+                    c.close_after
+                }
+                None => false,
+            }
+        };
+        self.system(&format!("[voice failed: {why}]"));
+        if closing {
+            self.close_now("bia left");
+        }
     }
 
     // ---- tools -----------------------------------------------------------------------------
@@ -1335,6 +1344,41 @@ mod tests {
             &json!({"tab": 7, "d": json!({"t": "played", "gen": gen}).to_string()}),
         );
         wait_for(&lines, "[call ended]");
+        assert!(fake
+            .sent
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(m, p)| m == "voice_close" && p["tab"] == 7));
+    }
+
+    #[test]
+    fn a_goodbye_that_cannot_be_spoken_still_leaves() {
+        let (calls, fake, lines) = setup();
+        calls
+            .open(&json!({"url": "https://example.com/room"}))
+            .unwrap();
+        let speaking = |calls: &Calls| {
+            let mut g = calls.inner.call.lock().unwrap();
+            let c = g.as_mut().unwrap();
+            c.speaking = true;
+            c.gen
+        };
+        // an ordinary phrase fails: bia stays in the call
+        let gen = speaking(&calls);
+        calls.voice_failed(7, gen, "no voice");
+        wait_for(&lines, "[voice failed: no voice]");
+        assert!(!calls.inner.call.lock().unwrap().as_ref().unwrap().speaking);
+
+        // the goodbye fails: bia leaves and the tab closes
+        let gen = speaking(&calls);
+        assert!(calls
+            .close(&json!({"goodbye": "Bye."}))
+            .unwrap()
+            .contains("as soon as"));
+        calls.voice_failed(7, gen, "no voice");
+        wait_for(&lines, "[call ended]");
+        assert!(calls.inner.call.lock().unwrap().is_none());
         assert!(fake
             .sent
             .lock()
