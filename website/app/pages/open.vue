@@ -102,7 +102,7 @@ const appUrl = computed(() => {
 
 const what = computed(() => {
   const go = link.value?.go || '/'
-  if (go.startsWith('/hitl/')) return t('open:what_task')
+  if (go.startsWith('/#task/')) return t('open:what_task')
   if (go.startsWith('/dl/')) return t('open:what_file')
   return t('open:what_chat')
 })

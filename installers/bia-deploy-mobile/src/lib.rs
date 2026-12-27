@@ -1030,7 +1030,7 @@ pub struct AppLink {
     pub ca: String,
     /// Where bia said it is (it may not be reachable from here; the saved address is dialled).
     pub at: Vec<String>,
-    /// The page on bia, such as /hitl/ab12cd34; / is the chat.
+    /// The page on bia, such as /#task/ab12cd34; / is the chat.
     pub path: String,
     pub bia: Option<SavedBia>,
     /// Without a key, the link brings one (`fetch_key`).
@@ -1249,10 +1249,10 @@ mod link_tests {
     #[test]
     fn reads_both_forms() {
         let t = "ab".repeat(16);
-        let l = read_link(&format!("https://ownbia.com/open#ca={CA_UP}&at=203.0.113.5:8443,%5B2001:db8::1%5D:8443,evil/x&go=/hitl/ab12&t={t}")).unwrap();
+        let l = read_link(&format!("https://ownbia.com/open#ca={CA_UP}&at=203.0.113.5:8443,%5B2001:db8::1%5D:8443,evil/x&go=/%23task/ab12&t={t}")).unwrap();
         assert_eq!(l.ca, CA);
         assert_eq!(l.at, vec!["203.0.113.5:8443", "[2001:db8::1]:8443"]);
-        assert_eq!(l.go, "/hitl/ab12");
+        assert_eq!(l.go, "/#task/ab12");
         assert_eq!(l.token, t);
         let l = read_link(&format!("biadeploy://open?ca={CA}&go=/dl/a%20b&t=short")).unwrap();
         assert!(l.at.is_empty() && l.token.is_empty());
