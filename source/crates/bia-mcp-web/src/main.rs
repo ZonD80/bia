@@ -28,6 +28,7 @@ mod pty;
 mod push;
 mod server;
 mod session;
+mod shares;
 #[allow(dead_code)]
 #[path = "../../tlspipe.rs"]
 mod tlspipe;
@@ -82,6 +83,7 @@ fn main() {
     }
     link::init(&files, bus.clone());
     brain::init(&files, bus.clone());
+    shares::init(&files, bus.clone());
     on_terminate(files.clone());
     let b = bus.clone();
     Server::new("web", env!("CARGO_PKG_VERSION"))
@@ -139,6 +141,25 @@ fn main() {
             obj(target(), &["identity"]), tools::call_cancel)
         .tool("call_hangup", "End the web call bia is in with goodbye, bia's last words (required): they replace whatever bia is still saying and the call ends the moment they have played (do not say a goodbye first). A call still ringing stops ringing (bia's own), or is declined (theirs).",
             obj(with(json!({"goodbye": {"type": "string", "description": "required: bia's last words, one short sentence; call them by their name, never by your own (e.g. \"Bye, talk soon.\")"}})), &["identity", "goodbye"]), tools::call_hangup)
+        .tool(
+            "share_open",
+            "Exchange files by link: a temporary page with downloads and (uploads=true) uploads, plus a direct link for each file. A new session needs signed_in_only: false = anyone who has the link, no key; true = only people signed in to this bia. Returns both kinds of link; send the one that fits with say, unchanged. [share] notices tell who came, downloaded and uploaded, and remind you while it stays open. session=N changes an existing one: adds files, extends it, changes who gets in (signed_in_only, at once), or opens a closed one again with the same links. Never share private files unless root asked for it.",
+            obj(json!({
+                "files": {"type": "array", "items": {"type": "string"}, "description": "files to download, under /home/bia/files, for example out/report.pdf (never files/state; pack folders first)"},
+                "uploads": {"type": "boolean", "description": "true: visitors can upload files to you (into files/inbox/shares/<session>/); default false"},
+                "title": {"type": "string", "description": "optional heading of the page"},
+                "message": {"type": "string", "description": "optional text for the visitors, in their language"},
+                "hours": {"type": "number", "description": "how long it stays open, default 24, at most 720"},
+                "signed_in_only": {"type": "boolean", "description": "required for a new session, there is no default. false: whoever has the link, without a key. true: only people signed in to this bia with their key. With session=N it changes the access at once (running transfers of others are cut); omitted, it stays as it is"},
+                "max_mb": {"type": "integer", "description": "all uploads together, default 1024"},
+                "session": {"type": "integer", "description": "an existing session to change or open again"}
+            }), &[]),
+            shares::tool_open,
+        )
+        .tool("share_list", "Share sessions: which are open, who is there now, what was downloaded and uploaded, when they close; and the latest closed ones.",
+            obj(json!({}), &[]), shares::tool_list)
+        .tool("share_close", "Close a share session (or all=true): its links stop working and running transfers are cut. Uploaded files stay.",
+            obj(json!({"session": {"type": "integer"}, "all": {"type": "boolean"}}), &[]), shares::tool_close)
         .tool("status", "HTTPS addresses of this web server, its server certificates (Let's Encrypt or its own), the CA fingerprint. A person signs in by opening an address and bringing a .p12 or .biaconfig (web_pki_issue / web_pki_biaconfig when root asks).",
             obj(json!({}), &[]), tools::status)
         .tool("hostname", "Serve the web app at a hostname with its own Let's Encrypt certificate (only when root asks): add=<name> once its A record points here, remove=<name>, none = list.",

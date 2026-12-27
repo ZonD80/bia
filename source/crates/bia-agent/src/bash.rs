@@ -42,7 +42,7 @@ fn arg_str<'a>(args: &'a Value, k: &str) -> Option<&'a str> {
     args.get(k).and_then(|v| v.as_str())
 }
 
-fn user_ids(name: &str) -> Result<(u32, u32), String> {
+pub fn user_ids(name: &str) -> Result<(u32, u32), String> {
     let c = std::ffi::CString::new(name).map_err(|_| "user name contains NUL".to_string())?;
     unsafe {
         let pw = libc::getpwnam(c.as_ptr());
@@ -484,21 +484,30 @@ pub fn start(
         .get("timeout_secs")
         .and_then(|v| v.as_u64())
         .unwrap_or(600);
-    let cwd = if cwd_arg.is_empty() {
-        if Path::new("/home/bia").is_dir() {
-            "/home/bia".into()
-        } else {
-            "/".into()
-        }
-    } else {
-        cwd_arg.to_string()
-    };
-
-    let (master_fd, slave_fd) = open_pty()?;
     let ids = if user != "root" && !user.is_empty() {
         Some(user_ids(&user)?)
     } else {
         None
+    };
+    let (master_fd, slave_fd) = open_pty()?;
+    // without a cwd: an empty folder of its own, never /home/bia (crate::workdir says why)
+    let own_dir = if cwd_arg.is_empty() {
+        match crate::workdir::make(&jid, ids) {
+            Ok(d) => Some(d),
+            Err(e) => {
+                unsafe {
+                    libc::close(master_fd);
+                    libc::close(slave_fd);
+                }
+                return Err(e);
+            }
+        }
+    } else {
+        None
+    };
+    let cwd = match &own_dir {
+        Some(d) => d.display().to_string(),
+        None => cwd_arg.to_string(),
     };
 
     let mut cmd = Command::new("/bin/sh");
@@ -542,6 +551,9 @@ pub fn start(
             unsafe {
                 libc::close(master_fd);
                 libc::close(slave_fd);
+            }
+            if let Some(d) = &own_dir {
+                crate::workdir::done(d);
             }
             return Err(format!("spawn: {e}"));
         }
@@ -651,12 +663,17 @@ pub fn start(
                 body.push('\n');
                 body.push_str(&clip(&out, OUT_CAP));
             }
+            let left = own_dir.as_deref().and_then(crate::workdir::done);
             let mut st = jobs2.lock().unwrap_or_else(|e| e.into_inner());
             if st.get(&jid2).is_some_and(|j| j.state == "killing") {
                 body = match body.split_once('\n') {
                     Some((_, out)) => format!("killed (job_kill)\n{out}"),
                     None => "killed (job_kill)".into(),
                 };
+            }
+            if let Some(note) = left {
+                body.push('\n');
+                body.push_str(&note);
             }
             if st.finish(&jid2, state, &body) {
                 drop(st);

@@ -1,7 +1,7 @@
 {
   "name": "system",
-  "version": "2.11.4",
-  "description": "bia's brains in models.json (system_model_*: any API key, any API's address with a model ID, or a ChatGPT plan with system_model_chatgpt; the others are fallbacks), download links for files (system_share_file), asking the person for a step you cannot do (system_ask_human), and links that open bia's pages in the bia deploy phone app (system_app_link). The web address and certificates are mcp/web; disks, network and packages are bash.",
+  "version": "2.11.5",
+  "description": "bia's brains in models.json (system_model_*: any API key, any API's address with a model ID, or a ChatGPT plan with system_model_chatgpt; the others are fallbacks), asking the person for a step you cannot do (system_ask_human), and links that open bia's pages in the bia deploy phone app (system_app_link). The web address, certificates and links to share or receive files (web_share_open) are mcp/web; disks, network and packages are bash.",
   "command": {
     "aarch64": "bin/aarch64/bia-mcp-system",
     "x86_64": "bin/x86_64/bia-mcp-system"
@@ -47,14 +47,11 @@
     "browser",
     "hitl",
     "login",
-    "download",
     "phone",
     "app",
     "android",
     "iphone",
     "link",
-    "file",
-    "artifact",
     "link"
   ],
   "examples": [
@@ -68,7 +65,6 @@
     "root|console|<issued>|<delivered>|the new model does not work, go back to the previous one -> system_model_back()",
     "root|web|<issued>|<delivered>|which models do you have? use the second one -> system_model_list(); system_model_pick(number=2)",
     "root|web|<issued>|<delivered>|yes, delete the brains that keep failing -> system_model_list(); system_model_delete(numbers=[3, 5])",
-    "root|console|<issued>|<delivered>|the browser is stuck on a captcha -> system_ask_human(title='solve captcha', message='finish it on the screen, then press Done')",
-    "root|console|<issued>|<delivered>|send me the pdf you wrote -> system_share_file(path='out/report.pdf')"
+    "root|console|<issued>|<delivered>|the browser is stuck on a captcha -> system_ask_human(title='solve captcha', message='finish it on the screen, then press Done')"
   ]
 }

@@ -1114,11 +1114,12 @@ Write it with reflect_write: overview=true for the period in short, then the blo
                 )
             }
             Task::Updates(_) => format!(
-                "[dream task {key}] Check for a newer bia: discover(path=\"machine\", enable=true) if mcp_update is not enabled yet, then mcp_update() (no name) shows the newest release next to this system and its MCPs.\n\
-1. Up to date: task_done(note=\"up to date\").\n\
+                "[dream task {key}] The update check, then the daily backup. Is there a newer bia? discover(path=\"machine\", enable=true) if mcp_update is not enabled yet, then mcp_update() (no name) shows the newest release next to this system and its MCPs.\n\
+1. Up to date: go to 4.\n\
 2. Something newer: do what root told you about updates (look in your context and memory: memory_categories, then memory_list or memory_get of the rules and preferences; root may have said to install them yourself, only MCPs, only at night, ask first, or never). With no such instruction, do not install anything.\n\
-3. When root told you to install updates yourself: MCPs with mcp_update(name=\"all\"); the system with carry_update(from=\"internet\"): not while someone is in a call or waiting for an answer. The system update reboots several times; after it finish this task with task_done.\n\
-People may write meanwhile: answer them as usual, then continue here. Do not change anything else. Then task_done."
+3. When root told you to install updates yourself: MCPs with mcp_update(name=\"all\"); the system with carry_update(from=\"internet\"): not while someone is in a call or waiting for an answer. The system update reboots several times; it folds and unfolds all of you by itself, so after it skip 4 and finish this task with task_done.\n\
+4. No system update installed tonight: make the daily backup, unless root told you not to: discover(path=\"mcp/carry\", enable=true) if carry_fold is not enabled yet, then carry_fold(daily=true), and wait for its result. It writes one archive outside /home/bia, in place of the last one. If it stops because parts of /home/bia are gone since the last one, look at what they were and decide yourself: replace the archive (replace=true) when they are fine to lose, else keep it and take them back from it.\n\
+People may write meanwhile: answer them as usual, then continue here. Do not change anything else. Then task_done(note=what you found and did)."
             ),
             Task::Morning(_) => format!(
                 "[dream task {key}] Good morning task: if you wrote down anything for root last night, tell them in a few lines, in their language, on the chat they use most, with your file attached if you wrote one (say files=[…]). If there is nothing, tell nobody. Then task_done."
@@ -2410,7 +2411,8 @@ mod tests {
         assert_eq!(seen[0], "day:2026-10-01");
         assert!(
             text.contains(&format!("[dream task updates:{today}]"))
-                && text.contains("mcp_update()")
+                && text.find("mcp_update()") < text.find("carry_fold(daily=true)")
+                && text.contains("carry_fold(daily=true)")
                 && text.contains("what root told you"),
             "{text}"
         );

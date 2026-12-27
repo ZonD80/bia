@@ -616,6 +616,60 @@ boot = next((l.split()[0] for l in lines if par and l.startswith(par)), "")
 txt, err = web.tool("pki_revoke", serial=boot) if boot else ("no root file certificate", True)
 check(not err and "Browser keys made with it still work" in txt, f"revoking root's file names the browser key still working: {txt[:200]}")
 
+# ---- a share session's page (web/share.html): root's browser comes by name, a stranger's without a key
+class Page(Tab):
+    def __init__(self, url, context=None, width=390, light=False):
+        self.target = cdp.call("Target.createTarget", {"url": "about:blank", **({"browserContextId": context} if context else {})})["targetId"]
+        self.sess = cdp.call("Target.attachToTarget", {"targetId": self.target, "flatten": True})["sessionId"]
+        cdp.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": 780, "deviceScaleFactor": 1, "mobile": False}, self.sess)
+        cdp.call("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-color-scheme", "value": "light" if light else "dark"}]}, self.sess)
+        cdp.call("Page.navigate", {"url": url}, self.sess)
+
+    def shot(self, name):
+        if os.environ.get("SHOTS"):
+            open(f"{os.environ['SHOTS']}/{name}.png", "wb").write(base64.b64decode(cdp.call("Page.captureScreenshot", {}, self.sess)["data"]))
+
+
+def share_page(**a):
+    txt, err = web.tool("share_open", **a)
+    check(not err, f"share_open: {txt[:120]}")
+    return APP.rstrip("/") + _re.search(r"https://[^)]*?(/s/\w+)", txt).group(1)
+
+
+os.makedirs(f"{files}/out", exist_ok=True)
+open(f"{files}/out/report.pdf", "wb").write(b"%PDF" + b"x" * 250_000)
+open(f"{files}/out/<img src=x onerror=alert(1)>.txt", "w").write("a name is only text")
+purl = share_page(files=["out/report.pdf", "out/<img src=x onerror=alert(1)>.txt"], uploads=True, title="Photos for the brochure", message="Hi! Take the report and leave your photos here.", signed_in_only=False)
+mine = Page(purl, width=1100, light=True)
+check(mine.until("document.querySelectorAll('#files li').length === 2 && document.getElementById('until').textContent.includes('root')") is not None, "the share page knows root by the key in the browser")
+check(web.inbound(lambda n: "- root opened the page" in n["message"]) is not None, "and bia hears it was root")
+check(mine.js("document.querySelectorAll('#files img').length") == 0 and mine.js("document.querySelector('#files').textContent.includes('<img')"), "file names are shown as text, never as HTML")
+mine.shot("share-wide-light")
+stranger = cdp.call("Target.createBrowserContext")["browserContextId"]
+p = Page(purl, stranger)
+check(p.until("document.querySelectorAll('#files li').length === 2 && !document.getElementById('until').textContent.includes('root')") is not None, "a browser without a key gets the page too")
+check(p.js("fetch(document.querySelector('#files a').href).then(r => r.blob()).then(b => b.size)") == 250_004, "its button downloads the file")
+check(web.inbound(lambda n: "someone without a key" in n["message"] and 'downloaded "report.pdf"' in n["message"]) is not None, "bia hears of the download")
+open(f"{root}/beach photo.jpg", "wb").write(os.urandom(400_000))
+doc = cdp.call("DOM.getDocument", {}, p.sess)
+node = cdp.call("DOM.querySelector", {"nodeId": doc["root"]["nodeId"], "selector": "#input"}, p.sess)["nodeId"]
+cdp.call("DOM.setFileInputFiles", {"nodeId": node, "files": [f"{root}/beach photo.jpg", f"{root}/root.p12"]}, p.sess)
+check(p.until("document.querySelectorAll('#sent .ok').length === 2 && document.querySelectorAll('#sent li').length === 2") is not None, "two uploads show as sent")
+n = web.inbound(lambda n: "uploaded" in n["message"] and "beach photo.jpg" in n["message"])
+check(n is not None, "bia hears of them")
+got = [os.path.join(d, x) for d, _, fs in os.walk(f"{files}/inbox/shares") for x in fs]
+check(len(got) == 2 and any(open(x, "rb").read() == open(f"{root}/beach photo.jpg", "rb").read() for x in got), f"and has them whole: {got}")
+p.shot("share-phone-dark")
+check(p.js("document.documentElement.scrollWidth <= innerWidth"), "it fits a phone")
+web.tool("share_close", all=True)
+check(p.until("!document.getElementById('state').hidden && document.getElementById('downloads').hidden", 15) is not None, "an open page says when bia closed the session")
+p.shot("share-closed")
+only = Page(share_page(files=["out/report.pdf"], signed_in_only=True), stranger)
+check(only.until("!!document.querySelector('#state a') && document.getElementById('downloads').hidden") is not None, "signed_in_only asks a stranger to sign in")
+only.shot("share-signin")
+for t in (mine, p, only):
+    t.close()
+
 for t in (t3,):
     t.close()
 cr.terminate()

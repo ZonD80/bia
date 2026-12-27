@@ -307,6 +307,8 @@ def prep(scen):
         put(f"{imgs[dst].root}/usr/local/share/ut-old-only", "must be deleted by the update\n")
         put(f"{imgs[dst].root}/home/bia/files/ut-agent-marker", f"agent of {dst}\n")
         os.chown(f"{imgs[dst].root}/home/bia/files/ut-agent-marker", 1000, 1000)
+        os.makedirs(f"{imgs[dst].root}/bia-archive", exist_ok=True)
+        put(f"{imgs[dst].root}/bia-archive/ut-daily", "last night's archive\n")
         if scen not in ("fsck",):
             own_seed(imgs[dst].root)
         for name, im in imgs.items():
@@ -424,6 +426,8 @@ def check(scen):
         want(not os.path.exists(f"{d.root}/usr/local/share/ut-old-only"), "file only in the old OS was deleted")
         mk = f"{d.root}/home/bia/files/ut-agent-marker"
         want(os.path.exists(mk) and open(mk).read() == f"agent of {dst}\n", "destination agent's files survived (fold/unfold)")
+        ar = f"{d.root}/bia-archive/ut-daily"
+        want(os.path.exists(ar), "the nightly archive folder /bia-archive survived the update")
         left = os.listdir(f"{d.root}/bia-update") if os.path.isdir(f"{d.root}/bia-update") else []
         want(left in ([], ["update.log"]), f"/bia-update cleaned up after unfold (only the log stays) {left}")
         for p, (text, mode) in OWN.items():

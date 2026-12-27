@@ -93,7 +93,15 @@ pub fn fold(
     if !include_backups {
         refuse_old_backups(Path::new("/"), Some(&dest), "carry_fold")?;
     }
-    let packed = fold_shared(ctx, Path::new("/"), &dest, force, true, Some("carry_fold"))?;
+    let packed = fold_shared(
+        ctx,
+        Path::new("/"),
+        &dest,
+        force,
+        true,
+        Some("carry_fold"),
+        false,
+    )?;
     ctx.log(format!("fold: {}", packed.path.display()));
     Ok(format!(
         "{}\n{} bytes gzip, {} bytes when unfolded\nThe archive holds /home/bia, including keys, passwords, and sessions.",
@@ -189,13 +197,165 @@ pub fn refuse_old_backups_as(
     ))
 }
 
+/// The nightly fold: one archive outside /home/bia, so a command that damages the home leaves
+/// it whole. An OS update keeps the folder (rescue/rescue, android/android-apply exclude it).
+const DAILY_DIR: &str = "/bia-archive";
+/// Left free next to it, for work and the next system update.
+const DAILY_RESERVE: u64 = 8 << 30;
+
+/// What the daily archive holds: not what can be downloaded or made again (local models,
+/// caches), nor earlier backups. Unfolding adds files and deletes none, so nothing is lost.
+fn daily_keeps(rel: &str) -> bool {
+    let rel = rel.strip_prefix("home/bia/").unwrap_or(rel);
+    let chrome = rel.starts_with(".config/bia-chrome/");
+    !(rel.ends_with(".gguf")
+        || rel.starts_with(".cache/")
+        || rel.starts_with("files/tmp/")
+        || (rel.starts_with("files/carry/") && rel.ends_with(".tar.gz"))
+        || unfolded_size(Path::new(rel)).is_some()
+        || (chrome && rel.split('/').any(|c| CHROME_SKIP.contains(&c))))
+}
+
+/// The parts of the home that hold files: MCPs/<name>, files/<folder>, else the first name.
+fn daily_parts(m: &Members, base: &Path) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for p in &m.list {
+        let Ok(rel) = p.strip_prefix("home/bia") else {
+            continue;
+        };
+        let names: Vec<_> = rel.iter().map(|n| n.to_string_lossy()).collect();
+        let part = match names.as_slice() {
+            [] => continue,
+            [top, name, _, ..] if top == "MCPs" || top == "files" => format!("{top}/{name}"),
+            [top, _] if top == "MCPs" || top == "files" => continue,
+            [top, ..] => top.to_string(),
+        };
+        if !out.contains(&part) && !base.join(p).is_dir() {
+            out.insert(part);
+        }
+    }
+    out
+}
+
+fn daily_archive(dir: &Path) -> Option<PathBuf> {
+    fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            let name = p.file_name().unwrap_or_default().to_string_lossy();
+            name.starts_with("daily.") && unfolded_size(p).is_some()
+        })
+}
+
+pub fn fold_daily(ctx: &Ctx, replace: bool) -> Result<String, String> {
+    fold_daily_at(
+        ctx,
+        Path::new("/"),
+        Path::new(DAILY_DIR),
+        DAILY_RESERVE,
+        replace,
+    )
+}
+
+fn fold_daily_at(
+    ctx: &Ctx,
+    base: &Path,
+    dir: &Path,
+    reserve: u64,
+    replace: bool,
+) -> Result<String, String> {
+    use std::os::unix::fs::PermissionsExt;
+    require_root("fold")?;
+    let mode = |p: &Path, m: u32| {
+        fs::set_permissions(p, fs::Permissions::from_mode(m))
+            .map_err(|e| format!("{}: {e}", p.display()))
+    };
+    fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    mode(dir, 0o700)?;
+    let old = daily_archive(dir);
+    let mut now = Members::default();
+    now.walk(base, Path::new("home/bia"), None, &daily_keeps)?;
+    let parts = daily_parts(&now, base);
+    let index = dir.join("daily.json");
+    // A fold made after an accident must not replace the one from before it.
+    if let (Some(old), false) = (&old, replace) {
+        let was: Value = fs::read(&index)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        let gone: Vec<&str> = was["parts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str())
+            .filter(|p| !parts.contains(*p))
+            .collect();
+        let files = was["files"].as_u64().unwrap_or(0);
+        if !gone.is_empty() || now.files < files / 2 {
+            return Err(format!(
+                "not replaced yet, you decide: since {} was made, /home/bia lost {}(files: {files} then, {} now). \
+                 Look at what is gone and why (your memory, notes, recent work). \
+                 Fine to lose (you or root removed, moved or renamed it): call carry_fold with daily=true and replace=true, and the new archive takes its place. \
+                 Not meant, or you cannot tell: keep the archive, take back what is missing (sudo tar -xzf {} -C <an empty folder> home/bia/<path>, then copy it to its place), tell root what happened, then fold again.",
+                old.display(),
+                if gone.is_empty() { "many files ".into() } else { format!("{} ", gone.join(", ")) },
+                now.files,
+                old.display()
+            ));
+        }
+    }
+    let free = free_bytes(dir)?;
+    if free < now.bytes + reserve {
+        return Err(format!(
+            "no daily archive today: it needs up to {} and {} must stay free, there is {}. {}Do not delete anything of root's for it; tell root once that the disk is too full for a daily backup.",
+            crate::fly::human_bytes(now.bytes),
+            crate::fly::human_bytes(reserve),
+            crate::fly::human_bytes(free),
+            match &old {
+                Some(p) => format!("The last one stays: {}. ", p.display()),
+                None => String::new(),
+            }
+        ));
+    }
+    // Written under another name first: until the new one is whole, the old one stays.
+    let new = dir.join("new.tar.gz");
+    let packed = match fold_shared(ctx, base, &new, true, false, None, true) {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = fs::remove_file(&new);
+            return Err(e);
+        }
+    };
+    mode(&new, 0o600)?;
+    let dest = named_with_unfolded(&dir.join("daily.tar.gz"), packed.unpacked);
+    fs::rename(&new, &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    if let Some(old) = old.filter(|p| *p != dest) {
+        let _ = fs::remove_file(old);
+    }
+    let _ = fs::write(
+        &index,
+        json!({"files": now.files, "parts": parts}).to_string(),
+    );
+    ctx.log(format!("fold: daily archive {}", dest.display()));
+    Ok(format!(
+        "{}\n{} gzip, {} files. It replaced the last one; without local models (.gguf), caches, earlier backups and Docker. It holds passwords: root only.",
+        dest.display(),
+        crate::fly::human_bytes(packed.gzip_len),
+        now.files
+    ))
+}
+
 /// Write an archive at an absolute path (used when flying; the file is not a user backup).
 pub fn fold_into(ctx: &Ctx, dest: &Path) -> Result<u64, String> {
-    Ok(fold_shared(ctx, Path::new("/"), dest, false, false, None)?.gzip_len)
+    Ok(fold_shared(ctx, Path::new("/"), dest, false, false, None, false)?.gzip_len)
 }
 
 pub fn unfold(ctx: &Ctx, path: &str, mode: Mode, force: bool) -> Result<String, String> {
-    let src = under_files(Path::new(path.trim()))?;
+    let src = match daily_archive(Path::new(DAILY_DIR)) {
+        Some(d) if path.trim() == "daily" || Path::new(path.trim()) == d => d,
+        _ => under_files(Path::new(path.trim()))?,
+    };
     if !force {
         let Some(need) = unfolded_size(&src) else {
             return Err("this is an older backup, so the unpacked size is not in the file name and free space cannot be checked. It can still be unfolded. Ask the user to confirm, then call carry_unfold again with force=true only after they confirm.".into());
@@ -442,7 +602,7 @@ fn unfold_inner(ctx: &Ctx, src: &Path, mode: Mode, stash: Option<&Path>) -> Resu
 
 pub fn fold_root(ctx: &Ctx, root: &Path, dest: &Path) -> Result<u64, String> {
     ctx.log(format!("fold: agent on {}", root.display()));
-    Ok(fold_shared(ctx, root, dest, false, false, None)?.gzip_len)
+    Ok(fold_shared(ctx, root, dest, false, false, None, false)?.gzip_len)
 }
 
 struct Packed {
@@ -458,6 +618,7 @@ fn fold_shared(
     force: bool,
     stamp: bool,
     tool: Option<&str>,
+    daily: bool,
 ) -> Result<Packed, String> {
     require_root("fold")?;
     if let Some(parent) = dest.parent() {
@@ -465,7 +626,9 @@ fn fold_shared(
     }
     let home = base.join("home/bia");
     let dest_dir = dest.parent().unwrap_or_else(|| Path::new("/"));
-    if home.is_dir() {
+    // Not every night: it can rebuild a package for each one apt has no source for (minutes and
+    // hundreds of MB in files/debs), and packages live outside the home the archive protects.
+    if home.is_dir() && !daily {
         // Only the live system can ask apt which installed versions a repository has;
         // for another root (rescue folds the disk from the flash) keep what is there.
         let live = base == Path::new("/");
@@ -497,7 +660,9 @@ fn fold_shared(
     ctx.log(format!("fold: listing {}", home.display()));
     let mut members = Members::default();
     if home.is_dir() {
-        members.walk(base, Path::new("home/bia"), Some(dest), &|_| true)?;
+        members.walk(base, Path::new("home/bia"), Some(dest), &|r| {
+            !daily || daily_keeps(r)
+        })?;
     }
     ctx.log("fold: listing /etc selections");
     etc_members(base, &mut members)?;
@@ -520,7 +685,9 @@ fn fold_shared(
     // Docker lives under /var, which is never carried: its containers, images and volumes
     // go in as an export (crate::docker). Only the live system has a Docker to ask.
     let live = base == Path::new("/");
-    let docker_need = if live { crate::docker::estimate() } else { 0 };
+    // The daily archive leaves it out: containers would pause every night.
+    let docker = live && !daily;
+    let docker_need = if docker { crate::docker::estimate() } else { 0 };
     if docker_need > 0 {
         ctx.log(format!("fold: docker export about {docker_need} bytes"));
     }
@@ -542,7 +709,7 @@ fn fold_shared(
     ctx.log("fold: recording packages and MCP binaries");
     let manifest_len = write_manifest(&meta.0.join("manifest.json"), base, &custom)?;
     let mut docker_bytes = 0;
-    if live {
+    if docker {
         let dir = meta.0.join(crate::docker::DIR);
         match crate::docker::export(ctx, &dir) {
             Ok(Some(e)) => {
@@ -4235,5 +4402,79 @@ curl:
         assert!(unfold.contains("carry_unfold"));
         assert!(unfold.contains("force=true"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_daily_archive_survives_an_accident() {
+        let t = std::env::temp_dir().join(format!("bia-daily-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        let (base, dir) = (t.join("root"), t.join("bia-archive"));
+        let home = base.join("home/bia");
+        for (f, text) in [
+            ("secrets/key", "k"),
+            ("MCPs/my-crm/data.db", "480 clients"),
+            ("files/notes/rules.md", "r"),
+            ("files/tmp/junk", "j"),
+            ("files/carry/old.tar.gz", "o"),
+            ("model/weights.gguf", "m"),
+            ("bia.toml", "t"),
+        ] {
+            fs::create_dir_all(home.join(f).parent().unwrap()).unwrap();
+            fs::write(home.join(f), text).unwrap();
+        }
+        let ctx = Ctx::console();
+        let fold = |reserve, replace| super::fold_daily_at(&ctx, &base, &dir, reserve, replace);
+        let names = |a: &Path| {
+            let out = Command::new("tar").arg("-tzf").arg(a).output().unwrap();
+            assert!(out.status.success());
+            String::from_utf8(out.stdout).unwrap()
+        };
+        fold(0, false).unwrap();
+        let first = super::daily_archive(&dir).unwrap();
+        let has = names(&first);
+        for f in [
+            "secrets/key",
+            "MCPs/my-crm/data.db",
+            "files/notes/rules.md",
+            "bia.toml",
+        ] {
+            assert!(has.contains(&format!("home/bia/{f}\n")), "{f}: {has}");
+        }
+        for f in ["junk", "old.tar.gz", "weights.gguf"] {
+            assert!(!has.contains(f), "{f}: {has}");
+        }
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert_eq!(
+            fs::metadata(&first).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+
+        // the next day: one archive, the new one
+        fs::write(home.join("files/notes/more.md"), "more").unwrap();
+        fold(0, false).unwrap();
+        let second = super::daily_archive(&dir).unwrap();
+        assert!(names(&second).contains("more.md"));
+        let count = fs::read_dir(&dir).unwrap().count();
+        assert_eq!(count, 2, "the archive and its index");
+
+        // the accident, with an empty folder made again
+        fs::remove_dir_all(home.join("MCPs")).unwrap();
+        fs::remove_dir_all(home.join("secrets")).unwrap();
+        fs::create_dir_all(home.join("secrets")).unwrap();
+        let e = fold(0, false).unwrap_err();
+        assert!(e.contains("MCPs/my-crm") && e.contains("secrets"), "{e}");
+        assert!(names(&second).contains("data.db"));
+        // a full disk keeps the last one too
+        assert!(fold(u64::MAX / 2, true)
+            .unwrap_err()
+            .contains("The last one stays"));
+        assert!(second.exists());
+        fold(0, true).unwrap();
+        assert!(!names(&super::daily_archive(&dir).unwrap()).contains("data.db"));
+        let _ = fs::remove_dir_all(&t);
     }
 }

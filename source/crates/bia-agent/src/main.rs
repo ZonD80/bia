@@ -41,6 +41,7 @@ mod tune;
 mod tz;
 mod unanswered;
 mod weblink;
+mod workdir;
 
 #[path = "../../consock.rs"]
 mod consock;

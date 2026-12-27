@@ -17,6 +17,7 @@
 # Needs a current build for the QEMU stages: make build img iso ARCH=… (and for bios:
 # ARCH=x86_64). ./models.json gives the test agents a cloud model (peer and land need one).
 # Env: ARCH (arm64), ONLY="name …" to run a subset of the e2e tests.
+# CARGO_BUILD_JOBS=3 when the computer runs out of memory while compiling.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
@@ -50,7 +51,7 @@ run() {
 builder() {
   docker run --rm --platform "$PLATFORM" -v "$ROOT":/work -v "bia-cache-$ARCH":/cache -w /work \
     -e CARGO_HOME=/cache/cargo -e CARGO_TARGET_DIR="/cache/target-$ARCH-test" \
-    -e BIA_TG_API_ID=1 -e BIA_TG_API_HASH=test "bia-build:$ARCH" bash -lc "$1"
+    -e CARGO_BUILD_JOBS -e BIA_TG_API_ID=1 -e BIA_TG_API_HASH=test "bia-build:$ARCH" bash -lc "$1"
 }
 
 unit() {
@@ -61,7 +62,9 @@ unit() {
 }
 
 web_mcp() {
-  builder 'cargo build -q -p bia-mcp-web && python3 -I tests/integration/web-mcp-e2e.py "$CARGO_TARGET_DIR/debug/bia-mcp-web"'
+  # the test needs a newer python cryptography than Debian's: a venv in the build cache
+  builder 'V=/cache/test-venv-'"$ARCH"'; [ -x $V/bin/pip ] || { apt-get update -qq && apt-get install -y -qq python3-venv && python3 -m venv $V && $V/bin/pip install -q "cryptography>=43"; } >/dev/null 2>&1;
+           cargo build -q -p bia-mcp-web && $V/bin/python3 -I tests/integration/web-mcp-e2e.py "$CARGO_TARGET_DIR/debug/bia-mcp-web"'
 }
 
 # two bias on the web bus: trust, messages and files both ways, store and forward, roles, bans, a copy refused
@@ -187,6 +190,11 @@ queue_agent() {
   builder 'cargo build -q -p bia-agent && python3 -I tests/integration/queue-e2e.py "$CARGO_TARGET_DIR/debug"'
 }
 
+# shell commands and scheduled programs start in an empty folder of their own
+workdir_agent() {
+  builder 'cargo build -q -p bia-agent && python3 -I tests/integration/workdir-e2e.py "$CARGO_TARGET_DIR/debug"'
+}
+
 # the unanswered ticker: the real agent, a long job, a group that never stops talking
 ticker_agent() {
   builder 'cargo build -q -p bia-agent && python3 -I tests/integration/ticker-e2e.py "$CARGO_TARGET_DIR/debug"'
@@ -220,6 +228,7 @@ for stage in "$@"; do
       run ignore-mcp ignore_mcp
       run members-mcp members_mcp
       run queue-agent queue_agent
+      run workdir-agent workdir_agent
       run ticker-agent ticker_agent
       run status-agent status_agent
       run revive-agent revive_agent
@@ -244,6 +253,7 @@ for stage in "$@"; do
       run update-internet-stage env ARCH="$ARCH" tests/integration/update-net-test.sh ;;
     e2e)
       run update-e2e env ARCH="$ARCH" bash -c 'tests/e2e/update-e2e.sh images && tests/e2e/update-e2e.sh patch && tests/e2e/update-e2e.sh all internet disk flash rescue fsck twin'
+      run system-qemu env ARCH="$ARCH" tests/e2e/system-qemu.sh all
       run peer-e2e env ARCH="$ARCH" tests/e2e/peer-e2e.sh all
       run land-e2e env ARCH="$ARCH" tests/e2e/land-e2e.sh all
       run img-e2e-uefi env ARCH="$ARCH" FIRMWARE=uefi tests/e2e/img-e2e.sh all ;;

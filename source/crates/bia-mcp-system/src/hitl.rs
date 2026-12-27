@@ -13,10 +13,6 @@ pub(crate) fn hitl_dir() -> PathBuf {
     files_dir().join("state").join("hitl")
 }
 
-fn dl_dir() -> PathBuf {
-    files_dir().join("state").join("dl")
-}
-
 pub(crate) fn new_id() -> String {
     let mut b = [0u8; 4];
     if let Ok(mut f) = fs::File::open("/dev/urandom") {
@@ -80,100 +76,6 @@ fn with_path(url: &str, path: &str) -> String {
     } else {
         format!("{}{path}", url.trim_end_matches('/'))
     }
-}
-
-fn files_root() -> Result<PathBuf, String> {
-    let raw = files_dir();
-    raw.canonicalize()
-        .map_err(|e| format!("{}: {e}", raw.display()))
-}
-
-/// Path under $BIA_FILES. Absolute paths must stay inside that directory.
-fn file_rel(raw: &str) -> Result<(String, String), String> {
-    let root = files_root()?;
-    let given = raw.trim();
-    if given.is_empty() {
-        return Err("path is required".into());
-    }
-    let candidate = if given.starts_with('/') {
-        PathBuf::from(given)
-    } else {
-        root.join(given.trim_start_matches('/'))
-    };
-    let abs = candidate
-        .canonicalize()
-        .map_err(|e| format!("{}: {e}", candidate.display()))?;
-    if !abs.starts_with(&root) {
-        return Err("path escapes /home/bia/files".into());
-    }
-    let rel = abs
-        .strip_prefix(&root)
-        .map_err(|_| "path escapes /home/bia/files".to_string())?
-        .to_string_lossy()
-        .to_string();
-    let name = abs
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("file")
-        .to_string();
-    Ok((rel, name))
-}
-
-pub fn share(ctx: &Ctx, args: Value) -> Result<String, String> {
-    let path = bia_mcp::arg_str(&args, "path")?;
-    let (rel, name) = file_rel(path)?;
-    let meta = fs::metadata(files_dir().join(&rel)).map_err(|e| format!("{rel}: {e}"))?;
-    if !meta.is_file() {
-        return Err(format!("{rel} is not a file"));
-    }
-    let id = new_id();
-    let dir = dl_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
-    let rec = json!({
-        "id": id,
-        "path": rel,
-        "name": name,
-        "created": SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
-    });
-    let path = dir.join(format!("{id}.json"));
-    fs::write(
-        &path,
-        serde_json::to_vec_pretty(&rec).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    unsafe { libc::sync() };
-    let links: Vec<String> = {
-        let u = console_urls();
-        if u.is_empty() {
-            vec![format!("/dl/{id} (web console)")]
-        } else {
-            u.into_iter()
-                .map(|u| with_path(&u, &format!("/dl/{id}")))
-                .collect()
-        }
-    };
-    ctx.log(format!("download {id}: {rel}"));
-    let mut out = Vec::new();
-    for u in &links {
-        ctx.log(format!("open {u}"));
-        if u.starts_with("http://") || u.starts_with("https://") {
-            out.push(format!("[{name}]({u})"));
-        } else {
-            out.push(u.clone());
-        }
-    }
-    let keyed = app_link(&format!("/dl/{id}"), &recipient(&args)?)
-        .map(|l| {
-            format!(
-                "\n[{name}, with a key for a new browser]({l})\n({}.)",
-                bia_mcp::apps::NO_KEY
-            )
-        })
-        .unwrap_or_default();
-    Ok(format!(
-        "send these download links to the user with say, unchanged (a browser signed in to bia opens them):\n{}{keyed}",
-        out.join("\n")
-    ))
 }
 
 /// The link to `path` on this bia for `to` (identity, trust), at its best address. It carries

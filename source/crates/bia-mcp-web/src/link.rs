@@ -2742,7 +2742,7 @@ fn mtime(m: &fs::Metadata) -> u64 {
         .unwrap_or(0)
 }
 
-fn unique_path(dir: &Path, name: &str) -> PathBuf {
+pub(crate) fn unique_path(dir: &Path, name: &str) -> PathBuf {
     let _ = fs::create_dir_all(dir);
     let p = dir.join(name);
     if !p.exists() {
@@ -2766,7 +2766,7 @@ fn pct(a: u64, b: u64) -> u64 {
     }
 }
 
-fn human_bytes(n: u64) -> String {
+pub(crate) fn human_bytes(n: u64) -> String {
     match n {
         0..=1023 => format!("{n} B"),
         1024..=1_048_575 => format!("{} KB", n >> 10),

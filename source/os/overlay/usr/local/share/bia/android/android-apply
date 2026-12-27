@@ -18,7 +18,7 @@ say() { printf 'android-apply: %s\n' "$*"; }
 EXCLUDES=(
   --exclude=/proc/* --exclude=/sys/* --exclude=/dev/* --exclude=/run/*
   --exclude=/tmp/* --exclude=/mnt/* --exclude=/media/* --exclude=/lost+found
-  --exclude=/swapfile --exclude=/bia-update
+  --exclude=/swapfile --exclude=/bia-update --exclude=/bia-archive
   --exclude=/etc/fstab --exclude=/etc/hostname --exclude=/etc/hosts --exclude=/etc/machine-id --exclude=/var/lib/dbus/machine-id
   --exclude=/var/lib/systemd/random-seed
   --exclude=/etc/localtime --exclude=/etc/timezone --exclude=/etc/adjtime

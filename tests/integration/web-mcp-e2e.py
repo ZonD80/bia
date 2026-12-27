@@ -19,7 +19,7 @@ exe, files = sys.argv[1], tempfile.mkdtemp(prefix="bia-web-e2e-")
 BIA_UID = 1000 if os.geteuid() == 0 else os.geteuid()
 if os.geteuid() == 0:
     os.chown(files, BIA_UID, BIA_UID)
-env = dict(os.environ, BIA_FILES=files, BIA_WEB_PORT="8443", BIA_WEB_HTTP_PORT="0")
+env = dict(os.environ, BIA_FILES=files, BIA_WEB_PORT="8443", BIA_WEB_HTTP_PORT="0", BIA_SHARE_REMIND_SECS="20")
 p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True, bufsize=1)
 notes, results, rid = [], {}, [0]
 def reader():
@@ -260,9 +260,53 @@ def ctx_for(identity, trust):
 alice, bob = ctx_for("alice", "root"), ctx_for("bob", "normal")
 s, b = req("GET", "/v1/whoami", ctx=alice); check(s == 200 and json.loads(b).get("root") is True, f"alice (trust root) is root in the web app: {b[:120]!r}")
 s, b = req("GET", "/v1/whoami", ctx=bob); check(s == 200 and json.loads(b).get("root") is False, f"bob (trust normal) is not: {b[:120]!r}")
-os.makedirs(f"{files}/state/dl", exist_ok=True); open(f"{files}/shared.txt", "w").write("for bob")
-json.dump({"id": "ab12cd34", "path": "shared.txt", "name": "shared.txt"}, open(f"{files}/state/dl/ab12cd34.json", "w"))
-s, b = req("GET", "/dl/ab12cd34/file", ctx=bob); check(s == 200 and b == b"for bob", f"a shared file opens for a contact ({s} {b[:40]!r})")
+
+# share sessions: a temporary page and direct links, no key needed; bia hears what happens there
+import re
+def share(**a):
+    t, e = tool("share_open", **a)
+    page, direct = re.search(r"https://[^)]*?(/s/\w+)", t), re.findall(r"https://[^)]*?(/f/[^)]+)", t)
+    return t, e, page and page.group(1), direct
+def told(want, secs=12):
+    end = time.time() + secs
+    while time.time() < end:
+        n = next((n for n in notes if isinstance(n, dict) and n.get("identity") == "system" and "[share]" in n.get("message", "") and want in n["message"]), None)
+        if n: return n["message"]
+        time.sleep(0.1)
+open(f"{files}/shared.txt", "w").write("for anyone")
+t, err, page, direct = share(files=["shared.txt"], title="Hand-over", signed_in_only=False)
+check(not err and page and len(direct) == 1, f"share_open gives a page and a direct link: {t[:300]}")
+check(page and page.split("/")[2] not in direct[0], "the direct link does not give the page away")
+s, b = req("GET", page); check(s == 200 and b"/keys.js" in b and b"{{" not in b, f"the page opens without a key ({s})")
+check(told("opened the page", 4) is None, "loading the page alone (a link preview) is no visit")
+s, b = req("GET", page + "/list"); v = json.loads(b)
+check(s == 200 and v["title"] == "Hand-over" and v["files"][0]["size"] == 10 and not v["uploads"] and v["you"] is None, f"its list ({s} {b[:200]!r})")
+check(told("opened the page") is not None, "bia hears that someone came")
+s, b = req("GET", direct[0]); check(s == 200 and b == b"for anyone", f"the direct link downloads the file ({s})")
+m = told("downloaded"); check(m is not None and '"shared.txt" (10 B)' in m, f"bia hears of the download: {m}")
+s, b = req("POST", page + "/up?name=x.txt", b"x"); check(s == 403, f"uploads are off unless bia allows them ({s})")
+s, b = req("GET", "/v1/whoami"); check(s == 401, f"and nothing else opened up ({s})")
+t, err, up, _ = share(uploads=True, max_mb=1, signed_in_only=False)
+s, b = req("POST", up + "/up?name=..%2F..%2Fph%C3%B8to.jpg", b"\x00" * 300000, ctx=bob); check(s == 200, f"an upload ({s} {b!r})")
+m = told("bob uploaded"); check(m is not None and "files/inbox/shares/2/phøto.jpg" in m, f"bia hears who uploaded what: {m}")
+f2 = f"{files}/inbox/shares/2/phøto.jpg"
+check(os.path.getsize(f2) == 300000 and os.stat(f2).st_uid == BIA_UID, "it is there, whole, and belongs to the files owner")
+s, b = req("GET", up + "/list", ctx=bob); check([x["name"] for x in json.loads(b)["sent"]] == ["phøto.jpg"], f"bob sees his upload ({b[:300]!r})")
+s, b = req("GET", up + "/list"); check(json.loads(b)["sent"] == [], "others do not")
+s, b = req("POST", up + "/up?name=big", b"\x00" * 900000); check(s == 413, f"over the limit is refused ({s})")
+t, err, only, d3 = share(files=["shared.txt"], signed_in_only=True)
+s, _ = req("GET", d3[0]); s2, b = req("GET", d3[0], ctx=bob); check(s == 401 and s2 == 200, f"signed_in_only needs a key ({s}, {s2})")
+t, err = tool("share_open", uploads=True); check(err and "signed_in_only=false" in t, f"a new session must say who it is for: {t}")
+t, err, same, _ = share(session=3, signed_in_only=False); s, _ = req("GET", d3[0]); check(same == only and s == 200, f"opened to anyone while it runs, same links ({s})")
+share(session=3, signed_in_only=True); s, _ = req("GET", d3[0]); check(s == 401, f"and closed to strangers again ({s})")
+_, err, _, _ = share(files=["state/web.json"], signed_in_only=False); check(err, "files/state is never shared")
+m = told("still open"); check(m is not None and "session 1" in m, f"open sessions are reminded of: {m}")
+t, err = tool("share_list"); check(not err and "session 2" in t and "someone without a key" in t, f"share_list: {t}")
+t, err = tool("share_close", session=1); s, _ = req("GET", direct[0]); s2, _ = req("GET", page + "/list")
+check(not err and (s, s2) == (410, 410), f"closed: its links are dead ({s}, {s2})")
+t, err, again, _ = share(session=1); s, _ = req("GET", direct[0]); check(again == page and s == 200, f"opened again with the same links ({s})")
+t, err = tool("share_close", all=True); check(not err and t.count("closed") == 3, f"close all: {t}")
+st_s = os.stat(f"{files}/state/web/shares.json"); check(oct(st_s.st_mode & 0o777) == "0o600" and st_s.st_uid == BIA_UID, "the links are kept in a private file")
 s, b = req("POST", "/v1/hitl/ab12cd34/finish", {"ok": True, "note": "x"}, ctx=bob); check(s == 403, f"a contact cannot answer root's tasks ({s})")
 for path in ("/v1/status", "/v1/pki/certs", "/v1/pki/requests", "/v1/hitl"):
     sa, _ = req("GET", path, ctx=alice); sb, _ = req("GET", path, ctx=bob)

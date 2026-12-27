@@ -5,6 +5,20 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.11.5
+
+### Changes
+- Exchanging files by link: bia opens a temporary page with files to download and, if you want, a place to upload yours. bia decides for each page whether the link is enough or only people signed in to bia get in, and can change that while it is open. It closes by itself (after a day unless you ask for another time).
+- Every file also has a direct download link, for just one file or for scripts.
+- bia hears when someone opens the page, downloads or uploads, is reminded of sessions still open, and can list, close or reopen them whenever you ask.
+- Safer shell: every command bia runs, also from its schedules, now starts in a new empty folder instead of bia's home (schedules: the system's root folder). A stray * in a delete command there matches nothing; before, it could delete everything bia has.
+- A backup every night: after its update check, when no system update was installed, bia packs its files, settings, chats and secrets into one archive outside its home (/bia-archive), in place of the last one. If something important has disappeared since, bia looks at what it was and decides whether to replace the old archive or keep it and take the files back. It needs free disk space; local models, caches and Docker are not in it.
+
+### For bia
+- system_share_file is gone: use web_share_open(files=[…], uploads=true|false, signed_in_only=true|false). signed_in_only has no default: false lets in whoever has the link, true only people signed in to you; web_share_open(session=N, signed_in_only=…) changes it later. Send people its page link to exchange files, or a direct link to just download one; web_share_list and web_share_close manage the sessions. If a note, script or schedule of yours names system_share_file, change it.
+- Shell commands without cwd no longer start in /home/bia, but in a new empty folder. Once, look through what you wrote for paths that relied on it (files/…, MCPs/…, ./…): your scripts in /home/bia/files/bin and MCPs/my-*, the commands in files/notes/rules.md and other notes, and schedule_list. Write full paths there, or cd into the specific project at the top of the script; never cd to /home/bia. Test each script you change, changing nothing else, and tell root only if one no longer works.
+- The nightly update check now ends with carry_fold(daily=true), unless a system update was installed that night: /bia-archive/daily.unfold-<bytes>.tar.gz, for root only. When parts of /home/bia are gone since the last archive it stops and lists them, and you decide: replace=true when they are fine to lose, else keep it. To take back one lost file: sudo tar -xzf <archive> -C <an empty folder> home/bia/<path>, then copy it; carry_unfold(path="daily") restores everything and reboots, so ask root first. If you have a schedule of your own that makes the same daily backup on this disk, ask root whether to remove it.
+
 ## 2.11.4
 
 ### Changes

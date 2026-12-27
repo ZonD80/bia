@@ -161,6 +161,11 @@ fn rank(origin: &str) -> Option<u8> {
     }
 }
 
+/// Whether a link's address only works inside a private network.
+pub fn is_private(link: &str) -> bool {
+    rank(link) == Some(2)
+}
+
 /// The link to `path` (for example `/#task/ab12cd34`) on this bia at the best of `origins`,
 /// with key grant `token` if any.
 pub fn page_link(origins: &[String], path: &str, token: Option<&str>) -> Option<String> {
@@ -207,14 +212,16 @@ mod tests {
             "https://bia.example.com/"
         );
         assert_eq!(
-            page_link(&o[..2], "/dl/x y", Some("short")).unwrap(),
-            "https://192.168.1.5:8443/dl/x%20y"
+            page_link(&o[..2], "/f/x y", Some("short")).unwrap(),
+            "https://192.168.1.5:8443/f/x%20y"
         );
+        assert!(is_private("https://192.168.1.5:8443/f/x") && !is_private("https://203.0.113.5/f/x"));
+        assert!(!is_private("https://bia.example.com/f/x"));
         assert!(
             page_link(&o[..1], "/", None).is_none(),
             "loopback means nothing elsewhere"
         );
-        assert!(page_link(&o, "dl/x", None).is_none());
+        assert!(page_link(&o, "f/x", None).is_none());
     }
 
     #[test]

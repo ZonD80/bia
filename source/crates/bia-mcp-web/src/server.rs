@@ -36,6 +36,7 @@ const ICON: &str = include_str!("../web/icon.svg");
 const ICON_PNG: &[u8] = include_bytes!("../web/icon-192.png");
 const ICON_512: &[u8] = include_bytes!("../web/icon-512.png");
 const APPLE_ICON: &[u8] = include_bytes!("../web/apple-touch-icon.png");
+const SHARE: &str = include_str!("../web/share.html");
 const SW_JS: &str = include_str!("../web/sw.js");
 const MANIFEST: &str = include_str!("../web/manifest.webmanifest");
 
@@ -1205,6 +1206,12 @@ impl Web {
             },
         };
 
+        // ---- share sessions: the secret in the address is the access ----
+        if req.path.starts_with("/s/") || req.path.starts_with("/f/") {
+            self.share_http(&req, reader, &mut stream, client);
+            return;
+        }
+
         if is_public(&req.method, &req.path) {
             let mut body = vec![];
             if req.content_length() > 0 {
@@ -1449,7 +1456,7 @@ impl Web {
                             .file_name()
                             .map(|n| n.to_string_lossy().into_owned())
                             .unwrap_or_default();
-                        send_file(stream, &f, &name, true, req.header("range"))
+                        send_file(stream, &f, &name, true, req.header("range"));
                     }
                     None => respond(stream, 404, "text/plain", b"no such bridge build", None),
                 }
@@ -1523,6 +1530,113 @@ impl Web {
         }
     }
 
+    /// `/s/<secret>` (the page), `/s/<secret>/list`, `POST /s/<secret>/up?name=`, and
+    /// `/f/<secret>/<name>` (one file): shares.rs.
+    fn share_http(
+        &self,
+        req: &Req,
+        mut reader: BufReader<SharedTls>,
+        stream: &mut SharedTls,
+        client: Option<ClientId>,
+    ) {
+        use crate::shares::{self, Cut, Refusal};
+        let mut who = shares::Visitor {
+            identity: client.map(|c| c.identity),
+            ip: req.peer.clone(),
+            user_agent: req.header("user-agent").unwrap_or("").to_string(),
+            cookie: shares::cookie(req.header("cookie")),
+        };
+        let refuse = |stream: &mut SharedTls, r: Refusal| {
+            let (code, text) = match r {
+                Refusal::Closed => (410, "this link is closed or does not exist".to_string()),
+                Refusal::SignIn => (401, "only for people signed in to bia".to_string()),
+                Refusal::Busy => (503, "too many transfers at once; try later".to_string()),
+                Refusal::Other(c, t) => (c, t),
+            };
+            respond(stream, code, "text/plain; charset=utf-8", text.as_bytes(), None);
+        };
+        let Some(all) = shares::shares() else {
+            return refuse(stream, Refusal::Closed);
+        };
+        let now = shares::clock();
+        if let ("GET", Some(token)) = (req.method.as_str(), shares::file_route(&req.path)) {
+            match all.download(token, &who, now) {
+                Ok((path, name, transfer)) => {
+                    let mut out = Cut { io: &mut *stream, transfer: &transfer };
+                    if let Some(size) = send_file(&mut out, &path, &name, true, req.header("range")) {
+                        all.downloaded(token, size, &who, shares::clock());
+                    }
+                }
+                Err(r) => refuse(stream, r),
+            }
+            return;
+        }
+        match (req.method.as_str(), shares::page_route(&req.path)) {
+            ("GET", Some((token, ""))) => {
+                let Ok(nonce) = shares::token() else {
+                    return refuse(stream, Refusal::Busy);
+                };
+                let page = with_icon(
+                    titled(SHARE, self.pki.chosen_name().as_deref()),
+                    &crate::icon::rev(),
+                )
+                .replace("{{NONCE}}", &nonce)
+                .replace("{{LANG}}", &bia_speech::registry::current().home().tag());
+                // same origin as root's app: only this page's own scripts, never in a frame
+                let policy = format!("Content-Security-Policy: default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff");
+                let code = if all.page_open(token) { 200 } else { 410 };
+                respond(stream, code, "text/html; charset=utf-8", page.as_bytes(), Some(&policy));
+            }
+            ("GET", Some((token, "list"))) => {
+                let mut extra = None;
+                if who.cookie.is_empty() {
+                    if let Ok(v) = shares::token() {
+                        extra = Some(shares::set_cookie(token, &v));
+                        who.cookie = v;
+                    }
+                }
+                match all.view(token, &who, now) {
+                    Ok(v) => respond(
+                        stream,
+                        200,
+                        "application/json",
+                        v.to_string().as_bytes(),
+                        extra.as_deref(),
+                    ),
+                    Err(r) => refuse(stream, r),
+                }
+            }
+            ("POST", Some((token, "up"))) => {
+                let len = req.content_length();
+                let started = if req.header("content-length").is_none() {
+                    Err(Refusal::Other(400, "Content-Length is required".into()))
+                } else {
+                    all.upload_start(token, len, &who, now)
+                };
+                let (tmp, transfer) = match started {
+                    Ok(x) => x,
+                    Err(r) => {
+                        // closing with unread data resets the connection: the answer would be lost
+                        let n = len.min(MAX_BODY as u64);
+                        let _ = std::io::copy(&mut (&mut reader).take(n), &mut std::io::sink());
+                        return refuse(stream, r);
+                    }
+                };
+                let mut body = Cut { io: &mut reader, transfer: &transfer };
+                let done = receive_to(&mut body, &tmp, len).and_then(|n| {
+                    all.uploaded(&transfer, &tmp, req.q("name"), n, &who, shares::clock())
+                        .map(|name| json!({"name": name, "size": n}))
+                        .map_err(|e| (500, e))
+                });
+                match done {
+                    Ok(v) => respond_json(stream, v),
+                    Err((code, e)) => refuse(stream, Refusal::Other(code, e)),
+                }
+            }
+            _ => refuse(stream, Refusal::Closed),
+        }
+    }
+
     fn authed(&self, req: &Req, body: &[u8], stream: &mut SharedTls, id: &ClientId, root: bool) {
         let path = req.path.as_str();
         let method = req.method.as_str();
@@ -1553,28 +1667,6 @@ impl Web {
         }
         if self.hitl_http(method, path, body, stream) {
             return;
-        }
-        if method == "GET" {
-            if let Some((dl_id, file)) = crate::hitl::dl_parts(path) {
-                match crate::hitl::dl_open(&self.files, &dl_id) {
-                    Some((rel, name, _)) if file => match safe_join(&self.files, &rel) {
-                        Some(p) => send_file(stream, &p, &name, true, req.header("range")),
-                        None => respond(stream, 404, "text/plain", b"not found", None),
-                    },
-                    Some((rel, name, size)) => {
-                        let page = crate::hitl::dl_page(&dl_id, &name, &rel, size);
-                        respond(
-                            stream,
-                            200,
-                            "text/html; charset=utf-8",
-                            page.as_bytes(),
-                            None,
-                        );
-                    }
-                    None => respond(stream, 404, "text/plain", b"not found", None),
-                }
-                return;
-            }
         }
         if method == "GET" && (path == "/v1/qr" || path.starts_with("/v1/qr/")) {
             qr_http(&self.files, path, stream);
@@ -3593,8 +3685,15 @@ fn disposition(name: &str, attachment: bool) -> String {
     )
 }
 
-/// Stream a file with `Range` support (video seeking, resumable downloads).
-fn send_file(stream: &mut dyn Write, p: &Path, name: &str, attachment: bool, range: Option<&str>) {
+/// Stream a file with `Range` support (video seeking, resumable downloads). Its size when it
+/// was sent to its end.
+fn send_file(
+    stream: &mut dyn Write,
+    p: &Path,
+    name: &str,
+    attachment: bool,
+    range: Option<&str>,
+) -> Option<u64> {
     let mut f = match std::fs::File::open(p) {
         Ok(f) => f,
         Err(e) => {
@@ -3610,7 +3709,7 @@ fn send_file(stream: &mut dyn Write, p: &Path, name: &str, attachment: bool, ran
                 e.to_string().as_bytes(),
                 None,
             );
-            return;
+            return None;
         }
     };
     let size = f.metadata().map(|m| m.len()).unwrap_or(0);
@@ -3652,7 +3751,7 @@ fn send_file(stream: &mut dyn Write, p: &Path, name: &str, attachment: bool, ran
                 b"range not satisfiable",
                 Some(&format!("Content-Range: bytes */{size}")),
             );
-            return;
+            return None;
         }
     }
     let len = if size == 0 { 0 } else { end - start + 1 };
@@ -3666,13 +3765,14 @@ fn send_file(stream: &mut dyn Write, p: &Path, name: &str, attachment: bool, ran
     }
     head.push_str("\r\n");
     if stream.write_all(head.as_bytes()).is_err() {
-        return;
+        return None;
     }
     if start > 0 && f.seek(SeekFrom::Start(start)).is_err() {
-        return;
+        return None;
     }
-    let _ = std::io::copy(&mut f.take(len), stream);
-    let _ = stream.flush();
+    let sent = std::io::copy(&mut f.take(len), stream).ok()?;
+    stream.flush().ok()?;
+    (sent == len && start + len == size).then_some(size)
 }
 
 /// Login QRs the chat MCPs are showing (each writes its current one to files/<bus>/qr.png
@@ -3977,8 +4077,6 @@ mod qr_tests {
         for p in ["/v1/hitl", "/v1/hitl/ab12", "/v1/hitl/ab12/finish"] {
             assert!(root_only(p), "{p}");
         }
-        // shared files also go to contacts
-        assert!(!root_only("/dl/ab12") && !root_only("/dl/ab12/file"));
         let dir = std::env::temp_dir().join(format!("bia-web-qr-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("telegram")).unwrap();

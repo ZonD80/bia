@@ -4844,7 +4844,7 @@ mod channel_tests {
         let m =
             masked_args(&serde_json::json!({"provider": "openrouter", "api_key": "sk-or-secret"}));
         assert!(m.contains("openrouter") && !m.contains("secret"), "{m}");
-        assert!(is_model_tool("system_model_back") && !is_model_tool("system_share_file"));
+        assert!(is_model_tool("system_model_back") && !is_model_tool("system_app_link"));
         let n = fallback_notice(
             "#2 openrouter/z-ai/glm-5",
             "anthropic claude-opus-5-5",

@@ -66,15 +66,6 @@ fn main() {
                 models::delete(&n).map_err(|e| format!("{e:#}"))
             })
         .tool(
-            "share_file",
-            "Make a download link for a file under /home/bia/files. path example: out/report.pdf. Send the returned link with say. Do not change the link.",
-            json!({"type": "object", "required": ["path"], "properties": {
-                "path": {"type": "string", "description": "file under /home/bia/files, for example out/report.pdf"},
-                "identity": {"type": "string", "description": "optional: who you send it to, root (default) or an addressbook contact id. The phone link carries a one-time key for them."}
-            }}),
-            hitl::share,
-        )
-        .tool(
             "app_link",
             "Make a link that opens bia's web app in the bia deploy phone app: the chat, or another page path, for root or a contact (identity). It carries a one-time key for them. Send it with say in their own chat; the reply names the app's store links.",
             json!({"type": "object", "properties": {

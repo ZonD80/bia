@@ -486,6 +486,39 @@ pub fn document(port: u16, ca_sha256: &str) -> Value {
                     "responses": {"200": {"description": "ok"}}
                 }
             },
+            "/f/{secret}/{name}": {
+                "get": {
+                    "tags": ["files"],
+                    "summary": "A file bia shares by direct link; no sign-in unless bia asked for one",
+                    "security": [],
+                    "parameters": [
+                        {"name": "secret", "in": "path", "required": true, "schema": {"type": "string"}},
+                        {"name": "name", "in": "path", "required": true, "schema": {"type": "string"}}
+                    ],
+                    "responses": {"200": {"description": "File bytes"}, "401": {"description": "Only for signed-in people"}, "410": {"description": "Closed or unknown"}}
+                }
+            },
+            "/s/{secret}/list": {
+                "get": {
+                    "tags": ["files"],
+                    "summary": "What a share session offers: files, whether uploads are on, the room left, your own uploads. /s/{secret} is its page.",
+                    "security": [],
+                    "parameters": [{"name": "secret", "in": "path", "required": true, "schema": {"type": "string"}}],
+                    "responses": {"200": {"description": "The session"}, "401": {"description": "Only for signed-in people"}, "410": {"description": "Closed or unknown"}}
+                }
+            },
+            "/s/{secret}/up": {
+                "post": {
+                    "tags": ["files"],
+                    "summary": "Upload one file to a share session (raw body)",
+                    "security": [],
+                    "parameters": [
+                        {"name": "secret", "in": "path", "required": true, "schema": {"type": "string"}},
+                        {"name": "name", "in": "query", "required": true, "schema": {"type": "string"}}
+                    ],
+                    "responses": {"200": {"description": "Kept: {name, size}"}, "403": {"description": "Uploads are off"}, "410": {"description": "Closed or unknown"}, "413": {"description": "No room"}}
+                }
+            },
             "/ws": {
                 "get": {
                     "tags": ["chat"],

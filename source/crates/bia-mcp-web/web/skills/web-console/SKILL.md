@@ -86,6 +86,13 @@ What bia receives: your text with `[reply to <id> from <who>: "…"]` markers an
 - HITL (trust root only): `/v1/hitl`, `/v1/hitl/{id}` (in the app: `/#task/{id}`, with the machine's screen), `POST /v1/hitl/{id}/finish {ok, note}`.
 - Display: `/gui` bridges to VNC on `127.0.0.1:5900`. Never open `:5900` on the LAN.
 
+## Share links (no sign-in)
+
+bia hands these out for one exchange of files; they run out, and bia hears of every visit, download and upload. A refused one answers `410` (closed), `401` (only for signed-in people) or `413` (no room).
+
+- `GET /f/<secret>/<name>` — one file (`Range` works).
+- `/s/<secret>` — a page for people; `GET /s/<secret>/list` gives its files as JSON (each `token` is the `<secret>` of `/f/`), `POST /s/<secret>/up?name=<file name>` (raw body, `Content-Length`) uploads one if `uploads` is true.
+
 ## Everyone
 
 - `GET /v1/whoami` — who signed in, `days_left`, `renew` path.

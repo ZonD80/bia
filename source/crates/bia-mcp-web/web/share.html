@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>bia · files</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style nonce="{{NONCE}}">
+:root { --bg: #0e1621; --panel: #17212b; --line: #243140; --txt: #f5f5f5; --dim: #8e9fb1; --acc: #5288c1; --acc-txt: #fff; --ok: #4fae4e; --err: #e5534b; color-scheme: dark; }
+@media (prefers-color-scheme: light) { :root { --bg: #f1f3f5; --panel: #fff; --line: #dfe1e5; --txt: #111; --dim: #666c72; --acc: #2b7fd4; color-scheme: light; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--txt); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
+h1 { font-size: 22px; margin: 0 0 4px; overflow-wrap: anywhere; }
+h2 { font-size: 15px; margin: 0; padding: 14px 16px; }
+p { margin: 0; }
+.dim { color: var(--dim); font-size: 14px; }
+#message { margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; margin-top: 20px; overflow: hidden; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--line); }
+.name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--acc); color: var(--acc-txt); font: inherit; text-decoration: none; cursor: pointer; flex-shrink: 0; }
+.btn:focus-visible { outline: 2px solid var(--txt); outline-offset: 2px; }
+#drop { padding: 4px 16px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+#sending.over { border-color: var(--acc); }
+progress { width: 100%; height: 6px; display: block; margin-top: 6px; accent-color: var(--acc); }
+.ok { color: var(--ok); } .err { color: var(--err); }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p id="until" class="dim"></p>
+  <p id="message" hidden></p>
+  <section id="state" hidden><h2 id="state-text"></h2><div id="drop-state"></div></section>
+  <section id="downloads" hidden><h2 id="downloads-title"></h2><ul id="files"></ul></section>
+  <section id="sending" hidden>
+    <h2 id="uploads-title"></h2>
+    <div id="drop"><button id="pick" class="btn" type="button"></button><span id="room" class="dim"></span><input id="input" type="file" multiple hidden></div>
+    <ul id="sent" aria-live="polite"></ul>
+  </section>
+  <noscript>This page needs JavaScript.</noscript>
+</main>
+<script nonce="{{NONCE}}" src="/keys.js"></script>
+<script nonce="{{NONCE}}">
+'use strict';
+const TEXT = {
+  en: { FILES: 'Files', DOWNLOADS: 'Downloads', DOWNLOAD: 'Download', GONE: 'Not there any more', UPLOADS: 'Your uploads', PICK: 'Choose files', ROOM: 'or drop them here. Room left: {size}', UNTIL: 'Open until {time}', SIGNED: 'signed in as {name}', CLOSED: 'This link is closed or does not exist.', SIGN_IN: 'This page is only for people signed in to bia. Sign in, then open the link again.', SIGN_IN_BUTTON: 'Sign in', OFFLINE: 'No connection. Trying again…', SENT: 'Sent', FULL: 'No room for this file', FAILED: 'Not sent. Try again.', WAITING: 'Waiting…' },
+  es: { FILES: 'Archivos', DOWNLOADS: 'Descargas', DOWNLOAD: 'Descargar', GONE: 'Ya no está disponible', UPLOADS: 'Tus archivos enviados', PICK: 'Elegir archivos', ROOM: 'o suéltalos aquí. Espacio disponible: {size}', UNTIL: 'Abierto hasta {time}', SIGNED: 'sesión iniciada como {name}', CLOSED: 'Este enlace está cerrado o no existe.', SIGN_IN: 'Esta página es solo para quienes han iniciado sesión en bia. Inicia sesión y vuelve a abrir el enlace.', SIGN_IN_BUTTON: 'Iniciar sesión', OFFLINE: 'Sin conexión. Reintentando…', SENT: 'Enviado', FULL: 'No hay espacio para este archivo', FAILED: 'No se ha enviado. Inténtalo de nuevo.', WAITING: 'En espera…' },
+  ca: { FILES: 'Fitxers', DOWNLOADS: 'Baixades', DOWNLOAD: 'Baixa', GONE: 'Ja no està disponible', UPLOADS: 'Els teus fitxers enviats', PICK: 'Tria fitxers', ROOM: 'o deixa’ls anar aquí. Espai disponible: {size}', UNTIL: 'Obert fins a {time}', SIGNED: 'sessió iniciada com a {name}', CLOSED: 'Aquest enllaç està tancat o no existeix.', SIGN_IN: 'Aquesta pàgina és només per a qui ha iniciat sessió a bia. Inicia la sessió i torna a obrir l’enllaç.', SIGN_IN_BUTTON: 'Inicia la sessió', OFFLINE: 'Sense connexió. Tornant-ho a provar…', SENT: 'Enviat', FULL: 'No hi ha espai per a aquest fitxer', FAILED: 'No s’ha enviat. Torna-ho a provar.', WAITING: 'En espera…' },
+};
+const lang = [...(navigator.languages || []), '{{LANG}}'].map(l => l.slice(0, 2)).find(l => TEXT[l]) || 'en';
+document.documentElement.lang = lang;
+const t = (k, v = {}) => TEXT[lang][k].replace(/\{(\w+)\}/g, (_, n) => v[n]);
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const size = n => {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  while (n >= 1024 && i < 3) { n /= 1024; i++; }
+  return new Intl.NumberFormat(lang, { maximumFractionDigits: i > 1 ? 1 : 0 }).format(n) + ' ' + units[i];
+};
+const base = location.pathname.split('/').slice(0, 3).join('/');
+let stop = false, drawn = '', room = 0;
+const queue = [], rows = new Set();
+
+$('downloads-title').textContent = t('DOWNLOADS');
+$('uploads-title').textContent = t('UPLOADS');
+$('pick').textContent = t('PICK');
+
+function state(text, button) {
+  $('state').hidden = !text;
+  $('state-text').textContent = text || '';
+  $('drop-state').replaceChildren();
+  if (button) { const a = el('a', 'btn', t('SIGN_IN_BUTTON')); a.href = '/'; const li = el('li'); li.append(a); const ul = el('ul'); ul.append(li); $('drop-state').append(ul); }
+}
+
+function draw(v) {
+  state('');
+  $('title').textContent = v.title || t('FILES');
+  const time = new Date(v.until * 1000).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
+  $('until').textContent = t('UNTIL', { time }) + (v.you ? ' · ' + t('SIGNED', { name: v.you }) : '');
+  $('message').hidden = !v.message;
+  $('message').textContent = v.message;
+  $('downloads').hidden = !v.files.length;
+  $('sending').hidden = !v.uploads;
+  room = v.room;
+  $('room').textContent = t('ROOM', { size: size(room) });
+  // redrawing under a finger or the keyboard loses the press: only when something changed
+  const now = JSON.stringify([v.files, v.sent]);
+  if (now === drawn) return;
+  drawn = now;
+  $('files').replaceChildren(...v.files.map(f => {
+    const li = el('li'), name = el('div', 'name', f.name);
+    name.append(el('div', 'dim', f.size == null ? t('GONE') : size(f.size)));
+    li.append(name);
+    if (f.size != null) {
+      const a = el('a', 'btn', t('DOWNLOAD'));
+      a.href = '/f/' + f.token + '/' + encodeURIComponent(f.name);
+      a.setAttribute('aria-label', t('DOWNLOAD') + ' ' + f.name);
+      a.download = '';
+      li.append(a);
+    }
+    return li;
+  }));
+  const sent = v.sent.map(f => {
+    const li = el('li'), name = el('div', 'name', f.name);
+    name.append(el('div', 'dim', size(f.size)));
+    li.append(name, el('span', 'ok', t('SENT')));
+    return li;
+  });
+  $('sent').replaceChildren(...sent, ...rows);
+}
+
+function ended(text, button) {
+  stop = true;
+  $('downloads').hidden = $('sending').hidden = $('message').hidden = true;
+  $('until').textContent = '';
+  $('title').textContent = t('FILES');
+  state(text, button);
+}
+
+async function refresh() {
+  if (stop) return;
+  try {
+    const r = await fetch(base + '/list', { cache: 'no-store', credentials: 'same-origin' });
+    if (r.status === 410) return ended(t('CLOSED'));
+    if (r.status === 401) return ended(t('SIGN_IN'), true);
+    if (!r.ok) throw new Error(r.status);
+    draw(await r.json());
+  } catch { state(t('OFFLINE')); }
+}
+
+/** A browser that keeps a key for this bia comes under its own name. */
+async function signIn() {
+  try { if (await BiaKeys.current()) await BiaKeys.signin(); } catch {}
+}
+
+// ---- uploads: one after the other ----
+let busy = false;
+function add(files) {
+  for (const file of files) {
+    const li = el('li'), name = el('div', 'name', file.name), note = el('div', 'dim', t('WAITING'));
+    name.append(note);
+    li.append(name);
+    $('sent').append(li);
+    rows.add(li);
+    queue.push({ file, li, name, note });
+  }
+  next();
+}
+async function next() {
+  if (busy) return;
+  busy = true;
+  while (queue.length && !stop) {
+    const { file, li, name, note } = queue.shift();
+    const bar = el('progress');
+    bar.max = 1; bar.value = 0;
+    name.append(bar);
+    const status = file.size > room ? 413 : await new Promise(done => {
+      const x = new XMLHttpRequest();
+      x.open('POST', base + '/up?name=' + encodeURIComponent(file.name));
+      x.upload.onprogress = e => { if (e.lengthComputable) { bar.value = e.loaded / e.total; note.textContent = size(e.loaded) + ' / ' + size(e.total); } };
+      x.onload = () => done(x.status);
+      x.onerror = x.onabort = () => done(0);
+      x.send(file);
+    });
+    bar.remove();
+    if (status === 200) {
+      // the list shows it from now on
+      rows.delete(li);
+      li.remove();
+    } else {
+      note.className = 'err';
+      note.textContent = t(status === 413 ? 'FULL' : 'FAILED');
+    }
+    await refresh();
+  }
+  busy = false;
+}
+$('pick').onclick = () => $('input').click();
+$('input').onchange = e => { add([...e.target.files]); e.target.value = ''; };
+const over = on => e => { e.preventDefault(); $('sending').classList.toggle('over', on); };
+addEventListener('dragover', over(true));
+addEventListener('dragleave', over(false));
+addEventListener('drop', e => { over(false)(e); if (!$('sending').hidden) add([...e.dataTransfer.files]); });
+addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });
+
+(async () => {
+  await signIn();
+  await refresh();
+  setInterval(refresh, 10000);
+  setInterval(signIn, 25 * 60000);
+})();
+</script>
+</body>
+</html>

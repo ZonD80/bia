@@ -871,9 +871,21 @@ fn execute(run: &Run) -> Option<Fired> {
         Ok(f) => Stdio::from(f),
         Err(e) => return fail(format!("could not open the log: {e}")),
     };
-    let mut child = match spawn_as(&run.user, &run.command, stdout, stderr) {
-        Ok(c) => c,
+    // an empty folder of its own: the agent's own folder is /, where a loose * is the whole system
+    let ids = match crate::bash::user_ids(&run.user) {
+        Ok(ids) => ids,
         Err(e) => return fail(format!("could not run as {}: {e}", run.user)),
+    };
+    let dir = match crate::workdir::make(&run.id, Some(ids)) {
+        Ok(d) => d,
+        Err(e) => return fail(e),
+    };
+    let mut child = match spawn_as(&run.user, &run.command, &dir, stdout, stderr) {
+        Ok(c) => c,
+        Err(e) => {
+            crate::workdir::done(&dir);
+            return fail(format!("could not run as {}: {e}", run.user));
+        }
     };
     let started = Instant::now();
     let waited = loop {
@@ -899,6 +911,9 @@ fn execute(run: &Run) -> Option<Fired> {
         code.map(|c| c.to_string())
             .unwrap_or_else(|| "signal".into())
     );
+    if let Some(note) = crate::workdir::done(&dir) {
+        let _ = writeln!(log, "{note}");
+    }
     let _ = log.flush();
     let log_line = format!("Log: {}", run.log_path.display());
     if timed_out {
@@ -958,6 +973,7 @@ fn kill_group(pid: u32) {
 fn spawn_as(
     user: &str,
     command: &str,
+    dir: &Path,
     stdout: Stdio,
     stderr: Stdio,
 ) -> std::io::Result<std::process::Child> {
@@ -973,7 +989,8 @@ fn spawn_as(
         c.args(["-s", "/bin/sh", user, "-c", command]);
         c
     };
-    cmd.stdin(Stdio::null())
+    cmd.current_dir(dir)
+        .stdin(Stdio::null())
         .stdout(stdout)
         .stderr(stderr)
         .process_group(0);

@@ -137,11 +137,12 @@ One Rust binary, dynamically linked against glibc. Main modules:
 | `remote.rs` | the brain client: streaming tool-calling client for chat completions (OpenRouter, OpenAI, Gemini, xAI, DeepSeek, Qwen/DashScope), Anthropic Messages, and the Responses API for a ChatGPT plan (token refresh/rotation). Gemini goes through Google's OpenAI-compatible endpoint: each tool call keeps its thought signature (`ToolCall.sig`, saved with the conversation), `<thought>` text streams as reasoning, and screenshots go in a user message |
 | `mcp.rs` | MCP client over stdio, discovery of `/home/bia/MCPs/*/mcp.json`, `boot_tool` |
 | `jobs.rs`, `bash.rs` | every MCP call and shell command is a job; results return as `system|job:<id>|…` envelopes; PTY shells as root or `bia` |
+| `workdir.rs` | the new empty folder each shell command and scheduled program starts in (`/var/tmp/bia-cwd/<id>`), so a loose `*` never expands in `/home/bia` or `/` |
 | `outbox.rs` | telegram/whatsapp sends, edits, reactions and deletes: per-chat FIFO worker threads, local `o<n>` ids mapped to platform ids |
 | `memory.rs` | append-only journal + time-ranged categorized reflections of the live window (`/reflect`) |
 | `cut.rs` | `memory_cut`: erase one message from the context, journal and logs, leaving `[cut]` |
 | `mcp_update.rs` | one MCP from a release's `mcp-<name>.tar.gz` (checked, swapped in, rolled back if it does not start): `mcp_update` |
-| `dream.rs` | long-term memory: calendar reflections (day, week, month, year), the nightly update check and the morning message, written by the model at night in `system|dream` tasks; whole-memory rebuild (`/dream`, `/memory`) |
+| `dream.rs` | long-term memory: calendar reflections (day, week, month, year), the nightly update check (then, when no system update was installed, `carry_fold(daily=true)`: one archive in `/bia-archive`; when parts of the home have disappeared it stops and the model decides: `replace=true` or keep it) and the morning message, written by the model at night in `system|dream` tasks; whole-memory rebuild (`/dream`, `/memory`) |
 | `schedules.rs` | calendar of tasks/reminders, delivered as `system|schedule` with catch-up after boot |
 | `state.rs` | `files/state/conversation.json` (fsynced, `.bak` fallback) |
 | `buses.rs`, `addressbook.rs` | buses (console built in; web, telegram, whatsapp from their MCPs), channels, contacts with trust levels |
@@ -726,6 +727,29 @@ admin; there is no console in the web app. Discovery: `/.well-known/bia.json`,
 `/openapi.yaml`, `/skills/web-console/SKILL.md`. `tests/integration/web-mcp-e2e.py` drives the
 MCP binary end to end.
 
+### Share sessions
+
+`web_share_open` / `web_share_list` / `web_share_close` (`bia-mcp-web/src/shares.rs`, page
+`web/share.html`) exchange files with people who may have no key. A session is a page
+`/s/<secret>` with its downloads and, if allowed, uploads; each file also has a direct link
+`/f/<secret>/<name>` with a secret of its own that does not lead to the page. A secret is 80
+random bits and is the access; `signed_in_only` also asks for a sign-in. It has no default (a new
+session without it is refused) and can change while the session is open, which cuts the running
+transfers of visitors it shuts out. Sessions always run out
+(24 h by default, 30 days at most), can be closed (running transfers are cut) and opened again
+with the same links. Visitors cannot browse, change or delete, and see only their own uploads
+(a cookie on the page's path, or their identity). Uploads go to `files/inbox/shares/<n>/`,
+limited in total and by free disk; `files/state` and anything outside `files` is never served,
+checked again at each download. The page lives on the web app's origin, so it has a strict
+Content-Security-Policy and files are only ever sent as attachments.
+
+The model hears through `system|web` `[share]` notices: a visit (the page's script asked for the
+list, so link previews do not count; again after 10 minutes away), a finished download, an
+upload, the end, and "still open" reminders after 1 h, then at doubling gaps up to a day. Events
+are gathered for 3 s, and after ten notices in an hour every 10 minutes, so strangers cannot
+flood it; names visitors choose are quoted on one line. State: `files/state/web/shares.json`
+(0600, survives restarts and updates).
+
 ## MCP servers (`source/crates/bia-mcp-*`, `source/flash/MCPs/*`)
 
 All speak MCP over stdio via the small `bia-mcp` crate. Its `share` module turns shared locations and contacts into the text the model reads (`[location] … map link`, `[contact] name, phones, e-mails`) and reads/writes vCards, the same for Telegram and WhatsApp. A live location reaches the model once; later points (Telegram message edits, WhatsApp update messages) only refresh `LiveTracker` (`files/state/<bus>-live.json`), `*_live_location` reads it, and `[live location ended]` arrives once when the sender stops, the time runs out, or updates stop for 20 min. Real edits by others arrive as `[edited <id>] sent …, edited …` with `was:` and `now:`; the old text comes from the WhatsApp history cache or Telegram's `TextMemory` (`files/state/telegram-texts.json`, last 5000 messages); hidden or no-change edits are dropped. The build copies each
@@ -734,7 +758,7 @@ into `/home/bia/MCPs`.
 
 | MCP | What it does |
 |---|---|
-| `system` | the brains in models.json (`model_*`), human-in-the-loop, file links. Disks and network are plain Debian tools through `bash`. |
+| `system` | the brains in models.json (`model_*`), human-in-the-loop, links to bia's pages. Disks and network are plain Debian tools through `bash`. |
 | `web` | the web bus: HTTPS app (Let's Encrypt or its own certificate, `acme.rs`; signed sign-in, `session.rs`) with Telegram-style chats and calls for people, root shell, files, display, human tasks; client certificates and agent requests (`web_pki_*`), hostnames and public addresses (`web_hostname`, `web_public_ip`) |
 | `secrets` | passwords, TOTP/HOTP, WebAuthn passkeys (ES256) in `files/state/passwords.json`; 1Password CSV/JSON import, CXF export |
 | `chrome` | Google Chrome on profile `~/.config/bia-chrome` with remote debugging; force-installed CRX extension proxies WebAuthn, and nothing is signed or created until the model answers: each request waits in `bridge.rs`/`passkey.rs`, a `[passkey request <id>]` line on `system|chrome` says what is asked (site words quoted and cleaned, since the line is a system line) and `chrome_passkey_answer(request, answer=approve|deny, passkey?)` decides, once; a page's abort or timeout, a lost extension or 10 minutes retire it, and a site gets 5 notices a minute (test: `tests/integration/chrome-passkey-e2e.py`); page automation through Google's `chrome-devtools-mcp` (vendored Node); `tabs.rs` keeps tabs few: `chrome_new_page` returns an `[open tabs]` line with the ids of the others to close, `chrome_close_pages(pageIds)` replaces `close_page`, and `[tab opened]` says how many are open; Chrome runs in a systemd scope `bia-chrome-*` (MemoryMax 60 % of the RAM, MemorySwapMax 1/8, OOMPolicy=continue so one page goes, not all of Chrome; PartOf=bia.service), and `bia-memguard.service` (`bia-agent --memguard`, `memguard.rs`) ends the largest page when the machine itself runs out, logs to `files/state/memguard/memory.log` and reports through `/run/bia/memguard.jsonl` as `[memory]` lines; native GTK file dialogs are announced (`[file dialog opened]`) and answered with `chrome_choose_files` (xdotool on :0; for a folder it waits for Chrome's in-window "Upload N files?" prompt and returns its words with x,y for the model to click; test: `tests/integration/chrome-dialog-test.sh`) |
@@ -965,7 +989,7 @@ overwritten:
    (`builders/rescue.sh`) adds bash, rsync, e2fsck, efibootmgr, vfat modules
    and the `rescue` script; drivers come from the matching initramfs.
 3. The rescue rsyncs source → destination (`--checksum --delete`; keeps
-   fstab, swapfile, machine-id, clock, `/home/bia/files`, `/bia-update`),
+   fstab, swapfile, machine-id, clock, `/home/bia/files`, `/bia-update`, `/bia-archive`),
    verifies by checksum, refreshes the destination ESP, sets
    `/bia-update/pending`, removes the marker and reboots.
 4. `bia-update.service` unfolds the agent and reboots into the new system.
