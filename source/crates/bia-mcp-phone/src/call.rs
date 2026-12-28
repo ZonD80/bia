@@ -6,8 +6,12 @@
 //! - speaking: "Incall_Music Audio Mixer MultiMedia9" + aplay on plughw:0,27 (into the uplink);
 //! - only bia talks and listens: the phone's microphones (DEC1-5 Volume) and earpiece/speaker
 //!   (RX1-3 Digital Volume) go to 0 for the call and are restored after it.
+//!
+//! On a connected phone (another device) the phone does this, and the sound comes and goes over
+//! its link: remote.rs.
 //! (Found on a Mi A2, sdm660; both Incall_Music mixers reach the call, but not together.)
 
+use crate::remote;
 use bia_mcp::{members, Ctx};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
@@ -61,12 +65,64 @@ pub fn was_spoken(chat: &str, text: &str) -> bool {
         c == chat && t.trim() == text.trim() && w.elapsed() < Duration::from_secs(600)
     })
 }
+/// bia's words while they play and shortly after: as in the other calls, later nothing the
+/// caller says is taken for an echo ("Monday or Tuesday?" "Tuesday or Monday").
 fn echo_ref() -> Option<String> {
+    if !SPEAKING.load(std::sync::atomic::Ordering::SeqCst)
+        && !QUIET.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(ECHO_SECS))
+    {
+        return None;
+    }
     let s = spoken().lock().unwrap();
     s.iter()
         .rev()
-        .find(|(_, _, w)| w.elapsed() < Duration::from_secs(ECHO_SECS + 30))
+        .next()
         .map(|(_, t, _)| t.clone())
+}
+
+/// bia's words are playing: the caller can talk over them.
+static SPEAKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// When she last stopped.
+static QUIET: Mutex<Option<Instant>> = Mutex::new(None);
+/// The goodbye before a hang-up plays out, whatever the caller says.
+static LEAVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn leaving(on: bool) {
+    LEAVING.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Who picks up a phone says "Hello?" into bia's greeting: for this long from the first sound
+/// of a call that is no interruption.
+const HELLO_SECS: f32 = 4.0;
+
+/// The caller talked over bia: her words stop now, and she is told, as in the other calls.
+fn interrupt(ctx: &Ctx, chat: &str) {
+    if LEAVING.load(std::sync::atomic::Ordering::SeqCst)
+        || !SPEAKING.swap(false, std::sync::atomic::Ordering::SeqCst)
+    {
+        return;
+    }
+    SAY_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    log("interrupted: they talk over bia");
+    bia_speech::callrec::note("interrupted");
+    ctx.inbound("system", &format!("phone:{chat}"), "", bia_speech::INTERRUPTED);
+}
+
+/// What bia says, kept with the last calls (bia_speech::callrec) at the time it plays.
+static VOICE: Mutex<Option<bia_speech::callrec::Track>> = Mutex::new(None);
+static VOICE_AT: Mutex<u64> = Mutex::new(0);
+fn record_voice(pcm: &[u8]) {
+    let mut v = VOICE.lock().unwrap();
+    let Some(t) = v.as_mut() else { return };
+    let mut at = VOICE_AT.lock().unwrap();
+    let now = (bia_speech::callrec::now().unwrap_or(0.0) - t.start).max(0.0);
+    let now = (now * RATE as f32) as u64;
+    if now > *at {
+        t.write(&vec![0i16; (now - *at) as usize]);
+        *at = now;
+    }
+    let x: Vec<i16> = pcm.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    t.write(&x);
+    *at += x.len() as u64;
 }
 
 fn log(msg: impl AsRef<str>) {
@@ -100,12 +156,38 @@ fn saved() -> &'static Mutex<Vec<(String, String)>> {
 static RECORDER: Mutex<Option<u32>> = Mutex::new(None);
 static PLAYER: Mutex<Option<u32>> = Mutex::new(None);
 
+/// The call was given up because the phone could not be reached; its own "idle" comes later.
+static LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn told_lost() -> bool {
+    LOST.swap(false, std::sync::atomic::Ordering::SeqCst)
+}
+
 /// A call connected: from now on only bia hears and speaks.
 /// The call with `number` connected: route its audio, start listening, and play the
 /// greeting made ahead for it, if any (true then).
 pub fn started(ctx: &Ctx, number: &str) -> bool {
     *active().lock().unwrap() = Some(number.to_string());
     RINGING.store(false, std::sync::atomic::Ordering::Relaxed);
+    if crate::remote() {
+        told_lost();
+        let (c, n) = (ctx.clone(), number.to_string());
+        let ear = remote::open(
+            || ROUTED.store(true, std::sync::atomic::Ordering::SeqCst),
+            move |e| {
+                log(format!("the phone: {e}"));
+                c.inbound("system", &format!("phone:{n}"), "", &format!("[call] {e}"));
+            },
+            {
+                let (c, n) = (ctx.clone(), number.to_string());
+                move || {
+                    LOST.store(true, std::sync::atomic::Ordering::SeqCst);
+                    ended(&c);
+                    c.inbound("system", &format!("phone:{n}"), "", crate::LINK_LOST);
+                }
+            },
+        );
+        return begin(ctx, number, Some(ear));
+    }
     {
         let mut sv = saved().lock().unwrap();
         if sv.is_empty() {
@@ -131,6 +213,15 @@ pub fn started(ctx: &Ctx, number: &str) -> bool {
     log(format!(
         "call with {number}: phone mic and earpiece muted, in-call record and music on"
     ));
+    begin(ctx, number, None)
+}
+
+/// The call's audio is on its way: the greeting, and listening (`ear`: a connected phone's).
+fn begin(ctx: &Ctx, number: &str, ear: Option<remote::Ear>) -> bool {
+    leaving(false);
+    *VOICE_AT.lock().unwrap() = 0;
+    *VOICE.lock().unwrap() = Some(bia_speech::callrec::Track::open("bia", RATE));
+    bia_speech::calllog::start(&format!("phone:{number}"));
     // normally loaded while it rang; a call that connected without ringing here loads now
     if plan().lock().unwrap().as_ref().map(|p| p.number.as_str()) != Some(number) {
         preparing(number, None);
@@ -140,7 +231,7 @@ pub fn started(ctx: &Ctx, number: &str) -> bool {
     let num = number.to_string();
     let _ = std::thread::Builder::new()
         .name("call-listen".into())
-        .spawn(move || listen(ctx, num));
+        .spawn(move || listen(ctx, num, ear));
     greeting
 }
 
@@ -170,8 +261,7 @@ pub fn prepare_greeting(number: &str, text: &str, lang: &str) -> mpsc::Receiver<
     let (tx, rx) = mpsc::channel();
     let (t, l) = (text.trim().to_string(), lang.to_string());
     note_spoken(number, &t);
-    // counts as queued speech from now: the line's acknowledgments wait for it, and a
-    // hang-up lets it finish
+    // counts as queued speech from now: a hang-up lets it finish
     UNSPOKEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     if let Some(old) = greeting().lock().unwrap().replace(Greeting {
         number: number.into(),
@@ -188,7 +278,7 @@ pub fn prepare_greeting(number: &str, text: &str, lang: &str) -> mpsc::Receiver<
             let mut band = Telephone::new();
             let mut first = Some(first_tx);
             let r = bia_speech::tts::speak(&t, &l, &mut |chunk, rate| {
-                let pcm = band.run(&resample(chunk, rate));
+                let pcm = band.voice(chunk, rate);
                 let ok = tx
                     .send(Ok(pcm.iter().flat_map(|s| s.to_le_bytes()).collect()))
                     .is_ok();
@@ -223,6 +313,7 @@ fn play_greeting(ctx: &Ctx, number: &str) -> bool {
         }
     };
     let Some(g) = g else { return false };
+    bia_speech::calllog::add(&format!("phone:{number}"), "bia", &g.text);
     let gen = SAY_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let job = Say {
         chat: number.into(),
@@ -230,7 +321,6 @@ fn play_greeting(ctx: &Ctx, number: &str) -> bool {
         lang: g.lang,
         ctx: ctx.clone(),
         gen,
-        ack: None,
         made: Some(g.audio),
     };
     if speaker().send(job).is_err() {
@@ -334,166 +424,11 @@ pub fn preparing(number: &str, lang: Option<&str>) -> Vec<String> {
             let (lock, cv) = &*WARM;
             *lock.lock().unwrap() -= 1;
             cv.notify_all();
-            make_acks(&list);
         });
     if spawned.is_err() {
         *WARM.0.lock().unwrap() -= 1;
     }
     langs
-}
-
-// ---- acknowledgments ----
-
-/// Language -> (phrase, call audio) of each acknowledgment, made while the phone rings.
-fn ack_audio() -> &'static Mutex<std::collections::HashMap<String, Vec<(String, Vec<u8>)>>> {
-    static A: OnceLock<Mutex<std::collections::HashMap<String, Vec<(String, Vec<u8>)>>>> =
-        OnceLock::new();
-    A.get_or_init(Default::default)
-}
-
-/// Call audio (telephone band, 16 kHz) of each acknowledgment of `lang` in its voice now.
-fn ack_list(lang: &str) -> Vec<(String, Vec<u8>)> {
-    let mut list = Vec::new();
-    for p in bia_speech::acks::phrases(lang) {
-        // bia's own words come first: they share the voice (one phrase at a time), and its
-        // first words of a call used to wait seconds behind these
-        let t = Instant::now();
-        while UNSPOKEN.load(std::sync::atomic::Ordering::SeqCst) > 0
-            && t.elapsed() < Duration::from_secs(60)
-        {
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        let mut band = Telephone::new();
-        let mut pcm: Vec<i16> = Vec::new();
-        let ok = bia_speech::tts::speak(&p, lang, &mut |chunk, rate| {
-            pcm.extend(band.run(&resample(chunk, rate)));
-            true
-        });
-        if ok.is_ok() && !pcm.is_empty() {
-            list.push((p, pcm.iter().flat_map(|s| s.to_le_bytes()).collect()));
-        }
-    }
-    list
-}
-
-/// Make the acknowledgments of the call's languages (while the phone rings); another
-/// language heard in the call gets its own when it first comes up.
-/// Languages whose acknowledgments are being made right now.
-static MAKING: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-fn make_acks(langs: &[String]) {
-    let t = Instant::now();
-    let mut n = 0;
-    for l in langs {
-        // made already for these phrases (answering prepares the call again), or being made
-        let want = bia_speech::acks::phrases(l);
-        let have = ack_audio()
-            .lock()
-            .unwrap()
-            .get(l)
-            .is_some_and(|a| a.iter().map(|(p, _)| p).eq(want.iter()));
-        {
-            let mut m = MAKING.lock().unwrap();
-            if have || m.contains(l) {
-                continue;
-            }
-            m.push(l.clone());
-        }
-        let list = ack_list(l);
-        n += list.len();
-        ack_audio().lock().unwrap().insert(l.clone(), list);
-        MAKING.lock().unwrap().retain(|x| x != l);
-    }
-    if n > 0 {
-        log(format!(
-            "{n} acknowledgments made in {:.1}s",
-            t.elapsed().as_secs_f64()
-        ));
-    }
-}
-
-/// A language learned (or its phrases written) during the call: make its audio in the
-/// background; the next phrase in it gets one.
-fn remake_acks(lang: &str) {
-    {
-        let mut b = MAKING.lock().unwrap();
-        if b.iter().any(|l| l == lang) {
-            return;
-        }
-        b.push(lang.to_string());
-    }
-    let l = lang.to_string();
-    let _ = std::thread::Builder::new()
-        .name("call-acks".into())
-        .spawn(move || {
-            let list = ack_list(&l);
-            log(format!("{} acknowledgments in {l} made", list.len()));
-            ack_audio().lock().unwrap().insert(l.clone(), list);
-            MAKING.lock().unwrap().retain(|x| *x != l);
-        });
-}
-
-/// Words in a phrase worth acknowledging: a "hello" or "thanks" is answered quickly
-/// enough without one.
-const ACK_MIN_WORDS: usize = 3;
-
-/// The caller said `text` in `lang`: say a short acknowledgment at once, unless bia is
-/// speaking already. A different one than last time.
-fn acknowledge(ctx: &Ctx, chat: &str, lang: &str, text: &str) {
-    if text.split_whitespace().count() < ACK_MIN_WORDS
-        || UNSPOKEN.load(std::sync::atomic::Ordering::SeqCst) > 0
-    {
-        return;
-    }
-    static LAST: Mutex<usize> = Mutex::new(usize::MAX);
-    let pick = {
-        let all = ack_audio().lock().unwrap();
-        // made for other phrases (bia wrote new ones), or not yet (learned mid-call)
-        let want = bia_speech::acks::phrases(lang);
-        let have: Vec<&str> = all
-            .get(lang)
-            .map(|l| l.iter().map(|(p, _)| p.as_str()).collect())
-            .unwrap_or_default();
-        if have != want.iter().map(String::as_str).collect::<Vec<_>>() {
-            drop(all);
-            // still being made since it rang: they come by themselves (making them again
-            // mid-call took the voice from bia's replies)
-            if !want.is_empty() && !MAKING.lock().unwrap().iter().any(|l| l == lang) {
-                remake_acks(lang);
-            }
-            return;
-        }
-        let Some(list) = all.get(lang).filter(|l| !l.is_empty()) else {
-            return;
-        };
-        let mut last = LAST.lock().unwrap();
-        let n = list.len();
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.subsec_nanos() as usize)
-            .unwrap_or(0);
-        let mut i = seed % n;
-        if i == *last && n > 1 {
-            i = (i + 1) % n;
-        }
-        *last = i;
-        list[i].clone()
-    };
-    note_spoken(chat, &pick.0);
-    UNSPOKEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    let gen = SAY_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-    let job = Say {
-        chat: chat.into(),
-        text: pick.0,
-        lang: lang.into(),
-        ctx: ctx.clone(),
-        gen,
-        ack: Some(pick.1),
-        made: None,
-    };
-    if speaker().send(job).is_err() {
-        UNSPOKEN.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-    }
 }
 
 /// Loads of call models still running (the coming call is ready at 0).
@@ -545,31 +480,66 @@ fn wait_routed(max: Duration) -> bool {
 /// A call is ringing in or out (models being loaded for it).
 pub static RINGING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// What bia is told once the transcript of a call is written.
+fn transcript_notice(number: &str, text: &str, file: Option<&str>) -> String {
+    let head = text.lines().next().unwrap_or("").trim_start_matches("📞 ");
+    let lines = text.lines().skip(1).filter(|l| !l.trim().is_empty()).count();
+    let file = file
+        .map(|f| format!(", also as the file {f} (say(files=[…]) sends it)"))
+        .unwrap_or_default();
+    format!("[call transcript] {head}, {lines} line(s), both sides: phone_history(chat_id=\"{number}\", limit=1) shows it{file}. Nobody has been sent it. You decide: send it to them or to root in a messenger or the web app when it is useful or they asked for it, note what matters, or do nothing. Not by SMS (each part costs money), and a number can be faked: only to a chat you know is that person's.")
+}
+
 /// The call ended: give the phone back its microphone and earpiece.
-pub fn ended() {
+pub fn ended(ctx: &Ctx) {
     let was = active().lock().unwrap().take();
     ROUTED.store(false, std::sync::atomic::Ordering::SeqCst);
     drop_greeting();
+    SPEAKING.store(false, std::sync::atomic::Ordering::SeqCst);
+    leaving(false);
+    *VOICE.lock().unwrap() = None;
+    if let Some(n) = &was {
+        // both sides, kept with the messages of this number and as a file. It is not sent
+        // (it would be an SMS, paid by the part): bia is told and decides what to do with it
+        let (n, ctx) = (n.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            // the last phrase may still be on its way to text
+            std::thread::sleep(Duration::from_secs(3));
+            if let Some(s) = bia_speech::calllog::finish(&format!("phone:{n}"), &n) {
+                let at = crate::now();
+                crate::log_line(&n, "call", "", &s, at);
+                let file = crate::keep_transcript(&n, &s, at);
+                ctx.inbound("system", &format!("phone:{n}"), "", &transcript_notice(&n, &s, file.as_deref()));
+            }
+        });
+    }
     for p in [&RECORDER, &PLAYER] {
         if let Some(pid) = p.lock().unwrap().take() {
             let _ = Command::new("kill").arg(pid.to_string()).status();
         }
     }
-    amixer_set(REC_MIXER, "0");
-    amixer_set(MUSIC_MIXER, "0");
-    amixer_set(UL_MIXER, "0");
-    for (c, v) in saved().lock().unwrap().drain(..) {
-        amixer_set(&c, &v);
-    }
-    if was.is_some() {
-        log("call ended: phone mic and earpiece restored");
+    if crate::remote() {
+        remote::close();
+        if was.is_some() {
+            log("call ended");
+        }
+    } else {
+        amixer_set(REC_MIXER, "0");
+        amixer_set(MUSIC_MIXER, "0");
+        amixer_set(UL_MIXER, "0");
+        for (c, v) in saved().lock().unwrap().drain(..) {
+            amixer_set(&c, &v);
+        }
+        if was.is_some() {
+            log("call ended: phone mic and earpiece restored");
+        }
     }
     *plan().lock().unwrap() = None;
     RINGING.store(false, std::sync::atomic::Ordering::Relaxed);
     unload_after_call();
 }
 
-fn listen(ctx: Ctx, num: String) {
+fn listen(ctx: Ctx, num: String, ear: Option<remote::Ear>) {
     let channel = format!("phone:{num}");
     let forced = plan()
         .lock()
@@ -598,43 +568,29 @@ fn listen(ctx: Ctx, num: String) {
     }
     // phone audio: narrowband with dropouts; 0.7 s split sentences mid-way
     listener.set_gap(1.2);
-    let mut child = match Command::new("arecord")
-        .args([
-            "-q",
-            "-D",
-            CAPTURE_PCM,
-            "-f",
-            "S16_LE",
-            "-r",
-            "16000",
-            "-c",
-            "1",
-            "-t",
-            "raw",
-        ])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            ctx.inbound(
-                "system",
-                &channel,
-                "",
-                &format!("[call] bia can not hear this call: arecord: {e}"),
-            );
-            return;
-        }
+    let (mut child, mut out): (Option<std::process::Child>, Box<dyn Read>) = match ear {
+        Some(e) => (None, Box::new(e)),
+        None => match record() {
+            Ok((c, o)) => (Some(c), Box::new(o)),
+            Err(e) => {
+                ctx.inbound(
+                    "system",
+                    &channel,
+                    "",
+                    &format!("[call] bia can not hear this call: arecord: {e}"),
+                );
+                return;
+            }
+        },
     };
-    *RECORDER.lock().unwrap() = Some(child.id());
-    let mut out = child.stdout.take().unwrap();
     log(format!("listening to the call with {num}"));
     // Debugging only, opt in: with files/phone/debug-call-audio present the caller's audio
     // (16 kHz mono s16le) is kept in files/speech/logs/ for `bia-mcp-phone --replay`.
     let mut dump = debug_dump(&num);
     let mut buf = vec![0u8; 1920]; // 60 ms
     let mut have = 0usize;
+    let mut barge = bia_speech::BargeIn::default();
+    let mut heard = 0usize;
     let (mut frames, mut peak) = (0u64, 0i32);
     while active_number().as_deref() == Some(num.as_str()) {
         match out.read(&mut buf[have..]) {
@@ -658,7 +614,14 @@ fn listen(ctx: Ctx, num: String) {
                     log(format!("call {num}: {frames} frames, peak {peak}"));
                     peak = 0;
                 }
-                if let Some(utt) = listener.push(&frame) {
+                let utt = listener.push(&frame);
+                heard += frame.len();
+                let speaking = heard as f32 > HELLO_SECS * RATE as f32
+                    && SPEAKING.load(std::sync::atomic::Ordering::SeqCst);
+                if barge.feed(&listener, frame.len(), RATE, speaking, echo_ref().as_deref()) {
+                    interrupt(&ctx, &num);
+                }
+                if let Some(utt) = utt {
                     log(format!("utterance {:.2}s", utt.secs()));
                     let (ctx, channel, num) = (ctx.clone(), channel.clone(), num.clone());
                     std::thread::spawn(move || {
@@ -666,22 +629,10 @@ fn listen(ctx: Ctx, num: String) {
                             Ok(heard) => {
                                 let text = heard.text();
                                 log(format!("heard: {text}"));
-                                if let Some(run) = heard
-                                    .runs
-                                    .iter()
-                                    .rev()
-                                    .find(|r| r.installed && !r.text.trim().is_empty())
-                                {
-                                    let words: String = heard
-                                        .runs
-                                        .iter()
-                                        .map(|r| r.text.as_str())
-                                        .collect::<Vec<_>>()
-                                        .join(" ");
-                                    acknowledge(&ctx, &num, &run.lang, &words);
-                                }
                                 if !text.is_empty() {
-                                    bia_speech::calllog::add(&channel, &num, &text);
+                                    let words: Vec<&str> =
+                                        heard.runs.iter().map(|r| r.text.as_str()).collect();
+                                    bia_speech::calllog::add(&channel, &num, &words.join(" "));
                                     let from = members::From {
                                         sender: channel.clone(),
                                         ..Default::default()
@@ -690,7 +641,7 @@ fn listen(ctx: Ctx, num: String) {
                                         .duration_since(std::time::UNIX_EPOCH)
                                         .map(|d| d.as_secs() as i64)
                                         .unwrap_or(0);
-                                    ctx.inbound_by(&num, &channel, "", &text, now, &from);
+                                    ctx.inbound_by(&crate::identity(&num), &channel, "", &text, now, &from);
                                 }
                                 if let Some(n) = heard.notice {
                                     ctx.inbound("system", &channel, "", &n);
@@ -704,9 +655,25 @@ fn listen(ctx: Ctx, num: String) {
             Err(_) => break,
         }
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    if let Some(c) = child.as_mut() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
     log(format!("stopped listening to {num} after {frames} frames"));
+}
+
+/// arecord on the caller's side of the call.
+fn record() -> std::io::Result<(std::process::Child, std::process::ChildStdout)> {
+    let mut child = Command::new("arecord")
+        .args([
+            "-q", "-D", CAPTURE_PCM, "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    *RECORDER.lock().unwrap() = Some(child.id());
+    let out = child.stdout.take().unwrap();
+    Ok((child, out))
 }
 
 fn debug_dump(num: &str) -> Option<std::fs::File> {
@@ -807,8 +774,6 @@ struct Say {
     ctx: Ctx,
     /// Its place in [`SAY_GEN`]: a newer reply replaces it, even mid-sentence.
     gen: u64,
-    /// An acknowledgment ("Got it."): made ahead (`audio`), never cut by the reply after it.
-    ack: Option<Vec<u8>>,
     /// Audio already being made (the greeting): played as it comes instead of synthesizing.
     made: Option<Made>,
 }
@@ -830,28 +795,35 @@ fn speaker() -> &'static mpsc::Sender<Say> {
                 if active_number().as_deref() != Some(job.chat.as_str()) || superseded(job.gen) {
                     continue; // hung up, or a newer reply came before this one started
                 }
-                // an acknowledgment plays to the end; the reply waits for it (it is short)
-                let cuttable = job.ack.is_none();
                 // the first words of a call come right after it connects: the line's audio
                 // is set up a moment later, and aplay opened before that fails
                 if !wait_routed(Duration::from_secs(5)) {
                     log("the call's audio is not routed: speaking anyway");
                 }
                 // stream: aplay starts with the first sentence while the rest is synthesized
-                let mut player = match start_player() {
-                    Ok(p) => p,
-                    Err(e) => { log(format!("aplay: {e}")); continue; }
+                let mut player = if crate::remote() { None } else {
+                    match start_player() {
+                        Ok(p) => Some(p),
+                        Err(e) => { log(format!("aplay: {e}")); continue; }
+                    }
                 };
-                *PLAYER.lock().unwrap() = Some(player.id());
-                let stdin = player.stdin.take().unwrap();
+                *PLAYER.lock().unwrap() = player.as_ref().map(|p| p.id());
+                let stdin = player.as_mut().and_then(|p| p.stdin.take());
                 // The writer keeps the line fed: while the next sentence is still being
                 // made, it writes silence at the pace of real time instead of letting the
                 // sound card run dry (an underrun is a click or a burst of noise in the
                 // call; a long sentence after a short one used to leave a 1.5 s hole).
                 let (audio_tx, audio_rx) = mpsc::channel::<Vec<u8>>();
-                let writer = std::thread::Builder::new().name("call-play".into()).spawn(move || feed(stdin, audio_rx));
+                let writer = std::thread::Builder::new().name("call-play".into()).spawn({
+                    let gen = job.gen;
+                    move || match stdin {
+                        Some(i) => { feed(i, audio_rx); Ok(()) }
+                        // a connected phone keeps itself fed; it tells when all has played
+                        None => remote::speak(audio_rx, || superseded(gen) || active_number().is_none()),
+                    }
+                });
                 // aplay's own warnings (underrun!!!) into the speech log
-                if let Some(err) = player.stderr.take() {
+                if let Some(err) = player.as_mut().and_then(|p| p.stderr.take()) {
                     let _ = std::thread::Builder::new().name("aplay-err".into()).spawn(move || {
                         use std::io::BufRead;
                         for line in std::io::BufReader::new(err).lines().map_while(Result::ok) {
@@ -862,18 +834,14 @@ fn speaker() -> &'static mpsc::Sender<Say> {
                     });
                 }
                 note_spoken(&job.chat, &job.text);
+                SPEAKING.store(true, std::sync::atomic::Ordering::SeqCst);
                 let t0 = Instant::now();
                 let mut first: Option<f64> = None;
                 let mut secs = 0f64;
                 let chat = job.chat.clone();
                 let mut band = Telephone::new();
                 let gen = job.gen;
-                let r = if let Some(a) = job.ack {
-                    secs = a.len() as f64 / 2.0 / RATE as f64;
-                    first = Some(0.0);
-                    let _ = audio_tx.send(a);
-                    Ok(bia_speech::tts::Spoken { first_ms: 0, samples: 0 })
-                } else if let Some(made) = job.made {
+                let r = if let Some(made) = job.made {
                     let mut r = Ok(bia_speech::tts::Spoken { first_ms: 0, samples: 0 });
                     for piece in made {
                         if active_number().as_deref() != Some(chat.as_str()) || superseded(gen) {
@@ -883,6 +851,7 @@ fn speaker() -> &'static mpsc::Sender<Say> {
                             Ok(bytes) => {
                                 secs += bytes.len() as f64 / 2.0 / RATE as f64;
                                 first.get_or_insert(t0.elapsed().as_secs_f64());
+                                record_voice(&bytes);
                                 if audio_tx.send(bytes).is_err() {
                                     break;
                                 }
@@ -895,10 +864,11 @@ fn speaker() -> &'static mpsc::Sender<Say> {
                     if active_number().as_deref() != Some(chat.as_str()) || superseded(gen) {
                         return false; // they hung up, or bia says something new: stop making it
                     }
-                    let pcm = band.run(&resample(chunk, rate));
+                    let pcm = band.voice(chunk, rate);
                     secs += pcm.len() as f64 / RATE as f64;
                     first.get_or_insert(t0.elapsed().as_secs_f64());
                     let bytes: Vec<u8> = pcm.iter().flat_map(|s| s.to_le_bytes()).collect();
+                    record_voice(&bytes);
                     audio_tx.send(bytes).is_ok()
                 }) };
                 let made = t0.elapsed().as_secs_f64();
@@ -906,29 +876,35 @@ fn speaker() -> &'static mpsc::Sender<Say> {
                 // switch to the newer reply at once: what is still queued in the player goes
                 // too (checked again while it plays out)
                 let cut = loop {
-                    if cuttable && superseded(gen) {
-                        let _ = player.kill();
+                    if superseded(gen) {
+                        if let Some(p) = player.as_mut() {
+                            let _ = p.kill();
+                        }
                         break true;
                     }
-                    if writer.as_ref().map_or(true, |w| w.is_finished()) && player.try_wait().ok().flatten().is_some() {
+                    if writer.as_ref().map_or(true, |w| w.is_finished()) && player.as_mut().map_or(true, |p| p.try_wait().ok().flatten().is_some()) {
                         break false;
                     }
                     std::thread::sleep(Duration::from_millis(30));
                 };
-                if let Ok(w) = writer {
-                    let _ = w.join();
-                }
-                let status = player.wait();
+                let sent = writer.map_err(|e| e.to_string()).and_then(|w| w.join().unwrap_or(Ok(())));
+                let status = player.as_mut().map(|p| p.wait());
                 *PLAYER.lock().unwrap() = None;
+                if SPEAKING.swap(false, std::sync::atomic::Ordering::SeqCst) || cut {
+                    *QUIET.lock().unwrap() = Some(Instant::now());
+                }
                 if cut {
-                    log(format!("cut after {secs:.1}s made: bia said something new"));
+                    log(format!("cut after {secs:.1}s made: bia said something new, or they talked over it"));
                     continue;
                 }
                 log(format!("spoke {secs:.1}s into the call; first sound after {:.2}s, all made in {made:.1}s", first.unwrap_or(0.0)));
                 // aplay gave up (the call's audio would not open): nothing was heard, and
                 // bia must not take it for said
                 let r = match status {
-                    Ok(st) if !st.success() && active_number().as_deref() == Some(job.chat.as_str()) => {
+                    None if sent.is_err() && active_number().as_deref() == Some(job.chat.as_str()) => {
+                        Err(format!("{}: they may not have heard \"{}\"", sent.unwrap_err(), job.text.trim()))
+                    }
+                    Some(Ok(st)) if !st.success() && active_number().as_deref() == Some(job.chat.as_str()) => {
                         Err(format!("the call's audio did not play ({st}): nothing of \"{}\" was heard", job.text.trim()))
                     }
                     _ => r.map(|_| ()),
@@ -936,9 +912,8 @@ fn speaker() -> &'static mpsc::Sender<Say> {
                 if let Err(e) = r {
                     log(format!("voice failed: {e}"));
                     job.ctx.inbound("system", &format!("phone:{}", job.chat), "", &format!("[voice failed: {e}]"));
-                } else if cuttable && !superseded(gen) && active_number().as_deref() == Some(job.chat.as_str()) {
-                    // what bia said has played to the end (as on the other buses); the
-                    // line's own acknowledgments are not bia's words and say nothing
+                } else if !superseded(gen) && active_number().as_deref() == Some(job.chat.as_str()) {
+                    // what bia said has played to the end (as on the other buses)
                     job.ctx.inbound("system", &format!("phone:{}", job.chat), "", "[you finished speaking]");
                 }
             }
@@ -1092,6 +1067,7 @@ pub fn say(ctx: &Ctx, chat: &str, text: &str, lang: &str) -> Result<String, Stri
     }
     // counts as spoken at once, so the agent's text copy right after is not sent as SMS
     note_spoken(chat, text);
+    bia_speech::calllog::add(&format!("phone:{chat}"), "bia", text);
     UNSPOKEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     // a new reply replaces the one playing or waiting (bia changed its mind, or answers
     // what the caller just said): it starts as soon as the old one stops
@@ -1113,8 +1089,7 @@ pub fn say(ctx: &Ctx, chat: &str, text: &str, lang: &str) -> Result<String, Stri
             lang,
             ctx: ctx.clone(),
             gen,
-            ack: None,
-            made: None,
+                made: None,
         })
         .is_err()
     {
@@ -1127,10 +1102,16 @@ pub fn say(ctx: &Ctx, chat: &str, text: &str, lang: &str) -> Result<String, Stri
 /// stops at 3.9 kHz) and the sound card folds what lies above 4 kHz back down instead
 /// of filtering it, so the 4-8 kHz of a 16 kHz voice (every "s") came out as short
 /// bursts of high noise. A low-pass FIR (Blackman windowed sinc, 3.6 kHz, 101 taps) keeps
-/// the telephone band; each piece fades in and out over 5 ms so it starts without a pop.
+/// the telephone band; the first 5 ms fade in so it starts without a pop. Pieces of one speech
+/// join as they are: a streaming voice (the cloud's, Phonon) comes in many small ones.
 struct Telephone {
     taps: Vec<f32>,
     hist: Vec<f32>,
+    /// Samples given out so far.
+    done: usize,
+    /// Where the next output sample lies in the voice's own rate, from its last sample on.
+    pos: f64,
+    last: Option<f32>,
 }
 
 impl Telephone {
@@ -1160,7 +1141,31 @@ impl Telephone {
         Self {
             taps,
             hist: vec![0.0; n - 1],
+            done: 0,
+            pos: 0.0,
+            last: None,
         }
+    }
+
+    /// The next piece of a voice at any rate, as 16 kHz telephone sound (linear; what folds
+    /// down from above 8 kHz lands over the telephone band and is filtered).
+    fn voice(&mut self, chunk: &[f32], rate: u32) -> Vec<i16> {
+        if chunk.is_empty() {
+            return Vec::new();
+        }
+        let x: Vec<f32> = self.last.into_iter().chain(chunk.iter().copied()).collect();
+        let step = if rate == 0 { 1.0 } else { rate as f64 / RATE as f64 };
+        let mut out = Vec::with_capacity((chunk.len() as f64 / step) as usize + 1);
+        while self.pos < (x.len() - 1) as f64 - 1e-9 {
+            let i = self.pos.floor() as usize;
+            let t = (self.pos - i as f64) as f32;
+            let v = x[i] + (x[(i + 1).min(x.len() - 1)] - x[i]) * t;
+            out.push((v.clamp(-1.0, 1.0) * 32767.0) as i16);
+            self.pos += step;
+        }
+        self.pos = (self.pos - (x.len() - 1) as f64).max(0.0);
+        self.last = x.last().copied();
+        self.run(&out)
     }
 
     /// Filter one piece of 16 kHz audio (the filter carries over between pieces).
@@ -1175,37 +1180,12 @@ impl Telephone {
             })
             .collect();
         self.hist = x[x.len() - (n - 1)..].to_vec();
-        let f = Self::FADE.min(out.len() / 2);
-        for i in 0..f {
-            let g = i as f32 / f as f32;
-            out[i] = (out[i] as f32 * g) as i16;
-            let j = out.len() - 1 - i;
-            out[j] = (out[j] as f32 * g) as i16;
+        for (i, v) in out.iter_mut().enumerate().take(Self::FADE.saturating_sub(self.done)) {
+            *v = (*v as f32 * (self.done + i) as f32 / Self::FADE as f32) as i16;
         }
+        self.done += out.len();
         out
     }
-}
-
-/// Any rate → 16 kHz i16 (linear; speech only).
-fn resample(samples: &[f32], from: u32) -> Vec<i16> {
-    let conv = |x: f32| (x.clamp(-1.0, 1.0) * 32767.0) as i16;
-    if samples.is_empty() {
-        return Vec::new();
-    }
-    if from == RATE || from == 0 {
-        return samples.iter().copied().map(conv).collect();
-    }
-    let n = (samples.len() as u64 * RATE as u64 / from as u64) as usize;
-    (0..n)
-        .map(|k| {
-            let pos = k as f64 * from as f64 / RATE as f64;
-            let i = pos.floor() as usize;
-            let t = (pos - i as f64) as f32;
-            let a = samples[i.min(samples.len() - 1)];
-            let b = samples[(i + 1).min(samples.len() - 1)];
-            conv(a + (b - a) * t)
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -1258,12 +1238,16 @@ mod tests {
 
     #[test]
     fn pieces_join_without_a_step() {
-        // the filter continues across pieces; only the 5 ms fades touch the edges
+        // a 24 kHz cloud voice in odd little pieces sounds as in one (no fades between them)
+        let x: Vec<f32> = (0..24_000)
+            .map(|i| (2.0 * std::f32::consts::PI * 500.0 * i as f32 / 24_000.0).sin() * 0.3)
+            .collect();
+        let whole = Telephone::new().voice(&x, 24_000);
         let mut t = Telephone::new();
-        let a = t.run(&tone(500.0, 4_000));
-        let b = t.run(&tone(500.0, 4_000));
-        assert_eq!(a[0], 0);
-        assert_eq!(*b.last().unwrap(), 0);
-        assert_eq!(a.len() + b.len(), 8_000);
+        let pieces: Vec<i16> = x.chunks(479).flat_map(|c| t.voice(c, 24_000)).collect();
+        assert_eq!(whole[0], 0);
+        assert!(whole.len().abs_diff(16_000) <= 1 && whole.len().abs_diff(pieces.len()) <= 1);
+        let worst = whole.iter().zip(&pieces).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+        assert!(worst <= 2, "pieces differ by {worst}");
     }
 }

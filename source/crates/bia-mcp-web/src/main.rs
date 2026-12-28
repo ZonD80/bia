@@ -23,6 +23,7 @@ mod notes;
 #[path = "../../listen.rs"]
 mod listen;
 mod openapi;
+mod phone;
 mod pki;
 mod pty;
 mod push;
@@ -83,6 +84,7 @@ fn main() {
     }
     link::init(&files, bus.clone());
     brain::init(&files, bus.clone());
+    phone::init(&files, bus.clone());
     shares::init(&files, bus.clone());
     on_terminate(files.clone());
     let b = bus.clone();
@@ -251,6 +253,12 @@ fn main() {
                        "cancel": {"type": "boolean", "description": "drop the waiting pairing code"}}), &[]), brain::tool_pair)
         .tool("bllm_status", "The home computer that lends bia its local model (bllm): connected or not, its models and their context, a waiting pairing code, paired computers (unpair with web_pki_revoke).",
             obj(json!({}), &[]), brain::tool_status)
+        .tool("phone_pair", "Connect a phone as your own phone line (SMS and calls): makes the QR code root scans in the app bia phone connect on a rooted Android phone. The code works once, for 10 minutes; root's web app shows it, and files/phone/qr.png can go to root in a messenger, in root's private chat only. cancel=true drops a waiting code.",
+            obj(json!({"cancel": {"type": "boolean", "description": "drop the waiting QR code"}}), &[]), phone::tool_pair)
+        .tool("phone_status", "The phone linked as your phone line: connected or when last seen, battery, SIM, Wi-Fi, a waiting pairing QR.",
+            obj(json!({}), &[]), phone::tool_status)
+        .tool("phone_unlink", "Unlink the connected phone (only when root asks): its key is revoked and you have no phone line until another QR code is scanned.",
+            obj(json!({}), &[]), phone::tool_unlink)
         .tool("restore", "Report whether the web server is listening (run at boot).", obj(json!({}), &[]), tools::status)
         .run_with(move |ctx| {
             b.attach(ctx);

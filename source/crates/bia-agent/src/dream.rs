@@ -633,10 +633,7 @@ fn owner_times(state_dir: &Path, since: u64) -> Vec<u64> {
         if t < since || identity == crate::tools::ID_SYSTEM {
             continue;
         }
-        let root = identity == crate::tools::ID_ROOT
-            || ab
-                .find_for(identity, channel)
-                .is_some_and(|c| c.trust == "root");
+        let root = ab.is_root_at(identity, channel);
         if root {
             out.push(t);
         }

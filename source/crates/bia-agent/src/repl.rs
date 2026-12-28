@@ -3916,14 +3916,12 @@ now: {now}",
             // a person wrote: a new task gets a fresh round budget
             self.human_seq += 1;
             // in a group the chat is not the person: only the sender's own id counts
-            let root = ib.identity == crate::tools::ID_ROOT
-                || self.tools.addressbook.is_root_id(&ib.sender)
-                || (!ib.group
-                    && self
-                        .tools
-                        .addressbook
-                        .find_for(&ib.identity, &ib.channel)
-                        .is_some_and(|c| c.trust == "root"));
+            let book = &self.tools.addressbook;
+            let root = if ib.group {
+                ib.identity == crate::tools::ID_ROOT || book.is_root_id(&ib.sender)
+            } else {
+                book.is_root_at(&ib.identity, &ib.channel) || book.is_root_id(&ib.sender)
+            };
             self.asker_root = root;
             self.tools.dream.note_human(root);
             if root && !ib.group {

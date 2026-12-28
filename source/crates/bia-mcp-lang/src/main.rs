@@ -33,22 +33,6 @@ fn main() {
             |ctx, a| ops::install(ctx, arg_str(&a, "lang")?, arg_str_opt(&a, "voice")),
         )
         .tool(
-            "acks",
-            "Acknowledgments said in a call the moment you understand a phrase, while you think (\"Got it.\", \"One moment.\"). Built in for en, ru, es, fr, de, pt, it; write your own 3-5 for any other language you learn (short, neutral: no yes/no, no grammatical gender). phrases omitted: shows them; phrases=[] goes back to the built-in ones.",
-            json!({"type": "object", "required": ["lang"], "properties": {
-                "lang": {"type": "string", "description": "language code (nl)"},
-                "phrases": {"type": "array", "items": {"type": "string"}}
-            }}),
-            |_, a| {
-                let lang = arg_str(&a, "lang")?;
-                let list = match a.get("phrases") {
-                    Some(_) => bia_speech::acks::set(lang, &arg_str_list(&a, "phrases"))?,
-                    None => bia_speech::acks::phrases(lang),
-                };
-                Ok(if list.is_empty() { format!("no acknowledgments for {lang}") } else { format!("{lang}: {}", list.join(" | ")) })
-            },
-        )
-        .tool(
             "remove",
             "Forget a language and delete its voice files. Destructive: ask the user first.",
             json!({"type": "object", "required": ["lang"], "properties": {"lang": {"type": "string"}}}),

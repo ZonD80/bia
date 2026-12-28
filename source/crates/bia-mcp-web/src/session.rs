@@ -175,6 +175,7 @@ pub fn revoked(serial: &str) -> usize {
         n += links.close_serial(serial);
     }
     n += crate::brain::close_serial(serial);
+    n += crate::phone::close_serial(serial);
     n
 }
 

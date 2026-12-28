@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel">Connexió amb bia</string>
+    <string name="connected_to">Connectat a %1$s</string>
+    <string name="connecting_to">Connectant a %1$s…</string>
+    <string name="leave_running">Aquest mòbil és ara la línia de telèfon de bia. Deixa\'l encès, carregant i amb Wi-Fi; l\'app arrenca sola després d\'un reinici.</string>
+    <string name="intro">Aquest mòbil serà el mòbil de bia: bia hi enviarà i rebrà els SMS i les trucades. Fes servir un mòbil i una targeta SIM només per a bia. Demana a bia que connecti un mòbil, o obre Mòbil connectat a la seva app web, i escaneja el codi QR que et mostra.</string>
+    <string name="was_unlinked">bia ha desvinculat aquest mòbil. Pots treure l\'app o escanejar un codi QR nou per tornar-lo a connectar.</string>
+    <string name="scan">Escaneja el codi QR</string>
+    <string name="scan_hint">Apunta amb la càmera al codi QR que mostra bia</string>
+    <string name="linking">Vinculant…</string>
+    <string name="cancel">Cancel·la</string>
+    <string name="unlink">Desvincula de bia</string>
+    <string name="unlink_text">%1$s es queda sense línia de telèfon: ni SMS ni trucades fins que es connecti un altre mòbil.</string>
+    <string name="err_not_bia">Aquest no és un codi QR per connectar un mòbil. Demana\'n un a bia.</string>
+    <string name="err_old_code">Aquest codi QR ja s\'ha fet servir o ha caducat. Demana\'n un de nou a bia.</string>
+    <string name="err_unreachable">bia no respon des d\'aquesta xarxa. Si bia és a casa, aquest mòbil ha de fer servir el mateix Wi-Fi. (%1$s)</string>
+    <string name="err_camera">L\'app necessita la càmera per escanejar el codi QR.</string>
+    <string name="checklist">El que necessita aquest mòbil</string>
+    <string name="c_settings">Configuració</string>
+    <string name="c_root">Accés root</string>
+    <string name="c_wifi">Connectat al Wi-Fi</string>
+    <string name="c_wifi_no">El Wi-Fi és necessari. Les dades mòbils són només un recurs quan falla el Wi-Fi.</string>
+    <string name="c_lock">Sense bloqueig de pantalla</string>
+    <string name="c_lock_no">Treu el PIN, el patró o la contrasenya: després d\'un reinici Android no arrenca cap app fins que algú l\'introdueix, i bia es quedaria sense mòbil.</string>
+    <string name="c_sim">Targeta SIM a punt</string>
+    <string name="c_sim_no">No hi ha cap targeta SIM que funcioni: bia la necessita per als SMS i les trucades.</string>
+    <string name="c_root_no">Encara no hi ha accés root</string>
+    <string name="root_asking">Demanant accés root…</string>
+    <string name="root_tap_grant">Si apareix una pregunta, toca Permet.</string>
+    <string name="root_magisk_1">Obre %1$s i toca Superusuari, a baix.</string>
+    <string name="root_magisk_2">Activa l\'interruptor al costat de bia phone connect.</string>
+    <string name="root_magisk_3">No és a la llista? Toca + i tria bia phone connect.</string>
+    <string name="root_other_1">Obre %1$s i ves a la seva llista d\'apps (Superusuari).</string>
+    <string name="root_other_2">Tria bia phone connect i permet-li l\'accés root.</string>
+    <string name="root_back">Torna aquí: l\'app ho comprova sola una altra vegada.</string>
+    <string name="root_hidden">Obre l\'app que gestiona el root en aquest mòbil i permet l\'accés root a bia phone connect. Després torna aquí.</string>
+    <string name="root_none">Sembla que aquest mòbil no té root. bia phone connect necessita un mòbil amb root, per exemple amb Magisk.</string>
+    <string name="root_open">Obre %1$s</string>
+    <string name="root_check">Torna-ho a comprovar</string>
+    <string name="version">Versió %1$s</string>
+    <string name="lang">ca</string>
+    <string name="err_failed">No s\'ha pogut vincular. Torna-ho a provar amb un codi QR nou. (%1$s)</string>
+    <string name="keeps_trying">L\'app ho continua intentant sola. (%1$s)</string>
+</resources>

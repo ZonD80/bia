@@ -760,7 +760,7 @@ pub fn find_tags(text: &str, members: &[Taggable]) -> Vec<Tag> {
         {
             continue;
         }
-        // @+34 625 640 810 / @34625640810
+        // @+34 600 111 222 / @34600111222
         let num: String = text[after..]
             .chars()
             .take_while(|c| c.is_ascii_digit() || *c == '+' || *c == ' ' || *c == '-')
@@ -1052,14 +1052,14 @@ mod tests {
             },
             Taggable {
                 names: vec!["ZonD Eighty".into(), "ZonD".into()],
-                number: "34625640810".into(),
+                number: "34600111222".into(),
             },
             Taggable {
                 names: vec!["Ana".into(), "@ana_b".into()],
                 number: String::new(),
             },
         ];
-        let t = "@Les and @zond eighty, ask @+34 625 640 810 or @ana_b. mail les@x.com, @Nobody, @Lesley";
+        let t = "@Les and @zond eighty, ask @+34 600 111 222 or @ana_b. mail les@x.com, @Nobody, @Lesley";
         let tags = find_tags(t, &m);
         let got: Vec<(&str, usize)> = tags.iter().map(|g| (&t[g.start..g.end], g.who)).collect();
         assert_eq!(
@@ -1067,7 +1067,7 @@ mod tests {
             vec![
                 ("@Les", 0),
                 ("@zond eighty", 1),
-                ("@+34 625 640 810", 1),
+                ("@+34 600 111 222", 1),
                 ("@ana_b", 2)
             ]
         );

@@ -412,6 +412,39 @@ t1.js("Object.defineProperty(Notification, 'permission', {get: () => 'denied', c
 check("Turn on notifications" not in t1.js("document.querySelector('#recoList').textContent"), "…gone once the browser's prompt was refused")
 t1.js("delete Notification.permission; renderReco(); 1")
 ua("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36")
+# ---- the connected phone: the QR popup, the linked phone's page, unlinking
+t1.js("go('phone')")
+check(t1.until("!!document.querySelector('#phoneNow .btn')", 10) is not None, "no phone yet: the page offers to connect one"); shot("phone-none")
+t1.js("document.querySelector('#phoneNow .btn').click()")
+check(t1.until("(() => { const i = document.querySelector('.qrimg'); return i && i.naturalWidth > 300; })()", 10) is not None and os.path.exists(f"{files}/phone/qr.png"), "Show the QR code pops it up"); shot("phone-qr")
+t1.js("[...document.querySelectorAll('.modal .mfoot .btn')].pop().click()")
+t1.js("[...document.querySelectorAll('#phoneNow .btn')].pop().click()")
+check(t1.until("!S.phone.pairing_until", 10) is not None and not os.path.exists(f"{files}/phone/qr.png"), "Cancel drops the code")
+os.makedirs(f"{files}/state/web", exist_ok=True)
+json.dump({"identity": "phone-mi-a2", "serial": "00ff", "name": "Xiaomi Mi A2", "paired_at": int(time.time()) - 9000, "last_seen": int(time.time()) - 600, "away_told": True,
+           "status": {"android": "9", "app": "2.12.0", "battery": 41, "charging": False, "lock": False, "root": True, "wifi": {"ssid": "<b>Home</b>", "level": 3, "ip": "192.168.1.183"},
+                      "mobile": {"sim": "ready", "sim_operator": "elisa", "sim_country": "ee", "network": "Movistar", "roaming": True, "number": "+37250000000", "level": 4, "data": False}}},
+          open(f"{files}/state/web/phone.json", "w"))
+check(t1.until("document.querySelector('#phoneNow').textContent.includes('Movistar')", 10) is not None, "the linked phone shows with its SIM and Wi-Fi")
+check(t1.js("document.querySelector('#phoneNow').textContent.includes('<b>Home</b>') && !document.querySelector('#phoneNow b')") is True, "a network's name is text, not HTML")
+check(t1.js("document.querySelector('#toolList').textContent.includes('Xiaomi Mi A2')") is True, "and in the sidebar"); shot("phone-linked")
+os.makedirs(f"{files}/phone", exist_ok=True)
+with open(f"{files}/phone/history.jsonl", "w") as f:
+    for c, d, t in (("+34600111222", "in", "Hola, <i>are</i> you there?"), ("MyBank", "in", "Your code is 123456"), ("+34600111222", "out", "Yes, tell me")):
+        f.write(json.dumps({"chat": c, "dir": d, "id": "x", "text": t, "at": int(time.time()) - 60}) + "\n")
+t1.js("go('phonesms')")
+check(t1.until("[...document.querySelectorAll('#phoneSms .ctitle')].map(e => e.textContent).join() === '+34600111222,MyBank'", 10) is not None, "bia's SMS, the newest conversation first"); shot("phone-sms")
+t1.js("document.querySelector('#phoneSms .citem').click()")
+check(t1.until("document.querySelectorAll('#phoneSms .card').length === 2 && document.querySelector('#phoneSms').textContent.includes('<i>are</i>') && !document.querySelector('#phoneSms i')", 10) is not None, "a conversation opens, its text is text"); shot("phone-sms-chat")
+t1.js("go('phonewifi')")
+check(t1.until("document.querySelector('#phoneWifi').textContent.includes('is not connected now')", 15) is not None, "the Wi-Fi page of a phone that is away says so"); shot("phone-wifi-away")
+t1.js("go('phone')")
+t1.until("!!document.querySelector('#phoneNow .btn.danger')", 10)
+t1.js("document.querySelector('#phoneNow .btn.danger').click()")
+t1.until("!!document.querySelector('.modal .btn.danger')", 5)
+t1.js("document.querySelector('.modal .btn.danger').click()")
+check(t1.until("!S.phone.linked", 10) is not None and not os.path.exists(f"{files}/state/web/phone.json"), "Unlink, asked once more, forgets it")
+
 t1.js("go('chat/main')")
 
 # ---- several tabs at once: both connected, in sync, and told how many are open

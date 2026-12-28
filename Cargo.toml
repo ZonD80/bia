@@ -24,10 +24,11 @@ members = [
     "installers/bia-mkimage",
     "installers/bia-deploy",
     "installers/bia-deploy-mobile",
+    "installers/bia-phone-link",
 ]
 
 [workspace.package]
-version = "2.11.7"
+version = "2.12.0"
 edition = "2021"
 license = "GPL-3.0-only"
 

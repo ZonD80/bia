@@ -869,8 +869,8 @@ impl Links {
             return;
         };
         let id = match verify_auth(&pki, &auth, &nonce, &exporter, ip) {
-            // a home computer's brain key opens /ws/brain only
-            Ok(id) if id.role == crate::brain::ROLE => {
+            // a home computer's brain key opens /ws/brain only, a phone's /ws/phone
+            Ok(id) if id.role == crate::brain::ROLE || id.role == crate::phone::ROLE => {
                 refuse("role");
                 return;
             }

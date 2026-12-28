@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">bia phone connect</string>
+    <string name="channel">Link to bia</string>
+    <string name="connected_to">Connected to %1$s</string>
+    <string name="connecting_to">Connecting to %1$s…</string>
+    <string name="leave_running">This phone is bia\'s phone line now. Leave it on, charging and on Wi-Fi; the app starts by itself after a restart.</string>
+    <string name="intro">This phone becomes bia\'s own phone: bia sends and receives its SMS and calls. Use a phone and a SIM card that only bia needs. Ask bia to connect a phone, or open Connected phone in its web app, and scan the QR code it shows.</string>
+    <string name="was_unlinked">bia unlinked this phone. You can remove the app, or scan a new QR code to connect it again.</string>
+    <string name="scan">Scan the QR code</string>
+    <string name="scan_hint">Point the camera at the QR code bia shows</string>
+    <string name="linking">Linking…</string>
+    <string name="cancel">Cancel</string>
+    <string name="unlink">Unlink from bia</string>
+    <string name="unlink_text">%1$s loses its phone line: no SMS and no calls until a phone is connected again.</string>
+    <string name="err_not_bia">This is not a QR code to connect a phone. Ask bia for one.</string>
+    <string name="err_old_code">This QR code was used already or is too old. Ask bia for a new one.</string>
+    <string name="err_unreachable">bia does not answer from this network. If bia runs at home, this phone must be on the same Wi-Fi. (%1$s)</string>
+    <string name="err_camera">The app needs the camera to scan the QR code.</string>
+    <string name="checklist">What this phone needs</string>
+    <string name="c_settings">Settings</string>
+    <string name="c_root">Root access</string>
+    <string name="c_wifi">Connected to Wi-Fi</string>
+    <string name="c_wifi_no">Wi-Fi is required. Mobile data is only a fallback when Wi-Fi fails.</string>
+    <string name="c_lock">No screen lock</string>
+    <string name="c_lock_no">Remove the PIN, pattern or password: after a restart Android starts no app until someone enters it, and bia would lose its phone.</string>
+    <string name="c_sim">SIM card ready</string>
+    <string name="c_sim_no">No SIM card that works: bia needs one for SMS and calls.</string>
+    <string name="c_root_no">No root access yet</string>
+    <string name="root_asking">Asking for root access…</string>
+    <string name="root_tap_grant">If a question appears, tap Grant.</string>
+    <string name="root_magisk_1">Open %1$s and tap Superuser at the bottom.</string>
+    <string name="root_magisk_2">Turn on the switch next to bia phone connect.</string>
+    <string name="root_magisk_3">Not in the list? Tap + and choose bia phone connect.</string>
+    <string name="root_other_1">Open %1$s and go to its list of apps (Superuser).</string>
+    <string name="root_other_2">Choose bia phone connect and allow it root access.</string>
+    <string name="root_back">Come back here: the app checks again by itself.</string>
+    <string name="root_hidden">Open the app that manages root on this phone and allow root access for bia phone connect. Then come back here.</string>
+    <string name="root_none">This phone does not seem to be rooted. bia phone connect needs a rooted phone, with Magisk for example.</string>
+    <string name="root_open">Open %1$s</string>
+    <string name="root_check">Check again</string>
+    <string name="version">Version %1$s</string>
+    <string name="lang">en</string>
+    <string name="err_failed">Linking did not work. Try again with a new QR code. (%1$s)</string>
+    <string name="keeps_trying">The app keeps trying by itself. (%1$s)</string>
+</resources>

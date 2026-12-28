@@ -27,11 +27,13 @@ export const LAND_ASSETS: Record<LandArch, string> = {
   arm64: 'bia-land-arm64.iso.xz',
 }
 
-export type AppPlatform = 'android'
+export type AppPlatform = 'android' | 'phone'
 
 /** The phone app outside the stores (the APK is signed with the same key as the Play one). */
 export const APP_ASSETS: Record<AppPlatform, string> = {
   android: 'bia-deploy-android.apk',
+  // bia phone connect: a rooted phone as bia's phone line (not in a store)
+  phone: 'bia-phone-connect.apk',
 }
 
 type GitHubReleaseAsset = {

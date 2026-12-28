@@ -296,7 +296,7 @@ jobs:
           echo "$KEYSTORE_B64" | base64 --decode > "$HOME/biaDeployPlayKeys.jks"
           printf '%s\n' "$KEYSTORE_PROPERTIES" > installers/android/keystore.properties
       - name: Build
-        run: tools/release.sh --build-only --within app-android ${ONLY:+--only "$ONLY"} $FORCE
+        run: tools/release.sh --build-only --within app-android,app-phone ${ONLY:+--only "$ONLY"} $FORCE
       - uses: actions/upload-artifact@v7
         with:
           name: built-android

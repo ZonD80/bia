@@ -56,6 +56,12 @@ pub struct AddressBook {
     contacts: Vec<Contact>,
 }
 
+/// SMS and phone calls name a sender nobody checks: anyone can send with another person's
+/// number. Such a channel says who it probably is, and never gives root's rights.
+fn proves_sender(channel: &str) -> bool {
+    !channel.starts_with("phone:")
+}
+
 impl AddressBook {
     pub fn load(path: &Path) -> AddressBook {
         let contacts = bia_mcp::statefile::read::<File>(path)
@@ -125,7 +131,15 @@ impl AddressBook {
 
     /// A person with root trust: root, or a contact with trust root.
     pub fn is_root_id(&self, id: &str) -> bool {
-        id == crate::tools::ID_ROOT || self.find_by_id(id).is_some_and(|c| c.trust == "root")
+        id == crate::tools::ID_ROOT
+            || (proves_sender(id) && self.find_by_id(id).is_some_and(|c| c.trust == "root"))
+    }
+
+    /// Root itself, or a contact with root trust writing where the sender is certain.
+    pub fn is_root_at(&self, identity: &str, channel: &str) -> bool {
+        proves_sender(channel)
+            && (identity == crate::tools::ID_ROOT
+                || self.find_for(identity, channel).is_some_and(|c| c.trust == "root"))
     }
 
     /// A direct chat's sender id differs from the chat's id (Instagram, MAX): keep it with the
@@ -400,6 +414,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("state/addressbook.json");
         (AddressBook::load(&path), dir)
+    }
+
+    #[test]
+    fn a_phone_number_is_never_root() {
+        let (mut b, _) = book();
+        b.upsert("zond", Some("ZonD"), None, Some("root"), None, None, None).unwrap();
+        b.link("zond", "phone:+34600000000").unwrap();
+        b.link("zond", "telegram:5").unwrap();
+        // known by name, but without root's rights
+        assert_eq!(b.find_for("+34600000000", "phone:+34600000000").unwrap().id, "zond");
+        assert!(!b.is_root_at("+34600000000", "phone:+34600000000"));
+        assert!(!b.is_root_at("root", "phone:root"));
+        assert!(!b.is_root_id("phone:+34600000000"));
+        assert!(b.is_root_at("x", "telegram:5") && b.is_root_id("telegram:5"));
+        assert!(b.is_root_at("root", "web"));
     }
 
     #[test]

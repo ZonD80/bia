@@ -741,7 +741,7 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
     } else {
         let book = &repl.tools.addressbook;
         last_talkers(&repl.history, saved_at, was_update, |id, ch| {
-            id == tools::ID_ROOT || book.find_for(id, ch).is_some_and(|c| c.trust == "root")
+            book.is_root_at(id, ch)
         })
     };
     let report = (!talkers.is_empty()).then(|| report_back(&talkers, was_update));

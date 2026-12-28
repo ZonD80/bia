@@ -867,9 +867,10 @@ the language's other voice (the image's Piper voice for English). Thread count:
 call, `call::feed` holds 0.3 s of speech before playing (and again after running dry) and
 writes silence only when less than 0.15 s is left ahead; call_accept waits for the call
 models (`wait_ready`), call_hangup for queued speech to finish (`wait_spoken`). A new say() cuts the reply playing
-(`SAY_GEN`). Acknowledgments (`bia_speech::acks`: built in for 7 languages, bia's own in
-files/speech/acks.json via lang_acks) are made as call audio while the phone rings and
-played the moment a phrase of 3+ words is understood; a reply waits for one, never cuts it.
+(`SAY_GEN`). The line says nothing by itself: there are no filler phrases.
+The transcript of a phone call is not sent anywhere (its chat is SMS): it goes to the
+number's history and to files/phone/calls, and a `[call transcript]` notice leaves it to bia
+whom to send it to.
 
 Every text to speak goes through `tts::plan`, which first strips Markdown
 (`plain::speakable`): emphasis and code marks go, links keep their text, URLs become
@@ -993,6 +994,29 @@ overwritten:
    verifies by checksum, refreshes the destination ESP, sets
    `/bia-update/pending`, removes the marker and reboots.
 4. `bia-update.service` unfolds the agent and reboots into the new system.
+
+**A connected phone** (bia elsewhere, its phone line on a rooted Android phone): the app *bia
+phone connect* (`installers/android-phone`, its link in Rust: `installers/bia-phone-link`)
+dials `/ws/phone` and stays connected; `bia-mcp-web/src/phone.rs` describes the link and its
+frames. `web_phone_pair` (or Connected phone in the web app) makes `files/phone/qr.png` with
+bia's addresses, its CA's fingerprint and a code that works once for 10 minutes; the phone gets
+a certificate of role `phone` that opens this link only. One phone at a time. The web MCP
+serves the phone's API on `127.0.0.1:4793` and, once the app says it serves the line, writes
+`files/phone/link.json` for `bia-mcp-phone`; `/power` is refused there, so restarting bia never
+touches the phone. The agent starts `mcp/phone` by itself when link.json appears. The app keeps a numbered
+event log per link (SMS, MMS, missed calls, USSD) that `bia-mcp-phone` reads with long polls, so
+nothing is lost while either side is away; an SMS bia sends has an id the phone sends only once.
+MMS files stay on the phone until bia fetches them into `files/inbox/phone/<number>/`. A Wi-Fi
+change runs on the phone alone (the link breaks meanwhile) and is undone when bia can not be
+reached over the new network within 60 s. Calls: `POST /call/audio` is one two-way stream over the link (`stream: true`). On the phone a
+root helper (`native/callaudio.c`, for the sound cards Calls.kt lists) routes the sound card, mutes
+the phone's microphones and earpiece, and keeps bia's voice buffered; in `bia-mcp-phone`
+`remote.rs` takes the place of the local sound card, and everything else (cloud speech when there
+is an OpenRouter key, else local; talking over bia; recordings; summary) is as in the other calls.
+Without the stream for 12 s the phone hangs up. "active" means they picked up, not that it rings.
+bia hears of a pairing, of an absence over 2 minutes (once) and of the return
+after it. Unlinking (`web_phone_unlink`, the web app, the app) revokes the key.
+Tests: `tests/integration/phone-e2e.py` (`bia-phone-sim` is the app's link without a phone).
 
 **On a phone** (bia's Debian in a chroot on Android, started by the launcher
 `usr/local/share/bia/android/bia-chroot.sh`, installed as Magisk's

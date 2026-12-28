@@ -82,6 +82,11 @@ bllm() {
   builder 'cargo build -q -p bia-mcp-web -p bia-bridge && python3 -I tests/integration/bllm-e2e.py "$CARGO_TARGET_DIR/debug/bia-mcp-web" "$CARGO_TARGET_DIR/debug/bia-bridge"'
 }
 
+# a connected phone: the app's link library (bia-phone-sim) through the real web MCP
+phone() {
+  builder 'cargo build -q -p bia-mcp-web -p bia-mcp-phone -p bia-phone-link && python3 -I tests/integration/phone-e2e.py "$CARGO_TARGET_DIR/debug/bia-mcp-web" "$CARGO_TARGET_DIR/debug/bia-phone-sim" "$CARGO_TARGET_DIR/debug/bia-mcp-phone"'
+}
+
 # messenger + instagram MCPs with the real bia-meta, no Meta account (builds bia-meta with the cached Go)
 meta_mcp() {
   builder 'ARCH='"$ARCH"'; . /work/builders/go-env.sh; ensure_go && OUT=/tmp/meta-e2e && mkdir -p $OUT &&
@@ -225,6 +230,7 @@ for stage in "$@"; do
       run peer-link peer_link
       run bia-bridge bridge
       run bllm bllm
+      run phone phone
       run meta-mcp meta_mcp
       run ignore-mcp ignore_mcp
       run members-mcp members_mcp

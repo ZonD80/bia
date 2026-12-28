@@ -157,7 +157,8 @@ impl Ranker<'_> {
             .find_for(&ib.identity, &ib.channel)
             .or_else(|| self.book.find_by_id(&ib.sender));
         match contact {
-            Some(c) if c.trust == "root" => 0,
+            // a phone number can be faked: known, but not first in line
+            Some(c) if c.trust == "root" && !ib.channel.starts_with("phone:") => 0,
             Some(_) => 1,
             None => 2,
         }

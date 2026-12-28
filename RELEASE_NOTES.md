@@ -5,6 +5,19 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.12.0
+
+### Changes
+- bia can have its own phone line on a phone anywhere: the new Android app bia phone connect, on a rooted phone with a SIM of bia's own, brings it SMS both ways and carrier codes, and on phones whose sound chip it knows (the Xiaomi Mi A2 so far) calls with bia's voice. Link it with a QR code from the web app (Connected phone) or from bia in a chat; it reconnects by itself and starts with the phone. The app speaks English, Spanish and Catalan. The app and the steps: https://ownbia.com/phone
+- The web app has a page for the connected phone: whether it is online, battery, SIM, Wi-Fi (and changing it), the SMS, and unlinking it. bia tells you when the phone has been away for two minutes and when it is back.
+- Nobody can pass for you by phone: the number or name on an SMS or a call can be faked, so it never gives anyone your rights with bia, even when your own number is linked to you.
+- Phone calls have no more "Got it." or "One moment." before each answer: bia is fast enough to just answer.
+- After a phone call bia gets its transcript and decides what to do with it, such as sending it to you in a messenger; it is never sent as an SMS by itself.
+
+### For bia
+- lang_acks is gone: phone calls play no filler phrases any more, and yours should not start with one either. If a note of yours says to write them, delete it.
+- Only when root wants you to have a phone line: https://ownbia.com/phone has the app and what the phone needs, web_phone_pair makes the QR code.
+
 ## 2.11.7
 
 ### Changes

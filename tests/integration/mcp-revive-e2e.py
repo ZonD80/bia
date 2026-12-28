@@ -6,6 +6,7 @@ only says ok) with the real web MCP and a fake one that dies as soon as it has s
   to wake bia, twice in a row;
 - killed while the model is busy with a long task, it is back at the task's next step;
 - the log says why it died;
+- a phone linked while bia runs (files/phone/link.json appears) starts the phone MCP by itself;
 - an MCP that keeps dying is tried less and less often, and bia stays up.
 
   cargo build -p bia-agent -p bia-mcp-web
@@ -72,6 +73,19 @@ for line in sys.stdin:
 """)
 os.chmod(f"{vol}/MCPs/telegram/run.py", 0o755)
 json.dump({"name": "telegram", "version": "0", "description": "dies", "command": "run.py", "boot_tool": "x"}, open(f"{vol}/MCPs/telegram/mcp.json", "w"))
+os.makedirs(f"{vol}/MCPs/phone")
+with open(f"{vol}/MCPs/phone/run.py", "w") as f:
+    f.write(f"""#!/usr/bin/env python3
+import json, sys
+open({vol!r} + "/phone-starts", "a").write("x")
+for line in sys.stdin:
+    r = json.loads(line)
+    if r.get("id") is None: continue
+    res = {{"tools": [{{"name": "send", "description": "x", "inputSchema": {{"type": "object"}}}}]}} if r["method"] == "tools/list" else {{}}
+    print(json.dumps({{"jsonrpc": "2.0", "id": r["id"], "result": res}}), flush=True)
+""")
+os.chmod(f"{vol}/MCPs/phone/run.py", 0o755)
+json.dump({"name": "phone", "version": "0", "description": "phone line", "command": "run.py"}, open(f"{vol}/MCPs/phone/mcp.json", "w"))
 json.dump({"provider": "openai", "api_key": "mock-key", "model": "mock", "base_url": f"http://127.0.0.1:{srv.server_address[1]}/v1", "enabled": True, "ctx": 64000}, open(f"{state}/models.json", "w"))
 json.dump({"name": "Milo"}, open(f"{state}/self.json", "w"))
 log = f"{vol}/agent.log"
@@ -118,6 +132,15 @@ try:
         check(s is not None and web_pid() != old, f"killed while bia is idle ({n}): " + (f"back after {s:.1f} s" if s is not None else f"still down after {limit} s"))
     text = open(log, errors="replace").read()
     check("MCP web restarted: killed (signal 9" in text, "the log says why")
+    starts = lambda: os.path.getsize(f"{vol}/phone-starts") if os.path.exists(f"{vol}/phone-starts") else 0
+    check(starts() == 0, "no phone linked: no phone MCP")
+    os.makedirs(f"{vol}/files/phone")
+    open(f"{vol}/files/phone/link.json", "w").write('{"url": "http://127.0.0.1:1", "token": "t", "remote": true}')
+    t0 = time.time()
+    while not starts() and time.time() - t0 < 10:
+        time.sleep(0.1)
+    check(starts() == 1, f"a phone linked while bia is idle: its MCP starts ({time.time() - t0:.1f} s)")
+    os.utime(f"{vol}/files/phone/link.json", (1, 1))  # written again (the web server restarted)
     busy["until"] = time.time() + 14
     agent.stdin.write(b"do something long\n")
     agent.stdin.flush()
@@ -130,6 +153,7 @@ try:
     t = [float(x) for x in open(f"{vol}/starts")]
     gaps = [b - a for a, b in zip(t, t[1:])]
     check(3 <= len(t) <= 9 and gaps[-1] > gaps[1], f"an MCP that keeps dying: {len(t)} starts, gaps " + ", ".join(f"{g:.0f}" for g in gaps) + " s")
+    check(starts() == 1, "and only once")
     check(agent.poll() is None and up(), "bia and the web server are still up")
 finally:
     agent.kill()

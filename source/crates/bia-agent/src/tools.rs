@@ -830,6 +830,8 @@ pub struct Tools {
     reload_notes: Vec<String>,
     /// MCPs that died and were restarted: how often lately, and when last (`restart_wait`)
     restarts: HashMap<String, (u32, std::time::Instant)>,
+    /// files/phone/link.json as it was when the phone bus was last looked at
+    phone_link: Option<std::time::SystemTime>,
     /// MCP servers starting in the background (start_job), by name: attached when done
     starting: HashMap<String, Starting>,
     /// sends to a messenger MCP that is still starting: into the outbox once it is up
@@ -977,6 +979,7 @@ impl Tools {
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or_default(),
             reload_notes: vec![],
+            phone_link: None,
             restarts: HashMap::new(),
             starting: HashMap::new(),
             held: vec![],
@@ -1172,7 +1175,7 @@ impl Tools {
             "List contacts in the addressbook (name, identifier, trust, linked channels).",
             obj(json!({}), &[]),
         );
-        t.add_grouped("talk", "addressbook_link", "Hard-link a channel (as listed by channels: telegram:123, whatsapp:15551234567) to a contact: it leaves any other contact, and an auto-created contact left empty is merged in (its language carries over). Use it when you learn that a channel is a person you know (e.g. root's own Telegram). Web and console chats belong to the contact named like the client identity.",
+        t.add_grouped("talk", "addressbook_link", "Hard-link a channel (as listed by channels: telegram:123, whatsapp:15551234567) to a contact: it leaves any other contact, and an auto-created contact left empty is merged in (its language carries over). Use it when you learn that a channel is a person you know (e.g. root's own Telegram). A phone:<number> can be linked too, but gives no root rights: SMS and caller numbers can be faked. Web and console chats belong to the contact named like the client identity.",
             obj(json!({
                 "id": {"type": "string", "description": "contact id"},
                 "channel": {"type": "string"}
@@ -3558,9 +3561,30 @@ impl Tools {
         notes
     }
 
+    /// A phone was linked while bia runs (files/phone/link.json, see bia-mcp-web's phone.rs):
+    /// its bus starts by itself, once for each time the file is written.
+    fn start_linked_phone(&mut self) {
+        let at = std::fs::metadata(self.files_dir.join("phone").join("link.json"))
+            .and_then(|m| m.modified())
+            .ok();
+        if at.is_none() || at == self.phone_link {
+            return;
+        }
+        self.phone_link = at;
+        if self.server_index("phone").is_some() || self.starting.contains_key("phone") {
+            return;
+        }
+        let m = match self.start_job("phone") {
+            Ok(m) => format!("  MCP phone (a phone is linked): {m}"),
+            Err(e) => format!("  MCP phone: start failed: {e:#}"),
+        };
+        self.con.writeln(&self.con.c(crate::console::GRAY, &m));
+    }
+
     /// Restart MCP servers whose child process has exited. Cheap when all run: the agent asks
     /// every few seconds while idle, as nobody can wake bia through a dead web server.
     pub fn reap_dead_mcps(&mut self) {
+        self.start_linked_phone();
         for i in 0..self.servers.len() {
             if self.servers[i].alive() {
                 continue;

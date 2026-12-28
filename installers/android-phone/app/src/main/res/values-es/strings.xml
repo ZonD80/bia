@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel">Conexión con bia</string>
+    <string name="connected_to">Conectado a %1$s</string>
+    <string name="connecting_to">Conectando a %1$s…</string>
+    <string name="leave_running">Este móvil es ahora la línea de teléfono de bia. Déjalo encendido, cargando y con Wi-Fi; la app arranca sola tras un reinicio.</string>
+    <string name="intro">Este móvil será el móvil de bia: bia enviará y recibirá sus SMS y llamadas. Usa un móvil y una tarjeta SIM solo para bia. Pídele a bia que conecte un móvil, o abre Móvil conectado en su app web, y escanea el código QR que te muestra.</string>
+    <string name="was_unlinked">bia ha desvinculado este móvil. Puedes quitar la app o escanear un código QR nuevo para conectarlo otra vez.</string>
+    <string name="scan">Escanear el código QR</string>
+    <string name="scan_hint">Apunta con la cámara al código QR que muestra bia</string>
+    <string name="linking">Vinculando…</string>
+    <string name="cancel">Cancelar</string>
+    <string name="unlink">Desvincular de bia</string>
+    <string name="unlink_text">%1$s se queda sin línea de teléfono: ni SMS ni llamadas hasta que se conecte otro móvil.</string>
+    <string name="err_not_bia">Este no es un código QR para conectar un móvil. Pídele uno a bia.</string>
+    <string name="err_old_code">Este código QR ya se ha usado o ha caducado. Pídele uno nuevo a bia.</string>
+    <string name="err_unreachable">bia no responde desde esta red. Si bia está en casa, este móvil debe usar el mismo Wi-Fi. (%1$s)</string>
+    <string name="err_camera">La app necesita la cámara para escanear el código QR.</string>
+    <string name="checklist">Lo que necesita este móvil</string>
+    <string name="c_settings">Ajustes</string>
+    <string name="c_root">Acceso root</string>
+    <string name="c_wifi">Conectado al Wi-Fi</string>
+    <string name="c_wifi_no">El Wi-Fi es necesario. Los datos móviles son solo un recurso cuando falla el Wi-Fi.</string>
+    <string name="c_lock">Sin bloqueo de pantalla</string>
+    <string name="c_lock_no">Quita el PIN, el patrón o la contraseña: tras un reinicio Android no arranca ninguna app hasta que alguien lo introduce, y bia se quedaría sin móvil.</string>
+    <string name="c_sim">Tarjeta SIM lista</string>
+    <string name="c_sim_no">No hay una tarjeta SIM que funcione: bia la necesita para los SMS y las llamadas.</string>
+    <string name="c_root_no">Aún no hay acceso root</string>
+    <string name="root_asking">Pidiendo acceso root…</string>
+    <string name="root_tap_grant">Si aparece una pregunta, toca Permitir.</string>
+    <string name="root_magisk_1">Abre %1$s y toca Superusuario, abajo.</string>
+    <string name="root_magisk_2">Activa el interruptor junto a bia phone connect.</string>
+    <string name="root_magisk_3">¿No está en la lista? Toca + y elige bia phone connect.</string>
+    <string name="root_other_1">Abre %1$s y ve a su lista de apps (Superusuario).</string>
+    <string name="root_other_2">Elige bia phone connect y permítele el acceso root.</string>
+    <string name="root_back">Vuelve aquí: la app lo comprueba sola otra vez.</string>
+    <string name="root_hidden">Abre la app que gestiona el root en este móvil y permite el acceso root a bia phone connect. Luego vuelve aquí.</string>
+    <string name="root_none">Parece que este móvil no tiene root. bia phone connect necesita un móvil con root, por ejemplo con Magisk.</string>
+    <string name="root_open">Abrir %1$s</string>
+    <string name="root_check">Comprobar otra vez</string>
+    <string name="version">Versión %1$s</string>
+    <string name="lang">es</string>
+    <string name="err_failed">No se ha podido vincular. Prueba otra vez con un código QR nuevo. (%1$s)</string>
+    <string name="keeps_trying">La app lo sigue intentando sola. (%1$s)</string>
+</resources>

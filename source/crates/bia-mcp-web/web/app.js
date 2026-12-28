@@ -1276,7 +1276,7 @@ function route() {
     if (innerWidth > 760) { go('chat/main'); return; }
     viewKey = 'empty';
   }
-  if (!S.root && ['console', 'shell', 'files', 'tasks', 'task', 'display'].includes(viewKey)) { go('chat/main'); return; }
+  if (!S.root && ['console', 'shell', 'files', 'tasks', 'task', 'display', 'phone'].includes(viewKey)) { go('chat/main'); return; }
   switch (viewKey) {
     case 'chat': openChat('main'); break;
     case 'console': showView('console', buildConsole); break;
@@ -1286,6 +1286,9 @@ function route() {
     case 'task': showView('task', buildTask); openTask(r.slice(5)); break;
     case 'display': showView('display', buildDisplay); $('#displayFrame').src = '/gui'; break;
     case 'settings': showView('settings', buildSettings); renderSettings(); break;
+    case 'phone': showView('phone', buildPhone); loadPhone(); clearInterval(phoneTimer); phoneTimer = setInterval(() => { if (S.route === 'phone') loadPhone(); else clearInterval(phoneTimer); }, 4000); break;
+    case 'phonewifi': showView('phonewifi', buildPhoneWifi); loadPhoneWifi(true); break;
+    case 'phonesms': showView('phonesms', buildPhoneSms); loadPhoneSms(); clearInterval(phoneTimer); phoneTimer = setInterval(() => { if (S.route === 'phonesms') loadPhoneSms(); else clearInterval(phoneTimer); }, 5000); break;
     case 'apps': if (window.BiaPhone) { showView('apps', buildApps); renderApps(); } break;
     case 'wifi': if (window.BiaPhone) { showView('wifi', buildWifi); window.BiaPhone.wifiScan(); renderWifi(); clearInterval(wifiTimer); wifiTimer = setInterval(() => { if (S.route === 'wifi') renderWifi(); else clearInterval(wifiTimer); }, 5000); } break;
     case 'mobile': if (window.BiaPhone) { showView('mobile', buildMobile); renderMobile(); } break;
@@ -1395,6 +1398,7 @@ function renderChatList() {
       tool('files', 'folder', tr('FILES'), tr('BROWSE_UPLOAD_EDIT')),
       tool('settings', 'settings', tr('SETTINGS'), tr('CERTIFICATES_APPEARANCE')),
       tool('display', 'display', tr('DISPLAY'), tr('BIA_S_SCREEN_LIVE')),
+      ...connectedPhone(tool),
       h('div', { class: 'side-label' }, tr('ADVANCED')),
       tool('console', 'console', tr('CONSOLE'), state, null, goAdvanced),
       tool('shell', 'terminal', tr('ROOT_SHELL'), tr('BASH_ON_THIS_MACHINE'), null, goAdvanced),
@@ -1531,6 +1535,196 @@ function renderMobile() {
     row(tr('ROAMING'), st.roaming ? tr('YES') : tr('NO')),
     row(tr('MOBILE_DATA'), st.data_enabled ? tr('ON') : tr('OFF')),
     h('div', { class: 'actions' }, h('button', { class: 'btn ghost', onclick: () => window.BiaPhone.settings('mobile') }, tr('DATA_ROAMING_CARRIER_ANDROID_SETTINGS'))))));
+}
+
+// ======================================================================
+// the connected phone (bia phone connect): bia's phone line on another device
+// ======================================================================
+let phoneTimer = null;
+function connectedPhone(tool) {
+  const p = S.phone || (S.status && S.status.phone);
+  if (!p || !p.here) return []; // an older bia, or bia runs on this phone itself
+  return [
+    h('div', { class: 'side-label' }, tr('CONNECTED_PHONE')),
+    p.linked
+      ? tool('phone', 'signal', p.name, p.connected ? tr('PHONE_IS_ONLINE') : tr('PHONE_OFFLINE_SINCE', { time: fmtDate(p.last_seen) }), p.connected ? null : '!')
+      : tool('phone', 'signal', tr('CONNECT_A_PHONE'), tr('SMS_AND_CALLS_FOR_BIA')),
+    p.linked ? tool('phonesms', 'chat', tr('PHONE_SMS'), tr('PHONE_SMS_SUB')) : null,
+    p.linked ? tool('phonewifi', 'wifi', tr('WI_FI'), p.connected && p.status && p.status.wifi && p.status.wifi.ssid ? tr('CONNECTED_TO') + p.status.wifi.ssid : tr('NOT_CONNECTED')) : null,
+  ];
+}
+function buildPhone() {
+  return h('section', { class: 'view' },
+    phoneHead('signal', tr('CONNECTED_PHONE'), tr('SMS_AND_CALLS_FOR_BIA')),
+    h('div', { class: 'page' }, h('div', { class: 'page-inner', id: 'phoneNow' })));
+}
+/** One line under a page's head when the phone is away. */
+function phoneAway() {
+  return S.phone && S.phone.linked && !S.phone.connected ? h('p', { class: 'muted', style: 'padding:0 14px' }, tr('PHONE_AWAY_TEXT')) : null;
+}
+function buildPhoneWifi() {
+  return h('section', { class: 'view' },
+    phoneHead('wifi', tr('WI_FI'), S.phone ? S.phone.name : '', iconBtn('refresh', tr('SCAN_AGAIN'), () => loadPhoneWifi(true))),
+    h('div', { class: 'page' }, h('div', { class: 'page-inner', id: 'phoneWifi', style: 'padding-left:0;padding-right:0' })));
+}
+let phoneWifiGen = 0;
+async function loadPhoneWifi(scan) {
+  const gen = ++phoneWifiGen, el = $('#phoneWifi');
+  if (!el) return;
+  if (!el.firstChild) set(el, h('div', { class: 'fempty' }, tr('SCANNING')));
+  let w = null, err = '';
+  try { w = await GET('/v1/phone/wifi' + (scan ? '?scan=1' : '')); } catch (e) { err = e.message; }
+  if (gen !== phoneWifiGen || S.route !== 'phonewifi') return;
+  const state = w && w.change && w.change.state;
+  // while it changes networks the link breaks: keep what is shown and ask again
+  if (!w && S.phoneJoining && Date.now() - S.phoneJoining < 200000) { setTimeout(() => { if (gen === phoneWifiGen) loadPhoneWifi(false); }, 3000); return; }
+  if (!w) { set(el, phoneAway() || h('div', { class: 'fempty' }, err)); return; }
+  const running = state === 'joining' || state === 'checking';
+  if (running) setTimeout(() => { if (gen === phoneWifiGen) loadPhoneWifi(false); }, 3000); else S.phoneJoining = 0;
+  renderPhoneWifi(el, w, running);
+}
+async function phoneWifiAsk(what, body) {
+  try {
+    if (what === 'switch') S.phoneJoining = Date.now();
+    await POST('/v1/phone/wifi/' + what, body);
+  } catch (e) { S.phoneJoining = 0; toast(e.message, true); }
+  loadPhoneWifi(false);
+}
+function renderPhoneWifi(el, w, running) {
+  const row = (n, sub, right, onclick) => h('div', { class: 'citem', onclick },
+    h('div', { class: 'avatar sm tool' }, wifiIcon(n.level || 0)),
+    h('div', { class: 'cbody' },
+      h('div', { class: 'ctop' }, h('span', { class: 'ctitle' }, n.ssid), n.secure ? ic('lock', 'mutei') : null),
+      h('div', { class: 'cbot' }, h('span', { class: 'cprev' }, sub))),
+    right);
+  const forget = n => h('button', { class: 'btn ghost', style: 'padding:6px 12px;font-size:14px',
+    onclick: e => { e.stopPropagation(); phoneWifiAsk('forget', { ssid: n.ssid }); } }, tr('FORGET'));
+  const nets = w.networks || [], c = w.change;
+  const cur = nets.find(n => n.current) || (w.current ? { ssid: w.current } : null);
+  const note = running ? tr('PHONE_WIFI_JOINING', { name: c.ssid }) : c && c.state === 'failed' ? tr('PHONE_WIFI_FAILED', { name: c.ssid, why: c.error }) : '';
+  set(el, ...[
+    note ? h('p', { style: 'padding:0 14px;color:var(--warn)', id: 'phoneWifiNote' }, note) : null,
+    h('div', { class: 'side-label' }, tr('CONNECTED')),
+    cur ? row(cur, [w.ip, w.rssi ? w.rssi + ' dBm' : ''].filter(Boolean).join(' · ')) : h('div', { class: 'fempty' }, tr('NOT_CONNECTED_TITLE')),
+    h('div', { class: 'side-label' }, tr('NETWORKS')),
+    ...nets.filter(n => !n.current).map(n => {
+      const wrap = h('div');
+      const pw = h('input', { class: 'input', type: 'password', placeholder: tr('PASSWORD_FOR') + n.ssid, autocomplete: 'off' });
+      const join = () => phoneWifiAsk('switch', { ssid: n.ssid, password: pw.value || '' });
+      const form = h('div', { class: 'row', style: 'gap:8px;padding:0 12px 12px 72px' }, pw, h('button', { class: 'btn', onclick: join }, tr('CONNECT')));
+      pw.addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
+      wrap.append(row(n, n.saved ? tr('SAVED') : (n.secure ? tr('SECURED') : tr('OPEN_NETWORK')), n.saved ? forget(n) : null, async () => {
+        if (running) return;
+        if (n.secure && !n.saved) { if (!form.isConnected) { wrap.append(form); pw.focus(); } return; }
+        if (await confirmBox({ title: n.ssid, body: tr('PHONE_WIFI_SAFE') }, tr('CONNECT'))) join();
+      }));
+      return wrap;
+    }),
+    h('p', { class: 'muted', style: 'padding:8px 14px' }, tr('PHONE_WIFI_SAFE')),
+  ].filter(Boolean));
+}
+function buildPhoneSms() {
+  return h('section', { class: 'view' }, phoneHead('chat', tr('PHONE_SMS'), S.phone ? S.phone.name : ''),
+    h('div', { class: 'page' }, h('div', { class: 'page-inner', id: 'phoneSms', style: 'padding-left:0;padding-right:0' })));
+}
+async function loadPhoneSms() {
+  let v;
+  try { v = await GET('/v1/phone/sms'); } catch (e) { return; }
+  const el = $('#phoneSms'), now = JSON.stringify([v, S.phoneChat, S.phone && S.phone.connected]);
+  if (!el || el.dataset.shown === now) return;
+  el.dataset.shown = now;
+  const open = v.chats.find(c => c.chat === S.phoneChat);
+  const pick = c => { S.phoneChat = c; loadPhoneSms(); };
+  if (open) {
+    set(el, h('div', { class: 'row', style: 'gap:8px;padding:0 14px 10px;align-items:center' }, h('button', { class: 'btn ghost', onclick: () => pick('') }, tr('PHONE_ALL_SMS')), h('b', null, open.chat)),
+      ...open.messages.map(m => h('div', { class: 'card', style: 'margin:6px 14px;max-width:80%;width:fit-content;' + (m.dir === 'out' ? 'margin-left:auto' : '') },
+        h('div', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, m.text), h('div', { class: 'muted', style: 'font-size:12px;margin-top:4px' }, fmtDate(m.at)))));
+    const page = el.parentElement; page.scrollTop = page.scrollHeight;
+    return;
+  }
+  set(el, ...[phoneAway(), ...(v.chats.length ? v.chats.map(c => {
+    const m = c.messages[c.messages.length - 1];
+    return h('div', { class: 'citem', onclick: () => pick(c.chat) }, h('div', { class: 'avatar sm tool' }, ic('chat')),
+      h('div', { class: 'cbody' }, h('div', { class: 'ctop' }, h('span', { class: 'ctitle' }, c.chat), h('span', { class: 'ctime' }, fmtDate(m.at))),
+        h('div', { class: 'cbot' }, h('span', { class: 'cprev' }, (m.dir === 'out' ? '→ ' : '') + m.text.slice(0, 120)))));
+  }) : [h('div', { class: 'fempty' }, tr('PHONE_NO_SMS'))])].filter(Boolean));
+}
+async function loadPhone() {
+  try { gotPhone(await GET('/v1/phone')); } catch (e) { if (!S.phone) { const el = $('#phoneNow'); if (el) set(el, h('div', { class: 'fempty' }, e.message)); } }
+}
+function gotPhone(p) {
+  S.phone = p;
+  // what the page shows, not S.phone: the sidebar's poll may have brought the news first
+  const el = $('#phoneNow'), now = JSON.stringify(p);
+  if (!el || el.dataset.shown === now) return;
+  el.dataset.shown = now;
+  renderPhone();
+  renderChatList();
+}
+async function phoneAction(what) {
+  try { gotPhone(await POST('/v1/phone/' + what, {})); if (what !== 'unlink') pollQr(); } catch (e) { toast(e.message, true); }
+}
+function renderPhone() {
+  const el = $('#phoneNow'), p = S.phone;
+  if (!el || !p) return;
+  const row = (k, v) => v === undefined || v === null || v === '' ? null : h('div', { style: 'display:flex;justify-content:space-between;gap:12px;padding:4px 0' }, h('span', { class: 'muted' }, k), h('span', { style: 'text-align:right' }, v));
+  const pair = h('div', { class: 'card' }, h('h3', null, ic('key'), p.linked ? tr('CONNECT_ANOTHER_PHONE') : tr('CONNECT_A_PHONE')),
+    h('p', null, tr('PHONE_PAIR_STEPS')),
+    h('p', { class: 'muted' }, p.linked ? tr('PHONE_REPLACES', { name: p.name }) : tr('PHONE_NEEDS')),
+    p.pairing_until ? h('p', null, tr('PHONE_QR_UNTIL', { time: fmtDate(p.pairing_until) })) : null,
+    h('div', { class: 'actions' },
+      h('button', { class: p.linked ? 'btn ghost' : 'btn', onclick: () => { if (QR.phone) QR.phone.hidden = false; phoneAction('pair'); } }, p.pairing_until ? tr('NEW_QR_CODE') : tr('SHOW_THE_QR_CODE')),
+      p.pairing_until ? h('button', { class: 'btn flat', onclick: () => phoneAction('cancel') }, tr('CANCEL')) : null));
+  if (!p.linked) { set(el, pair); return; }
+  const st = p.status || {}, w = st.wifi || {}, m = st.mobile || {};
+  const warn = [];
+  if (p.connected) {
+    if (st.root === false) warn.push(tr('PHONE_WARN_ROOT'));
+    if (st.wifi && !w.ssid) warn.push(tr('PHONE_WARN_WIFI'));
+    if (st.lock === true) warn.push(tr('PHONE_WARN_LOCK'));
+    if (typeof st.battery === 'number' && st.battery <= 20 && !st.charging) warn.push(tr('PHONE_WARN_BATTERY'));
+  }
+  const now = h('div', { class: 'card' }, h('h3', null, ic('signal'), p.name),
+    row(tr('CONNECTION'), h('span', { class: 'tag ' + (p.connected ? 'ok' : 'bad') }, p.connected ? tr('PHONE_IS_ONLINE') : tr('PHONE_IS_OFFLINE'))),
+    p.connected ? row(tr('CONNECTED_SINCE'), fmtDate(p.since)) : row(tr('LAST_SEEN'), fmtDate(p.last_seen)),
+    row(tr('ADDRESS'), p.ip),
+    row(tr('BATTERY'), typeof st.battery === 'number' ? st.battery + '%' + (st.charging ? ', ' + tr('CHARGING') : '') : null),
+    row(tr('LINKED_ON'), fmtDate(p.linked_at)),
+    row('Android', [st.android, st.app ? 'bia phone connect ' + st.app : ''].filter(Boolean).join(' · ')),
+    ...warn.map(t => h('p', { style: 'color:var(--warn)' }, t)));
+  const wifi = st.wifi ? h('div', { class: 'card' }, h('h3', null, ic('wifi'), tr('WI_FI')),
+    row(tr('NETWORK'), w.ssid || tr('NOT_CONNECTED_TITLE')),
+    row(tr('SIGNAL'), w.ssid && w.level !== undefined ? w.level + ' / 4' : null),
+    row(tr('ADDRESS'), w.ip)) : null;
+  const mobile = st.mobile ? h('div', { class: 'card' }, h('h3', null, ic('signal'), tr('MOBILE_NETWORK')),
+    row(tr('SIM'), m.sim === 'ready' ? [m.sim_operator, m.sim_country && '(' + m.sim_country.toUpperCase() + ')'].filter(Boolean).join(' ') : (m.sim || '—')),
+    row(tr('NUMBER'), m.number),
+    row(tr('NETWORK'), m.network || tr('NONE')),
+    row(tr('SIGNAL'), typeof m.level === 'number' ? m.level + ' / 4' : null),
+    row(tr('ROAMING'), m.roaming ? tr('YES') : tr('NO')),
+    row(tr('MOBILE_DATA'), m.data ? tr('ON') : tr('OFF'))) : null;
+  let ussd = null;
+  if (p.connected && m.sim === 'ready') {
+    // the page is drawn again with every news of the phone: what is typed and answered stays
+    const code = h('input', { class: 'input', placeholder: tr('USSD_CODE_E_G_100'), autocomplete: 'off', inputmode: 'tel', value: S.ussdCode || '' });
+    const out = h('div', { id: 'phoneUssd', style: 'white-space:pre-wrap;margin-top:8px' }, S.ussdText || '');
+    const say = t => { S.ussdText = t; const o = $('#phoneUssd'); if (o) o.textContent = t; };
+    const send = async () => {
+      if (!code.value.trim()) return;
+      say(tr('ASKING_THE_NETWORK'));
+      try { const r = await POST('/v1/phone/ussd', { code: code.value.trim() }); say(r.text || ''); } catch (e) { say(e.message); }
+    };
+    code.addEventListener('input', () => { S.ussdCode = code.value; });
+    code.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+    ussd = h('div', { class: 'card' }, h('h3', null, tr('USSD')), h('p', { class: 'muted' }, tr('BALANCE_BUNDLES_AND_CARRIER_MENUS')),
+      h('div', { class: 'row', style: 'gap:8px' }, code, h('button', { class: 'btn', onclick: send }, tr('SEND'))), out);
+  }
+  const off = h('div', { class: 'card' }, h('h3', null, tr('UNLINK_THIS_PHONE')),
+    h('p', { class: 'muted' }, tr('PHONE_UNLINK_TEXT')),
+    h('div', { class: 'actions' }, h('button', { class: 'btn flat danger', onclick: async () => {
+      if (await confirmBox({ title: tr('UNLINK_THIS_PHONE'), body: tr('PHONE_UNLINK_TEXT') }, tr('UNLINK'), true)) phoneAction('unlink');
+    } }, tr('UNLINK'))));
+  set(el, ...[now, wifi, mobile, ussd, pair, off].filter(Boolean));
 }
 
 function chatMenu(x, y, id) {
@@ -3180,8 +3374,8 @@ async function pollQr() {
     if (!p) {
       const img = h('img', { class: 'qrimg', alt: q.title + tr('LOGIN_QR') });
       const back = h('div', { class: 'modal-back' }, h('div', { class: 'modal' },
-        h('div', { class: 'mhead' }, ic('key'), q.title + ' login'),
-        h('div', { class: 'mbody qrbody' }, img, h('p', null, q.hint), h('p', { class: 'muted' }, tr('IT_CHANGES_EVERY_HALF_A_MINUTE'))),
+        h('div', { class: 'mhead' }, ic('key'), q.bus === 'phone' ? tr('CONNECT_A_PHONE') : q.title + ' login'),
+        h('div', { class: 'mbody qrbody' }, img, h('p', null, q.bus === 'phone' ? tr('PHONE_PAIR_STEPS') : q.hint), h('p', { class: 'muted' }, q.bus === 'phone' ? tr('PHONE_QR_ONCE') : tr('IT_CHANGES_EVERY_HALF_A_MINUTE'))),
         h('div', { class: 'mfoot' }, h('button', { class: 'btn flat', onclick: () => { p.hidden = true; back.remove(); } }, tr('HIDE')))));
       p = QR[q.bus] = { back, img, v: 0, hidden: false };
       document.body.appendChild(back);
@@ -3227,7 +3421,9 @@ async function pollStatus() {
     const st = await GET('/v1/status');
     const was = S.status && S.status.state;
     S.status = st;
-    if (was !== st.state) { renderChatHead(); renderChatList(); }
+    const phoneWas = JSON.stringify(S.phone);
+    if (st.phone) S.phone = st.phone;
+    if (was !== st.state || phoneWas !== JSON.stringify(S.phone)) { renderChatHead(); renderChatList(); }
   } catch {}
 }
 function buildTasks() {

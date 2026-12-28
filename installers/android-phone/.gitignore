@@ -1,0 +1,9 @@
+local.properties
+.gradle/
+build/
+app/build/
+.idea/
+*.iml
+# made by build.sh from the Rust core
+app/src/main/jniLibs/
+app/src/main/java/uniffi/

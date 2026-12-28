@@ -6,7 +6,6 @@
 //! transcription, Piper/Kokoro voices. Languages, voices and settings come from the
 //! registry that bia-mcp-lang manages.
 
-pub mod acks;
 pub mod audio;
 pub mod calllog;
 pub mod callrec;

@@ -410,6 +410,8 @@ fn root_only(path: &str) -> bool {
         || path == "/v1/pki/biaconfig"
         || path == "/v1/pki/link"
         || path == "/v1/notes"
+        || path == "/v1/phone"
+        || path.starts_with("/v1/phone/")
         || crate::notes::done_route(path).is_some()
         || path == "/v1/pki/revoke"
         || path == "/v1/peers"
@@ -1006,6 +1008,22 @@ impl Web {
             return;
         }
 
+        // ---- the connected phone (bia phone connect); sign-in happens inside ----
+        if req.method == "GET" && req.path == "/ws/phone" {
+            let Some(key) = req.header("sec-websocket-key") else {
+                respond(&mut stream, 400, "text/plain", b"not a websocket request", None);
+                return;
+            };
+            if crate::link::links().is_some_and(|l| l.admit(&peer).is_err()) {
+                too_many(&mut stream);
+                return;
+            }
+            let _ = stream.write_all(ws_accept(key).as_bytes());
+            let _ = stream.flush();
+            crate::phone::accept(stream, reader, exporter, &peer);
+            return;
+        }
+
         // ---- the web bus: anyone's live session; sign-in happens inside ----
         if req.method == "GET" && req.path == "/ws" {
             let Some(links) = crate::link::links() else {
@@ -1109,7 +1127,7 @@ impl Web {
             }
             // cookies are for browsers; another bia or bia-bridge signs each request
             match crate::link::verify_auth(&self.pki, &auth, &nonce, &[], &peer) {
-                Ok(id) if id.role == "agent" || id.role == crate::brain::ROLE => respond(
+                Ok(id) if matches!(id.role.as_str(), "agent" | crate::brain::ROLE | crate::phone::ROLE) => respond(
                     &mut stream,
                     403,
                     "text/plain",
@@ -1258,6 +1276,10 @@ impl Web {
         // a home computer's brain key: its link (/ws/brain) and its own renewal, nothing else
         if id.role == crate::brain::ROLE && !(req.method == "POST" && req.path == "/v1/pki/renew") {
             respond(&mut stream, 403, "text/plain", b"a brain key only opens /ws/brain", None);
+            return;
+        }
+        if id.role == crate::phone::ROLE {
+            respond(&mut stream, 403, "text/plain", b"a phone key only opens /ws/phone", None);
             return;
         }
         // root options (shell, console, screen, files, tasks, certificates) go by the
@@ -1703,6 +1725,7 @@ impl Web {
                 if let Some(o) = st.as_object_mut() {
                     o.insert("origins".into(), json!(self.origins()));
                     o.insert("uptime".into(), json!(self.con.uptime_secs()));
+                    o.insert("phone".into(), crate::phone::view(&self.files));
                 }
                 respond_json(stream, st)
             }
@@ -1882,6 +1905,42 @@ impl Web {
                     stream,
                     json!({"url": url, "token": token, "expires_in": bia_mcp::apps::TOKEN_TTL_SECS}),
                 )
+            }
+            // the connected phone: status, the pairing QR, unlinking
+            ("GET", "/v1/phone") => respond_json(stream, crate::phone::view(&self.files)),
+            ("GET", "/v1/phone/sms") => respond_json(stream, crate::phone::sms(&self.files)),
+            ("GET", "/v1/phone/wifi") | ("POST", "/v1/phone/wifi/switch" | "/v1/phone/wifi/forget" | "/v1/phone/ussd") => {
+                let to = match path.trim_start_matches("/v1/phone") {
+                    "/wifi" if req.q("scan") == "1" => "/wifi?scan=1",
+                    "/ussd" => "/ussd?wait=1",
+                    p => p,
+                };
+                let (code, v) = crate::phone::request(method, to, &json_body());
+                if code == 200 {
+                    respond_json(stream, v)
+                } else {
+                    let e = v["error"].as_str().unwrap_or("the phone refused it");
+                    respond(stream, if code == 503 { 503 } else { 409 }, "text/plain; charset=utf-8", e.as_bytes(), None)
+                }
+            }
+            ("POST", "/v1/phone/pair") => match crate::phone::new_pairing(&self.files) {
+                Ok(_) => respond_json(stream, crate::phone::view(&self.files)),
+                Err(e) => respond(stream, 409, "text/plain; charset=utf-8", e.as_bytes(), None),
+            },
+            ("POST", "/v1/phone/cancel") => {
+                crate::phone::cancel_pairing(&self.files);
+                respond_json(stream, crate::phone::view(&self.files))
+            }
+            ("POST", "/v1/phone/unlink") => {
+                if let Some(name) = crate::phone::unlink(&self.files) {
+                    self.con.push_inbound(crate::bus::Inbound {
+                        identity: crate::bus::ID_SYSTEM.into(),
+                        channel: crate::bus::CH_WEB.into(),
+                        id: crate::bus::mint_msg_id(),
+                        text: format!("[phone] {} unlinked {name} in the web app: you have no phone line any more. No need to tell them.", id.identity),
+                    });
+                }
+                respond_json(stream, crate::phone::view(&self.files))
             }
             ("POST", "/v1/notes") => {
                 // a popup for root, shown like a login QR until root closes it (bia cloud's
@@ -3782,7 +3841,12 @@ fn send_file(
 /// Login QRs the chat MCPs are showing (each writes its current one to files/<bus>/qr.png
 /// and deletes it once logged in): root's app shows them in a popup, as the screen does in
 /// a window. A file older than two minutes is a leftover (the QRs rotate every ~20–30 s).
-const QR_BUSES: [(&str, &str, &str); 4] = [
+const QR_BUSES: [(&str, &str, &str); 5] = [
+    (
+        "phone",
+        "Connect a phone",
+        "Scan it in the app bia phone connect on the phone. It works once, for 10 minutes.",
+    ),
     (
         "telegram",
         "Telegram",
@@ -3812,7 +3876,9 @@ fn qr_http(files: &std::path::Path, path: &str, stream: &mut dyn Write) {
         let age = std::time::SystemTime::now()
             .duration_since(m)
             .unwrap_or_default();
-        (age < std::time::Duration::from_secs(120)).then(|| {
+        // the phone's QR does not rotate: it is there as long as its code works
+        let max = if bus == "phone" { crate::phone::PAIR_TTL_SECS } else { 120 };
+        (age < std::time::Duration::from_secs(max)).then(|| {
             (
                 p,
                 m.duration_since(std::time::UNIX_EPOCH)

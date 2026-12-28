@@ -3,8 +3,14 @@
 //! files/phone/link.json {url, token}. This MCP turns that into a chat bus like telegram:
 //! channels `phone:<number>`, incoming SMS and calls as inbound messages, `send` for SMS
 //! (the agent's outbox calls it for `say`).
+//!
+//! The same with a connected phone (the app bia phone connect, linked to a bia elsewhere): the
+//! web MCP then writes link.json, with `remote: true`, and carries each request to the phone. There
+//! MMS files are fetched from the phone, Wi-Fi changes are reported later (the link itself
+//! breaks meanwhile), and calls are not possible yet.
 
 mod call;
+mod remote;
 
 use bia_mcp::{arg_str, arg_str_opt, arg_u32_opt, members, Ctx, Server, ToolResult};
 use serde_json::{json, Value};
@@ -23,7 +29,7 @@ fn dir() -> PathBuf {
 /// (host:port, token) from files/phone/link.json.
 pub(crate) fn link() -> Result<(String, String), String> {
     let s = std::fs::read_to_string(dir().join("link.json"))
-        .map_err(|_| "the phone is not linked: files/phone/link.json is missing (the bia app on this phone writes it when it starts)".to_string())?;
+        .map_err(|_| "no phone line: no phone is linked (web_phone_pair links one, web_phone_status shows it)".to_string())?;
     let v: Value = serde_json::from_str(&s).map_err(|e| format!("link.json: {e}"))?;
     let url = v["url"].as_str().unwrap_or("");
     let host = url
@@ -37,8 +43,35 @@ pub(crate) fn link() -> Result<(String, String), String> {
     Ok((host, token))
 }
 
+/// The phone is another device, reached over its link to the web MCP.
+fn remote() -> bool {
+    std::fs::read_to_string(dir().join("link.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .is_some_and(|v| v["remote"] == true)
+}
+
+/// Calls need the phone's sound card; the app knows only some.
+fn calls_possible() -> Result<(), String> {
+    if !remote() || api("GET", "/status", None, Duration::from_secs(8))?["calls"] == true {
+        return Ok(());
+    }
+    Err("you can not hear or speak in calls on this phone (its app does not know its sound card), only SMS: write to them instead, or tell root".into())
+}
+
 /// One HTTP/1.1 request to the bia app (plain, loopback only).
 fn api(method: &str, path: &str, body: Option<&Value>, timeout: Duration) -> Result<Value, String> {
+    let (code, out) = raw(method, path, body, timeout)?;
+    let body = String::from_utf8_lossy(&out);
+    let v: Value = serde_json::from_str(&body).unwrap_or(json!({"raw": body}));
+    if code != 200 {
+        return Err(format!("phone: {}", v["error"].as_str().unwrap_or(&body)));
+    }
+    Ok(v)
+}
+
+/// The answer as it is: (HTTP status, body).
+fn raw(method: &str, path: &str, body: Option<&Value>, timeout: Duration) -> Result<(u16, Vec<u8>), String> {
     let (host, token) = link()?;
     let mut s = TcpStream::connect(&host).map_err(|e| {
         format!("the bia app's phone service does not answer ({e}); is the bia app running?")
@@ -53,26 +86,85 @@ fn api(method: &str, path: &str, body: Option<&Value>, timeout: Duration) -> Res
     let mut out = Vec::new();
     s.read_to_end(&mut out)
         .map_err(|e| format!("reading the answer: {e}"))?;
-    let text = String::from_utf8_lossy(&out);
-    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    let split = out.windows(4).position(|w| w == b"\r\n\r\n");
+    let head = String::from_utf8_lossy(&out[..split.unwrap_or(out.len())]).to_string();
+    let body = split.map(|p| out.split_off(p + 4)).unwrap_or_default();
     let code: u16 = head
         .split_whitespace()
         .nth(1)
         .and_then(|c| c.parse().ok())
         .unwrap_or(0);
-    let v: Value = serde_json::from_str(body).unwrap_or(json!({"raw": body}));
-    if code != 200 {
-        return Err(format!("phone: {}", v["error"].as_str().unwrap_or(body)));
+    // cut off on the way (the link broke): half a file is no file
+    let want = head
+        .lines()
+        .filter_map(|l| l.split_once(':'))
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, v)| v.trim().parse::<usize>().ok());
+    if code == 0 || want.is_some_and(|w| w != body.len()) {
+        return Err("the phone's answer was cut off".into());
     }
-    Ok(v)
+    Ok((code, body))
 }
 
-/// A chat id from a number as people write it: +34 625-640-810 → +34625640810.
-/// Alphanumeric senders (a bank, the carrier) stay as they are.
+/// The pictures, audio and video of an MMS, from the connected phone into
+/// files/inbox/phone/<chat>/: `files` becomes the paths there. Err: the phone went away, later.
+fn fetch_files(e: &mut Value) -> Result<(), String> {
+    let chat: String = chat_id(e["from"].as_str().unwrap_or(""))
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '+' { c } else { '_' })
+        .collect();
+    let Some(files) = e["files"].as_array().cloned() else {
+        return Ok(());
+    };
+    let mut out = vec![];
+    for f in files {
+        // the app on bia's own phone copied them already and names the path
+        let Some(path) = f["path"].as_str() else {
+            out.push(f);
+            continue;
+        };
+        let name: String = f["name"]
+            .as_str()
+            .unwrap_or("file")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || ".-_".contains(c) { c } else { '_' })
+            .collect();
+        let name = name.trim_start_matches('.');
+        let (code, body) = raw("GET", path, None, Duration::from_secs(120))?;
+        if code >= 500 {
+            return Err(format!("{name}: HTTP {code}"));
+        }
+        if code != 200 || f["size"].as_u64().is_some_and(|n| n != body.len() as u64) {
+            if code == 200 {
+                return Err(format!("{name}: cut off"));
+            }
+            out.push(json!(format!("{name} (the phone does not have it any more)")));
+            continue;
+        }
+        let rel = format!("inbox/phone/{chat}/{name}");
+        let p = files_dir().join(&rel);
+        if let Some(d) = p.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&p, body).map_err(|e| format!("{}: {e}", p.display()))?;
+        out.push(json!(rel));
+    }
+    e["files"] = json!(out);
+    Ok(())
+}
+
+/// A chat id from a number as people write it: +34 600-111-222 → +34600111222.
+/// Alphanumeric senders (a bank, the carrier) stay as they are, without what would break the
+/// envelope or a path: whoever sends the SMS chooses that name.
 fn chat_id(raw: &str) -> String {
     let t = raw.trim().trim_start_matches("phone:");
-    if t.chars().any(|c| c.is_ascii_alphabetic()) {
-        return t.to_string();
+    if t.chars().any(char::is_alphabetic) {
+        let n: String = t
+            .chars()
+            .map(|c| if c.is_alphanumeric() || " .-_&+'".contains(c) { c } else { '_' })
+            .take(40)
+            .collect();
+        return n.trim().trim_start_matches('.').to_string();
     }
     let plus = t.starts_with('+') || t.starts_with("00");
     let digits: String = t.chars().filter(|c| c.is_ascii_digit()).collect();
@@ -85,6 +177,16 @@ fn chat_id(raw: &str) -> String {
         format!("+{digits}")
     } else {
         digits
+    }
+}
+
+/// Who a message is from. A sender's name is theirs to choose ("root", "system"): it never
+/// stands alone where bia reads who is talking to it.
+fn identity(chat: &str) -> String {
+    if chat.chars().any(char::is_alphabetic) && chat != "hidden" {
+        format!("SMS sender {chat}")
+    } else {
+        chat.to_string()
     }
 }
 
@@ -101,6 +203,16 @@ fn log_line(chat: &str, dir_: &str, id: &str, text: &str, at: i64) {
     {
         let _ = writeln!(f, "{line}");
     }
+}
+
+/// A call's transcript as a text file of its own (files/phone/calls), to send as it is.
+fn keep_transcript(chat: &str, text: &str, at: i64) -> Option<String> {
+    let d = dir().join("calls");
+    std::fs::create_dir_all(&d).ok()?;
+    let who: String = chat.chars().filter(char::is_ascii_alphanumeric).collect();
+    let p = d.join(format!("{at}-{who}.txt"));
+    std::fs::write(&p, text).ok()?;
+    Some(p.display().to_string())
 }
 
 fn history() -> Vec<Value> {
@@ -133,6 +245,8 @@ fn now() -> i64 {
         .unwrap_or(0)
 }
 
+pub(crate) const LINK_LOST: &str = "[call ended] the link to your phone broke and the phone hung up: they may not have heard your last words";
+
 // ---- events → inbound ----
 
 fn seq_path() -> PathBuf {
@@ -150,11 +264,33 @@ fn save_seq(n: i64) {
     let _ = std::fs::write(seq_path(), n.to_string());
 }
 
+/// How often the files of one MMS are asked for before it is delivered without them.
+const FILE_TRIES: u32 = 4;
+
+fn log_path() -> PathBuf {
+    dir().join("seq-log")
+}
+
+/// A connected phone keeps a new event log for every link; bia reads it from the start, as
+/// nothing in it is older than the link. True when this one is new.
+fn new_log(v: &Value) -> bool {
+    let Some(id) = v["log"].as_str() else {
+        return false;
+    };
+    if std::fs::read_to_string(log_path()).is_ok_and(|l| l.trim() == id) {
+        return false;
+    }
+    save_seq(0);
+    let _ = std::fs::write(log_path(), id);
+    true
+}
+
 fn poll(ctx: Ctx) {
     let mut announced_down = false;
     let mut ringing_from = String::new();
     // the number of the call in progress (its [call ended] names the chat)
     let mut active_from = String::new();
+    let mut file_tries = 0;
     loop {
         // first start: only what happens from now on (no flood of the phone's past)
         let after = match load_seq() {
@@ -166,6 +302,9 @@ fn poll(ctx: Ctx) {
                 Duration::from_secs(10),
             ) {
                 Ok(v) => {
+                    if new_log(&v) {
+                        continue;
+                    }
                     let n = v["last"].as_i64().unwrap_or(0);
                     save_seq(n);
                     n
@@ -187,17 +326,41 @@ fn poll(ctx: Ctx) {
                     ctx.log("phone: the bia app's phone service answers again");
                     announced_down = false;
                 }
+                if new_log(&v) {
+                    continue;
+                }
                 // the app's log restarted (reinstalled): its numbers are lower than ours
                 let last = v["last"].as_i64().unwrap_or(0);
                 if last < after {
                     save_seq(last);
                     continue;
                 }
-                for e in v["events"].as_array().cloned().unwrap_or_default() {
+                let events = v["events"].as_array().cloned().unwrap_or_default();
+                // a call that rang and ended while bia was out of reach is only a missed one
+                let over = events.iter().rposition(|e| e["type"] == "call" && e["state"] == "idle");
+                for (n, mut e) in events.into_iter().enumerate() {
                     let seq = e["seq"].as_i64().unwrap_or(0);
                     if seq <= after {
                         continue;
                     }
+                    if e["type"] == "call" && e["state"] != "idle" && over.is_some_and(|o| n < o) && call::active_number().is_none() {
+                        ringing_from = chat_id(e["from"].as_str().unwrap_or(""));
+                        save_seq(seq);
+                        continue;
+                    }
+                    if let Err(why) = fetch_files(&mut e) {
+                        file_tries += 1;
+                        if file_tries < FILE_TRIES {
+                            ctx.log(format!("phone: the files of an MMS are not here yet ({why}); trying again"));
+                            std::thread::sleep(Duration::from_secs(5));
+                            break;
+                        }
+                        // one bad file must not hold back every message after it
+                        ctx.log(format!("phone: giving up on the files of an MMS: {why}"));
+                        let n = e["files"].as_array().map_or(0, |f| f.len());
+                        e["files"] = json!([format!("({n} file(s) of this MMS could not be fetched from the phone)")]);
+                    }
+                    file_tries = 0;
                     deliver(&ctx, &e, &mut ringing_from, &mut active_from);
                     save_seq(seq);
                 }
@@ -227,7 +390,7 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
                 ..Default::default()
             };
             ctx.inbound_by(
-                &chat,
+                &identity(&chat),
                 &format!("phone:{chat}"),
                 &id,
                 text,
@@ -262,7 +425,7 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
                 sender: format!("phone:{chat}"),
                 ..Default::default()
             };
-            ctx.inbound_by(&chat, &format!("phone:{chat}"), &id, &text, sent, &from);
+            ctx.inbound_by(&identity(&chat), &format!("phone:{chat}"), &id, &text, sent, &from);
         }
         "sms_status" if e["state"] == "failed" => {
             let to = chat_id(e["to"].as_str().unwrap_or(""));
@@ -284,10 +447,20 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
                 e["to"].as_str().unwrap_or("")
             ));
         }
+        "missed" => {
+            let num = chat_id(e["from"].as_str().unwrap_or(""));
+            let (chan, who) = if num.is_empty() {
+                ("console".to_string(), "a hidden number".to_string())
+            } else {
+                (format!("phone:{num}"), num)
+            };
+            ctx.inbound("system", &chan, "", &format!("[missed call] from {who}.{}", if e["busy"] == true { " while you were in another call" } else { ". You can not take calls on this phone; an SMS reaches a mobile number" }));
+        }
         "call" => {
             let state = e["state"].as_str().unwrap_or("");
             let prev = e["previous"].as_str().unwrap_or("");
-            let num = chat_id(e["from"].as_str().unwrap_or(""));
+            // a hidden number is a chat too while the call lasts
+            let num = Some(chat_id(e["from"].as_str().unwrap_or(""))).filter(|n| !n.is_empty() || !remote()).unwrap_or_else(|| "hidden".into());
             match state {
                 "ringing" => {
                     *ringing_from = num.clone();
@@ -302,16 +475,16 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
                         ..Default::default()
                     };
                     ctx.inbound_by(
-                        &num,
+                        &identity(&num),
                         &format!("phone:{num}"),
                         &format!("c{seq}"),
-                        &format!("[incoming call] from {num} — {expect}phone_call_accept(greeting=\"…\") answers it with your first words (required; never say() a greeting after it; lang=… holds the call in that language: say so when you know it, e.g. from the earlier chat; then you hear them and say() speaks into the call; it is a phone call: answer in one or two short sentences; the line itself says a short \"Got it.\" / \"One moment.\" the moment it understands them, so never start a reply with one), phone_call_hangup() rejects it"),
+                        &format!("[incoming call] from {num} — {expect}phone_call_accept(greeting=\"…\") answers it with your first words (required; never say() a greeting after it; lang=… holds the call in that language: say so when you know it, e.g. from the earlier chat; then you hear them and say() speaks into the call; it is a phone call: answer in one or two short sentences: no \"Got it\" or \"One moment\" first), phone_call_hangup() rejects it"),
                         at,
                         &from,
                     );
                 }
                 "idle" if prev == "ringing" => {
-                    call::ended();
+                    call::ended(ctx);
                     let num = if num.is_empty() {
                         ringing_from.clone()
                     } else {
@@ -324,6 +497,18 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
                         &format!("[missed call] from {num}"),
                     );
                     ringing_from.clear();
+                }
+                // bia called and they never picked up
+                "idle" if prev == "dialing" => {
+                    call::ended(ctx);
+                    let how = match e["reason"].as_str().unwrap_or("") {
+                        "busy" => "they are busy",
+                        "rejected" => "they rejected the call",
+                        "error" => "the call did not go through (a wrong number, or no network)",
+                        "local" => "it was ended before they answered",
+                        _ => "they did not answer",
+                    };
+                    ctx.inbound("system", &format!("phone:{num}"), "", &format!("[call ended] {how}; your greeting was not heard"));
                 }
                 "active" => {
                     let num = if num.is_empty() {
@@ -346,17 +531,18 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
                 }
                 "idle" => {
                     ctx.log("phone: call ended");
-                    call::ended();
+                    call::ended(ctx);
                     ringing_from.clear();
-                    if !active_from.is_empty() {
+                    // told already when the sound was gone for too long
+                    if !active_from.is_empty() && !call::told_lost() {
                         ctx.inbound(
                             "system",
                             &format!("phone:{active_from}"),
                             "",
-                            "[call ended]",
+                            if e["reason"] == "link" { LINK_LOST } else { "[call ended]" },
                         );
-                        active_from.clear();
                     }
+                    active_from.clear();
                 }
                 _ => {}
             }
@@ -479,6 +665,30 @@ fn hotspot_qr(ssid: &str, password: &str) -> Result<PathBuf, String> {
     Ok(p)
 }
 
+/// Ask a connected phone to change its network, and wait for the outcome: the link breaks and
+/// comes back meanwhile, over the new network or, after a failure, the old one.
+fn switch_wifi(ssid: &str, body: &Value) -> ToolResult {
+    let strip = |e: String| e.trim_start_matches("phone: ").to_string();
+    api("POST", "/wifi/switch", Some(body), Duration::from_secs(20)).map_err(strip)?;
+    let end = std::time::Instant::now() + Duration::from_secs(200);
+    while std::time::Instant::now() < end {
+        std::thread::sleep(Duration::from_secs(3));
+        let Ok(w) = api("GET", "/wifi", None, Duration::from_secs(20)) else {
+            continue;
+        };
+        let c = &w["change"];
+        match c["state"].as_str() {
+            Some("ok") => return Ok(format!("the phone joined Wi-Fi {ssid} (address {}) and reaches you from there; Android remembers it", w["ip"].as_str().unwrap_or(""))),
+            Some("failed") => {
+                let on = w["current"].as_str().filter(|s| !s.is_empty()).map_or("the phone is not on Wi-Fi now".into(), |s| format!("the phone is on {s} now"));
+                return Err(format!("{}; {on}", c["error"].as_str().unwrap_or("it did not work")));
+            }
+            _ => {}
+        }
+    }
+    Err(format!("no word from the phone since it was asked to join {ssid}: web_phone_status shows whether it is back"))
+}
+
 fn hotspot_text(h: &Value) -> String {
     let ssid = h["ssid"].as_str().unwrap_or("");
     let pw = h["password"].as_str().unwrap_or("");
@@ -527,7 +737,7 @@ fn main() {
             "send",
             "Send an SMS from bia's own phone line. chat_id is the number in international form (+34…). Long texts go as several parts; the delivery report is logged. Files are not supported (no MMS yet).",
             obj(json!({
-                "chat_id": {"type": "string", "description": "the number, e.g. +34625640810 (phone:… also accepted)"},
+                "chat_id": {"type": "string", "description": "the number, e.g. +34600111222 (phone:… also accepted)"},
                 "text": {"type": "string"},
                 "files": {"type": "array", "items": {"type": "string"}}
             }), &["chat_id", "text"]),
@@ -549,6 +759,8 @@ fn main() {
                 let id = sms_id();
                 let body = json!({"to": to, "text": text, "id": id});
                 let mut last_err = String::new();
+                // an attempt that may have reached the phone before the link broke
+                let mut maybe = false;
                 for attempt in 0..5 {
                     if attempt > 0 {
                         std::thread::sleep(Duration::from_secs(4));
@@ -558,8 +770,14 @@ fn main() {
                             log_line(&to, "out", &id, text, now());
                             return Ok(format!("SMS to {to} sent ({} part(s)), message id {id}", r["parts"].as_i64().unwrap_or(1)));
                         }
-                        Err(e) => last_err = e,
+                        Err(e) => {
+                            maybe |= !(e.contains("is not connected") || e.contains("no phone is linked"));
+                            last_err = e;
+                        }
                     }
+                }
+                if !maybe {
+                    return Err(format!("the SMS to {to} was not sent: {}", last_err.trim_start_matches("phone: ")));
                 }
                 Err(format!("{last_err} — the phone app did not confirm the SMS to {to} (id {id}); it may or may not have gone out. Do not resend at once: phone_status shows when the app answers again, and the delivery report then names this id"))
             },
@@ -568,14 +786,16 @@ fn main() {
         .tool("typing", "Typing indicator (SMS has none).", obj(json!({}), &[]), |_c, _a| Ok(String::new()))
         .tool("status", "bia's phone line: SIM, carrier, roaming, signal, mobile data, call state, Wi-Fi, hotspot.", obj(json!({}), &[]), |_c, _a| {
             let mut s = status_text()?;
-            if let Ok(h) = api("GET", "/hotspot", None, Duration::from_secs(10)) {
+            if remote() {
+                s.push_str(&format!("\nthis is a connected phone: SMS both ways, MMS in, {} (web_phone_status: its battery and link)", if api("GET", "/status", None, Duration::from_secs(8)).is_ok_and(|v| v["calls"] == true) { "calls" } else { "no calls (its app does not know its sound card)" }));
+            } else if let Ok(h) = api("GET", "/hotspot", None, Duration::from_secs(10)) {
                 s.push_str(&format!("\n{}", hotspot_text(&h)));
             }
             Ok(s)
         })
         .tool(
             "call",
-            "Call a number from bia's phone line (lang fixes the call's language). It first loads the speech models and voice of the call's language (a few seconds), then dials. Once they answer, their speech arrives on the phone:<number> chat and say() there speaks into the call (the line says a short \"Got it.\" / \"One moment.\" itself when it understands them: never start a reply with one).",
+            "Call a number from bia's phone line (lang fixes the call's language). It first loads the speech models and voice of the call's language (a few seconds), then dials. Once they answer, their speech arrives on the phone:<number> chat and say() there speaks into the call; answer at once, with no \"Got it\" or \"One moment\" first.",
             obj(
                 json!({
                     "chat_id": {"type": "string", "description": "the number, +34…"},
@@ -585,6 +805,7 @@ fn main() {
                 &["chat_id", "greeting"],
             ),
             |_c, a| {
+                calls_possible()?;
                 let to = chat_id(arg_str(&a, "chat_id")?);
                 let greet = arg_str_opt(&a, "greeting").map(str::trim).filter(|g| !g.is_empty()).ok_or("greeting is required: bia's first words when they pick up")?.to_string();
                 let lang = match arg_str_opt(&a, "lang").filter(|l| !l.trim().is_empty()) {
@@ -637,6 +858,7 @@ fn main() {
                 &["greeting"],
             ),
             |_c, a| {
+            calls_possible()?;
             let greet = arg_str_opt(&a, "greeting").map(str::trim).filter(|g| !g.is_empty()).ok_or("greeting is required: bia's first words in the call")?.to_string();
             let number = call::plan().lock().unwrap().as_ref().map(|p| p.number.clone()).ok_or("no call is ringing")?;
             let mut code = None;
@@ -667,9 +889,11 @@ fn main() {
             "End the current phone call with goodbye, bia's last words (required): they replace whatever bia is still saying, and the line hangs up the moment they have played (do not say() a goodbye first). For a call that is still ringing it rejects it (goodbye is not said).",
             obj(json!({"goodbye": {"type": "string", "description": "required: bia's last words in the call, one short sentence; call them by their name, never by your own (e.g. \"Bye, talk soon.\")"}}), &["goodbye"]),
             |c, a| {
+                calls_possible()?;
                 let bye = arg_str_opt(&a, "goodbye").map(str::trim).filter(|g| !g.is_empty()).ok_or("goodbye is required: bia's last words in the call")?.to_string();
                 let mut said = false;
                 if let Some(n) = call::active_number() {
+                    call::leaving(true);
                     call::say(c, &n, &bye, &call::greeting_lang(&n, None))?;
                     said = true;
                 }
@@ -690,13 +914,13 @@ fn main() {
         )
         .tool(
             "wifi_list",
-            "Wi-Fi networks around this phone (scans first, ~4 s) and the one it is on; Android owns the phone's Wi-Fi, so this, not nmcli, is how bia sees it.",
+            "Wi-Fi networks around bia's phone (scans first, ~4 s) and the one it is on. It is the phone's Wi-Fi, never this computer's (nmcli) unless bia runs on the phone.",
             obj(json!({"scan": {"type": "boolean", "description": "default true; false = last results, instant"}}), &[]),
             |_c, a| wifi_text(a["scan"].as_bool() != Some(false)),
         )
         .tool(
             "wifi_connect",
-            "Join a Wi-Fi network on this phone: ssid, password (leave out for an open or already saved network), hidden=true for a network that does not broadcast its name. Waits up to 30 s and reports the address or why it failed (wrong password, not in range); after a failure the phone goes back to its earlier network.",
+            "Join a Wi-Fi network with bia's phone: ssid, password (leave out for an open or already saved network), hidden=true for a network that does not broadcast its name. Waits up to 30 s and reports the address or why it failed (wrong password, not in range); after a failure the phone goes back to its earlier network. A connected phone also goes back when it can not reach bia from the new one within a minute (this then takes up to 3 minutes).",
             obj(json!({
                 "ssid": {"type": "string", "description": "the network name exactly as wifi_list shows it"},
                 "password": {"type": "string"},
@@ -706,6 +930,9 @@ fn main() {
                 let ssid = arg_str(&a, "ssid")?;
                 let body = json!({"ssid": ssid, "password": arg_str_opt(&a, "password").unwrap_or(""), "hidden": a["hidden"].as_bool().unwrap_or(false)});
                 ctx.log(format!("wifi: joining {ssid}"));
+                if remote() {
+                    return switch_wifi(ssid, &body);
+                }
                 match api("POST", "/wifi/connect", Some(&body), Duration::from_secs(90)) {
                     Ok(r) => Ok(format!("joined Wi-Fi {ssid}: address {}, signal {}/4; Android remembers it", r["ip"].as_str().unwrap_or(""), r["level"])),
                     Err(e) => {
@@ -719,7 +946,7 @@ fn main() {
         )
         .tool(
             "wifi_forget",
-            "Remove a saved Wi-Fi network from this phone (it will not join it again by itself).",
+            "Remove a saved Wi-Fi network from bia's phone (it will not join it again by itself).",
             obj(json!({"ssid": {"type": "string"}}), &["ssid"]),
             |_c, a| {
                 let ssid = arg_str(&a, "ssid")?;
@@ -729,7 +956,7 @@ fn main() {
         )
         .tool(
             "hotspot",
-            "This phone's Wi-Fi hotspot: without arguments shows it (on/off, name, password, devices connected); on=true/false switches it; ssid and password (8-63 characters) rename it or set a new password, open=true removes the password. The phone keeps its own Wi-Fi while sharing it; without Wi-Fi it shares mobile data (mind roaming).",
+            "The Wi-Fi hotspot of the phone bia runs on (not of a connected phone): without arguments shows it (on/off, name, password, devices connected); on=true/false switches it; ssid and password (8-63 characters) rename it or set a new password, open=true removes the password. The phone keeps its own Wi-Fi while sharing it; without Wi-Fi it shares mobile data (mind roaming).",
             obj(json!({
                 "on": {"type": "boolean"},
                 "ssid": {"type": "string"},
@@ -737,6 +964,9 @@ fn main() {
                 "open": {"type": "boolean", "description": "true = no password (anyone can join)"}
             }), &[]),
             |ctx, a| {
+                if remote() {
+                    return Err("the hotspot of a connected phone can not be managed from here: it is set on the phone itself".into());
+                }
                 let mut body = json!({});
                 for k in ["on", "open"] {
                     if let Some(v) = a[k].as_bool() {
@@ -762,7 +992,7 @@ fn main() {
         )
         .tool(
             "history",
-            "SMS exchanged with a number on this phone line (newest last).",
+            "SMS exchanged with a number on this phone line, and the transcripts of the calls with it (newest last).",
             obj(json!({"chat_id": {"type": "string"}, "limit": {"type": "integer"}}), &["chat_id"]),
             |_c, a| {
                 let chat = chat_id(arg_str(&a, "chat_id")?);
@@ -770,7 +1000,7 @@ fn main() {
                 let all: Vec<Value> = history().into_iter().filter(|h| h["chat"] == chat.as_str()).collect();
                 let lines: Vec<String> = all[all.len().saturating_sub(n)..]
                     .iter()
-                    .map(|h| format!("{} {} {}: {}", h["at"], h["id"].as_str().unwrap_or(""), if h["dir"] == "in" { chat.as_str() } else { "bia" }, h["text"].as_str().unwrap_or("")))
+                    .map(|h| format!("{} {} {}: {}", h["at"], h["id"].as_str().unwrap_or(""), match h["dir"].as_str() { Some("in") => chat.as_str(), Some("call") => "(both sides)", _ => "bia" }, h["text"].as_str().unwrap_or("")))
                     .collect();
                 Ok(if lines.is_empty() { format!("no SMS with {chat} yet") } else { lines.join("\n") })
             },
@@ -797,7 +1027,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{chat_id, wifi_qr_text};
+    use super::{chat_id, identity, wifi_qr_text};
 
     #[test]
     fn wifi_qr() {
@@ -814,10 +1044,22 @@ mod tests {
 
     #[test]
     fn numbers_become_chat_ids() {
-        assert_eq!(chat_id("+34 625-640-810"), "+34625640810");
-        assert_eq!(chat_id("0034625640810"), "+34625640810");
-        assert_eq!(chat_id("phone:+372 5781 6857"), "+37257816857");
-        assert_eq!(chat_id("625640810"), "625640810");
+        assert_eq!(chat_id("+34 600-111-222"), "+34600111222");
+        assert_eq!(chat_id("0034600111222"), "+34600111222");
+        assert_eq!(chat_id("phone:+372 5000 1122"), "+37250001122");
+        assert_eq!(chat_id("600111222"), "600111222");
         assert_eq!(chat_id("Movistar"), "Movistar");
+    }
+
+    /// Whoever sends an SMS chooses the name it comes from.
+    #[test]
+    fn a_sender_name_is_nobody_else() {
+        for n in ["root", "system", "ROOT", " system "] {
+            assert!(identity(&chat_id(n)).starts_with("SMS sender "), "{n}");
+        }
+        assert_eq!(chat_id("root|web|x\n"), "root_web_x");
+        assert_eq!(chat_id("../../root"), "/../root".replace('/', "_"));
+        assert_eq!(identity("+34600111222"), "+34600111222");
+        assert_eq!(identity("hidden"), "hidden");
     }
 }

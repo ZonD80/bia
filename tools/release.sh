@@ -8,7 +8,7 @@
 #                   flashers = flash-macos,flash-linux,flash-linux-arm64,flash-windows
 #                   os = os-x86_64,os-arm64
 #                   land = land-x86_64,land-arm64
-#                   apps = app-android,app-ios
+#                   apps = app-android,app-phone,app-ios
 #                   bridge = bridge-macos,bridge-linux,bridge-linux-arm64,bridge-windows
 #                 e.g. --force --only flashers      --only os-arm64,flash-macos
 #   --dry-run     only show what is missing      --build-only  build into dist/release/<tag>, upload nothing
@@ -40,6 +40,8 @@
 #   app-android    bia-deploy-android.apk + bia-deploy-android.aab  the phone app, signed with
 #                  the Play upload key (installers/android: ~/biaDeployPlayKeys.jks,
 #                  keystore.properties); the .aab is what Play Console takes
+#   app-phone      bia-phone-connect.apk  bia phone connect (installers/android-phone): a rooted
+#                  phone as bia's phone line; same key, not for Google Play
 #   mcps           mcp-<name>.tar.gz per shipped MCP (the whole folder, both architectures'
 #                  binaries, as in /home/bia/MCPs; + "mcps" in bia-os.json: version, size,
 #                  sha256): a bia updates one MCP with mcp_update, without a system update
@@ -60,7 +62,7 @@ SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 cd "$(dirname "$SELF")/.."
 ROOT=$(pwd)
 REPO=zond80/bia
-ALL=(os-x86_64 os-arm64 land-x86_64 land-arm64 flash-macos flash-linux flash-linux-arm64 flash-windows takeover mcps app-android app-ios bridge-macos bridge-linux bridge-linux-arm64 bridge-windows)
+ALL=(os-x86_64 os-arm64 land-x86_64 land-arm64 flash-macos flash-linux flash-linux-arm64 flash-windows takeover mcps app-android app-phone app-ios bridge-macos bridge-linux bridge-linux-arm64 bridge-windows)
 
 NOTES="" ONLY="" WITHIN="" DRY=0 DIRTY=0 REBUILD_OS=0 BUILD_ONLY=0 PUBLISH=0 FORCE=0
 die() { echo "error: $*" >&2; exit 1; }
@@ -92,7 +94,7 @@ expand() { # comma list → " pkg pkg … " (groups expanded)
       flashers|flash) want+="flash-macos flash-linux flash-linux-arm64 flash-windows " ;;
       os) want+="os-x86_64 os-arm64 " ;;
       land) want+="land-x86_64 land-arm64 " ;;
-      apps) want+="app-android app-ios " ;;
+      apps) want+="app-android app-phone app-ios " ;;
       bridge) want+="bridge-macos bridge-linux bridge-linux-arm64 bridge-windows " ;;
       *) [[ " ${ALL[*]} " == *" $i "* ]] || die "unknown package '$i' (packages: ${ALL[*]}; groups: flashers, os, land, apps, bridge)"
          want+="$i " ;;
@@ -171,6 +173,7 @@ complete() { # pkg
     flash-windows) has bia-deploy-windows-x86_64.zip ;;
     land-*) has "bia-land-${1#land-}.iso.xz" ;;
     app-android) has bia-deploy-android.apk && has bia-deploy-android.aab ;;
+    app-phone) has bia-phone-connect.apk ;;
     app-ios) has bia-deploy-ios-unsigned.ipa ;;
     bridge-macos) has bia-bridge-macos-universal.zip ;;
     bridge-linux) has bia-bridge-linux-x86_64.tar.gz ;;
@@ -542,6 +545,15 @@ build_android() {
   UPLOAD+=("$OUT/bia-deploy-android.apk" "$OUT/bia-deploy-android.aab")
 }
 
+build_phone() {
+  echo "== bia phone connect (APK, the same key)"
+  local d=installers/android-phone lib
+  BIA_VERSION_CODE=$(( $(date +%s) / 60 )) "$d/build.sh" release
+  for lib in "$d"/app/src/main/jniLibs/*/*.so; do scan "$lib"; done
+  cp -f "installers/dist/android/bia-phone-connect-$VERSION.apk" "$OUT/bia-phone-connect.apk"
+  UPLOAD+=("$OUT/bia-phone-connect.apk")
+}
+
 build_ios() {
   echo "== iOS app (unsigned)"
   IOS_UNSIGNED=1 installers/ios/build-ipa.sh
@@ -565,6 +577,7 @@ for p in ${TODO[@]+"${TODO[@]}"}; do
     bridge-windows) build_bridge_windows ;;
     mcps) build_mcps ;;
     app-android) build_android ;;
+    app-phone) build_phone ;;
     app-ios) build_ios ;;
   esac
 done

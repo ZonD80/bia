@@ -441,12 +441,6 @@ fn install_local(ctx: &dyn Report, lang: &str, voice: Option<&str>) -> Result<St
         (None, _) => "speak: no voice exists for this language; you can understand it but must answer in another language".into(),
     };
     let mut out = format!("learned {}: {hear}; {speak}.", label(&l.code));
-    if voice_id.is_some() {
-        if let Some(h) = crate::acks::missing_hint(&l.code) {
-            out.push(' ');
-            out.push_str(&h);
-        }
-    }
     if let Some(h) = default_hint(kept.as_deref(), voice_id.as_deref(), &info.default_voice) {
         out.push(' ');
         out.push_str(&h);
@@ -764,9 +758,8 @@ pub fn auto_learn(code: &str) -> Option<String> {
         return None;
     }
     Some(format!(
-        "[new language: {code} ({name}) — learned it automatically: speech in {name} is now transcribed{}. Tell the user (in their language) that you have learned {name}. If they do not want it, lang_disable(lang=\"{code}\").{}]",
-        if has_voice || crate::cloud::on() { "" } else { "; its voice (to speak it) is downloading now, a few seconds to a minute" },
-        crate::acks::missing_hint(code).map(|h| format!(" {h}")).unwrap_or_default()
+        "[new language: {code} ({name}) — learned it automatically: speech in {name} is now transcribed{}. Tell the user (in their language) that you have learned {name}. If they do not want it, lang_disable(lang=\"{code}\").]",
+        if has_voice || crate::cloud::on() { "" } else { "; its voice (to speak it) is downloading now, a few seconds to a minute" }
     ))
 }
 

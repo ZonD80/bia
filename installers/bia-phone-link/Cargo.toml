@@ -1,0 +1,33 @@
+[package]
+name = "bia-phone-link"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "bia phone connect: the Android app's link to its bia (pairing by QR, sign-in, the connection that stays up) for Kotlin (UniFFI)"
+
+[lib]
+name = "bia_phone_link"
+# cdylib: Android's .so; lib: uniffi-bindgen and the test phone
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+# a phone without a phone, for tests/integration/phone-e2e.py
+name = "bia-phone-sim"
+path = "src/bin/sim.rs"
+
+[[bin]]
+name = "phone-uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+bia-pki = { path = "../../source/crates/bia-pki" }
+uniffi = "0.32"
+anyhow.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

@@ -194,7 +194,8 @@ impl Listener {
         let code = crate::langs::parse(lang)
             .map(|l| l.code)
             .ok_or_else(|| format!("unknown language {lang}"))?;
-        if !crate::langs::can_hear(&code) {
+        // the cloud hears more languages than this machine's models
+        if self.ear.is_none() && !crate::langs::can_hear(&code) {
             return Err(format!(
                 "{code} can not be heard (no speech model knows it)"
             ));

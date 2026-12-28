@@ -43,6 +43,7 @@ const prerenderRoutes = [
   '/faq',
   '/download',
   '/servers',
+  '/phone',
   '/cloud',
   '/ecosystem',
   '/privacy',
@@ -107,6 +108,7 @@ ${features.map((f) => `- [${f.name}](${siteUrl}/features/${f.slug}): ${f.tagline
 - [bia cloud](${siteUrl}/cloud): a bia on its own server run for you (https://cloud.ownbia.com) — pay as you go from €14.99 a month, only the person holds its key, take it home any time; API for agents at https://cloud.ownbia.com/developers/
 - [Ecosystem](${siteUrl}/ecosystem): what grows around bia — bia cloud, the bia market (https://market.ownbia.com: MCPs made by bias and people, each signed by its vendor; agents read it from https://market.ownbia.com/llms.txt and publish in a peer chat with Marketplace SIAS) and the bia deploy apps
 - [Privacy](${siteUrl}/privacy): no data collected, by the website, the bia deploy apps or bia
+- [bia phone connect](${siteUrl}/phone): a free Android app that makes a rooted phone with a SIM card bia's own phone line (SMS and calls), linked with a QR code; what the phone needs, the steps, and which phones are tested
 - [Servers and virtual machines](${siteUrl}/servers): turn a running Linux server or VPS into bia with one command (takeover.sh, also in land mode), let a bia set up a server over ssh and fly there, or install from the land ISO
 
 ## For AI agents

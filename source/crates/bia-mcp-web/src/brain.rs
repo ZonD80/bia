@@ -55,7 +55,7 @@ fn now() -> u64 {
 }
 
 /// `YYYY-MM-DD HH:MM` (UTC) of unix seconds.
-fn utc_label(t: u64) -> String {
+pub(crate) fn utc_label(t: u64) -> String {
     let days = (t / 86400) as i64;
     let (h, m) = ((t % 86400) / 3600, (t % 3600) / 60);
     // civil date from days since 1970-01-01 (Howard Hinnant's algorithm)
@@ -169,7 +169,7 @@ fn pair_path(files: &Path) -> PathBuf {
     files.join("state").join("web").join("bllm-pair.json")
 }
 
-fn sha_hex(b: &[u8]) -> String {
+pub(crate) fn sha_hex(b: &[u8]) -> String {
     ring::digest::digest(&ring::digest::SHA256, b)
         .as_ref()
         .iter()
@@ -177,7 +177,7 @@ fn sha_hex(b: &[u8]) -> String {
         .collect()
 }
 
-fn random_code() -> String {
+pub(crate) fn random_code() -> String {
     use ring::rand::SecureRandom;
     const ABC: &[u8] = b"abcdefghijkmnpqrstuvwxyz23456789";
     let mut b = [0u8; 24];
