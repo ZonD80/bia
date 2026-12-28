@@ -142,7 +142,7 @@ One Rust binary, dynamically linked against glibc. Main modules:
 | `memory.rs` | append-only journal + time-ranged categorized reflections of the live window (`/reflect`) |
 | `cut.rs` | `memory_cut`: erase one message from the context, journal and logs, leaving `[cut]` |
 | `mcp_update.rs` | one MCP from a release's `mcp-<name>.tar.gz` (checked, swapped in, rolled back if it does not start): `mcp_update` |
-| `dream.rs` | long-term memory: calendar reflections (day, week, month, year), the nightly update check (then, when no system update was installed, `carry_fold(daily=true)`: one archive in `/bia-archive`; when parts of the home have disappeared it stops and the model decides: `replace=true` or keep it) and the morning message, written by the model at night in `system|dream` tasks; whole-memory rebuild (`/dream`, `/memory`) |
+| `dream.rs` | long-term memory: calendar reflections (day, week, month, year), the nightly update check (which also offers root a backup system once, when none is set up) and the morning message, written by the model at night in `system|dream` tasks; whole-memory rebuild (`/dream`, `/memory`) |
 | `schedules.rs` | calendar of tasks/reminders, delivered as `system|schedule` with catch-up after boot |
 | `state.rs` | `files/state/conversation.json` (fsynced, `.bak` fallback) |
 | `buses.rs`, `addressbook.rs` | buses (console built in; web, telegram, whatsapp from their MCPs), channels, contacts with trust levels |
@@ -989,7 +989,7 @@ overwritten:
    (`builders/rescue.sh`) adds bash, rsync, e2fsck, efibootmgr, vfat modules
    and the `rescue` script; drivers come from the matching initramfs.
 3. The rescue rsyncs source → destination (`--checksum --delete`; keeps
-   fstab, swapfile, machine-id, clock, `/home/bia/files`, `/bia-update`, `/bia-archive`),
+   fstab, swapfile, machine-id, clock, `/home/bia/files`, `/bia-update`, `/bia-archive` (2.11.5's and 2.11.6's nightly archive)),
    verifies by checksum, refreshes the destination ESP, sets
    `/bia-update/pending`, removes the marker and reboots.
 4. `bia-update.service` unfolds the agent and reboots into the new system.

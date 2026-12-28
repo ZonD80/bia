@@ -1,6 +1,6 @@
 #!/bin/bash
 # The whole system in QEMU, from dist/<arch>/root.img as built (make ARCH=<arch> build): where
-# commands start, the nightly archive with an accident, and share sessions used from outside.
+# commands start, a fold and an accident, and share sessions used from outside.
 #
 #   tests/e2e/system-qemu.sh images   the stick (bia-deploy image) with the test's model on its ESP
 #   tests/e2e/system-qemu.sh run      boot it; a scripted model on this computer calls the real
@@ -8,7 +8,7 @@
 #   tests/e2e/system-qemu.sh all      both
 #
 # MODEL=real: ./models.json instead of the script, and only the night, as bia's own scheduler starts it
-# (about 25 minutes): does a real model check for updates, then make the archive? Env: ARCH (arm64), MEM (4G), CPUS (4),
+# (about 25 minutes): does a real model check for updates at night? Env: ARCH (arm64), MEM (4G), CPUS (4),
 # TIMEOUT (minutes, 15). Files in dist/sy-<arch>/ (with MODEL=real the stick holds the keys:
 # deleted after the run).
 set -euo pipefail

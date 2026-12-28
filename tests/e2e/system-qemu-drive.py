@@ -64,12 +64,11 @@ STEPS = [
     (bash("sleep 20; cat /home/bia/files/sched /home/bia/MCPs/my-crm/db; ls -A /var/tmp/bia-cwd | wc -l; echo step-$((40+2))"),
      r"at=/var/tmp/bia-cwd/\S+ n=0\s+480 clients\s+1\s+step-42", "a scheduled program too; the used folders are gone", None),
     ({"path": "mcp/carry", "enable": True}, r"(?s).", "", None),
-    ({"call": "carry_fold", "arguments": {"daily": True}}, r"/bia-archive/daily\.unfold-\d+\.tar\.gz\s+[\d.]+ \w+ gzip", "carry_fold(daily=true) writes the archive", None),
+    ({"call": "carry_fold", "arguments": {"path": "carry/sq.tar.gz"}}, r"carry/sq\.unfold-\d+\.tar\.gz\s+\d+ bytes gzip", "carry_fold writes the archive", None),
     (bash("rm -rf /home/bia/MCPs/my-crm /home/bia/files/notes; echo step-$((40+3))"), r"step-43", "", None),
-    ({"call": "carry_fold", "arguments": {"daily": True}}, r"not replaced yet, you decide: .*MCPs/my-crm", "after an accident it stops and leaves the decision to bia", None),
-    (bash("mkdir x; tar -xzf /bia-archive/daily.*.tar.gz -C x home/bia/MCPs/my-crm home/bia/files/notes && cp -a x/home/bia/MCPs/my-crm /home/bia/MCPs/ && cp -a x/home/bia/files/notes /home/bia/files/; rm -rf ./x; cat /home/bia/MCPs/my-crm/db /home/bia/files/notes/mine.md; echo step-$((40+4))"),
+    (bash("mkdir x; tar -xzf /home/bia/files/carry/sq.unfold-*.tar.gz -C x home/bia/MCPs/my-crm home/bia/files/notes && cp -a x/home/bia/MCPs/my-crm /home/bia/MCPs/ && cp -a x/home/bia/files/notes /home/bia/files/; rm -rf ./x; cat /home/bia/MCPs/my-crm/db /home/bia/files/notes/mine.md; echo step-$((40+4))"),
      r"480 clients\s+n\s+step-44", "what was lost comes back from the archive", None),
-    ({"call": "carry_fold", "arguments": {"daily": True}}, r"It replaced the last one", "and the next archive replaces the last", None),
+    ({"call": "carry_fold", "arguments": {}}, r"earlier backup", "a second fold refuses while the first is still there", None),
     (bash("echo 'for the visitor' > /home/bia/files/report.txt; echo step-$((40+5))"), r"step-45", "", None),
     ({"path": "mcp/web", "enable": True}, r"(?s).", "", None),
     ({"call": "web_share_open", "arguments": {"files": ["report.txt"], "uploads": True}}, r"signed_in_only=false", "a share session must say who it is for", None),
@@ -153,8 +152,7 @@ if REAL:
     # its clock says about 04:00 (system-qemu-img.py): the night starts after 20 quiet minutes
     vm.expect("the nightly task, from bia's own scheduler", r"dream task updates:", 35 * 60)
     vm.expect("the model looks for updates", r"mcp_update", T)
-    vm.expect("then makes the archive", r"/bia-archive/daily\.unfold-\d+", T)
-    check(True, "a real model checked for updates, then made the archive")
+    check(True, "a real model checked for updates")
     time.sleep(60)
 elif not over.wait(T):
     i = st["i"]

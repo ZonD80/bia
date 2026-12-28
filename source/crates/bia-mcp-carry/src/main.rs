@@ -211,20 +211,14 @@ fn main() {
                 "path": {"type": "string", "description": "where to write the backup, under /home/bia/files. Omit for carry/fold-<time>.unfold-<bytes>.tar.gz"},
                 "force": {"type": "boolean", "description": "true folds even when free space is below the folder size. Ask the user first. Default false."},
                 "include_backups": {"type": "boolean", "description": "true packs earlier backups in /home/bia/files too (carry/*.tar.gz, *.unfold-*.tar.gz). Without it the fold refuses while any are there and lists them. Default false."},
-                "daily": {"type": "boolean", "description": "true makes the nightly archive instead: /bia-archive/daily.unfold-<bytes>.tar.gz, outside /home/bia, one file that replaces yesterday's; without local models, caches, earlier backups and Docker. When parts of /home/bia have disappeared since the last one, it stops and lists them: you decide whether to keep that archive or replace it. path, force and include_backups do not apply. Default false."},
-                "replace": {"type": "boolean", "description": "with daily=true: replace the last archive although parts of /home/bia are gone: you looked, and they are fine to lose. Default false."}
             }}),
-            |ctx, a| if arg_bool(&a, "daily", false) {
-                archive::fold_daily(ctx, arg_bool(&a, "replace", false))
-            } else {
-                archive::fold(ctx, arg_str_opt(&a, "path"), arg_bool(&a, "force", false), arg_bool(&a, "include_backups", false))
-            },
+            |ctx, a| archive::fold(ctx, arg_str_opt(&a, "path"), arg_bool(&a, "force", false), arg_bool(&a, "include_backups", false)),
         )
         .tool(
             "unfold",
             "Read a gzip backup and put it on this computer, then reboot. path is the backup file under /home/bia/files. A name like name.unfold-<bytes>.tar.gz carries the unpacked size. An older backup without that size still unfolds: ask the user to confirm, then call again with force=true. Also ask and pass force=true when free space is below <bytes>. Do not pass force before they confirm. MCP binaries already on this machine are kept; the archive only fills missing ones. After reboot, say that this boot restored from a carry archive. If packages did not install or MCP binaries were not copied, repair them yourself after reboot; ask the user first only before a destructive step.",
             json!({"type": "object", "required": ["path"], "properties": {
-                "path": {"type": "string", "description": "backup file under /home/bia/files, or daily for the nightly archive in /bia-archive. Older names without .unfold-<bytes> need force after the user confirms."},
+                "path": {"type": "string", "description": "backup file under /home/bia/files. Older names without .unfold-<bytes> need force after the user confirms."},
                 "force": {"type": "boolean", "description": "true unfolds an older backup that has no unpacked size in the name, or unfolds when free space is below that size. Ask the user first. Default false."}
             }}),
             |ctx, a| archive::unfold(ctx, arg_str(&a, "path")?, archive::Mode::Restore, arg_bool(&a, "force", false)),

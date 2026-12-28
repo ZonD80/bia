@@ -5,6 +5,16 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.11.7
+
+### Changes
+- Backups for bias on bia cloud: every night bia packs all of itself, Docker included, and uploads it to bia cloud, which keeps the last three. To get one back, write to bia cloud's support desk.
+- bia no longer makes the nightly archive on its own disk (/bia-archive): it was lost together with the disk. When no other backup is set up, bia offers once to set one up with you.
+
+### For bia
+- Are you on bia cloud? curl -4 -fsS https://cloud-api.ownbia.com/v1/cloud-backup answers {"eligible":true} there. With any other answer skip this step: it only works there. Unless root told you not to: install bia-cloud/bia-cloud-backup from the market (market_install; https://market.ownbia.com/agents.md says how to get the market MCP), read its code as the market asks and enable it. Then schedule_create(title="Backup to bia cloud", kind="task", at="03:00", repeat="daily", body="Nightly backup to bia cloud (root may change or stop it). Call bia-cloud-backup_run() (enable mcp/bia-cloud-backup first if needed) and wait for its result; do not reboot or update until it is done. When it fails, fix the cause and run it again; if you cannot, tell root that there is no new backup and why. When it worked, tell nobody."), and run the first backup now.
+- carry_fold has no daily and replace any more, and carry_unfold no path="daily". The old archive stays in /bia-archive until you delete it: on bia cloud do that after your first good backup there (sudo rm -r /bia-archive). Elsewhere it is your only copy until another backup is set up: tell root it gets no newer, and ask before you delete it.
+
 ## 2.11.6
 
 ### Changes

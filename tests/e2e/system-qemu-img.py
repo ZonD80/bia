@@ -28,11 +28,10 @@ if sys.argv[1] == "keys":
 else:
     root = [p for p in parts(STICK) if p[2] == "BIAROOT"][0]
     with Mount(STICK, "ext4", root[0], root[1], ro=True) as m:
-        d = f"{m}/bia-archive"
-        got = [f for f in os.listdir(d) if f.startswith("daily.unfold-")] if os.path.isdir(d) else []
-        ok = len(got) == 1 and os.stat(d).st_mode & 0o777 == 0o700 and os.stat(f"{d}/{got[0]}").st_mode & 0o777 == 0o600
-        names = sh("tar", "-tzf", f"{d}/{got[0]}", capture=True).splitlines() if ok else []
-        want = ["home/bia/bia.toml"] + ([] if REAL else ["home/bia/MCPs/my-crm/db", "home/bia/files/state/models.json"])
-        ok = ok and all(w in names for w in want) and not any(n.endswith(".gguf") for n in names)
-        print(("  ok   " if ok else "  FAIL ") + f"one root-only archive on the disk, whole, without local models: {got}, {len(names)} entries")
+        d = f"{m}/home/bia/files/carry"
+        got = [f for f in os.listdir(d) if f.startswith("sq.unfold-")] if os.path.isdir(d) else []
+        names = sh("tar", "-tzf", f"{d}/{got[0]}", capture=True).splitlines() if got else []
+        want = ["home/bia/bia.toml", "home/bia/MCPs/my-crm/db", "home/bia/files/state/models.json"]
+        ok = not os.path.exists(f"{m}/bia-archive") and (REAL or all(w in names for w in want))
+        print(("  ok   " if ok else "  FAIL ") + f"no nightly archive on the disk; the fold is whole: {got}, {len(names)} entries")
         sys.exit(0 if ok else 1)
