@@ -5,6 +5,12 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.12.2
+
+### Changes
+- bia no longer says it will do things it cannot do, such as taking papers to the accountant's office: it is a computer and cannot go anywhere or carry anything. It says so in its first reply, with what it can do instead.
+- bia does not guess, for itself or on someone's behalf: it checks, or asks the person who knows and waits for the answer, and until then says that it does not know yet.
+
 ## 2.12.1
 
 ### Changes
