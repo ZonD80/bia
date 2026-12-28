@@ -1,5 +1,6 @@
-//! Call transcripts for the telegram/whatsapp MCPs: both sides are recorded while a
-//! call is up; `finish` returns the summary that is sent to the chat afterwards.
+//! Call transcripts of every bus: both sides are recorded while a call is up. Afterwards
+//! `keep` writes them to files/calls and returns the notice that tells bia; nothing is sent to
+//! anyone by itself, bia decides.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -82,6 +83,50 @@ fn finish_as(key: &str, peer_name: &str, bia: &str) -> Option<String> {
     Some(out)
 }
 
+/// The call on `key` ended: its transcript goes to a file in files/calls. Returns the
+/// `[call transcript]` notice for bia, None when nothing was said.
+pub fn keep(key: &str, peer_name: &str) -> Option<String> {
+    finish(key, peer_name).map(|text| notice(&text, save(key, &text).as_deref()))
+}
+
+/// Write a transcript to files/calls/<time>-<bus>-<chat>.txt.
+pub fn save(key: &str, text: &str) -> Option<std::path::PathBuf> {
+    save_in(&crate::paths::files().join("calls"), key, text)
+}
+
+fn save_in(dir: &std::path::Path, key: &str, text: &str) -> Option<std::path::PathBuf> {
+    let new = !dir.exists();
+    std::fs::create_dir_all(dir).ok()?;
+    if new {
+        crate::store::own_like_parent(dir);
+    }
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    // a chat id is not a path
+    let who: String = key
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '-' })
+        .take(80)
+        .collect();
+    let p = dir.join(format!("{at}-{who}.txt"));
+    std::fs::write(&p, text).ok()?;
+    crate::store::own_like_parent(&p);
+    Some(p)
+}
+
+/// What bia is told about a transcript (`text` as `finish` makes it) kept in `file`; the text
+/// itself when it could not be written, or it would be lost.
+pub fn notice(text: &str, file: Option<&std::path::Path>) -> String {
+    let head = text.lines().next().unwrap_or("").trim_start_matches("📞 ");
+    let place = match file {
+        Some(f) => format!("everything said, by both sides, is in {}", f.display()),
+        None => format!("it could not be saved to a file, so here it is:\n{text}\n"),
+    };
+    format!("[call transcript] {head}: {place}. Nobody has been sent it. You decide: send it (say with files=[…], or as text) to them or to root when it is useful or they want it, note what matters, or do nothing.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,6 +151,20 @@ mod tests {
         assert!(finish_as("t:3", "ZonD", "Fred")
             .unwrap()
             .ends_with("\nZonD: Hi\nFred: Hello"));
+    }
+
+    #[test]
+    fn kept_as_a_file_and_told() {
+        let d = std::env::temp_dir().join(format!("calllog-keep-{}", std::process::id()));
+        let text = "📞 Call · 3:12\n\nAnn: Hi\nFred: Hello";
+        let p = save_in(&d.join("calls"), "telegram:../-100 7", text).unwrap();
+        assert_eq!(p.parent().unwrap(), d.join("calls"), "a chat id is not a path");
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), text);
+        let n = notice(text, Some(&p));
+        assert!(n.starts_with("[call transcript] Call · 3:12: "), "{n}");
+        assert!(n.contains(&p.display().to_string()) && !n.contains("Ann: Hi"), "{n}");
+        assert!(notice(text, None).contains("Ann: Hi"), "not lost without a file");
+        std::fs::remove_dir_all(&d).ok();
     }
 
     #[test]

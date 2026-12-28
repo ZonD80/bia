@@ -22,7 +22,7 @@
   "need_sim": "<0>A SIM card that works</0>, with SMS and calls in its plan. The carrier bills them as usual.",
   "need_wifi": "<0>Wi-Fi and a charger, always.</0> Mobile data is only a fallback for when the Wi-Fi fails.",
   "need_lock": "<0>No screen lock.</0> After a restart Android starts no app until the PIN is entered, and bia would lose its phone.",
-  "need_bia": "<0>A bia with version 2.12.0 or newer</0> that the phone can reach. A bia at home without a public address needs the phone on the same network.",
+  "need_bia": "<0>A bia with version 2.12.1 or newer</0> that the phone can reach. A bia at home without a public address needs the phone on the same network.",
   "root_warning": "<0>Rooting is at your own risk.</0> It usually erases the phone, can end its warranty and can go wrong. How it is done depends on the model. Use a spare phone.",
   "steps_title": "Set it up",
   "step_root": "Root the phone",

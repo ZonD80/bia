@@ -640,19 +640,10 @@ impl Calls {
         // pacer's done callback takes it).
         drop(a);
         Wa::global().inbound(&label, &key, "", msg);
-        // the transcript (both sides) goes to the chat
+        // the transcript (both sides) is kept in a file and bia is told
         std::thread::spawn(move || {
-            if let Some(summary) = bia_speech::calllog::finish(&format!("whatsapp:{key}"), &label) {
-                match Wa::global().send(&key, &summary, &[]) {
-                    Ok(_) => bia_speech::diag::log(
-                        "whatsapp",
-                        format!("transcript sent to whatsapp:{key}"),
-                    ),
-                    Err(e) => bia_speech::diag::log(
-                        "whatsapp",
-                        format!("transcript for whatsapp:{key} not sent: {e}"),
-                    ),
-                }
+            if let Some(notice) = bia_speech::calllog::keep(&format!("whatsapp:{key}"), &label) {
+                Wa::global().inbound("system", &key, "", &notice);
             }
         });
     }

@@ -868,9 +868,9 @@ call, `call::feed` holds 0.3 s of speech before playing (and again after running
 writes silence only when less than 0.15 s is left ahead; call_accept waits for the call
 models (`wait_ready`), call_hangup for queued speech to finish (`wait_spoken`). A new say() cuts the reply playing
 (`SAY_GEN`). The line says nothing by itself: there are no filler phrases.
-The transcript of a phone call is not sent anywhere (its chat is SMS): it goes to the
-number's history and to files/phone/calls, and a `[call transcript]` notice leaves it to bia
-whom to send it to.
+The transcript of a call, on every bus, is not sent anywhere by itself: `calllog::keep`
+writes it to files/calls and a `[call transcript]` notice leaves it to bia whom to send it to
+(a phone call's is also in the number's history; the web chat shows a line with the length).
 
 Every text to speak goes through `tts::plan`, which first strips Markdown
 (`plain::speakable`): emphasis and code marks go, links keep their text, URLs become

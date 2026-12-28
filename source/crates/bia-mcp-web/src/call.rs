@@ -8,7 +8,7 @@
 //! Speech goes through bia-speech (VAD, language per phrase, auto-learn) and reaches the
 //! model as `[speech <lang>] …` on the chat's channel. `say` on that channel speaks
 //! into the call (`speak`). bia can ring an open web app (`ring`); after the call a
-//! summary with the transcript is posted to the chat.
+//! line with its length is posted to the chat, and bia is told where the transcript is.
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -300,8 +300,12 @@ fn go_live(call: &Arc<Call>, greeting: &str, how: &str) {
         &call.identity,
         json!({"t": "call", "chat": call.chat, "on": true}),
     );
-    let greets =
-        !greeting.trim().is_empty() && speak(&call.identity, &call.channel(), greeting, "").is_ok();
+    // in the language it was warmed up in: theirs, else the default (speak() takes no guess)
+    let lang = bia_speech::contacts::lang_for_identity(&call.identity)
+        .or_else(|| bia_speech::call_langs(&call.channel(), None).into_iter().next())
+        .unwrap_or_default();
+    let greets = !greeting.trim().is_empty()
+        && speak(&call.identity, &call.channel(), greeting, &lang).is_ok();
     call.system(&if greets {
         format!("[call started] ({how}) your greeting is playing: wait for [you finished speaking]")
     } else {
@@ -448,7 +452,8 @@ pub fn hangup(identity: &str, channel: &str, goodbye: &str) -> Result<String, St
     Ok(format!("hung up {channel}"))
 }
 
-/// Remove the call, tell the model, and post the transcript to the chat.
+/// Remove the call and tell the model, also where the transcript is; the chat shows that there
+/// was a call and how long.
 fn finish(call: &Arc<Call>, reason: Option<&str>) {
     let k = (call.identity.clone(), call.chat.clone());
     let removed = calls()
@@ -486,16 +491,19 @@ fn finish(call: &Arc<Call>, reason: Option<&str>) {
         format!("call ended {}@{} {dur}", call.identity, call.channel()),
     );
     let lines = call.lines.lock().map(|l| l.clone()).unwrap_or_default();
-    let mut summary = format!("📞 Call · {dur}");
+    let head = format!("📞 Call · {dur}");
+    let _ = crate::chat::post_bia(&call.identity, &call.chat, &head);
     if lines.is_empty() {
-        summary.push_str("\n\n_(nothing was said)_");
-    } else {
-        summary.push('\n');
-        for (who, text) in lines {
-            summary.push_str(&format!("\n**{who}:** {text}"));
-        }
+        return;
     }
-    let _ = crate::chat::post_bia(&call.identity, &call.chat, &summary);
+    let me = bia_speech::calllog::bia_name();
+    let mut text = format!("{head}\n");
+    for (who, said) in lines {
+        let who = if who == "bia" { &me } else { &who };
+        text.push_str(&format!("\n{who}: {said}"));
+    }
+    let file = bia_speech::calllog::save(&format!("web:{}", call.identity), &text);
+    call.system(&bia_speech::calllog::notice(&text, file.as_deref()));
 }
 
 /// bia calls an open web app (an incoming-call screen with ringing).
@@ -643,7 +651,7 @@ mod tests {
                 Box::new(|| {}),
                 &mut recv,
                 "root",
-                "test",
+                crate::chat::chat_of("web").unwrap(),
                 "",
             );
         });
@@ -775,7 +783,7 @@ mod tests {
             ib.text
         );
 
-        // bia hangs up: the model hears it ended, the chat gets the transcript
+        // bia hangs up: the model hears it ended and where the transcript is, which is not in the chat
         hangup("root", "web", "").unwrap();
         drop(tx);
         server.join().unwrap();
@@ -783,10 +791,18 @@ mod tests {
         assert!(ib.text.starts_with("[call ended]"), "{}", ib.text);
         let h = crate::chat::chat_text("root");
         eprintln!("chat:\n{h}");
+        assert!(h.contains("📞 Call") && !h.contains("nine in the evening"), "{h}");
+        let ib = next_web(&con);
+        assert!(ib.text.starts_with("[call transcript]"), "{}", ib.text);
+        let said = std::fs::read_dir(bia_speech::paths::files().join("calls"))
+            .unwrap()
+            .flatten()
+            .filter(|e| ib.text.contains(&e.path().display().to_string()))
+            .map(|e| std::fs::read_to_string(e.path()).unwrap())
+            .collect::<String>();
         assert!(
-            h.contains("📞 Call")
-                && h.to_lowercase().contains("madrid")
-                && h.contains("nine in the evening")
+            said.to_lowercase().contains("madrid") && said.contains("nine in the evening"),
+            "{said}"
         );
         assert!(!active("root", "web"));
         let _ = std::fs::remove_dir_all(&dir);

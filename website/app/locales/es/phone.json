@@ -22,7 +22,7 @@
   "need_sim": "<0>Una tarjeta SIM que funcione</0>, con SMS y llamadas en su tarifa. El operador los cobra como siempre.",
   "need_wifi": "<0>Wi-Fi y cargador, siempre.</0> Los datos móviles son solo un recurso para cuando falla el Wi-Fi.",
   "need_lock": "<0>Sin bloqueo de pantalla.</0> Tras un reinicio, Android no arranca ninguna app hasta que se introduce el PIN, y bia se quedaría sin móvil.",
-  "need_bia": "<0>Una bia con la versión 2.12.0 o posterior</0> a la que el móvil pueda llegar. Si bia está en casa sin dirección pública, el móvil debe estar en la misma red.",
+  "need_bia": "<0>Una bia con la versión 2.12.1 o posterior</0> a la que el móvil pueda llegar. Si bia está en casa sin dirección pública, el móvil debe estar en la misma red.",
   "root_warning": "<0>Hacer root es bajo tu responsabilidad.</0> Normalmente borra el móvil, puede anular la garantía y puede salir mal. El método depende del modelo. Usa un móvil que te sobre.",
   "steps_title": "Cómo se prepara",
   "step_root": "Haz root al móvil",

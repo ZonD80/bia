@@ -5,6 +5,15 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.12.1
+
+### Changes
+- After any call (Telegram, WhatsApp, WeChat, MAX, the web app) bia gets the transcript and decides what to do with it, as it already does for phone calls. It is no longer posted to the chat by itself; ask bia for it, or tell it to always send it. The web app's chat still shows that there was a call and how long.
+- In a web app call bia's greeting is spoken even when it does not know the caller's language yet: it uses its default one.
+
+### For bia
+- After every call a [call transcript] notice names a file in files/calls with everything said. Nobody else gets it unless you send it. Did root tell you to always send transcripts? Then keep doing it yourself now, with say(files=[…]) or as text.
+
 ## 2.12.0
 
 ### Changes

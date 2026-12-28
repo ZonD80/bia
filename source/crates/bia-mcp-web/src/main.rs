@@ -91,7 +91,7 @@ fn main() {
     Server::new("web", env!("CARGO_PKG_VERSION"))
         .tool(
             "send",
-            "Send a message to someone's web chat (a person, another bia, an outside agent). identity comes from their envelope; channel is web. If they are not connected it waits there and reaches them when they are. text is markdown. files are paths under /home/bia/files sent as attachments. reply_to quotes a message. buttons is an inline keyboard (rows of buttons; a button is a string or {text, data, url}; a press arrives as [button]). poll is {question, options, multi} (votes arrive as [vote]). voice=true sends text as a voice message (needs lang). If a web call is active on that chat, the text is spoken in the call and not posted (the call's transcript is posted when it ends); with files, buttons or a poll it is spoken and posted.",
+            "Send a message to someone's web chat (a person, another bia, an outside agent). identity comes from their envelope; channel is web. If they are not connected it waits there and reaches them when they are. text is markdown. files are paths under /home/bia/files sent as attachments. reply_to quotes a message. buttons is an inline keyboard (rows of buttons; a button is a string or {text, data, url}; a press arrives as [button]). poll is {question, options, multi} (votes arrive as [vote]). voice=true sends text as a voice message (needs lang). If a web call is active on that chat, the text is spoken in the call and not posted (you get the call's transcript when it ends); with files, buttons or a poll it is spoken and posted.",
             obj(with(json!({
                 "text": {"type": "string"},
                 "files": {"type": "array", "items": {"type": "string"}},
@@ -132,7 +132,7 @@ fn main() {
             tools::chats)
         .tool(
             "call_start",
-            "Call a person in their open web chat (an incoming-call screen with ringing) with greeting, bia's first words (required: the voice warms up on it while it rings and it plays the moment they answer; do not say a greeting again). [call started] arrives when they answer, [call declined] or [no answer] otherwise. During a call their speech arrives as [speech <lang>]; answer with say (lang required, keep it short): it is spoken and posted. Wait for [you finished speaking] before speaking again; [interrupted] means they talked over you. A summary with the transcript is posted to the chat when the call ends.",
+            "Call a person in their open web chat (an incoming-call screen with ringing) with greeting, bia's first words (required: the voice warms up on it while it rings and it plays the moment they answer; do not say a greeting again). [call started] arrives when they answer, [call declined] or [no answer] otherwise. During a call their speech arrives as [speech <lang>]; answer with say (lang required, keep it short): it is spoken and posted. Wait for [you finished speaking] before speaking again; [interrupted] means they talked over you. When it ends, [call transcript] tells you which file has what was said; the chat shows only that there was a call.",
             obj(with(json!({"greeting": {"type": "string", "description": "required: bia's first words, one short sentence; call them by their name, never by your own (e.g. \"Hi Anna, Milo here.\")"}})), &["identity", "greeting"]),
             tools::call_start,
         )

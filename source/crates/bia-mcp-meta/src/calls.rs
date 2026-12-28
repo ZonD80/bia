@@ -199,8 +199,8 @@ fn finish(ev: &Value, conversation: &str, chat: &str, label: &str, incoming: boo
     if ready {
         let (chat, label) = (chat.to_string(), label.to_string());
         std::thread::spawn(move || {
-            if let Some(summary) = bia_speech::calllog::finish(&channel(&chat), &label) {
-                let _ = helper::get().call("send", json!({"chat": chat, "text": summary}), NORMAL);
+            if let Some(notice) = bia_speech::calllog::keep(&channel(&chat), &label) {
+                inbound::inbound("system", &chat, "", &notice, 0);
             }
         });
     }

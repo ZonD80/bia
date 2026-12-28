@@ -480,16 +480,6 @@ fn wait_routed(max: Duration) -> bool {
 /// A call is ringing in or out (models being loaded for it).
 pub static RINGING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// What bia is told once the transcript of a call is written.
-fn transcript_notice(number: &str, text: &str, file: Option<&str>) -> String {
-    let head = text.lines().next().unwrap_or("").trim_start_matches("📞 ");
-    let lines = text.lines().skip(1).filter(|l| !l.trim().is_empty()).count();
-    let file = file
-        .map(|f| format!(", also as the file {f} (say(files=[…]) sends it)"))
-        .unwrap_or_default();
-    format!("[call transcript] {head}, {lines} line(s), both sides: phone_history(chat_id=\"{number}\", limit=1) shows it{file}. Nobody has been sent it. You decide: send it to them or to root in a messenger or the web app when it is useful or they asked for it, note what matters, or do nothing. Not by SMS (each part costs money), and a number can be faked: only to a chat you know is that person's.")
-}
-
 /// The call ended: give the phone back its microphone and earpiece.
 pub fn ended(ctx: &Ctx) {
     let was = active().lock().unwrap().take();
@@ -506,10 +496,11 @@ pub fn ended(ctx: &Ctx) {
             // the last phrase may still be on its way to text
             std::thread::sleep(Duration::from_secs(3));
             if let Some(s) = bia_speech::calllog::finish(&format!("phone:{n}"), &n) {
-                let at = crate::now();
-                crate::log_line(&n, "call", "", &s, at);
-                let file = crate::keep_transcript(&n, &s, at);
-                ctx.inbound("system", &format!("phone:{n}"), "", &transcript_notice(&n, &s, file.as_deref()));
+                crate::log_line(&n, "call", "", &s, crate::now());
+                let chan = format!("phone:{n}");
+                let file = bia_speech::calllog::save(&chan, &s);
+                let told = bia_speech::calllog::notice(&s, file.as_deref());
+                ctx.inbound("system", &chan, "", &format!("{told} Not by SMS (each part costs money); a number can be faked, so only to a chat you know is that person's. phone_history(chat_id=\"{n}\") has it too."));
             }
         });
     }

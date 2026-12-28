@@ -22,7 +22,7 @@
   "need_sim": "<0>Una targeta SIM que funcioni</0>, amb SMS i trucades a la tarifa. L’operador els cobra com sempre.",
   "need_wifi": "<0>Wi-Fi i carregador, sempre.</0> Les dades mòbils són només un recurs per a quan falla el Wi-Fi.",
   "need_lock": "<0>Sense bloqueig de pantalla.</0> Després d’un reinici, Android no engega cap app fins que s’introdueix el PIN, i bia es quedaria sense mòbil.",
-  "need_bia": "<0>Una bia amb la versió 2.12.0 o posterior</0> a la qual el mòbil pugui arribar. Si bia és a casa sense adreça pública, el mòbil ha de ser a la mateixa xarxa.",
+  "need_bia": "<0>Una bia amb la versió 2.12.1 o posterior</0> a la qual el mòbil pugui arribar. Si bia és a casa sense adreça pública, el mòbil ha de ser a la mateixa xarxa.",
   "root_warning": "<0>Fer root és sota la teva responsabilitat.</0> Normalment esborra el mòbil, pot anul·lar la garantia i pot sortir malament. El mètode depèn del model. Fes servir un mòbil que et sobri.",
   "steps_title": "Com es prepara",
   "step_root": "Fes root al mòbil",

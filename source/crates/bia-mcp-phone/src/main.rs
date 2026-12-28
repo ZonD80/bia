@@ -205,16 +205,6 @@ fn log_line(chat: &str, dir_: &str, id: &str, text: &str, at: i64) {
     }
 }
 
-/// A call's transcript as a text file of its own (files/phone/calls), to send as it is.
-fn keep_transcript(chat: &str, text: &str, at: i64) -> Option<String> {
-    let d = dir().join("calls");
-    std::fs::create_dir_all(&d).ok()?;
-    let who: String = chat.chars().filter(char::is_ascii_alphanumeric).collect();
-    let p = d.join(format!("{at}-{who}.txt"));
-    std::fs::write(&p, text).ok()?;
-    Some(p.display().to_string())
-}
-
 fn history() -> Vec<Value> {
     std::fs::read_to_string(dir().join("history.jsonl"))
         .unwrap_or_default()

@@ -580,7 +580,7 @@ impl CallLoopState {
                             "",
                             "[call ended]",
                         );
-                        post_transcript(chat);
+                        tell_transcript(chat);
                     } else {
                         self.p2p = Some(active);
                     }
@@ -878,7 +878,7 @@ impl CallLoopState {
             self.stop_speaking(&mut active.audio);
             active.call.end().await;
             Tg::global().inbound(&format!("user:{user}"), chat, "", "[call ended]");
-            post_transcript(chat);
+            tell_transcript(chat);
             self.refresh_snap();
             return Ok(format!("hung up telegram:{chat}"));
         }
@@ -892,7 +892,7 @@ impl CallLoopState {
             self.stop_speaking(&mut g.audio);
             let _ = g.call.leave().await;
             Tg::global().inbound("group", chat, "", "[call ended]");
-            post_transcript(chat);
+            tell_transcript(chat);
             self.refresh_snap();
             return Ok(format!("left group call telegram:{chat}"));
         }
@@ -1273,19 +1273,15 @@ fn ssrc_map_from_participants(
     map
 }
 
-/// After a call: send the transcript (both sides) to the chat.
-fn post_transcript(chat: i64) {
+/// After a call: the transcript (both sides) is kept in a file and bia is told.
+fn tell_transcript(chat: i64) {
     std::thread::spawn(move || {
-        let target = chat.to_string();
         let name = Tg::global()
-            .resolve_target(&target)
+            .resolve_target(&chat.to_string())
             .map(|(_, title, user)| if title.is_empty() { user } else { title })
             .unwrap_or_else(|_| "them".into());
-        if let Some(summary) = bia_speech::calllog::finish(&format!("telegram:{chat}"), &name) {
-            match Tg::global().send(&target, &summary, &[]) {
-                Ok(_) => stt_dbg(format!("transcript sent to telegram:{chat}")),
-                Err(e) => stt_dbg(format!("transcript for telegram:{chat} not sent: {e}")),
-            }
+        if let Some(notice) = bia_speech::calllog::keep(&format!("telegram:{chat}"), &name) {
+            Tg::global().inbound("system", chat, "", &notice);
         }
     });
 }

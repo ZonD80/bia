@@ -447,7 +447,7 @@ try:
         check(told is not None and "phone_history" in json.dumps(told), "and then that its transcript is there")
         txt, _ = bus.tool("history", chat_id="+34600111333", limit=1)
         check("Words of this call" in txt, "the history has it")
-        kept = glob.glob(f"{files}/phone/calls/*-34600111333.txt")
+        kept = glob.glob(f"{files}/calls/*-phone--34600111333.txt")
         check(len(kept) == 1 and "Words of this call" in open(kept[0]).read() and kept[0] in json.dumps(told), "and a file to send")
         check(not any("Words of this call" in json.dumps(x) for x in phone["sent"].values()), "no SMS went out with it")
         event(type="call", state="dialing", previous="idle", **{"from": "+34600111444"})
