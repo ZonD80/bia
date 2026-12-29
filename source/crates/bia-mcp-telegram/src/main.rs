@@ -109,6 +109,7 @@ fn main() {
     // Forward ntgcalls/WebRTC logs into the telegram MCP console (stt:/ntg:).
     let _ = log::set_logger(&NtgLog).map(|()| log::set_max_level(log::LevelFilter::Info));
     tgcalls::init_logging();
+    client::sweep_inbox();
 
     let server = Server::new("telegram", env!("CARGO_PKG_VERSION"))
         .tool(

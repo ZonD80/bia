@@ -2238,11 +2238,29 @@ async fn save_inbound_media(
     let dest = inbox.join(&name);
     // download_file, not download_media: that one takes documents only and failed every
     // photo with "media has no downloadable document for the requested quality"
-    client
-        .download_file(media, &dest)
-        .await
-        .map_err(|e| format!("download: {e}"))?;
+    if let Err(e) = client.download_file(media, &dest).await {
+        // nothing half-received stays behind
+        let _ = std::fs::remove_file(&dest);
+        let _ = std::fs::remove_dir(inbox.join(&dir));
+        return Err(format!("download: {e}"));
+    }
     Ok(format!("inbox/telegram/{chat_id}/{name}"))
+}
+
+/// Folders of downloads that were cut off by a stop or restart. Runs before the first download;
+/// remove_dir leaves any folder that holds something.
+pub fn sweep_inbox() {
+    sweep_empty(&Tg::files_dir().join("inbox").join("telegram"));
+}
+
+fn sweep_empty(inbox: &std::path::Path) {
+    for chat in std::fs::read_dir(inbox).into_iter().flatten().flatten() {
+        for m in std::fs::read_dir(chat.path()).into_iter().flatten().flatten() {
+            if m.file_name().to_string_lossy().starts_with("msg-") {
+                let _ = std::fs::remove_dir(m.path());
+            }
+        }
+    }
 }
 
 /// What a message that could not be downloaded carried, for the model's note.
@@ -3503,6 +3521,20 @@ fn id_note(ids: &[i32]) -> String {
 #[cfg(test)]
 mod shared_tests {
     use super::*;
+
+    #[test]
+    fn one_folder_per_message_and_only_empty_ones_are_swept() {
+        let d = std::env::temp_dir().join(format!("bia-tg-inbox-{}", std::process::id()));
+        let chat = d.join("-100");
+        std::fs::create_dir_all(chat.join("other")).unwrap();
+        assert_eq!(reserve_album_dir(&chat, "7").unwrap(), "msg-7");
+        assert_eq!(reserve_album_dir(&chat, "7").unwrap(), "msg-7-1");
+        std::fs::write(chat.join("msg-7/photo.jpg"), "x").unwrap();
+        sweep_empty(&d);
+        assert!(chat.join("msg-7/photo.jpg").exists() && chat.join("other").exists());
+        assert!(!chat.join("msg-7-1").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     fn geo(lat: f64, long: f64) -> tl::enums::GeoPoint {
         tl::enums::GeoPoint::GeoPoint(tl::types::GeoPoint {
