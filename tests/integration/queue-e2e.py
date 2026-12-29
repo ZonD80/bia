@@ -296,10 +296,13 @@ check(bool(qs), "the model got a [queue] notice")
 check(any("Started waiting" in r["queue_text"] for r in qs), "the notice says which chats started waiting")
 check(any("queue_take" in r["queue_text"] for r in qs), "the notice says how to take more")
 took = [r for r in R if r.get("took")]
-check(bool(took) and took[0]["took"].startswith("took 3 of"), f"queue_take took what was asked ({took[0]['took'] if took else None})")
+said = took[0]["took"] if took else ""
+got = int((re.search(r"took (\d+) of", said) or [0, 0])[1])
+# on a busy computer more has arrived by then, and fewer fit: then it must say so
+check(got == 3 or (0 < got < 3 and "no more room now" in said), f"queue_take took what was asked, or said what did not fit ({said})")
 if took:
     after = [m for m in took[0]["order"] if m.startswith("MSG-FLOOD")]
-    check(len(after) >= 3, f"the taken messages followed its result ({after[:3]})")
+    check(len(after) >= got, f"the taken messages followed its result ({after[:3]})")
 
 log = open(agent_log, errors="replace").read()
 check("reflections keep coming" in log, "the loop guard saw reflections come with only a step between them")

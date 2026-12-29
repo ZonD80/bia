@@ -610,8 +610,8 @@ net_stage() {
     rm -rf /bia-update/net
     refuse "source" "this system already runs $here; the newest release is $ver. Pass force=true to install it anyway."
   fi
-  # the unpacked image plus its root tree (plus the download) is the peak
-  need=$(( (2 * raw_size + size) / 1024 + 512 * 1024 ))
+  # the peak is the unpacked image plus the larger of the download (deleted once unpacked) and the root tree
+  need=$(( (raw_size + (size > raw_size ? size : raw_size)) / 1024 + 512 * 1024 ))
   # stat, not df: a damaged /usr/bin/df must not block the update that replaces it
   free=$(stat -f -c '%a %S' "$NET" 2>&1) \
     || refuse "disk space" "cannot read the free space of $NET: $free (a damaged filesystem? carry_fsck checks and repairs it)"

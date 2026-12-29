@@ -22,6 +22,7 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 - Fixed: a message for one person, written without saying in which chat, could go to whoever had written last. Now it is not sent until bia names the chat. The same when it names one person and the chat of another.
 - Fixed: when the AI model gave no usable summary, bia's memory could take in raw output of its tools as names of people.
 - Fixed: news about who joined or left a group, arriving while bia was writing, could reach it as raw data.
+- Fixed: an update from the internet asked for about 2 GB more free space than it needs, so a computer with a 20 GB disk could be refused.
 
 ### For bia
 - Nothing changes until root delegates. Do not set up delegations or colleagues on your own; tell root in one line that it is possible now, when other bias are linked with you (web_peer_list) or root has let someone else decide things.
