@@ -80,13 +80,21 @@ const parts = computed(() => [
   { key: 'cloud', icon: 'cloud', to: lp('/cloud'), external: false },
   { key: 'market', icon: 'shop', to: MARKET, external: true },
   { key: 'deploy', icon: 'usb', to: lp('/download'), external: false },
+  { key: 'phone', icon: 'phone', to: lp('/phone'), external: false },
 ])
 </script>
 
 <style scoped>
-.eco { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1080px) { .eco { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .eco { grid-template-columns: 1fr; } }
+/* five cards: three and two, then two by two with the last one full width */
+.eco { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.eco__card { grid-column: span 2; }
+.eco__card:nth-child(n + 4) { grid-column: span 3; }
+@media (max-width: 1080px) {
+  .eco { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .eco__card, .eco__card:nth-child(n + 4) { grid-column: auto; }
+  .eco__card:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) { .eco { grid-template-columns: minmax(0, 1fr); } }
 .eco__card { display: flex; flex-direction: column; gap: 0.2rem; color: inherit; text-decoration: none; transition: transform 0.15s ease, box-shadow 0.15s ease; }
 .eco__card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(29, 33, 38, 0.08); }
 .eco__ico { color: var(--accent); margin-bottom: 0.4rem; }
