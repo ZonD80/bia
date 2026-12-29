@@ -230,7 +230,7 @@ def setup(name, models, who="Friend (5)", chat="telegram:5", old=None):
     json.dump({"contacts": [
         {"id": "boss", "name": "Boss", "trust": "root", "channels": ["telegram:1"]},
         {"id": "friend", "name": "Friend", "trust": "normal", "channels": ["telegram:5"]},
-    ]}, open(os.path.join(state, "addressbook.json"), "w"))
+    ]}, open(os.path.join(state, "contacts.json"), "w"))
     return vol, state, sendlog, trigger
 
 # a system MCP with only model_use: it puts the named brain first in models.json

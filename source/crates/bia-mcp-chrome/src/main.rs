@@ -282,7 +282,7 @@ fn main() {
         )
         .tool(
             "call_name",
-            "Name a voice of the open web call: voice=<s1, s2 …>, name=<who it is>, lang=<their language, when known>. Their speech then arrives as voice:<name>. Used after people introduced themselves ([several voices] or [new voice] notice): match each to a person in the addressbook first and pass their preferred language. One person can have two voices (they left and came back): give both the same name. When a transcript comes in the wrong language, call this again with the right lang.",
+            "Name a voice of the open web call: voice=<s1, s2 …>, name=<who it is>, lang=<their language, when known>. Their speech then arrives as voice:<name>. Used after people introduced themselves ([several voices] or [new voice] notice): match each to one of your contacts first and pass their preferred language. One person can have two voices (they left and came back): give both the same name. When a transcript comes in the wrong language, call this again with the right lang.",
             json!({"type": "object", "required": ["voice", "name"], "properties": {
                 "voice": {"type": "string", "description": "s1, s2 … as in voice:s2, or its current name"},
                 "name": {"type": "string"},

@@ -89,7 +89,7 @@ pub(crate) fn root() -> (String, String) {
     ("root".into(), "root".into())
 }
 
-/// `identity` argument: who the link goes to, root by default, else an addressbook contact
+/// `identity` argument: who the link goes to, root by default, else a contact
 /// (its trust is the key's). Nobody else gets a link with a key.
 fn recipient(args: &Value) -> Result<(String, String), String> {
     let id = bia_mcp::arg_str_opt(args, "identity")
@@ -98,7 +98,7 @@ fn recipient(args: &Value) -> Result<(String, String), String> {
     if id.is_empty() || id == "root" {
         return Ok(root());
     }
-    let book: Value = fs::read(files_dir().join("state").join("addressbook.json"))
+    let book: Value = fs::read(files_dir().join("state").join("contacts.json"))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or(json!({}));
@@ -106,7 +106,10 @@ fn recipient(args: &Value) -> Result<(String, String), String> {
         .get("contacts")
         .and_then(|c| c.as_array())
         .and_then(|a| a.iter().find(|c| c.get("id").and_then(|x| x.as_str()) == Some(id)))
-        .ok_or_else(|| format!("{id} is not in the addressbook: links carry a key for the person, so add them first (addressbook_upsert) or send the web console link"))?;
+        .ok_or_else(|| format!("{id} is not in the contacts: links carry a key for the person, so add them first (contact_set) or send the web console link"))?;
+    if c.get("group").and_then(|x| x.as_bool()) == Some(true) {
+        return Err(format!("{id} is a group chat, and a link's key is for one person: name the person"));
+    }
     let trust = if c.get("trust").and_then(|x| x.as_str()) == Some("root") {
         "root"
     } else {

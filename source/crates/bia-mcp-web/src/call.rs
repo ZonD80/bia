@@ -347,7 +347,7 @@ pub fn speak(identity: &str, channel: &str, text: &str, lang: &str) -> Result<St
     if text.is_empty() {
         return Err("text is empty".into());
     }
-    // no lang given: the person's preferred language (addressbook)
+    // no lang given: the person's preferred language (their contact)
     let preferred = bia_speech::contacts::lang_for_identity(identity).unwrap_or_default();
     let lang = if lang.trim().is_empty() {
         preferred.as_str()

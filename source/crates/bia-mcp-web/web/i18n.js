@@ -2,7 +2,7 @@
 // tr('OPEN') is "Open" (i18n-en.js), "Abrir" (i18n-es.js), "Obre" (i18n-ca.js); a key missing in a
 // language falls back to English. Values go in {name} placeholders: tr('SIGNED_IN_AS', { id }).
 //
-// Which language: signed in, the person's own from bia's addressbook (whoami.lang), else this
+// Which language: signed in, the person's own from their contact (whoami.lang), else this
 // browser's, else bia's own; not signed in, the one chosen in the page's selector, else the
 // browser's, else bia's own (bootstrap.lang).
 'use strict';
@@ -38,7 +38,7 @@
     get lang() { return lang; },
     /** Not signed in: the selector's choice, the browser's, bia's own. */
     guest(biaLang) { use(chosen() || browser() || known(biaLang) || 'en'); },
-    /** Signed in: the person's own (addressbook), the browser's, bia's own. */
+    /** Signed in: the person's own (their contact), the browser's, bia's own. */
     person(own, biaLang) { use(known(own) || browser() || known(biaLang) || 'en'); },
     /** The language menu for the sign-in page: the choice is kept for the next visits. */
     selector(onChange) {

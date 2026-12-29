@@ -457,7 +457,7 @@ fn deliver(ctx: &Ctx, e: &Value, ringing_from: &mut String, active_from: &mut St
                     call::RINGING.store(true, std::sync::atomic::Ordering::Relaxed);
                     let langs = call::preparing(&num, None);
                     let expect = match langs.first() {
-                        Some(l) => format!("speech is loading for {l} (their language in the addressbook, else the default); "),
+                        Some(l) => format!("speech is loading for {l} (the language of their contact, else the default); "),
                         None => String::new(),
                     };
                     let from = members::From {
@@ -789,7 +789,7 @@ fn main() {
             obj(
                 json!({
                     "chat_id": {"type": "string", "description": "the number, +34…"},
-                    "lang": {"type": "string", "description": "the language the call is held in (en, es, ru…): everything they say is heard as this language and say() without lang speaks it. Leave out to detect the language of each phrase, starting from their addressbook language (else the default)."},
+                    "lang": {"type": "string", "description": "the language the call is held in (en, es, ru…): everything they say is heard as this language and say() without lang speaks it. Leave out to detect the language of each phrase, starting from the language of their contact (else the default)."},
                     "greeting": {"type": "string", "description": "required: bia's first words in the call, one short sentence; call them by their name, never by your own (e.g. \"Hi Anna, Milo here.\"). They are made while the call connects and play the moment they pick up; do not say() a greeting again."}
                 }),
                 &["chat_id", "greeting"],

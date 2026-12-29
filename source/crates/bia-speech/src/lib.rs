@@ -87,7 +87,7 @@ pub fn warm_call_models() {
 }
 
 /// The languages a call on `channel` (phone:+34…) is expected in: `lang` when bia fixed
-/// it for the call, else the person's preferred language from the addressbook, else the
+/// it for the call, else the person's preferred language from their contact, else the
 /// default language (someone bia does not know yet).
 pub fn call_langs(channel: &str, lang: Option<&str>) -> Vec<String> {
     let reg = registry::current();

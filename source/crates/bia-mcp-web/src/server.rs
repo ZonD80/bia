@@ -1713,7 +1713,7 @@ impl Web {
                     "version": env!("CARGO_PKG_VERSION"),
                     "inbox": crate::chat::inbox_rel(&id.identity),
                     "files": self.files.to_string_lossy(),
-                    // the app's language: this person's from the addressbook (null: not known), then
+                    // the app's language: this person's from their contact (null: not known), then
                     // the browser's, then bia's own
                     "lang": bia_speech::contacts::lang_for_identity(&id.identity),
                     "bia_lang": bia_speech::registry::current().home().tag(),

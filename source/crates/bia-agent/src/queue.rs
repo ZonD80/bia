@@ -38,7 +38,7 @@ pub fn tokens(ib: &Inbound) -> usize {
 
 /// What ranking needs to know about people and chats.
 pub struct Ranker<'a> {
-    pub book: &'a crate::addressbook::AddressBook,
+    pub book: &'a crate::contacts::Contacts,
     pub groups: &'a crate::groups::Groups,
     /// bia's own name (a mention of it in a group ranks like a reply)
     pub me: &'a str,
@@ -450,13 +450,13 @@ mod tests {
     fn ranks_people_and_groups() {
         let dir = std::env::temp_dir().join(format!("bia-queue-rank-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("addressbook.json");
+        let path = dir.join("contacts.json");
         std::fs::write(&path, r#"{"contacts":[
             {"id":"boss","name":"Boss","trust":"root","channels":["telegram:1"]},
             {"id":"wife","name":"Wife","trust":"root","channels":["telegram:2"]},
             {"id":"friend","name":"Friend","trust":"normal","channels":["telegram:5"]},
             {"id":"insta","name":"Insta","trust":"root","channels":["instagram:t77"],"ids":["instagram:777"]}]}"#).unwrap();
-        let book = crate::addressbook::AddressBook::load(&path);
+        let book = crate::contacts::Contacts::load(&path);
         let mut groups = crate::groups::Groups::empty();
         let snap = |ch: &str, ids: &[&str]| {
             serde_json::json!({"t": "members", "channel": ch, "count": ids.len(), "complete": true,

@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 pub const TICK_SECS: u64 = 20;
 /// Nudge interval of a chat in a voice call (fixed, no backoff).
 pub const CALL_SECS: u64 = 10;
+/// Where statuses are not wanted: the first reminder that a result is still owed.
+const QUIET_SECS: u64 = 120;
 const MAX_INTERVAL_SECS: u64 = 600;
 const MAX_SILENT_NUDGES: u32 = 5;
 /// Ignored nudges before a call gets the spoken fallback.
@@ -76,6 +78,21 @@ pub struct Entry {
     /// language of a transcribed phrase ([speech xx]), for a spoken fallback
     #[serde(default)]
     pub lang: String,
+    /// the sender's contact id ("" = none), for the rules in their profile
+    #[serde(default)]
+    pub contact: String,
+    /// their rules say no statuses (kept up to date by [`Set::refresh`])
+    #[serde(default)]
+    pub quiet: bool,
+    /// the model said no statuses for this one (say no_status=[id]): a rule with a condition
+    #[serde(default)]
+    pub hushed: bool,
+}
+
+impl Entry {
+    fn silent(&self) -> bool {
+        self.quiet || self.hushed
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -180,6 +197,8 @@ pub struct Set {
     call_since: Vec<(String, u64)>,
     /// chats already sent the brain's error in this outage (cleared when it answers again)
     told_error: Vec<String>,
+    /// (channel, id) with a job running for them (told by the loop before a check)
+    busy: Vec<(String, String)>,
 }
 
 /// An [incoming call] arrives this long before the call is up (it rings first).
@@ -204,6 +223,7 @@ impl Set {
             speaking: vec![],
             call_since: vec![],
             told_error: vec![],
+            busy: vec![],
         };
         set.open.retain(|e| e.channel != "console");
         set.prune();
@@ -220,6 +240,7 @@ impl Set {
             speaking: vec![],
             call_since: vec![],
             told_error: vec![],
+            busy: vec![],
         }
     }
 
@@ -387,7 +408,7 @@ impl Set {
         let oldest = self
             .open
             .iter()
-            .filter(|e| e.channel == channel)
+            .filter(|e| e.channel == channel && (call || !e.silent()))
             .map(|e| e.received)
             .min()?;
         let c = self.chans.iter_mut().find(|c| c.channel == channel)?;
@@ -476,6 +497,9 @@ impl Set {
                 received: now,
                 group,
                 lang: lang.into(),
+                contact: String::new(),
+                quiet: false,
+                hushed: false,
             });
         }
         let first = self.first_secs(channel);
@@ -490,6 +514,58 @@ impl Set {
             now + first
         };
         self.persist();
+    }
+
+    /// Whose contact sent it (add_msg's message).
+    pub fn set_contact(&mut self, id: &str, channel: &str, contact: &str) {
+        if let Some(e) = self
+            .open
+            .iter_mut()
+            .find(|e| e.id == id && e.channel == channel)
+        {
+            e.contact = contact.into();
+            self.persist();
+        }
+    }
+
+    /// Before a check: whose rules say no statuses now, and which messages have a job running.
+    pub fn refresh(&mut self, quiet: &dyn Fn(&Entry) -> bool, busy: Vec<(String, String)>) {
+        for i in 0..self.open.len() {
+            self.open[i].quiet = quiet(&self.open[i]);
+        }
+        self.busy = busy;
+    }
+
+    /// No statuses for these messages: they stay open until the result. The ids found.
+    pub fn hush(&mut self, channel: &str, ids: &[String]) -> Vec<String> {
+        let mut done = vec![];
+        for id in ids {
+            let Some(found) = self.find(id, channel) else {
+                continue;
+            };
+            if let Some(e) = self
+                .open
+                .iter_mut()
+                .find(|e| e.id == found.id && e.channel == found.channel)
+            {
+                e.hushed = true;
+                done.push(found.id);
+            }
+        }
+        if !done.is_empty() {
+            self.persist();
+        }
+        done
+    }
+
+    /// No statuses wanted for this message now (in a voice call silence is a dropped line, so
+    /// there they go on).
+    pub fn wants_silence(&self, e: &Entry) -> bool {
+        e.silent() && !self.in_call(&e.channel)
+    }
+
+    pub fn open_entries(&self) -> &[Entry] {
+        &self.open
     }
 
     /// The automatic fallback went out on `channel`: it counts as bia speaking there (the
@@ -625,15 +701,40 @@ impl Set {
             if speaking.contains(&c.channel) {
                 continue;
             }
-            let mine: Vec<&Entry> = self
+            let mut mine: Vec<&Entry> = self
                 .open
                 .iter()
                 .filter(|e| e.channel == c.channel)
                 .collect();
+            let call = self.calls.contains(&c.channel);
+            // where statuses are not wanted: no reminder while a job runs, later ones about the
+            // result only, and never the automatic status
+            let silent = !call && !mine.is_empty() && mine.iter().all(|e| e.silent());
+            if silent {
+                let newest = mine.iter().map(|e| e.received).max().unwrap_or(0);
+                if newest + QUIET_SECS > now {
+                    c.next_due = newest + QUIET_SECS;
+                    continue;
+                }
+                if mine
+                    .iter()
+                    .any(|e| self.busy.iter().any(|(ch, id)| *ch == e.channel && *id == e.id))
+                {
+                    c.next_due = now + QUIET_SECS;
+                    continue;
+                }
+                c.step = c.step.max(3);
+                if c.silent >= MAX_SILENT_NUDGES {
+                    c.muted = true;
+                    continue;
+                }
+            } else if !call {
+                // the others there get theirs; these wait for the result
+                mine.retain(|e| !e.silent());
+            }
             let Some(first) = mine.first() else {
                 continue;
             };
-            let call = self.calls.contains(&c.channel);
             if c.silent
                 >= if call {
                     MAX_SILENT_CALL
@@ -683,6 +784,15 @@ impl Set {
             .filter(|e| nudged.contains(&e.channel))
             .cloned()
             .collect();
+        let mixed: Vec<String> = due
+            .nudge
+            .iter()
+            .filter(|e| !e.silent() || due.calls.contains(&e.channel))
+            .map(|e| e.channel.clone())
+            .collect();
+        let calls = due.calls.clone();
+        due.nudge
+            .retain(|e| !e.silent() || calls.contains(&e.channel) || !mixed.contains(&e.channel));
         due.nudge.sort_by_key(|e| e.received);
         if !due.nudge.is_empty() || !due.fallback.is_empty() {
             self.persist();
@@ -811,7 +921,11 @@ pub fn notice(due: &Due, jobs: &str, work: &[Work], now: u64) -> String {
         } else {
             "<short status>"
         };
-        s.push_str(&format!(
+        let silent = !call && mine.iter().all(|e| e.silent());
+        if silent {
+            s.push_str("  → no statuses here (their rules): keep working and send only the result\n");
+        }
+        let still = format!(
             "  → still working: say(identity={:?}, channel={channel:?}, message=\"{status}\"){}\n",
             people[0],
             if call {
@@ -821,7 +935,10 @@ pub fn notice(due: &Due, jobs: &str, work: &[Work], now: u64) -> String {
             } else {
                 ""
             }
-        ));
+        );
+        if !silent {
+            s.push_str(&still);
+        }
         for who in people {
             let ids: Vec<String> = mine
                 .iter()
@@ -838,7 +955,7 @@ pub fn notice(due: &Due, jobs: &str, work: &[Work], now: u64) -> String {
         "running jobs: {}\n",
         if jobs.is_empty() { "none" } else { jobs }
     ));
-    s.push_str("Use each channel exactly as listed. Task still running: send the → still working call (it keeps the messages open). Task done: send the → done call. Already answered and done: the → done call without message closes them and sends nothing. Do not repeat an answer. Tag each function call with the ids it works for: for_ids=[…].");
+    s.push_str("Use each channel exactly as listed. Follow their rules on statuses first (the profile notes: general, then their own). Task still running: send the → still working call (it keeps the messages open); a rule that wants no status in this case: say(channel=…, no_status=[ids]) sends nothing and keeps them open for the result. Task done: send the → done call. Already answered and done: the → done call without message closes them and sends nothing. Do not repeat an answer. Tag each function call with the ids it works for: for_ids=[…].");
     s
 }
 
@@ -1352,5 +1469,56 @@ mod tests {
         assert_eq!(ids(&s.open), ["2"]);
         assert_eq!(s.chans.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A rule says no statuses: no reminder while a job runs, then only about the result, and
+    /// never "Still working on it."; in a call, statuses go on.
+    #[test]
+    fn no_statuses_by_rule() {
+        let mut s = Set::mem();
+        s.add("1", "telegram:5", "anna", 0);
+        s.refresh(&|_| true, vec![("telegram:5".into(), "1".into())]);
+        assert_eq!(s.claim_status("telegram:5", 30), None);
+        for t in (20..2000).step_by(20) {
+            assert_eq!(s.check(t), Due::default(), "at {t}");
+        }
+        s.refresh(&|_| true, vec![]);
+        let mut n = 0;
+        for t in (2000..20_000).step_by(20) {
+            let d = s.check(t);
+            assert!(d.fallback.is_empty());
+            if !d.nudge.is_empty() {
+                n += 1;
+                let text = notice(&d, "", &[], t);
+                assert!(!text.contains("→ still working: say("), "{text}");
+                assert!(text.contains("no statuses here") && text.contains("→ done: say("), "{text}");
+            }
+        }
+        assert_eq!(n, MAX_SILENT_NUDGES);
+        let mut c = Set::mem();
+        c.set_call("phone:+1", true, 0);
+        c.add("1", "phone:+1", "anna", 0);
+        c.refresh(&|_| true, vec![]);
+        let d = c.check(10);
+        assert!(notice(&d, "", &[], 10).contains("→ still working: say("));
+    }
+
+    /// In a group only those who want statuses are named; no_status keeps a message open.
+    #[test]
+    fn hushed_beside_others() {
+        let mut s = Set::mem();
+        s.add_msg("a", "telegram:-1", "Anna", 0, true, "");
+        s.add_msg("b", "telegram:-1", "Ben", 0, true, "");
+        assert_eq!(s.hush("telegram:-1", &["a".into(), "zz".into()]), ["a"]);
+        assert_eq!(ids(&s.check(20).nudge), ["b"]);
+        let mut names = vec![];
+        for _ in 0..10 {
+            let t = s.chans[0].next_due;
+            for f in s.check(t).fallback {
+                names = f.names;
+            }
+        }
+        assert_eq!(names, ["Ben"]);
+        assert_eq!(s.on_reply("telegram:-1", &["a".into()], 9000), ["a"]);
     }
 }

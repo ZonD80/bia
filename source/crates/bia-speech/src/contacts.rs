@@ -1,4 +1,4 @@
-//! Preferred language per channel and per identity, from the agent's addressbook
+//! Preferred language per channel and per identity, from the agent's contacts
 //! (mirrored to files/speech/contacts.json). Calls and voice notes start in it, and
 //! speech uses it when the model leaves `lang` out.
 

@@ -1008,7 +1008,7 @@ pub fn serve(p: Platform) {
             inbound::set_ctx(ctx.clone());
             send(ctx, &a)
         })
-        .tool("send_voice", &format!("Send a voice message: text is spoken with the voice of lang and sent as a {t} voice clip. Only when the person asks for a voice reply. lang is the language of the text (defaults to their preferred language from the addressbook); mark other-language parts inline: <lang=en>Grand Hotel</lang>. A language without a voice fails: lang_install it first (lang MCP)."), obj(json!({
+        .tool("send_voice", &format!("Send a voice message: text is spoken with the voice of lang and sent as a {t} voice clip. Only when the person asks for a voice reply. lang is the language of the text (defaults to their preferred language from their contact); mark other-language parts inline: <lang=en>Grand Hotel</lang>. A language without a voice fails: lang_install it first (lang MCP)."), obj(json!({
             "chat_id": chat(),
             "text": {"type": "string", "description": "what to say"},
             "lang": {"type": "string", "description": "language of the text: en, ru, es-MX, …"}
@@ -1520,7 +1520,7 @@ fn call_tools(server: Server, p: Platform) -> Server {
             inbound::set_ctx(ctx.clone());
             crate::calls::hangup(&platform().chat_id(arg_str_opt(&a, "chat_id").unwrap_or("")), "")
         })
-        .tool("call_say", &format!("Speak text into the active {t} call with a local voice. lang is the language of the text (defaults to the person's preferred language from the addressbook); mark other-language parts inline: <lang=fr>Le Petit Bistro</lang>. A language without a voice fails at once: lang_install it (lang MCP). Keep it short, and do not call again until [you finished speaking] arrives."), obj(json!({
+        .tool("call_say", &format!("Speak text into the active {t} call with a local voice. lang is the language of the text (defaults to the person's preferred language from their contact); mark other-language parts inline: <lang=fr>Le Petit Bistro</lang>. A language without a voice fails at once: lang_install it (lang MCP). Keep it short, and do not call again until [you finished speaking] arrives."), obj(json!({
             "chat_id": chat(),
             "text": {"type": "string", "description": "short text to speak"},
             "lang": {"type": "string", "description": "en, ru, es-MX, …"}

@@ -144,7 +144,7 @@ impl Listener {
         Self::with_lang(rate, None)
     }
 
-    /// Start in `lang` (the caller's preferred language, from the addressbook) instead
+    /// Start in `lang` (the caller's preferred language, from their contact) instead
     /// of the default; it is enabled for hearing if it was not.
     pub fn with_lang(rate: u32, lang: Option<String>) -> Result<Self, String> {
         let start = lang.filter(|l| crate::langs::can_hear(l));

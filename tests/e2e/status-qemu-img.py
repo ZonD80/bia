@@ -10,6 +10,7 @@
 import json, os, shutil, struct, subprocess, sys, uuid
 
 STICK = "/se/stick.img"
+SCENARIO = os.environ.get("SCENARIO", "status")
 
 
 def sh(*cmd, capture=False, check=True):
@@ -62,7 +63,7 @@ def prep():
         owner = os.stat(f"{r}/home/bia/MCPs")
         shutil.rmtree(tg, ignore_errors=True)
         os.makedirs(tg)
-        shutil.copy2("/work/tests/e2e/status-qemu-fake.py", f"{tg}/fake.py")
+        shutil.copy2("/work/tests/e2e/" + SCENARIO + "-qemu-fake.py", f"{tg}/fake.py")
         os.chmod(f"{tg}/fake.py", 0o755)
         json.dump({"name": "telegram", "version": "0", "description": "fake telegram (status e2e)", "command": "fake.py",
                    "boot_tool": "restore"}, open(f"{tg}/mcp.json", "w"))
@@ -71,6 +72,11 @@ def prep():
         if os.path.exists(f"{state}/models.json"):
             sys.exit("root.img holds files/state/models.json; keys must never be in the image")
         json.dump({"name": "Milo", "gender": "male"}, open(f"{state}/self.json", "w"))
+        if SCENARIO == "profiles":
+            import runpy
+            made = runpy.run_path("/work/tests/e2e/profiles-qemu-seed.py")["seed"](f"{r}/home/bia/files")
+            for p in made:
+                os.chown(p, owner.st_uid, owner.st_gid)
         # a session on disk makes the agent start the bus at boot, as a logged-in telegram
         tgf = f"{r}/home/bia/files/telegram"
         os.makedirs(tgf, exist_ok=True)
@@ -102,7 +108,7 @@ def extract():
             src = f"{m}/home/bia/files/{d}"
             if os.path.isdir(src):
                 shutil.copytree(src, f"/se/out/{d}", dirs_exist_ok=True)
-        for f in ("conversation.json", "unanswered.json", "jobs.json", "addressbook.json"):
+        for f in ("conversation.json", "unanswered.json", "jobs.json", "contacts.json", "profiles.jsonl", "journal.jsonl"):
             src = f"{m}/home/bia/files/state/{f}"
             if os.path.exists(src):
                 shutil.copy(src, f"/se/out/{f}")

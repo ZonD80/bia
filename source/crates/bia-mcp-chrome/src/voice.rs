@@ -553,7 +553,7 @@ impl Calls {
         self.tell(&format!("voice:{label}"), text);
         if let Some(s) = newcomer {
             self.system(&format!(
-                "[new voice {s}] Someone not heard before spoke. Ask them to introduce themselves, match them to a person in the addressbook and name the voice: chrome_call_name(voice=\"{s}\", name=\"…\")."
+                "[new voice {s}] Someone not heard before spoke. Ask them to introduce themselves, match them to one of your contacts and name the voice: chrome_call_name(voice=\"{s}\", name=\"…\")."
             ));
         }
     }
@@ -577,7 +577,7 @@ impl Calls {
                     let spoke = call.voices.values().filter(|v| v.phrases > 0).count();
                     let list: Vec<String> = open.iter().map(|v| v.label()).collect();
                     ask = Some(format!(
-                        "[several voices] {spoke} separate voices have spoken in this call; not named yet: {}. Ask everyone to introduce themselves one at a time, with a short pause between people. Then match each voice to a person in the addressbook and name it: chrome_call_name(voice=\"{}\", name=\"…\"). Their speech then arrives as voice:<name>.",
+                        "[several voices] {spoke} separate voices have spoken in this call; not named yet: {}. Ask everyone to introduce themselves one at a time, with a short pause between people. Then match each voice to one of your contacts and name it: chrome_call_name(voice=\"{}\", name=\"…\"). Their speech then arrives as voice:<name>.",
                         list.join(", "),
                         list[0]
                     ));

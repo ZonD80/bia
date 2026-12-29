@@ -1,7 +1,7 @@
 //! bia: systemd service that mounts the volumes, loads the model, runs the console agent.
 // the generated OpenAPI document is one large json! literal
 #![recursion_limit = "512"]
-mod addressbook;
+mod contacts;
 mod bash;
 mod buses;
 mod clock;
@@ -26,6 +26,7 @@ mod memory;
 mod memwatch;
 mod outbox;
 mod provider_log;
+mod profiles;
 mod queue;
 mod release;
 mod remote;
@@ -631,6 +632,7 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
         tok_last: (0, 0),
         models_backups: Default::default(),
         turn_for: None,
+        said: Default::default(),
         probation: None,
         told_root_no_brain: false,
         load_error: None,
@@ -739,7 +741,7 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
     let talkers = if first_launch {
         vec![]
     } else {
-        let book = &repl.tools.addressbook;
+        let book = &repl.tools.contacts;
         last_talkers(&repl.history, saved_at, was_update, |id, ch| {
             book.is_root_at(id, ch)
         })

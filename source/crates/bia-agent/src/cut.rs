@@ -103,6 +103,7 @@ fn other_stores(files: &Path) -> Vec<PathBuf> {
     let mut v = vec![
         state.join("inbox.jsonl"),
         state.join("reflections.jsonl"),
+        state.join("profiles.jsonl"),
         state.join("dream.json"),
     ];
     walk(&files.join("sessions"), &mut v);

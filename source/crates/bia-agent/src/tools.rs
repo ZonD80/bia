@@ -852,7 +852,7 @@ pub struct Tools {
     /// night work on long-term memory (system|dream tasks, calendar reflections, facts)
     pub dream: Arc<crate::dream::Dream>,
     con: Arc<Console>,
-    pub addressbook: crate::addressbook::AddressBook,
+    pub contacts: crate::contacts::Contacts,
     /// group members and chat levels (queue ranking)
     pub chat_groups: crate::groups::Groups,
     pub buses: crate::buses::Buses,
@@ -891,8 +891,13 @@ const BRANCHES: &[Branch] = &[
     },
     Branch {
         id: "talk",
-        blurb: "Speak to people and keep contacts.",
-        guide: "say(identity, channel, message, reply_to, files, buttons, poll, answered, edit) sends and returns at once; replies come later as new envelopes (do not wait). Reply on the inbound envelope's channel, copied exactly: console (the physical screen), web with identity = whoever wrote (a person, another bia or an agent; one web chat each), telegram:<chat_id>, whatsapp:<phone>, messenger:<chat_id>, instagram:<chat_id>, max:<chat_id>, wechat:<chat_id>. Omitted identity/channel = the last human inbound this turn. A channel is one conversation on a bus; channels lists the buses. Human messages stay open until answered=[envelope ids] on say or react closes them (answered without message only closes): close when the task is done and post plain status says meanwhile; an unanswered: notice lists open ones. edit=<id> (ids are in say results) replaces a message you sent: prefer it to a new message for the next status of the same task and for corrections; the answer itself is a new message (an edit does not notify); react, edit and delete_messages work on every chat bus. Inbound text may start with markers; read them first: [reply to <id> from <who>: \"…\"] answers that message (from you = yours; quoting: \"…\" = the part they picked). [forwarded from <who>, sent <time>] or [forwarded (original author not shown)]: someone else wrote that text and the sender only passed it on, maybe among their own messages; never attribute forwarded words or plans to the sender. [edited <id>] sent …, edited … with was:/now: (the original stays earlier; answer only if the change matters). [location], [contact], [live location] (it then updates silently; *_live_location tells where they are now), [live location ended] (no reply). Web also has files: (uploads under /home/bia/files/inbox/web/<identity>/), [deleted] <ids>, [reaction] <emoji> on <id>, [button] \"text\" on <id>, [vote] … in poll <id>, pin_message, close_poll and chat_history. *_ban drops a chat's messages, answers it with I've banned you and rejects its calls; *_unban undoes it. Calls: [incoming call] → *_call_accept(greeting) or reject; *_call_start(greeting) places one; the greeting (required) is your first words, played the moment the call is up, so never say() a greeting after it; [speech] is spoken input; say on a call speaks (a new say cancels the current one), so wait for [you finished speaking] unless you mean to interrupt; *_call_hangup(goodbye) ends it with your last words (required: never say() a goodbye first); web calls are web_call_start/web_call_accept/web_call_hangup. Logins: WhatsApp by QR (whatsapp_login; PNG at /home/bia/files/whatsapp/qr.png); Messenger and Instagram from the session in bia's Chrome (sign in there first; no calls). addressbook_* is your contacts (trust normal or root).",
+        blurb: "Speak to people.",
+        guide: "say(identity, channel, message, reply_to, files, buttons, poll, answered, edit) sends and returns at once; replies come later as new envelopes (do not wait). Reply on the inbound envelope's channel, copied exactly: console (the physical screen), web with identity = whoever wrote (a person, another bia or an agent; one web chat each), telegram:<chat_id>, whatsapp:<phone>, messenger:<chat_id>, instagram:<chat_id>, max:<chat_id>, wechat:<chat_id>. Omitted identity/channel = the last human inbound this turn. A channel is one conversation on a bus; channels lists the buses. Human messages stay open until answered=[envelope ids] on say or react closes them (answered without message only closes): close when the task is done and post plain status says meanwhile, unless their rules want none (no_status=[ids]); an unanswered: notice lists open ones. edit=<id> (ids are in say results) replaces a message you sent: prefer it to a new message for the next status of the same task and for corrections; the answer itself is a new message (an edit does not notify); react, edit and delete_messages work on every chat bus. Inbound text may start with markers; read them first: [reply to <id> from <who>: \"…\"] answers that message (from you = yours; quoting: \"…\" = the part they picked). [forwarded from <who>, sent <time>] or [forwarded (original author not shown)]: someone else wrote that text and the sender only passed it on, maybe among their own messages; never attribute forwarded words or plans to the sender. [edited <id>] sent …, edited … with was:/now: (the original stays earlier; answer only if the change matters). [location], [contact], [live location] (it then updates silently; *_live_location tells where they are now), [live location ended] (no reply). Web also has files: (uploads under /home/bia/files/inbox/web/<identity>/), [deleted] <ids>, [reaction] <emoji> on <id>, [button] \"text\" on <id>, [vote] … in poll <id>, pin_message, close_poll and chat_history. *_ban drops a chat's messages, answers it with I've banned you and rejects its calls; *_unban undoes it. Calls: [incoming call] → *_call_accept(greeting) or reject; *_call_start(greeting) places one; the greeting (required) is your first words, played the moment the call is up, so never say() a greeting after it; [speech] is spoken input; say on a call speaks (a new say cancels the current one), so wait for [you finished speaking] unless you mean to interrupt; *_call_hangup(goodbye) ends it with your last words (required: never say() a goodbye first); web calls are web_call_start/web_call_accept/web_call_hangup. Logins: WhatsApp by QR (whatsapp_login; PNG at /home/bia/files/whatsapp/qr.png); Messenger and Instagram from the session in bia's Chrome (sign in there first; no calls).",
+    },
+    Branch {
+        id: "contacts",
+        blurb: "People and group chats: one entry each with channels, trust, language and profile (rules, facts, preferences, any category); the general profile.",
+        guide: "contact_* is who people are to you: channels, trust (normal or root), language; a new person who writes, and a group you are in, get an entry by themselves. A group works like a person (its id or its channel names it), but has no trust: its rules are root's to set, and what one member wants goes to that member. What you know of them and their rules is the profile in the same entry: profile(for=<contact id>) shows all of it. A profile is what holds now, in categories you choose (the same as your reflections; memory_categories): for=\"everyone\" is the general one, for=<contact or group id, or a channel> one of its own, which inherits every category of the general one: keep there only what is theirs, never a copy. You get them by yourself as system|profile notes: the general one always, a person's and their group's when they write or before you first write to them; the highest v… counts. Someone gives a lasting rule or wish, or you learn something you will need with them again: profile_set(for, category, text, message_id, replaces=[ids]); confirm a rule to them in a few words. A one-off request is no rule. Category rules: only from the message it was said in (message_id); root sets rules for anyone, others only for themselves. statuses=off on a rule: no statuses while you work, only results. profile_end(for, ids, why, message_id); profile_rewrite(for, items, ended) says it shorter without adding anything; profile(for, history=true) shows when each entry changed and by whom; profile_undo(for, version, message_id of root's word) goes back. After a general change check the contacts it lists.",
     },
     Branch {
         id: "calendar",
@@ -993,7 +998,7 @@ impl Tools {
             pending_reflect: std::cell::Cell::new(false),
             dream,
             con,
-            addressbook: crate::addressbook::AddressBook::load(&state.join("addressbook.json")),
+            contacts: crate::contacts::Contacts::load(&state.join("contacts.json")),
             chat_groups: crate::groups::Groups::load(&state.join("groups.json")),
             buses: crate::buses::Buses::load(&state.join("buses.json")),
             schedules,
@@ -1009,8 +1014,22 @@ impl Tools {
             mcp_log_dir: files_dir.join("logs"),
             recent_calls: Default::default(),
         };
+        // contacts' notes from before 2.13 become part of their profiles
+        let notes = t.contacts.take_notes();
+        if !notes.is_empty() {
+            let moved = t
+                .dream
+                .profile_category("notes", "what was noted about a person")
+                .and_then(|cat| {
+                    let mut p = t.dream.profiles.lock().unwrap();
+                    notes.iter().try_for_each(|(id, text)| p.add_notes(id, &cat, text))
+                });
+            if moved.is_ok() {
+                t.contacts.notes_moved();
+            }
+        }
         let obj = |props: Value, req: &[&str]| json!({"type": "object", "properties": props, "required": req});
-        t.add_grouped("discover", "discover", "The only tool in the list. An empty path lists the tree. path opens a branch (shell, talk, calendar, memory, jobs, machine, or mcp/<server>). enable=true appends that branch's function schemas once. Run a function through discover too: call is its name, arguments its parameters, e.g. discover(call=\"bash\", arguments={\"command\": \"ls\"}). Do not enable the same path again. q searches. The list never grows. Any function call (bash, MCP functions) also takes for_ids: the envelope ids of the human messages it works for (one task may serve several messages, also from several people); left out, it works for the open messages of whoever wrote last; [] = your own work. Those people get a status when it runs long.",
+        t.add_grouped("discover", "discover", "The only tool in the list. An empty path lists the tree. path opens a branch (shell, talk, calendar, memory, jobs, machine, or mcp/<server>). enable=true appends that branch's function schemas once. Run a function through discover too: call is its name, arguments its parameters, e.g. discover(call=\"bash\", arguments={\"command\": \"ls\"}). Do not enable the same path again. q searches. The list never grows. Any function call (bash, MCP functions) also takes for_ids: the envelope ids of the human messages it works for (one task may serve several messages, also from several people); left out, it works for the open messages of whoever wrote last; [] = your own work. Those people get a status when it runs long, unless their rules say no statuses.",
             obj(json!({
                 "path": {"type": "string", "description": "branch, e.g. shell or mcp/telegram or mcp/whatsapp; empty lists the top"},
                 "enable": {"type": "boolean", "description": "append this branch's function schemas"},
@@ -1039,12 +1058,13 @@ impl Tools {
                 "identity": {"type": "string", "description": "recipient identity, e.g. root; defaults to last human inbound"},
                 "channel": {"type": "string", "description": "channel, e.g. web or console; defaults to last human inbound"},
                 "message": {"type": "string", "description": "markdown text; optional when files or poll are given. In a group chat, @Name (as the member appears in its messages; a first name works), @username or @+number tags that member (whatsapp, telegram): highlighted, and it notifies them"},
-                "lang": {"type": "string", "description": "language of message (en, ru, es-MX…) for voice=true and for speaking it in an active call; defaults to the person's preferred language (addressbook)"},
+                "lang": {"type": "string", "description": "language of message (en, ru, es-MX…) for voice=true and for speaking it in an active call; defaults to the person's preferred language (their contact)"},
                 "voice": {"type": "boolean", "description": "send message as a voice message (spoken with the voice of lang) on web, telegram, whatsapp, messenger, instagram, max or wechat; only when the user asks for a voice reply"},
                 "reply_to": {"type": "string", "description": "web: id of the message to quote"},
                 "edit": {"type": "string", "description": "id of a message you sent (from its say result): replace its whole text with message instead of sending a new one; preferred for status updates and corrections (web, telegram, whatsapp, messenger, instagram, max)"},
                 "cancel": {"type": "string", "description": "telegram/whatsapp/messenger/instagram/max/wechat: local id o<n> of a send that is still queued or uploading; stops it and sends nothing else"},
                 "answered": {"type": "array", "items": {"type": "string"}, "description": "envelope ids of inbound messages whose task is now done (closes them); omit while still working"},
+                "no_status": {"type": "array", "items": {"type": "string"}, "description": "envelope ids whose sender wants no statuses in this case (their rules): nothing is asked or sent for them until the result; they stay open. Alone it sends nothing"},
                 "files": {"type": "array", "items": {"type": "string"}, "description": "attachments: paths under /home/bia/files (web, telegram, whatsapp, messenger, instagram)"},
                 "buttons": {"type": "array", "description": "web: inline keyboard, rows of buttons; a button is a string or {text, data, url}", "items": {"type": "array", "items": {}}},
                 "poll": {"type": "object", "description": "web: {question, options: [strings], multi: bool}", "properties": {
@@ -1095,7 +1115,7 @@ impl Tools {
         t.add_grouped("machine", "set_model_config", "Show or change how your brain runs: context tokens, tool rounds before a pause, local model sampling (temperature, top_p…). Only the fields you pass change; none shows the current settings. Changes are kept across restarts.",
             obj(json!({
                 "context": {"type": "integer", "description": "context window in tokens, 512–2000000: reloads the brain (bia's own GGUF: restarted with a new KV cache, clamped to the model's trained length; other brains: the budget in models.json); on failure the previous window is restored"},
-                "max_tool_rounds": {"type": "integer", "description": "tool rounds in a row before you post a status and go on, 4–256 (bash, MCP functions and say do not count)"},
+                "max_tool_rounds": {"type": "integer", "description": "tool rounds in a row before you pause for a note and go on, 4–256 (bash, MCP functions and say do not count)"},
                 "temperature": {"type": "number", "description": "local model, 0–2"},
                 "top_p": {"type": "number", "description": "local model, 0–1"},
                 "top_k": {"type": "integer", "description": "local model, 0 (off)–1000"},
@@ -1170,38 +1190,68 @@ impl Tools {
             obj(json!({}), &[]),
         );
         t.add_grouped(
-            "talk",
-            "addressbook_list",
-            "List contacts in the addressbook (name, identifier, trust, linked channels).",
+            "contacts",
+            "contact_list",
+            "List contacts (name, identifier, trust, linked channels, size of their profile); profile(for=<id>) shows one whole.",
             obj(json!({}), &[]),
         );
-        t.add_grouped("talk", "addressbook_link", "Hard-link a channel (as listed by channels: telegram:123, whatsapp:15551234567) to a contact: it leaves any other contact, and an auto-created contact left empty is merged in (its language carries over). Use it when you learn that a channel is a person you know (e.g. root's own Telegram). A phone:<number> can be linked too, but gives no root rights: SMS and caller numbers can be faked. Web and console chats belong to the contact named like the client identity.",
+        t.add_grouped("contacts", "contact_link", "Hard-link a channel (as listed by channels: telegram:123, whatsapp:15551234567) to a contact: it leaves any other contact, and an auto-created contact left empty is merged in (its language carries over). Use it when you learn that a channel is a person you know (e.g. root's own Telegram). A phone:<number> can be linked too, but gives no root rights: SMS and caller numbers can be faked. Web and console chats belong to the contact named like the client identity.",
             obj(json!({
                 "id": {"type": "string", "description": "contact id"},
                 "channel": {"type": "string"}
             }), &["id", "channel"]));
         t.add_grouped(
-            "talk",
-            "addressbook_unlink",
+            "contacts",
+            "contact_unlink",
             "Remove a channel from its contact.",
             obj(json!({"channel": {"type": "string"}}), &["channel"]),
         );
-        t.add_grouped("talk", "addressbook_upsert", "Create or update a contact. trust is normal or root. channels is a list of channel ids (e.g. telegram:123, whatsapp:15551234567). lang is their preferred language (en, ru, …): calls and voice messages with them start in it, and it is what speech uses when you leave lang out; it is also learned from their speech unless set here (empty clears).",
+        t.add_grouped("contacts", "contact_set", "Create or update a contact (what you know of them goes to profile_set). trust is normal or root. channels is a list of channel ids (e.g. telegram:123, whatsapp:15551234567). lang is their preferred language (en, ru, …): calls and voice messages with them start in it, and it is what speech uses when you leave lang out; it is also learned from their speech unless set here (empty clears).",
             obj(json!({
                 "id": {"type": "string"},
                 "name": {"type": "string"},
                 "identifier": {"type": "string", "description": "phone, @username, email, …"},
                 "trust": {"type": "string", "description": "normal or root"},
                 "channels": {"type": "array", "items": {"type": "string"}},
-                "notes": {"type": "string"},
                 "lang": {"type": "string", "description": "preferred language code (en, ru, …)"}
             }), &["id"]));
         t.add_grouped(
-            "talk",
-            "addressbook_remove",
-            "Remove a contact from the addressbook.",
+            "contacts",
+            "contact_remove",
+            "Remove a contact; its profile ends with it.",
             obj(json!({"id": {"type": "string"}}), &["id"]),
         );
+        let whose = json!({"type": "string", "description": "everyone (general), a contact or group id, or a channel such as telegram:-100123"});
+        let said = json!({"type": "string", "description": "id of the message in which they said it (its envelope id, or m_… from the journal); required for rules"});
+        t.add_grouped("contacts", "profile", "Show what holds now for everyone, a contact (their whole entry) or a chat (default everyone). history=true lists every version: what changed, when and by whom.",
+            obj(json!({"for": whose, "history": {"type": "boolean"}}), &[]));
+        t.add_grouped("contacts", "profile_set", "Save one entry of a profile (for, category, text): a lasting rule, a fact, a preference. replaces names the entries it takes the place of. Rules need message_id and count as set by whoever wrote it: root for anyone, others only for themselves.",
+            obj(json!({
+                "for": whose,
+                "category": {"type": "string", "description": "rules, or any category of yours (memory_categories)"},
+                "meaning": {"type": "string", "description": "only for a new category: one line, what it keeps"},
+                "text": {"type": "string", "description": "one or two sentences, with their conditions and exceptions"},
+                "statuses": {"type": "string", "enum": ["on", "off"], "description": "rules only: off = no statuses while you work for them, only results; on = statuses even if the general rules say off"},
+                "replaces": {"type": "array", "items": {"type": "string"}, "description": "ids of the entries it replaces"},
+                "message_id": said
+            }), &["for", "category", "text"]));
+        t.add_grouped("contacts", "profile_end", "End entries of a profile that no longer hold (they stay in its history).",
+            obj(json!({"for": whose, "ids": {"type": "array", "items": {"type": "string"}}, "why": {"type": "string"}, "message_id": said}), &["for", "ids", "why"]));
+        t.add_grouped("contacts", "profile_rewrite", "Tidy a profile: the whole of it said shorter. Every entry it has now must be in some item's from, or in ended with why; nothing new can be added.",
+            obj(json!({
+                "for": whose,
+                "items": {"type": "array", "items": {"type": "object", "properties": {
+                    "text": {"type": "string", "description": "left out: as it was"},
+                    "from": {"type": "array", "items": {"type": "string"}, "description": "ids it comes from"},
+                    "category": {"type": "string"},
+                    "meaning": {"type": "string"},
+                    "statuses": {"type": "string", "enum": ["on", "off"]},
+                    "for": {"type": "string", "description": "general entries only: move it to this contact or chat"}
+                }, "required": ["from"]}},
+                "ended": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "why": {"type": "string"}}, "required": ["id", "why"]}}
+            }), &["for", "items"]));
+        t.add_grouped("contacts", "profile_undo", "Bring back an earlier version of a profile, when root asks.",
+            obj(json!({"for": whose, "version": {"type": "string", "description": "e.g. v12, from history=true"}, "message_id": said}), &["for", "version", "message_id"]));
         t.add_grouped("talk", "chat_ignore", "Stop getting a busy chat's messages, except from except_people, replies to you and matches of wake_on_regex. For a group whose talk is not your task: the rest are kept and the chat stays unread. Decide it yourself when a chat fills your context with talk you need not follow. except_people: whoever you keep an eye on (asked to, or you choose to): everything they write reaches you. wake_on_regex: regular expressions (case-insensitive) matched on each finished message, voice transcripts included: put your name and @username in them, and any topic you watch for. A message that reaches you comes with the last few ignored ones before it. Every quarter of an hour you are told how many you missed. Calling it again replaces except_people or wake_on_regex when given and keeps them when left out ([] clears). Telegram, WhatsApp, Messenger, Instagram, MAX and WeChat chats only.",
             obj(json!({
                 "chat": {"type": "string", "description": "channel as channels lists it, e.g. telegram:-1001234567890"},
@@ -2774,13 +2824,25 @@ impl Tools {
                 Some(Value::Array(a)) => a.is_empty(),
                 Some(_) => false,
             };
+            let no_status = str_list(args, "no_status");
+            let hushed = self.unanswered.hush(&channel, &no_status);
             if blank("message")
                 && blank("files")
                 && blank("poll")
-                && !str_list(args, "answered").is_empty()
+                && !(str_list(args, "answered").is_empty() && no_status.is_empty())
             {
+                let sent = if no_status.is_empty() {
+                    "nothing sent".to_string()
+                } else if hushed.is_empty() {
+                    format!("nothing sent; not open: {}", no_status.join(", "))
+                } else {
+                    format!("nothing sent; no statuses for {}: still open, send the result with answered=[…]", hushed.join(", "))
+                };
+                if str_list(args, "answered").is_empty() {
+                    return (sent, false);
+                }
                 return (
-                    self.note_reply(&channel, args, "nothing sent".into()),
+                    self.note_reply(&channel, args, sent),
                     false,
                 );
             }
@@ -3657,12 +3719,16 @@ impl Tools {
                     .iter()
                     .map(|c| {
                         // the contact this channel is hard-linked to (web/console: by identity)
-                        let who = match self.addressbook.find_for("", &c.id) {
+                        let who = match self
+                            .contacts
+                            .find_for("", &c.id)
+                            .or_else(|| self.contacts.find_group(&c.id))
+                        {
                             Some(p) if !p.lang.is_empty() => {
                                 format!("  contact={} lang={}", p.id, p.lang)
                             }
                             Some(p) => format!("  contact={}", p.id),
-                            None if crate::addressbook::identity_channel(&c.id) => {
+                            None if crate::contacts::identity_channel(&c.id) => {
                                 "  contact=<client identity>".into()
                             }
                             None => "  contact=(none)".into(),
@@ -3676,9 +3742,10 @@ impl Tools {
                     rows.join("\n")
                 })
             }
-            "addressbook_list" => {
+            "contact_list" => {
+                let profiles = self.dream.profiles.lock().unwrap();
                 let rows: Vec<String> = self
-                    .addressbook
+                    .contacts
                     .list()
                     .iter()
                     .map(|c| {
@@ -3687,18 +3754,27 @@ impl Tools {
                             (l, true) => format!("  lang={l} (set)"),
                             (l, false) => format!("  lang={l} (heard)"),
                         };
+                        let group = if c.group {
+                            let n = c
+                                .channels
+                                .first()
+                                .and_then(|ch| self.chat_groups.get(ch))
+                                .map_or(0, |g| g.count);
+                            format!("  group of {n}")
+                        } else {
+                            String::new()
+                        };
+                        let own = match profiles.items(&crate::profiles::contact(&c.id)).len() {
+                            0 => String::new(),
+                            n => format!("  profile={n} of its own"),
+                        };
                         format!(
-                            "{}  {}  <{}>  trust={}  channels=[{}]{lang}{}",
+                            "{}  {}  <{}>  trust={}  channels=[{}]{lang}{own}{group}",
                             c.id,
                             c.name,
                             c.identifier,
                             c.trust,
-                            c.channels.join(","),
-                            if c.notes.is_empty() {
-                                String::new()
-                            } else {
-                                format!("  {}", c.notes)
-                            }
+                            c.channels.join(",")
                         )
                     })
                     .collect();
@@ -3708,7 +3784,7 @@ impl Tools {
                     rows.join("\n")
                 })
             }
-            "addressbook_upsert" => {
+            "contact_set" => {
                 let id = s("id").unwrap_or_default();
                 if id.is_empty() {
                     bail!("id required");
@@ -3718,13 +3794,12 @@ impl Tools {
                         .filter_map(|x| x.as_str().map(|s| s.to_string()))
                         .collect::<Vec<_>>()
                 });
-                let c = self.addressbook.upsert(
+                let c = self.contacts.upsert(
                     &id,
                     s("name").as_deref(),
                     s("identifier").as_deref(),
                     s("trust").as_deref(),
                     channels,
-                    s("notes").as_deref(),
                     s("lang").as_deref(),
                 )?;
                 Ok(format!(
@@ -3739,10 +3814,22 @@ impl Tools {
                     }
                 ))
             }
-            "addressbook_link" => {
+            "contact_link" => {
                 let id = s("id").unwrap_or_default();
                 let channel = s("channel").unwrap_or_default();
-                let c = self.addressbook.link(&id, &channel)?;
+                let before: Vec<String> =
+                    self.contacts.list().iter().map(|c| c.id.clone()).collect();
+                let c = self.contacts.link(&id, &channel)?;
+                // a contact merged away: its profile goes along
+                for gone in before
+                    .iter()
+                    .filter(|b| !self.contacts.list().iter().any(|c| c.id == **b))
+                {
+                    self.dream.profiles.lock().unwrap().moved(
+                        &crate::profiles::contact(gone),
+                        &crate::profiles::contact(&c.id),
+                    )?;
+                }
                 Ok(format!(
                     "ok: {channel} → {} ({}) channels=[{}]",
                     c.id,
@@ -3750,9 +3837,9 @@ impl Tools {
                     c.channels.join(",")
                 ))
             }
-            "addressbook_unlink" => {
+            "contact_unlink" => {
                 let channel = s("channel").unwrap_or_default();
-                Ok(if self.addressbook.unlink(&channel)? {
+                Ok(if self.contacts.unlink(&channel)? {
                     format!("unlinked {channel}")
                 } else {
                     format!("{channel} was not linked")
@@ -3786,10 +3873,14 @@ impl Tools {
                 &s("why").unwrap_or_default(),
             ),
             "chat_levels" => {
-                let book = &self.addressbook;
+                let book = &self.contacts;
                 Ok(self.chat_groups.list(&|id| book.is_root_id(id)))
             }
             "queue_take" => bail!("queue_take is run by the agent loop"),
+            // the agent runs them (it knows who wrote which message): Repl::profile_call
+            "profile" | "profile_set" | "profile_end" | "profile_rewrite" | "profile_undo" => {
+                bail!("{name} is run by the agent loop")
+            }
             "chat_restore" => {
                 let count = args
                     .get("count")
@@ -3809,9 +3900,14 @@ impl Tools {
                 });
                 Ok(summary)
             }
-            "addressbook_remove" => {
+            "contact_remove" => {
                 let id = s("id").unwrap_or_default();
-                if self.addressbook.remove(&id)? {
+                if self.contacts.remove(&id)? {
+                    self.dream
+                        .profiles
+                        .lock()
+                        .unwrap()
+                        .moved(&crate::profiles::contact(&id), "")?;
                     Ok(format!("removed {id}"))
                 } else {
                     Ok(format!("no contact {id}"))
@@ -3948,7 +4044,7 @@ impl Tools {
     /// A channel given without an identity takes the identity of the last human inbound on
     /// that same channel (on web the channel only names a chat — every person has their own
     /// `web` — so the person must come from that chat, never from another bus).
-    fn target(&self, args: &Value) -> (String, String) {
+    pub fn target(&self, args: &Value) -> (String, String) {
         let s = |k: &str| {
             args.get(k)
                 .and_then(|v| v.as_str())

@@ -20,7 +20,7 @@ Checks:
 - the very long message is cut, with the whole text kept in files/inbox/long;
 - a stranger joining the root group is reported with their id; chat_level holds the group at
   p0; their leaving reports the group root again; a join to a mixed group is told too;
-- a group channel is never linked to a person in the addressbook;
+- a group channel is never linked to a person;
 - read receipts: each message is marked read when the model gets it (between the request before
   and the one that shows it), never on arrival, so flood messages waiting in the queue stay
   unread meanwhile; every delivered message is read, with who wrote it.
@@ -209,7 +209,7 @@ json.dump({"contacts": [
     {"id": "boss", "name": "Boss", "trust": "root", "channels": ["telegram:1"]},
     {"id": "wife", "name": "Wife", "trust": "root", "channels": ["telegram:2"]},
     {"id": "friend", "name": "Friend", "trust": "normal", "channels": ["telegram:5"]},
-]}, open(os.path.join(state, "addressbook.json"), "w"))
+]}, open(os.path.join(state, "contacts.json"), "w"))
 
 agent_log = os.path.join(work, "agent.log")
 agent = subprocess.Popen([os.path.join(bins, "bia-agent"), "--volume", vol], stdin=subprocess.PIPE,
@@ -350,8 +350,8 @@ waited = [d["mark"] for d in ids.values() if d["mark"].startswith("MSG-FLOOD") a
 check(len(waited) >= FLOOD // 3, f"flood messages that waited in the queue stayed unread meanwhile ({len(waited)} read only after 3+ model calls since they came)")
 check(read_by.get(next((i for i, d in ids.items() if d["mark"] == "MSG-ROOTMIXED"), "")) == "telegram:1", "a read receipt names who wrote the message")
 
-book = json.load(open(os.path.join(state, "addressbook.json")))
-linked = [ch for c in book.get("contacts", []) for ch in c.get("channels", []) if ch.startswith("telegram:-")]
+book = json.load(open(os.path.join(state, "contacts.json")))
+linked = [ch for c in book.get("contacts", []) if not c.get("group") for ch in c.get("channels", []) if ch.startswith("telegram:-")]
 check(not linked, f"no group channel is linked to a person ({linked})")
 
 if check.failed:

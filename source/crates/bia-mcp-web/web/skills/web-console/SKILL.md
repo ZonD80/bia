@@ -100,4 +100,4 @@ bia hands these out for one exchange of files; they run out, and bia hears of ev
 
 ## Buses
 
-Channels include `web` (your one chat in this HTTPS app; another bia's or an agent's too), `telegram:<id>`, `whatsapp:<phone>`, and `console` (the machine's physical screen and serial line, not reachable over the network). Cert identity maps to addressbook trust (`root` / `normal`). Bia replies on `web` with your identity: your chat is yours alone, and what bia writes while you are away waits there for you.
+Channels include `web` (your one chat in this HTTPS app; another bia's or an agent's too), `telegram:<id>`, `whatsapp:<phone>`, and `console` (the machine's physical screen and serial line, not reachable over the network). Cert identity maps to contact trust (`root` / `normal`). Bia replies on `web` with your identity: your chat is yours alone, and what bia writes while you are away waits there for you.

@@ -331,7 +331,7 @@ fn play_greeting(ctx: &Ctx, number: &str) -> bool {
 }
 
 /// The language bia's words in the coming call with `number` are spoken in: the one fixed
-/// for it, else the person's (addressbook), else the default.
+/// for it, else the person's (their contact), else the default.
 pub fn greeting_lang(number: &str, lang: Option<&str>) -> String {
     if let Some(l) = lang.filter(|l| !l.trim().is_empty()) {
         return l.to_string();
@@ -359,7 +359,7 @@ pub fn drop_greeting() {
 }
 
 /// The coming (or current) call; its models are loaded for the languages [`preparing`]
-/// picked: the one bia fixed, else the person's addressbook language, else the default.
+/// picked: the one bia fixed, else the person's contact language, else the default.
 pub struct Plan {
     pub number: String,
     /// bia fixed the call's language: every phrase is heard in it, no detection.

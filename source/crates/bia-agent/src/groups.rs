@@ -415,7 +415,7 @@ pub fn notice(
                 format!(" You set this group to p0, so it stays P0; chat_level(chat={}, level=auto) ranks it by its members again (mixed: root P1, replies and mentions P2, others P3).", c.channel)
             } else {
                 format!(
-                    " The group no longer ranks as root: it is mixed now (root P1, replies and mentions P2, others P3). If they are a root person: addressbook_upsert their contact with trust root and channels [{first}] (the group is root again); or keep the group at P0 anyway with chat_level(chat={}, level=p0).",
+                    " The group no longer ranks as root: it is mixed now (root P1, replies and mentions P2, others P3). If they are a root person: contact_set their contact with trust root and channels [{first}] (the group is root again); or keep the group at P0 anyway with chat_level(chat={}, level=p0).",
                     c.channel
                 )
             };

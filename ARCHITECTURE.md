@@ -117,7 +117,7 @@ run resumes from the `.part` file. Without a list it only grows the ext4.
 7. After an update the notice also carries the release notes: `RELEASE_NOTES.md`
    (repo root, built into the agent; `release.rs`) has per version a **Changes**
    list for the owner and a **For bia** list of steps (e.g. link client
-   certificates to addressbook contacts). The agent keeps the version it last
+   certificates to contacts). The agent keeps the version it last
    booted in `files/state/version`; on the first boot of a newer one it gets every
    release in between, tells root what changed and does the steps itself.
    Machines from before the version file (≤ 1.1.0) get the current release.
@@ -143,9 +143,10 @@ One Rust binary, dynamically linked against glibc. Main modules:
 | `cut.rs` | `memory_cut`: erase one message from the context, journal and logs, leaving `[cut]` |
 | `mcp_update.rs` | one MCP from a release's `mcp-<name>.tar.gz` (checked, swapped in, rolled back if it does not start): `mcp_update` |
 | `dream.rs` | long-term memory: calendar reflections (day, week, month, year), the nightly update check (which also offers root a backup system once, when none is set up) and the morning message, written by the model at night in `system|dream` tasks; whole-memory rebuild (`/dream`, `/memory`) |
+| `profiles.rs` | what holds now for everyone, a contact or a chat, by category, as dated versions: `profile*` functions, inheritance, who may set a rule |
 | `schedules.rs` | calendar of tasks/reminders, delivered as `system|schedule` with catch-up after boot |
 | `state.rs` | `files/state/conversation.json` (fsynced, `.bak` fallback) |
-| `buses.rs`, `addressbook.rs` | buses (console built in; web, telegram, whatsapp from their MCPs), channels, contacts with trust levels |
+| `buses.rs`, `contacts.rs` | buses (console built in; web, telegram, whatsapp from their MCPs), channels, contacts with trust levels |
 | `weblink.rs` | the web MCP's address from `files/state/web.json`, for the status header, `/web` and the first-boot tour |
 | `clock.rs`, `tz.rs`, `hw.rs` | RFC 3339 time, NTP/RTC, IANA zones without tzdata; DMI/PCI/USB identity |
 
@@ -263,7 +264,7 @@ send or abandons an upload. A send cut off by a restart is reported as
 ### Tools and discovery
 
 Built-in tools: `bash`, `say`, `discover`, `set_model_config`, `job_*`/`list_jobs`,
-`memory_*`, `schedule_*`, `addressbook_*`. The prompt starts with only a few;
+`memory_*`, `schedule_*`, `contact_*`. The prompt starts with only a few;
 `discover(q=…)` searches and `discover(path="mcp/<name>", enable=true)` loads
 an MCP's function definitions as a `system` message, so the cached prompt
 prefix stays valid. Keyword matches in a request can load a server too.
@@ -335,6 +336,41 @@ notes, MCPs) it may make itself, while settings, accounts, schedules and softwar
 on stay untouched. The dream does not track any of it. In the morning (when root first writes, or at
 the window's end) a `morning:` task asks the model to tell root what it wrote down, with its
 file attached, or nobody when there is nothing.
+
+Profiles (`profiles.rs`): what holds now, beside the calendar of what happened. Subjects are
+`everyone`, `contact:<id>` (a person or a group) and `chat:<channel>` (a chat bia writes to before it has an entry; moved there once it does); entries sit under the same categories as the
+reflections, plus `rules`. A contact or chat inherits every category of the general profile and
+holds only its own entries: nothing is copied. Each change appends the subject's complete new
+version to `files/state/profiles.jsonl` (who, when, what it replaced), so the newest line is what
+holds and the older ones are the history; a memory rebuild leaves them alone. The agent works out
+who said an entry from `message_id` (`Repl::author_of`), never from the model's word: `rules` can
+be set by root for anyone and by others only for themselves, and never from `phone:`.
+`profile_rewrite` can add nothing and lose nothing (every entry is used or ended with a reason),
+and never merges rules of different people. Before 2.13 root's rules were
+`files/notes/rules.md`; it is imported once and renamed.
+
+To the model a contact is one entry: `profile(for=<contact id>)` shows channels, trust, language and
+profile, and both function families are in the `contacts` branch. On disk they stay apart: the address
+book is rewritten all the time, while profiles are append-only and also belong to everyone and to group
+chats. A group gets its
+entry with its first message (`Contacts::ensure_group`, `group: true`, named after its title; the
+members stay in `groups.json`). It is nobody: people lookups (`find_for`, `find_by_id`, trust) skip it,
+it cannot be root, and its channel cannot be linked to a person, since every member would then count as
+them. A person is found by their platform id wherever they write; someone who speaks to bia
+only in a group gets an entry too (`ensure_member`), which their direct chat joins later
+(`join_direct`). A member's profile counts before the group's, the general one last; only root sets a group's
+rules. Contacts' `notes` from before 2.13 become entries of the category `notes`.
+
+The model gets profiles as `system|profile` notes: the general one always (again after a
+reflection), a sender's and their chat's before their message, and before bia writes to or calls
+someone first: that `say` or `*_call_start` is held once and returns the profile
+(`hold_for_profile`). Whether a version is known is read from the live context by its marker
+(`[profile contact:anna v12]`). A general change names the profiles to check against it, and the
+night's `profiles:<morning>` task, before the update check, tidies the changed ones and those a
+general change came after (`profiles_checked.json`, 20 a night). `statuses` on a rule is followed
+by `unanswered.rs` itself: with `off` no status is asked for or sent outside calls, and the message
+stays open until the result; `say(no_status=[ids])` does the same for single messages when a rule
+has a condition.
 
 Cut (`memory_cut`, `cut.rs`): erases one message for good, for a secret that landed in the
 history. `find` lists the ids holding a fragment without echoing the text; `id` replaces the
@@ -762,7 +798,7 @@ into `/home/bia/MCPs`.
 | `web` | the web bus: HTTPS app (Let's Encrypt or its own certificate, `acme.rs`; signed sign-in, `session.rs`) with Telegram-style chats and calls for people, root shell, files, display, human tasks; client certificates and agent requests (`web_pki_*`), hostnames and public addresses (`web_hostname`, `web_public_ip`) |
 | `secrets` | passwords, TOTP/HOTP, WebAuthn passkeys (ES256) in `files/state/passwords.json`; 1Password CSV/JSON import, CXF export |
 | `chrome` | Google Chrome on profile `~/.config/bia-chrome` with remote debugging; force-installed CRX extension proxies WebAuthn, and nothing is signed or created until the model answers: each request waits in `bridge.rs`/`passkey.rs`, a `[passkey request <id>]` line on `system|chrome` says what is asked (site words quoted and cleaned, since the line is a system line) and `chrome_passkey_answer(request, answer=approve|deny, passkey?)` decides, once; a page's abort or timeout, a lost extension or 10 minutes retire it, and a site gets 5 notices a minute (test: `tests/integration/chrome-passkey-e2e.py`); page automation through Google's `chrome-devtools-mcp` (vendored Node); `tabs.rs` keeps tabs few: `chrome_new_page` returns an `[open tabs]` line with the ids of the others to close, `chrome_close_pages(pageIds)` replaces `close_page`, and `[tab opened]` says how many are open; Chrome runs in a systemd scope `bia-chrome-*` (MemoryMax 60 % of the RAM, MemorySwapMax 1/8, OOMPolicy=continue so one page goes, not all of Chrome; PartOf=bia.service), and `bia-memguard.service` (`bia-agent --memguard`, `memguard.rs`) ends the largest page when the machine itself runs out, logs to `files/state/memguard/memory.log` and reports through `/run/bia/memguard.jsonl` as `[memory]` lines; native GTK file dialogs are announced (`[file dialog opened]`) and answered with `chrome_choose_files` (xdotool on :0; for a folder it waits for Chrome's in-window "Upload N files?" prompt and returns its words with x,y for the model to click; test: `tests/integration/chrome-dialog-test.sh`) |
-| `chrome` web calls | `voice.rs` + the extension's `page.js`: `chrome_call_open(url, lang?)` has the extension open a meeting (Google Meet or any WebRTC page) in a tab it marks; only in that tab does the page script (MAIN world, document start) change anything. Speaking: `getUserMedia`, `enumerateDevices` and the microphone permission answer with one microphone, a Web Audio track on an `AudioContext` with no output device (`sinkId: none`), so no sound card and no permission prompt are needed; `chrome_call_say(text, lang)` streams TTS to it (`play`/`end`/`stop`, the page reports `played` → `[you finished speaking]`). Hearing: every remote WebRTC audio track and every audio track given to a media element is read with `MediaStreamTrackProcessor`; when tracks carry nothing (Meet takes the encoded frames, decodes them itself and plays three output slots through an AudioWorklet) whatever the page connects to its `AudioDestinationNode` is tapped instead, one voice per connected node. Audio goes page → `relay.js` → service worker → native host → `bridge.rs` as 16 kHz base64 pieces (silence is cut after 2 s), one `bia_speech::Listener` per voice (a contributing source `c…` when the server names one, else the track `t…`/`m…` or output `a…`), and reaches the model as `voice:<name>|chrome:call|[speech <lang>] …`. Voices are numbered s1, s2 … in the order they first speak; 6 s after a second one spoke a `[several voices]` line asks the model to have people introduce themselves one at a time and to name each with `chrome_call_name(voice, name, lang?)` from the addressbook (`[new voice sN]` for later ones). `[call audio stopped]` / `[call audio back]` when the page's audio stands still, `[call page reloaded]` when the tab loads another page (voices start over), `[interrupted]` when someone talks over bia. `chrome_call_status` shows the voices and what the page uses (audio graph, encoded streams, packets and samples per connection); `chrome_call_close` lets a goodbye play out, closes the tab and saves the transcript to `files/calls/call-<time>.txt`. The policy `AutoplayAllowed` lets page audio run without a click. On Meet a voice is one of its three slots, not a person: with more than three other people, or when Meet moves someone to another slot, a name can end up on the wrong person. Test: `tests/integration/chrome-call-e2e.py` (real extension in Chromium on a page that behaves like a meeting, once over WebRTC tracks and once over Web Audio only; with the speech models bia hears its own words come back) |
+| `chrome` web calls | `voice.rs` + the extension's `page.js`: `chrome_call_open(url, lang?)` has the extension open a meeting (Google Meet or any WebRTC page) in a tab it marks; only in that tab does the page script (MAIN world, document start) change anything. Speaking: `getUserMedia`, `enumerateDevices` and the microphone permission answer with one microphone, a Web Audio track on an `AudioContext` with no output device (`sinkId: none`), so no sound card and no permission prompt are needed; `chrome_call_say(text, lang)` streams TTS to it (`play`/`end`/`stop`, the page reports `played` → `[you finished speaking]`). Hearing: every remote WebRTC audio track and every audio track given to a media element is read with `MediaStreamTrackProcessor`; when tracks carry nothing (Meet takes the encoded frames, decodes them itself and plays three output slots through an AudioWorklet) whatever the page connects to its `AudioDestinationNode` is tapped instead, one voice per connected node. Audio goes page → `relay.js` → service worker → native host → `bridge.rs` as 16 kHz base64 pieces (silence is cut after 2 s), one `bia_speech::Listener` per voice (a contributing source `c…` when the server names one, else the track `t…`/`m…` or output `a…`), and reaches the model as `voice:<name>|chrome:call|[speech <lang>] …`. Voices are numbered s1, s2 … in the order they first speak; 6 s after a second one spoke a `[several voices]` line asks the model to have people introduce themselves one at a time and to name each with `chrome_call_name(voice, name, lang?)` from the contacts (`[new voice sN]` for later ones). `[call audio stopped]` / `[call audio back]` when the page's audio stands still, `[call page reloaded]` when the tab loads another page (voices start over), `[interrupted]` when someone talks over bia. `chrome_call_status` shows the voices and what the page uses (audio graph, encoded streams, packets and samples per connection); `chrome_call_close` lets a goodbye play out, closes the tab and saves the transcript to `files/calls/call-<time>.txt`. The policy `AutoplayAllowed` lets page audio run without a click. On Meet a voice is one of its three slots, not a person: with more than three other people, or when Meet moves someone to another slot, a name can end up on the wrong person. Test: `tests/integration/chrome-call-e2e.py` (real extension in Chromium on a page that behaves like a meeting, once over WebRTC tracks and once over Web Audio only; with the speech models bia hears its own words come back) |
 | phone apps → browser | `installers/ios/BiaDeploy/ChatView.swift`, `installers/android/.../ChatScreen.kt`: **Open in browser** for a saved bia (its .biaconfig in the link, its password shown and copied); `PickKeyActivity` (Android) and Documents (iOS) for browsers' file pickers. Try it with `tests/manual/mobile-chat-server.py` |
 | `.biaconfig` | `bia_pki::biaconfig`: JSON envelope (`fmt:"biaconfig"`, PBKDF2-SHA256 600k, AES-256-GCM, AAD the format name) around name, addresses, CA PEM and a .p12. A password is required (10+ characters, no default); `iter` is bounded on open; addresses cannot hold URL parts, since apps build URLs from them. Makers: `pki::make_biaconfig` behind `web_pki_biaconfig` (kept in `files/biaconfig`) and root's `POST /v1/pki/biaconfig` for web Settings (returned only, never kept): a new certificate, revocable alone, and a named address joins the server certificate through `set_server_extra`. `biaconfig::seal_folder` behind the apps' `biaconfig_export` and the desktop GUI wraps the same certificate the device holds. Openers: `chrome_cert_import` (CA trusted for Chrome only) and the apps' `biaconfig_import` (a different key at that address needs `replace`; CA pinned per address; real address kept in the folder's `address` file, since folder names are sanitized). Android must also accept `application/octet-stream`: file managers report that type and their URIs may hide the name, so the app checks the content before asking for a password. |
 | `chrome` certificates | `certs.rs`: client certificates and private CAs in the NSS database Chrome reads (`~/.pki/nssdb` of user bia, via `pk12util`/`certutil`), `chrome_cert_select` writes the `AutoSelectCertificateForUrls` policy; system CAs and the policy leave with an OS update, so `files/state/chrome-cas` and `chrome-cert-rules.json` put them back when the MCP starts. Chrome runs with `--force-renderer-accessibility` on bia's own session bus, so its dialogs are readable through `screen_snapshot`. Its certificate dialog opens no window of its own, so one `bia_desktop.py` process, while Chrome runs, looks through Chrome's own windows each second (web pages skipped) and recognizes it by shape in any language: `[certificate dialog opened]` on `system|chrome`, answered with `chrome_choose_certificate` |
@@ -1521,7 +1557,7 @@ bia succeeds [MCC-H](https://github.com/MCC-H/mcc-h) and
 [Yaaia](https://github.com/ZonD80/yaaia). Like MCC-H it can set up and run
 another bia inside itself via QEMU; like Yaaia it talks to people over
 messengers — with the same or better communication features (Telegram and
-WhatsApp user accounts with voice calls, buses/channels, addressbook trust
+WhatsApp user accounts with voice calls, buses/channels, contact trust
 levels, schedules). The secrets store keeps Yaaia's `passwords.json` format
 (v2) and extends it (v3: HOTP, passkeys).
 

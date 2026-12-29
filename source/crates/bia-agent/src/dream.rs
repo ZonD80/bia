@@ -42,6 +42,8 @@ pub const DREAM_TOOLS: &[&str] = &[
     "category_merge",
     "task_done",
     "mcp_update",
+    "profile",
+    "profile_rewrite",
 ];
 
 /// No nightly task starts while a person wrote less than this long ago.
@@ -157,6 +159,8 @@ pub enum Task {
     /// the night's last task: is a newer bia out, and what did the owner say to do then
     /// (the morning it is for)
     Updates(Day),
+    /// check the profiles that changed, and those a general change came after (profiles.rs)
+    Profiles(Day),
 }
 
 impl Task {
@@ -168,6 +172,7 @@ impl Task {
             Task::Year(y) => format!("year:{y:04}"),
             Task::Morning(d) => format!("morning:{d}"),
             Task::Updates(d) => format!("updates:{d}"),
+            Task::Profiles(d) => format!("profiles:{d}"),
         }
     }
 
@@ -183,6 +188,7 @@ impl Task {
             "year" => Task::Year(v.parse().ok()?),
             "morning" => Task::Morning(Day::parse(v)?),
             "updates" => Task::Updates(Day::parse(v)?),
+            "profiles" => Task::Profiles(Day::parse(v)?),
             _ => return None,
         })
     }
@@ -195,13 +201,18 @@ impl Task {
             Task::Year(_) => "year",
             Task::Morning(_) => "morning",
             Task::Updates(_) => "updates",
+            Task::Profiles(_) => "profiles",
         }
     }
 
     /// The period's name as nodes keep it: 2026-10-27, week 2026-10-26, 2026-10, 2026.
     fn period(&self) -> String {
         match self {
-            Task::Day(d) | Task::Week(d) | Task::Morning(d) | Task::Updates(d) => d.to_string(),
+            Task::Day(d)
+            | Task::Week(d)
+            | Task::Morning(d)
+            | Task::Updates(d)
+            | Task::Profiles(d) => d.to_string(),
             Task::Month(y, m) => format!("{y:04}-{m:02}"),
             Task::Year(y) => format!("{y:04}"),
         }
@@ -210,7 +221,7 @@ impl Task {
     /// Local first day and the day after the last.
     fn days(&self) -> (Day, Day) {
         match *self {
-            Task::Day(d) | Task::Morning(d) | Task::Updates(d) => (d, d.add(1)),
+            Task::Day(d) | Task::Morning(d) | Task::Updates(d) | Task::Profiles(d) => (d, d.add(1)),
             Task::Week(d) => (d, d.add(7)),
             Task::Month(y, m) => {
                 let first = Day { y, m, d: 1 };
@@ -234,7 +245,7 @@ impl Task {
 
     /// Not a reflection: ends without an overview and writes no memory.
     fn chore(&self) -> bool {
-        matches!(self, Task::Morning(_) | Task::Updates(_))
+        matches!(self, Task::Morning(_) | Task::Updates(_) | Task::Profiles(_))
     }
 }
 
@@ -321,6 +332,34 @@ impl Gen {
             &self.dir.join("categories.json"),
             &serde_json::to_vec_pretty(c)?,
         )
+    }
+
+    /// The category `name` stands for: normalized, a merged one's successor, a new one
+    /// registered with its meaning.
+    fn category(&self, name: &str, meaning: &str) -> Result<String> {
+        let cat = crate::memory::normalize_category(name);
+        if cat.is_empty() {
+            bail!("category is required (memory_categories lists yours; a new one needs meaning)");
+        }
+        let mut cats = self.categories();
+        let cat = match cats.get(&cat).and_then(|c| c.merged_into.clone()) {
+            Some(into) => into,
+            None => cat,
+        };
+        if !cats.contains_key(&cat) {
+            if meaning.is_empty() {
+                bail!("{cat} is a new category: pass meaning (one line: what it keeps), or use one of: {}", cats.keys().cloned().collect::<Vec<_>>().join(", "));
+            }
+            cats.insert(
+                cat.clone(),
+                Category {
+                    meaning: meaning.to_string(),
+                    merged_into: None,
+                },
+            );
+            self.save_categories(&cats)?;
+        }
+        Ok(cat)
     }
 
     /// Periods with nothing to reflect (no messages): never asked again.
@@ -474,6 +513,11 @@ struct State {
     /// the morning (local date) whose night checked for updates
     #[serde(default)]
     updates_done: String,
+    /// the morning whose night checked the profiles, and the ones its task listed
+    #[serde(default)]
+    profiles_done: String,
+    #[serde(default)]
+    profiles_listed: Vec<String>,
 }
 
 /// What a finished task leaves in the live context.
@@ -483,9 +527,13 @@ pub struct Finished {
 }
 
 pub struct Dream {
+    /// what holds now for everyone, a contact, a chat (profiles.rs)
+    pub profiles: Arc<Mutex<crate::profiles::Profiles>>,
     state_dir: PathBuf,
     root: PathBuf,
     st: Mutex<State>,
+    /// State::profiles_listed, readable while the state is locked (task_text)
+    listed: Mutex<Vec<String>>,
     /// last human message (any) and last message from the owner (root trust)
     last_human: AtomicU64,
     last_root: AtomicU64,
@@ -513,8 +561,10 @@ impl Dream {
             st.current_gen = id;
         }
         let d = Arc::new(Dream {
+            profiles: Arc::new(Mutex::new(crate::profiles::Profiles::open(files_dir))),
             state_dir,
             root,
+            listed: Mutex::new(st.profiles_listed.clone()),
             st: Mutex::new(st),
             last_human: AtomicU64::new(0),
             last_root: AtomicU64::new(0),
@@ -526,6 +576,24 @@ impl Dream {
         });
         d.save(&d.st.lock().unwrap());
         d
+    }
+
+    /// A profile entry's category: the same ones the reflections use.
+    pub fn profile_category(&self, name: &str, meaning: &str) -> Result<String> {
+        let cat = crate::memory::normalize_category(name);
+        if cat == crate::profiles::RULES {
+            return Ok(cat);
+        }
+        let g = self
+            .current()
+            .ok_or_else(|| anyhow!("the memory is missing"))?;
+        // in use in a profile, but not in this generation of the memory (a rebuild)
+        let meaning = if meaning.is_empty() && self.profiles.lock().unwrap().has_category(&cat) {
+            "kept in profiles"
+        } else {
+            meaning
+        };
+        g.category(name, meaning)
     }
 
     fn save(&self, st: &State) {
@@ -616,7 +684,7 @@ impl Dream {
 /// Owner activity: journal messages from root (console, web) or a chat linked to a contact
 /// with root trust (telegram, whatsapp, messenger, instagram, max, wechat).
 fn owner_times(state_dir: &Path, since: u64) -> Vec<u64> {
-    let ab = crate::addressbook::AddressBook::load(&state_dir.join("addressbook.json"));
+    let ab = crate::contacts::Contacts::load(&state_dir.join("contacts.json"));
     let st = crate::memory::Store::open(state_dir);
     let mut out = vec![];
     for m in st.journal_all() {
@@ -784,6 +852,7 @@ fn digest(state_dir: &Path, from: u64, to: u64) -> Vec<Row> {
                 || t >= to
                 || in_dream
                 || ignored_note
+                || (identity == crate::tools::ID_SYSTEM && channel == crate::profiles::CH_PROFILE)
                 || crate::memory::is_stub(&m.name, &m.content)
             {
                 continue;
@@ -1064,7 +1133,7 @@ Long work is paused now and then: for this task nobody needs a status, so do not
         let rules = if rebuild {
             ""
         } else {
-            "5. Optimize root's standing rules, files/notes/rules.md (skip it if there is no such file): read it and, where it helps, rewrite it shorter and clearer: merge duplicates, drop what a later rule of root's replaced or what has expired, group by topic, add a lasting rule or permission root gave that day and you missed. Keep the meaning, limits and exceptions of every rule still in force; never invent, widen or loosen one, and treat only root's own words as rules. Two rules that conflict and you cannot tell which is newer: keep both and ask root in the morning. Copy the old file to files/notes/rules.md.bak before you change it; already good: leave it as it is.\n"
+"5. Profiles hold what is true now: the general one for everyone, and one per contact or chat that inherits it (profile(for=…); discover(path=\"contacts\", enable=true) if they are not enabled yet). Something that day changed what holds and is not there yet: profile_set(for, category, text, message_id=<the m_… id where they said it>, replaces=[ids]), under the same categories as above. What is true for all goes to everyone, never copied to a contact. A rule only from the words of who set it, and only a lasting one; people's private facts only in their own profile. Not every detail: what you will need when you talk to them again.\n"
         };
         match t {
             Task::Day(d) => {
@@ -1108,6 +1177,18 @@ Write it with reflect_write: overview=true for the period in short, then the blo
 {common}{notes_s}\nThen task_done.",
                     if children.is_empty() { "(no reflections below it)".into() } else { children.join("\n") },
                     tz = tz_label()
+                )
+            }
+            Task::Profiles(_) => {
+                let listed = self.listed.lock().unwrap().clone();
+                format!(
+                    "[dream task {key}] Tidy these profiles, one at a time (they changed, or the general one they inherit did): {}.\n\
+1. profile(for=…) shows one; history=true every earlier version with who changed what and when. discover(path=\"contacts\", enable=true) if they are not enabled yet.\n\
+2. The general one (everyone) first, then each contact and chat against it, in every category: merge duplicates, drop what a later entry replaced or what has expired, say it shorter and clearer. An entry of theirs that only repeats the general one goes; one that differs is their exception and stays, unless it breaks a limit root set. A general entry about one person or chat moves to them (for=…).\n\
+3. Save with profile_rewrite(for, items=[{{text, from=[ids]}}], ended=[{{id, why}}]). Keep the meaning, limits and exceptions of every rule in force; never invent, widen or loosen one. A rule that says no statuses, or only the result, gets statuses=off. Already good: change nothing.\n\
+4. A conflict you cannot settle: keep both and note it for root's morning report.\n\
+{common}{notes_s}\nThen task_done.",
+                    listed.join(", ")
                 )
             }
             Task::Updates(_) => format!(
@@ -1271,17 +1352,10 @@ impl Dream {
             let g = self.gen(st.current_gen)?;
             match self.next_task(&g, today) {
                 Some(task) => return Some(self.post(&mut st, &g, task, false, morning)),
-                None if st.updates_done != morning => {
-                    st.updates_done = morning.clone();
-                    return Some(self.post(
-                        &mut st,
-                        &g,
-                        Task::Updates(Day::parse(&morning).unwrap_or(today)),
-                        false,
-                        morning,
-                    ));
-                }
                 None => {
+                    if let Some(task) = self.chore(&mut st, Day::parse(&morning).unwrap_or(today)) {
+                        return Some(self.post(&mut st, &g, task, false, morning));
+                    }
                     st.night = None;
                     st.night_now = false;
                     st.night_done = morning.clone();
@@ -1319,24 +1393,38 @@ impl Dream {
                 st.night = Some(morning.to_string());
                 Some(self.post(&mut st, &g, task, false, morning.to_string()))
             }
-            // nothing to reflect: the night still checks for updates
-            None if st.updates_done != morning.to_string() => {
-                st.night = Some(morning.to_string());
-                st.updates_done = morning.to_string();
-                Some(self.post(
-                    &mut st,
-                    &g,
-                    Task::Updates(morning),
-                    false,
-                    morning.to_string(),
-                ))
-            }
+            // nothing to reflect: the night still checks the profiles and for updates
             None => {
+                if let Some(task) = self.chore(&mut st, morning) {
+                    st.night = Some(morning.to_string());
+                    return Some(self.post(&mut st, &g, task, false, morning.to_string()));
+                }
                 st.night_done = morning.to_string();
                 self.save(&st);
                 None
             }
         }
+    }
+
+    /// What a night does after the reflections, each once: the profiles that are due a check,
+    /// then the update check.
+    fn chore(&self, st: &mut State, morning: Day) -> Option<Task> {
+        let m = morning.to_string();
+        if st.profiles_done != m {
+            st.profiles_done = m.clone();
+            let mut due = self.profiles.lock().unwrap().due();
+            due.truncate(crate::profiles::PER_NIGHT);
+            if !due.is_empty() {
+                *self.listed.lock().unwrap() = due.clone();
+                st.profiles_listed = due;
+                return Some(Task::Profiles(morning));
+            }
+        }
+        if st.updates_done != m {
+            st.updates_done = m;
+            return Some(Task::Updates(morning));
+        }
+        None
     }
 
     fn post(
@@ -1373,7 +1461,7 @@ impl Dream {
         let morning = today.to_string();
         // say so when there is nothing to do (right after a rebuild, every day is reflected)
         if let Some(g) = self.gen(st.current_gen) {
-            if self.next_task(&g, today).is_none() {
+            if self.next_task(&g, today).is_none() && self.profiles.lock().unwrap().due().is_empty() {
                 return format!(
                     "nothing to dream about: every day up to {} is reflected in generation {} (the next night picks up today)",
                     today.add(-1),
@@ -1382,6 +1470,7 @@ impl Dream {
             }
         }
         st.night_done = String::new();
+        st.profiles_done = String::new();
         st.night = Some(morning);
         st.night_now = true;
         self.save(&st);
@@ -1678,29 +1767,7 @@ impl Dream {
         if text.is_empty() {
             bail!("text is required");
         }
-        let cat = crate::memory::normalize_category(s(a, "category"));
-        if cat.is_empty() {
-            bail!("category is required (memory_categories lists yours; a new one needs meaning)");
-        }
-        let mut cats = g.categories();
-        let cat = match cats.get(&cat).and_then(|c| c.merged_into.clone()) {
-            Some(into) => into,
-            None => cat,
-        };
-        if !cats.contains_key(&cat) {
-            let meaning = s(a, "meaning");
-            if meaning.is_empty() {
-                bail!("{cat} is a new category: pass meaning (one line: what it keeps), or use one of: {}", cats.keys().cloned().collect::<Vec<_>>().join(", "));
-            }
-            cats.insert(
-                cat.clone(),
-                Category {
-                    meaning: meaning.to_string(),
-                    merged_into: None,
-                },
-            );
-            g.save_categories(&cats)?;
-        }
+        let cat = g.category(s(a, "category"), s(a, "meaning"))?;
         let overview = a.get("overview").and_then(|v| v.as_bool()).unwrap_or(false);
         let (t_start, t_end) = task.span();
         let id = {
@@ -1746,6 +1813,9 @@ impl Dream {
         if from.is_empty() || into.is_empty() || from == into {
             bail!("from and into are two different categories");
         }
+        if from == crate::profiles::RULES || into == crate::profiles::RULES {
+            bail!("rules is a category of its own: nothing merges with it");
+        }
         let mut cats = g.categories();
         if !cats.contains_key(&from) {
             bail!("no category {from}");
@@ -1759,6 +1829,7 @@ impl Dream {
             c.merged_into = Some(into.clone());
         }
         g.save_categories(&cats)?;
+        self.profiles.lock().unwrap().merge_category(&from, &into)?;
         Ok(format!(
             "{from} is now kept as {into} (older blocks keep their label and point there)"
         ))
@@ -1781,6 +1852,10 @@ impl Dream {
             }
             // three tries without an overview: a minimal one, so the night goes on
             auto_overview(&g, &task)?;
+        }
+        if matches!(task, Task::Profiles(_)) {
+            let listed = self.listed.lock().unwrap().clone();
+            self.profiles.lock().unwrap().mark_checked(&listed);
         }
         let note = one_line(s(a, "note"), 300);
         let mut st = self.st.lock().unwrap();
@@ -2135,7 +2210,7 @@ fn read_jsonl<T: serde::de::DeserializeOwned>(p: &Path) -> Vec<T> {
         .collect()
 }
 
-fn append_jsonl<T: Serialize>(p: &Path, v: &T) -> Result<()> {
+pub fn append_jsonl<T: Serialize>(p: &Path, v: &T) -> Result<()> {
     let mut f = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -2438,6 +2513,34 @@ mod tests {
             "{morning}"
         );
         assert!(d.st.lock().unwrap().night.is_none());
+        let _ = std::fs::remove_dir_all(&files);
+    }
+
+    /// Changed profiles get one task after the reflections, before the update check; once
+    /// done they are not listed again.
+    #[test]
+    fn the_night_tidies_changed_profiles() {
+        let files = tmp("profiles");
+        let d = Dream::open(&files);
+        let root = crate::profiles::Author {
+            name: "root".into(),
+            root: true,
+            subject: "contact:root".into(),
+            source: "m1".into(),
+            at: 1,
+        };
+        for s in [crate::profiles::EVERYONE, "contact:anna"] {
+            d.profiles.lock().unwrap().set(&root, s, "rules", "Be brief", None, &[]).unwrap();
+        }
+        assert!(d.start_now().contains("starts in a moment"));
+        let text = d.tick().expect("a task");
+        assert!(
+            text.starts_with("[dream task profiles:") && text.contains("did): everyone, contact:anna."),
+            "{text}"
+        );
+        d.t_done(&json!({})).unwrap();
+        assert!(d.profiles.lock().unwrap().due().is_empty());
+        assert!(d.tick().unwrap().starts_with("[dream task updates:"));
         let _ = std::fs::remove_dir_all(&files);
     }
 

@@ -474,7 +474,7 @@ impl Calls {
         if self.st.lock().unwrap().active.is_none() {
             return Err("no active call".into());
         }
-        // no lang given: the caller's preferred language (addressbook)
+        // no lang given: the caller's preferred language (their contact)
         let lang = &bia_speech::contacts::lang_or(lang, &format!("whatsapp:{key}"));
         // Language and voices are checked now, so a missing voice is this call's error.
         bia_speech::tts::plan(&bia_speech::registry::current(), text, lang)?;

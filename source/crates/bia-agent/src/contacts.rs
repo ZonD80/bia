@@ -17,8 +17,16 @@ pub struct Contact {
     pub trust: String,
     #[serde(default)]
     pub channels: Vec<String>,
-    #[serde(default)]
+    /// Free text from before 2.13; it moves into their profile once ([`Contacts::take_notes`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
+    /// Had notes: made on purpose, never merged away like an auto-created contact.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub noted: bool,
+    /// A group chat, not a person: it has a name, its channel and a profile like anyone, but
+    /// never trust, and nobody is taken for it (its members are in groups.json).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub group: bool,
     /// Preferred language (en, ru, …): set explicitly, or learned from their speech.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub lang: String,
@@ -51,7 +59,7 @@ struct File {
     contacts: Vec<Contact>,
 }
 
-pub struct AddressBook {
+pub struct Contacts {
     path: PathBuf,
     contacts: Vec<Contact>,
 }
@@ -62,12 +70,21 @@ fn proves_sender(channel: &str) -> bool {
     !channel.starts_with("phone:")
 }
 
-impl AddressBook {
-    pub fn load(path: &Path) -> AddressBook {
+impl Contacts {
+    pub fn load(path: &Path) -> Contacts {
+        // before 2.13 the file was addressbook.json: it moves once, with its copy
+        let old = path.with_file_name("addressbook.json");
+        if !path.exists() && old.exists() {
+            use bia_mcp::statefile::backup_path;
+            let _ = std::fs::rename(backup_path(&old), backup_path(path));
+            if let Err(e) = std::fs::rename(&old, path) {
+                eprintln!("contacts: {} did not move: {e}", old.display());
+            }
+        }
         let contacts = bia_mcp::statefile::read::<File>(path)
             .map(|f| f.contacts)
             .unwrap_or_default();
-        AddressBook {
+        Contacts {
             path: path.to_path_buf(),
             contacts,
         }
@@ -115,7 +132,152 @@ impl AddressBook {
         }
         self.contacts
             .iter()
-            .find(|c| c.channels.iter().any(|ch| ch == channel))
+            .find(|c| !c.group && c.channels.iter().any(|ch| ch == channel))
+    }
+
+    /// Someone known only from a group spoke to bia: their entry, by their own platform id (a
+    /// later direct chat joins it). A name someone else has already is not taken for them.
+    pub fn ensure_member(&mut self, sender: &str, label: &str) -> bool {
+        if sender.is_empty() || self.find_by_id(sender).is_some() || self.find_group(sender).is_some() {
+            return false;
+        }
+        let taken = |x: &str| self.contacts.iter().any(|c| c.id == x || c.identifier == x);
+        let id = if label.is_empty() || taken(label) {
+            sender.replace(':', "-")
+        } else {
+            label.to_string()
+        };
+        if taken(&id) {
+            return false;
+        }
+        self.contacts.push(Contact {
+            name: if label.is_empty() { id.clone() } else { label.into() },
+            identifier: id.clone(),
+            id,
+            trust: "normal".into(),
+            channels: vec![],
+            notes: String::new(),
+            noted: false,
+            group: false,
+            lang: String::new(),
+            lang_set: false,
+            lang_pending: String::new(),
+            ids: vec![sender.into()],
+        });
+        let _ = self.save();
+        true
+    }
+
+    /// A direct chat opened by someone known by their platform id: it is theirs.
+    pub fn join_direct(&mut self, channel: &str, sender: &str) {
+        if self.contacts.iter().any(|c| c.channels.iter().any(|ch| ch == channel)) {
+            return;
+        }
+        let id = [sender, channel].iter().find_map(|x| self.find_by_id(x)).map(|c| c.id.clone());
+        if let Some(c) = id.and_then(|id| self.contacts.iter_mut().find(|c| c.id == id)) {
+            c.channels.push(channel.into());
+            let _ = self.save();
+        }
+    }
+
+    /// The entry of the group chat on `channel`.
+    pub fn find_group(&self, channel: &str) -> Option<&Contact> {
+        self.contacts
+            .iter()
+            .find(|c| c.group && c.channels.iter().any(|ch| ch == channel))
+    }
+
+    /// A message came from this group: its entry (made the first time), named after its title
+    /// until someone names it otherwise. A person the group's channel was linked to loses it:
+    /// everyone in the group would count as them. Returns the id, and whether it is new.
+    pub fn ensure_group(&mut self, channel: &str, title: &str) -> (String, bool) {
+        let mut dirty = false;
+        for c in self.contacts.iter_mut().filter(|c| !c.group) {
+            let n = c.channels.len();
+            c.channels.retain(|ch| ch != channel);
+            dirty |= c.channels.len() != n;
+        }
+        let found = self
+            .contacts
+            .iter_mut()
+            .find(|c| c.group && c.channels.iter().any(|ch| ch == channel));
+        let out = if let Some(c) = found {
+            if !title.is_empty() && c.identifier != title {
+                if c.name == c.identifier || c.name == c.id {
+                    c.name = title.into();
+                }
+                c.identifier = title.into();
+                dirty = true;
+            }
+            (c.id.clone(), false)
+        } else {
+            let id = format!("group-{}", channel.replace(":-", "-").replace(':', "-"));
+            self.contacts.push(Contact {
+                id: id.clone(),
+                name: if title.is_empty() { id.clone() } else { title.into() },
+                identifier: title.into(),
+                trust: "normal".into(),
+                channels: vec![channel.into()],
+                notes: String::new(),
+                noted: false,
+                group: true,
+                lang: String::new(),
+                lang_set: false,
+                lang_pending: String::new(),
+                ids: vec![],
+            });
+            dirty = true;
+            (id, true)
+        };
+        if dirty {
+            let _ = self.save();
+        }
+        out
+    }
+
+    /// A group is nobody: no trust, and its chat never belongs to a person.
+    fn check_group(&self, id: &str, trust: Option<&str>, channels: &[String]) -> Result<()> {
+        let group = self.contacts.iter().any(|c| c.id == id && c.group);
+        if group && trust == Some("root") {
+            bail!("{id} is a group: only people have trust (chat_level ranks a chat)");
+        }
+        for ch in channels {
+            if self.find_group(ch).is_some_and(|g| g.id != id) {
+                bail!("{ch} is a group chat with its own entry: linked to a person, everyone in it would count as them");
+            }
+            if group && !self.find_group(ch).is_some_and(|g| g.id == id) {
+                bail!("{id} is a group: its only channel is its chat");
+            }
+        }
+        Ok(())
+    }
+
+    /// A person wrote on web for the first time: their contact (id = identity), so they have a
+    /// profile. Returns whether it is new.
+    pub fn ensure_identity(&mut self, identity: &str) -> bool {
+        if identity.is_empty() || self.contacts.iter().any(|c| c.id == identity) {
+            return false;
+        }
+        self.contacts.push(Contact {
+            id: identity.to_string(),
+            name: identity.to_string(),
+            identifier: String::new(),
+            trust: if identity == crate::tools::ID_ROOT {
+                "root".into()
+            } else {
+                "normal".into()
+            },
+            channels: vec![],
+            notes: String::new(),
+            noted: false,
+            group: false,
+            lang: String::new(),
+            lang_set: false,
+            lang_pending: String::new(),
+            ids: vec![],
+        });
+        let _ = self.save();
+        true
     }
 
     /// The contact a platform user id (channel form) belongs to: their direct chat has that
@@ -126,7 +288,7 @@ impl AddressBook {
         }
         self.contacts
             .iter()
-            .find(|c| c.channels.iter().any(|ch| ch == id) || c.ids.iter().any(|x| x == id))
+            .find(|c| !c.group && (c.channels.iter().any(|ch| ch == id) || c.ids.iter().any(|x| x == id)))
     }
 
     /// A person with root trust: root, or a contact with trust root.
@@ -191,6 +353,8 @@ impl AddressBook {
                         },
                         channels: vec![],
                         notes: String::new(),
+                        noted: false,
+                        group: false,
                         lang: String::new(),
                         lang_set: false,
                         lang_pending: String::new(),
@@ -203,7 +367,7 @@ impl AddressBook {
             match self
                 .contacts
                 .iter()
-                .position(|c| c.channels.iter().any(|ch| ch == channel))
+                .position(|c| !c.group && c.channels.iter().any(|ch| ch == channel))
             {
                 Some(i) => i,
                 None => return Ok(None),
@@ -232,8 +396,9 @@ impl AddressBook {
             bail!("{channel} belongs to the client identity already (contact id = identity)");
         }
         if !self.contacts.iter().any(|c| c.id == id) {
-            bail!("no contact {id}; create it with addressbook_upsert first");
+            bail!("no contact {id}; create it with contact_set first");
         }
+        self.check_group(id, None, &[channel.to_string()])?;
         let mut carried = String::new();
         let mut emptied = Vec::new();
         for c in self.contacts.iter_mut().filter(|c| c.id != id) {
@@ -243,7 +408,7 @@ impl AddressBook {
                     carried = c.lang.clone();
                 }
                 // auto-created for this channel (no notes, nothing set by hand)
-                if c.channels.is_empty() && c.notes.is_empty() && !c.lang_set && c.trust == "normal"
+                if c.channels.is_empty() && c.notes.is_empty() && !c.noted && !c.lang_set && c.trust == "normal"
                 {
                     emptied.push(c.id.clone());
                 }
@@ -278,6 +443,21 @@ impl AddressBook {
             self.save()?;
         }
         Ok(hit)
+    }
+
+    /// The contacts' old notes, taken out for their profiles: (contact id, text).
+    pub fn take_notes(&mut self) -> Vec<(String, String)> {
+        let mut out = vec![];
+        for c in self.contacts.iter_mut().filter(|c| !c.notes.trim().is_empty()) {
+            out.push((c.id.clone(), std::mem::take(&mut c.notes)));
+            c.noted = true;
+        }
+        out
+    }
+
+    /// Write the book after [`Contacts::take_notes`] (once the profiles hold them).
+    pub fn notes_moved(&self) {
+        let _ = self.save();
     }
 
     pub fn list(&self) -> &[Contact] {
@@ -320,6 +500,8 @@ impl AddressBook {
             trust: "normal".into(),
             channels: vec![channel.to_string()],
             notes: String::new(),
+            noted: false,
+            group: false,
             lang: String::new(),
             lang_set: false,
             lang_pending: String::new(),
@@ -337,10 +519,10 @@ impl AddressBook {
         identifier: Option<&str>,
         trust: Option<&str>,
         channels: Option<Vec<String>>,
-        notes: Option<&str>,
         lang: Option<&str>,
     ) -> Result<Contact> {
         let lang = lang.map(|l| l.trim().to_ascii_lowercase());
+        self.check_group(id, trust, channels.as_deref().unwrap_or(&[]))?;
         if let Some(c) = self.contacts.iter_mut().find(|c| c.id == id) {
             if let Some(l) = &lang {
                 c.lang = l.clone();
@@ -362,9 +544,6 @@ impl AddressBook {
             if let Some(ch) = channels {
                 c.channels = ch;
             }
-            if let Some(n) = notes {
-                c.notes = n.to_string();
-            }
             let out = c.clone();
             self.save()?;
             return Ok(out);
@@ -379,7 +558,9 @@ impl AddressBook {
             identifier: identifier.unwrap_or("").to_string(),
             trust: trust.to_string(),
             channels: channels.unwrap_or_default(),
-            notes: notes.unwrap_or("").to_string(),
+            notes: String::new(),
+            noted: false,
+            group: false,
             lang_set: lang.as_deref().is_some_and(|l| !l.is_empty()),
             lang: lang.unwrap_or_default(),
             lang_pending: String::new(),
@@ -405,21 +586,21 @@ impl AddressBook {
 mod tests {
     use super::*;
 
-    fn book() -> (AddressBook, PathBuf) {
+    fn book() -> (Contacts, PathBuf) {
         let dir = std::env::temp_dir().join(format!(
             "bia-ab-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
-        let path = dir.join("state/addressbook.json");
-        (AddressBook::load(&path), dir)
+        let path = dir.join("state/contacts.json");
+        (Contacts::load(&path), dir)
     }
 
     #[test]
     fn a_phone_number_is_never_root() {
         let (mut b, _) = book();
-        b.upsert("zond", Some("ZonD"), None, Some("root"), None, None, None).unwrap();
+        b.upsert("zond", Some("ZonD"), None, Some("root"), None, None).unwrap();
         b.link("zond", "phone:+34600000000").unwrap();
         b.link("zond", "telegram:5").unwrap();
         // known by name, but without root's rights
@@ -458,7 +639,7 @@ mod tests {
             "twice in a row switches"
         );
         let id = b.find_for("x", "telegram:5").unwrap().id.clone();
-        b.upsert(&id, None, None, None, None, None, Some("de"))
+        b.upsert(&id, None, None, None, None, Some("de"))
             .unwrap();
         assert_eq!(b.observe_lang("user:5", "telegram:5", "fr").unwrap(), None);
         assert_eq!(
@@ -487,7 +668,7 @@ mod tests {
             .unwrap();
         b.observe_lang("user:31362240", "telegram:31362240", "ru")
             .unwrap();
-        b.upsert("root", Some("ZonD"), None, Some("root"), None, None, None)
+        b.upsert("root", Some("ZonD"), None, Some("root"), None, None)
             .unwrap();
         let c = b.link("root", "telegram:31362240").unwrap();
         assert_eq!(c.channels, ["telegram:31362240"]);
@@ -499,5 +680,68 @@ mod tests {
             "web chats are linked by identity"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A group has an entry like anyone, but no one is ever taken for it, nor it for root.
+    #[test]
+    fn a_group_is_an_entry_but_nobody() {
+        let dir = std::env::temp_dir().join(format!("bia-book-group-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("state")).unwrap();
+        let mut b = Contacts::load(&dir.join("state/contacts.json"));
+        // an old book with the group's chat linked to root
+        b.upsert("zond", None, None, Some("root"), Some(vec!["telegram:1".into(), "telegram:-5".into()]), None)
+            .unwrap();
+        assert_eq!(b.ensure_group("telegram:-5", ""), ("group-telegram-5".into(), true));
+        assert!(!b.is_root_at("Ben", "telegram:-5") && !b.is_root_id("telegram:-5"));
+        assert!(b.is_root_id("telegram:1"));
+        assert!(b.find_for("Ben", "telegram:-5").is_none() && b.find_by_id("telegram:-5").is_none());
+        assert_eq!(b.ensure_group("telegram:-5", "Trip"), ("group-telegram-5".into(), false));
+        assert_eq!(b.find_group("telegram:-5").unwrap().name, "Trip");
+        assert!(b.link("zond", "telegram:-5").is_err());
+        assert!(b.upsert("zond", None, None, None, Some(vec!["telegram:-5".into()]), None).is_err());
+        assert!(b.upsert("group-telegram-5", None, None, Some("root"), None, None).is_err());
+        b.upsert("group-telegram-5", Some("Our trip"), None, None, None, None).unwrap();
+        b.ensure_group("telegram:-5", "Trip 2");
+        assert_eq!(b.find_group("telegram:-5").unwrap().name, "Our trip", "a name given stays");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Met in a group, then in a direct chat: one entry; a namesake never gets another's.
+    #[test]
+    fn met_in_a_group_first() {
+        let dir = std::env::temp_dir().join(format!("bia-book-member-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("state")).unwrap();
+        let mut b = Contacts::load(&dir.join("state/contacts.json"));
+        b.upsert("Anna", None, None, Some("root"), Some(vec!["max:1".into()]), None).unwrap();
+        assert!(b.ensure_member("max:77", "Anna"));
+        assert!(!b.ensure_member("max:77", "Anna"));
+        assert!(!b.is_root_id("max:77"), "the root Anna is someone else");
+        // her direct chat has another id than she has
+        b.join_direct("max:900", "max:77");
+        b.remember_channel("max:900", "Anna", "Anna").unwrap();
+        assert_eq!(b.find_for("", "max:900").unwrap().id, "max-77");
+        assert_eq!(b.list().len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The file of before 2.13 moves once, with everyone's trust, even when only its copy is good.
+    #[test]
+    fn the_old_file_moves() {
+        for broken in [false, true] {
+            let dir = std::env::temp_dir().join(format!("bia-book-old-{broken}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let st = dir.join("state");
+            std::fs::create_dir_all(&st).unwrap();
+            let body = r#"{"contacts":[{"id":"zond","name":"Zond","trust":"root","channels":["telegram:1"]}]}"#;
+            std::fs::write(st.join("addressbook.json"), if broken { "{\"cont" } else { body }).unwrap();
+            std::fs::write(st.join("addressbook.json.bak"), body).unwrap();
+            let b = Contacts::load(&st.join("contacts.json"));
+            assert!(b.is_root_id("telegram:1"), "broken={broken}");
+            assert!(!st.join("addressbook.json").exists() && !st.join("addressbook.json.bak").exists());
+            // a stray old file never comes back over the new one
+            std::fs::write(st.join("addressbook.json"), r#"{"contacts":[]}"#).unwrap();
+            assert!(Contacts::load(&st.join("contacts.json")).is_root_id("telegram:1"));
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

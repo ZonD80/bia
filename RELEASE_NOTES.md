@@ -5,6 +5,23 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.13.0
+
+### Changes
+- bia keeps a profile of what holds now: a general one for everyone, and one for each person and each group chat with what is theirs alone (rules, facts, preferences, any category bia finds useful). It is part of their contact, so a contact and what bia knows about them are one entry. Everyone inherits the general one, so a rule you change there holds for everybody at once, and bia then checks whether anyone's own entries conflict with it.
+- Each entry has who set it and since when, and earlier versions are kept: ask bia when a rule changed, who changed it, or to go back to an earlier version. You set rules for anyone; other people only for themselves, and never against a limit you set. An SMS or a phone call sets no rule, since its number can be faked. A secret erased from bia's history is erased here too.
+- Group chats are entries next to your contacts now, with a name, members and a profile of their own that works the same way. You set a group's rules; what one member wants is kept with that member, and bia follows a person's own rules both in a direct chat and in a group. Someone bia knows only from a group gets an entry too, once they speak to it. A group never has anyone's rights.
+- bia reads a person's profile when they write, and before it writes to or calls them first.
+- No status messages, if you or a person prefer that: tell bia to send only the result, always or for certain tasks. It then sends no "still working on it" either. In a call it still says that it is working, because silence there sounds like a dropped line.
+- At night bia tidies the profiles that changed: it merges duplicates and drops what was replaced or has expired. If two rules conflict, it asks you in the morning.
+
+### For bia
+- files/notes/rules.md is no longer used: its rules are in the general profile now, with their date not known (the old file is files/notes/rules-before-2.13.md). Run discover(path="contacts", enable=true), then profile(for="everyone"), and go through it once with profile_rewrite: move a rule about one person or chat to them (for=<contact id or channel>), set statuses="off" on a rule that wants no statuses or only the result, and merge duplicates. Change no meaning.
+- Then fill the profiles of the people you know. contact_list shows the contacts; go through them one by one, root first, then those you talk to most. For each, look in your memory and notes (memory_categories, memory_list, memory_get, memory_messages) for what still holds and you will need with them again: who they are, their preferences, how they want to be answered, agreements and lasting wishes. Save it with profile_set(for=<contact id>, category, text) under your own categories. A wish about how you deal with them is a rule: category="rules" with message_id=<the m_… id of the message where they said it>; if you cannot find that message, ask them or root instead of guessing.
+- Contacts have no notes field any more: what was there is in their profile, category notes. Sort it into your categories with profile_rewrite. The addressbook is gone as a word: it is contacts. Its functions are in the contacts branch now, no longer in talk, and have new names (the old ones no longer work): contact_list, contact_set (was addressbook_upsert), contact_link, contact_unlink, contact_remove. The file is files/state/contacts.json (was addressbook.json). Change notes, scripts and schedules of yours that use the old names.
+- Copy nothing from the general profile into theirs: they inherit it. What holds for everyone goes to for="everyone". Nothing known about someone: leave their profile empty. Keep one person's private facts out of everyone else's profile. Do the same for the groups you are in, which are entries like people (contact_list; one that is not there yet: for=<its channel>): what the group is about, its people and roles, its rules. Many contacts: do the important ones now and schedule_create the rest for tonight. Tell root in a few lines whose profiles you filled, not what is in them.
+- Notes of yours that say to read or write files/notes/rules.md: change them to the profile functions. The same for schedules (schedule_list).
+
 ## 2.12.2
 
 ### Changes
@@ -359,7 +376,7 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 ## 2.5.8
 
 ### Changes
-- The web app speaks Spanish and Catalan as well as English. It follows the language bia knows for the signed-in person (its addressbook), else the browser's, else bia's own; the sign-in page has a language menu.
+- The web app speaks Spanish and Catalan as well as English. It follows the language bia knows for the signed-in person (from their contact), else the browser's, else bia's own; the sign-in page has a language menu.
 - Signing in is simpler: one big password field comes first. A bia cloud link (with its .biaconfig) shows only that field, and a password like the ones bia and bia cloud make opens the key as soon as it is fully typed, with no button to press. The file drop and the other ways in are below it, and the note for AI agents is at the bottom.
 - The web app's side list puts Human tasks, Files, Settings and Display first; Console and Root shell are in an "Advanced" group and warn before opening that they are for advanced users.
 - iPhone and iPad: with the keyboard open, the app no longer slides up out of view, and dragging no longer gets stuck.
@@ -415,12 +432,12 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 
 ### Changes
 - Phone calls: before bia calls someone, it loads its speech models and voice first, then dials, so their first words are heard and answered at once (it used to dial and load while it rang, and a quick "hello" could come before they were in).
-- Phone calls load only what the call needs: the speech model and voice of the person's language from the addressbook, or bia's default language for someone it does not know yet (they used to load a voice for every language bia speaks, and the call model even when the person's language goes to Whisper). Another language that comes up in the call is loaded when it is heard.
+- Phone calls load only what the call needs: the speech model and voice of the person's language from their contact, or bia's default language for someone it does not know yet (they used to load a voice for every language bia speaks, and the call model even when the person's language goes to Whisper). Another language that comes up in the call is loaded when it is heard.
 - A phone call can be held in one language: phone_call and phone_call_accept take lang. Everything the other person says is then heard as that language (no guessing, so a short "Hola" is no longer taken for another language), and replies without a language are spoken in it.
 
 ### For bia
 - When you know which language a phone call will be in (you call a Spanish restaurant; someone wrote to you in Russian before calling), pass it: phone_call(chat_id=…, lang="es") or phone_call_accept(lang="ru"). Leave it out when you do not know.
-- Set the language of people you talk to by phone in the addressbook (addressbook_upsert(lang=…)): their calls then load the right speech models before answering.
+- Set the language of people you talk to by phone (contact_set(lang=…)): their calls then load the right speech models before answering.
 
 ## 2.5.2
 
@@ -518,8 +535,8 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 ### For bia
 - A `[queue]` notice: answer what you have first; queue_take(chat, count) brings a chat's waiting messages now; tell people in its "Started waiting" chats that you are busy only if they need an answer soon.
 - chat_level(chat, level) fixes how a chat ranks (p0 … p3, or auto); chat_levels lists the groups, their level and who in them is not a root contact.
-- `[members]` notices tell every join and leave (with the person's id); most need nothing. One about someone not a root contact joining a root group: decide. A root person: addressbook_upsert their contact with trust root and their id in channels. Otherwise keep the group at p0 with chat_level, or leave it mixed.
-- Before this, a group could be linked to the first person who wrote in it: addressbook_list, and addressbook_unlink every group channel (telegram:-…, whatsapp:…@g.us, a messenger/instagram/max group) from a person's contact.
+- `[members]` notices tell every join and leave (with the person's id); most need nothing. One about someone not a root contact joining a root group: decide. A root person: contact_set their contact with trust root and their id in channels. Otherwise keep the group at p0 with chat_level, or leave it mixed.
+- Before this, a group could be linked to the first person who wrote in it: contact_list, and contact_unlink every group channel (telegram:-…, whatsapp:…@g.us, a messenger/instagram/max group) from a person's contact.
 
 ## 2.3.4
 
@@ -737,7 +754,7 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 - Saved state can no longer be wiped by a broken file. Schedules, contacts, jobs, the outbox, settings, the brain config, Telegram/WhatsApp/Messenger/Instagram settings and bans, passwords, web chats and push subscriptions, peers and bia's own id now keep a last good copy (<name>.bak) with every save. A file that is empty, cut short or not readable (on one bia another program had written over schedules.json) is kept aside as <name>.bad-<time> and the copy is restored; bia gets a system notice. Before, such a file loaded as empty and the next change erased what was in it.
 
 ### For bia
-- To join a meeting: discover(path="mcp/chrome", enable=true), then chrome_call_open(url=<the meeting's link>, lang=<the language people will speak>). Select the new tab (chrome_list_pages, chrome_select_page), take a snapshot and join through the page; as a host you admit guests yourself (People, then Admit). Speech arrives on chrome:call as voice:s1, voice:s2 … Speak with chrome_call_say(text, lang) when you are addressed or have something to add, not after every phrase. On a [several voices] or [new voice] line ask people to say their names one at a time, find each in the addressbook and name the voice: chrome_call_name(voice, name, lang). On [call audio stopped] that does not come back, reload the call's page and join again. Leave with chrome_call_close after saying goodbye. Tell people in the meeting that you write down what is said.
+- To join a meeting: discover(path="mcp/chrome", enable=true), then chrome_call_open(url=<the meeting's link>, lang=<the language people will speak>). Select the new tab (chrome_list_pages, chrome_select_page), take a snapshot and join through the page; as a host you admit guests yourself (People, then Admit). Speech arrives on chrome:call as voice:s1, voice:s2 … Speak with chrome_call_say(text, lang) when you are addressed or have something to add, not after every phrase. On a [several voices] or [new voice] line ask people to say their names one at a time, find each among your contacts and name the voice: chrome_call_name(voice, name, lang). On [call audio stopped] that does not come back, reload the call's page and join again. Leave with chrome_call_close after saying goodbye. Tell people in the meeting that you write down what is said.
 - During a call do not record from or play to the machine's sound devices yourself (arecord, aplay): on a loopback sound card that stops the meeting page's audio.
 - Nothing to do now. On a [notifications] notice, acknowledge it in one short message on the web chat and don't ask them to change it; when notifications are off or blocked, don't expect your messages there to reach them right away.
 - On a [state] notice, check that what was restored looks right (for schedules: schedule_list) before changing or recreating anything, and tell root. Keep your own programs' files out of files/state, and leave the .bak/.bad-* files there alone.
@@ -798,7 +815,7 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 
 ### Changes
 - bia can send links that open its pages in the bia deploy app on Android and iPhone, in any chat (Telegram, WhatsApp and others): a task it needs a person for (ask_human, Login with ChatGPT), a file it shares, or its chat. They look like https://ownbia.com/open#…; the part after # never reaches ownbia.com.
-- Each link brings a key for the person it was sent to: root, or a contact with the trust the addressbook gives them. A phone without bia's key gets a new certificate from the link the first time it is opened. That key works once and for 10 minutes, enough to install the app; bia makes a new link on request. With a key already on the phone, the link just opens.
+- Each link brings a key for the person it was sent to: root, or a contact with the trust they have there. A phone without bia's key gets a new certificate from the link the first time it is opened. That key works once and for 10 minutes, enough to install the app; bia makes a new link on request. With a key already on the phone, the link just opens.
 - Without the app, the link's page offers Google Play and the App Store, plus the direct web console link for a computer. bia knows the store links and sends them to someone who has no app yet.
 
 ### For bia
@@ -1334,6 +1351,6 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 - Updates over the internet: with no flash stick attached, "update bia" downloads the newest release from GitHub, checks it and installs it the same way as from a stick (a stick is still used first when one is attached). Newer now means a higher version number.
 
 ### For bia
-- Link certificates to contacts: discover(path='mcp/web', enable=true), then web_pki_list. For every active certificate whose identity has no addressbook contact with that id, addressbook_upsert(id=<identity>, name=<their name if you know it, else the identity>, trust='root' for root, else 'normal'). If you know the person's Telegram or WhatsApp chat, addressbook_link it to that contact.
+- Link certificates to contacts: discover(path='mcp/web', enable=true), then web_pki_list. For every active certificate whose identity has no contact with that id, contact_set(id=<identity>, name=<their name if you know it, else the identity>, trust='root' for root, else 'normal'). If you know the person's Telegram or WhatsApp chat, contact_link it to that contact.
 - Recover replies that 1.1.0 put in the wrong web chat: if /home/bia/files/state/web/bia/ exists, read its messages; for each one where you can tell from your conversation who it was meant for, send it again with say to that person (web_chats lists who has web chats). Tell root which ones you could not place, then delete that folder.
 - Use web_pki_issue, web_pki_list, web_pki_revoke, web_pki_requests, web_pki_approve and web_pki_deny from now on; the system_pki_* tools are gone.

@@ -310,7 +310,7 @@ pub fn plan(reg: &Registry, text: &str, lang: &str) -> Result<Vec<(Span, String,
 fn plan_local(reg: &Registry, text: &str, lang: &str) -> Result<Vec<(Span, String, Voice)>, String> {
     let base = langs::parse(lang).ok_or_else(|| {
         if lang.trim().is_empty() {
-            "lang is required: the language of the text, e.g. \"en\" or \"ru\" (no preferred language is known for this person; addressbook_upsert(lang=…) sets one)".to_string()
+            "lang is required: the language of the text, e.g. \"en\" or \"ru\" (no preferred language is known for this person; contact_set(lang=…) sets one)".to_string()
         } else {
             format!("unknown lang {lang:?}; use a code such as \"en\", \"ru\", \"es-MX\"")
         }

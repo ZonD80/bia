@@ -216,6 +216,11 @@ status_agent() {
   builder 'cargo build -q -p bia-agent && python3 -I tests/integration/status-e2e.py "$CARGO_TARGET_DIR/debug"'
 }
 
+# profiles: general and per contact, who may set a rule, no statuses by rule, a first message held
+profiles_agent() {
+  builder 'cargo build -q -p bia-agent && python3 -I tests/integration/profiles-e2e.py "$CARGO_TARGET_DIR/debug"'
+}
+
 # an MCP that dies comes back by itself, also while bia is idle; one that keeps dying ever later
 revive_agent() {
   builder 'cargo build -q -p bia-agent -p bia-mcp-web && python3 -I tests/integration/mcp-revive-e2e.py "$CARGO_TARGET_DIR/debug"'
@@ -238,6 +243,7 @@ for stage in "$@"; do
       run workdir-agent workdir_agent
       run ticker-agent ticker_agent
       run status-agent status_agent
+      run profiles-agent profiles_agent
       run revive-agent revive_agent
       run fallback-agent fallback_agent
       run max-mcp max_mcp

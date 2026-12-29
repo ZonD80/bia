@@ -188,11 +188,11 @@ fn main() {
         )
         .tool(
             "send_voice",
-            "Send a voice message: text is spoken with the voice of lang and sent as a WhatsApp voice note (push-to-talk). Only when the user asks for a voice reply (otherwise answer in text). lang is the language of the text (defaults to their preferred language from the addressbook); mark other-language parts inline: <lang=en>Grand Hotel</lang>. A language without a voice fails: lang_install it first (lang MCP).",
+            "Send a voice message: text is spoken with the voice of lang and sent as a WhatsApp voice note (push-to-talk). Only when the user asks for a voice reply (otherwise answer in text). lang is the language of the text (defaults to their preferred language from their contact); mark other-language parts inline: <lang=en>Grand Hotel</lang>. A language without a voice fails: lang_install it first (lang MCP).",
             json!({"type": "object", "required": ["chat_id", "text"], "properties": {
                 "chat_id": {"type": "string", "description": "phone digits, whatsapp:<phone>, or a group id from whatsapp_search"},
                 "text": {"type": "string", "description": "what to say"},
-                "lang": {"type": "string", "description": "language of the text: en, ru, es-MX, …; defaults to the person's preferred language (addressbook)"}
+                "lang": {"type": "string", "description": "language of the text: en, ru, es-MX, …; defaults to the person's preferred language (their contact)"}
             }}),
             |ctx, a| {
                 require_login(ctx)?;
@@ -743,11 +743,11 @@ fn main() {
         )
         .tool(
             "call_say",
-            "Speak text into the active WhatsApp call via local TTS. chat_id is the call's chat. lang is the language of the text (defaults to the caller's preferred language from the addressbook); mark other-language parts inline: <lang=fr>Le Petit Bistro</lang>. A language without a voice fails at once: lang_install it (lang MCP) or speak an installed one. Keep it short. Prefer this (or say) while a call is active. Do not call again until you receive [you finished speaking] for the previous utterance — a new call_say cancels the current one ([voice cancelled]). call_hangup while you are still speaking waits until that has played. [speech <lang>] and chat messages may arrive while you are still speaking; wait for [you finished speaking] before speaking again unless you intentionally interrupt. After a farewell, wait for [you finished speaking], then call_hangup.",
+            "Speak text into the active WhatsApp call via local TTS. chat_id is the call's chat. lang is the language of the text (defaults to the caller's preferred language from their contact); mark other-language parts inline: <lang=fr>Le Petit Bistro</lang>. A language without a voice fails at once: lang_install it (lang MCP) or speak an installed one. Keep it short. Prefer this (or say) while a call is active. Do not call again until you receive [you finished speaking] for the previous utterance — a new call_say cancels the current one ([voice cancelled]). call_hangup while you are still speaking waits until that has played. [speech <lang>] and chat messages may arrive while you are still speaking; wait for [you finished speaking] before speaking again unless you intentionally interrupt. After a farewell, wait for [you finished speaking], then call_hangup.",
             json!({"type": "object", "required": ["chat_id", "text"], "properties": {
                 "chat_id": {"type": "string", "description": "chat id of the active call"},
                 "text": {"type": "string", "description": "short text to speak"},
-                "lang": {"type": "string", "description": "language of the text: en, ru, es-MX, …; defaults to the person's preferred language (addressbook)"}
+                "lang": {"type": "string", "description": "language of the text: en, ru, es-MX, …; defaults to the person's preferred language (their contact)"}
             }}),
             |ctx, a| {
                 require_login(ctx)?;

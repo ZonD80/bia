@@ -189,7 +189,7 @@ json.dump({"name": "Milo", "gender": "male"}, open(os.path.join(state, "self.jso
 json.dump({"contacts": [
     {"id": "boss", "name": "Boss", "trust": "root", "channels": ["telegram:1"]},
     {"id": "friend", "name": "Friend", "trust": "normal", "channels": ["telegram:5"]},
-]}, open(os.path.join(state, "addressbook.json"), "w"))
+]}, open(os.path.join(state, "contacts.json"), "w"))
 
 agent_log = os.path.join(work, "agent.log")
 agent = subprocess.Popen([os.path.join(bins, "bia-agent"), "--volume", vol], stdin=subprocess.PIPE,

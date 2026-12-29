@@ -6,7 +6,7 @@
 //! as usual and ignores the token. One without signs up with it: it makes its own key and sends
 //! a CSR to `POST /v1/pki/link/<token>`, which certifies it for the identity the link was sent
 //! to, once (files/state/applink/<token>.json: identity and trust). Links with a key go only
-//! to people bia knows (root, or addressbook contacts, with their trust), in their own chats.
+//! to people bia knows (root, or contacts, with their trust), in their own chats.
 //!
 //! The bia deploy phone apps hold bias' keys and open them in the browser; they are where a
 //! phone gets a key without a link.
