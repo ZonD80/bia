@@ -669,7 +669,7 @@ impl Tg {
         }
         let mut voice = None;
         if let Some(media) = media {
-            let note = match save_inbound_media(client, chat_id, &media).await {
+            let note = match save_inbound_media(client, chat_id, &mid.to_string(), &media).await {
                 Ok(rel) => {
                     if is_audio(&rel) {
                         voice = Some(rel.clone());
@@ -2206,9 +2206,23 @@ async fn run_update_loop(
     }
 }
 
+// Reserve a unique directory atomically, even for concurrent re-delivery.
+fn reserve_album_dir(inbox: &std::path::Path, mid: &str) -> std::io::Result<String> {
+    for i in 0..10000 {
+        let dir = if i == 0 { format!("msg-{mid}") } else { format!("msg-{mid}-{i}") };
+        match std::fs::create_dir(inbox.join(&dir)) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::ErrorKind::AlreadyExists.into())
+}
+
 async fn save_inbound_media(
     client: &Client,
     chat_id: i64,
+    mid: &str,
     media: &tl::enums::MessageMedia,
 ) -> Result<String, String> {
     let inbox = Tg::files_dir()
@@ -2219,7 +2233,8 @@ async fn save_inbound_media(
     let stamp = chrono_stamp();
     // Named from Telegram's metadata (voice notes → .ogg, original file names kept);
     // a bare .bin hid voice notes from transcription.
-    let name = format!("{stamp}-{}", media_file_name(media));
+    let dir = reserve_album_dir(&inbox, mid).map_err(|e| e.to_string())?;
+    let name = format!("{dir}/{stamp}-{}", media_file_name(media));
     let dest = inbox.join(&name);
     // download_file, not download_media: that one takes documents only and failed every
     // photo with "media has no downloadable document for the requested quality"
