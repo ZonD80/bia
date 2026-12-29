@@ -3673,7 +3673,19 @@ now: {now}",
         a.set_peers(peers.of.clone());
         let mut todo = crate::authority::Todo::default();
         let out = match name {
-            "delegations" => a.describe(now),
+            "delegations" => a.describe(now, match &author {
+                None => crate::authority::Asker::Me,
+                Some(w) if w.root => crate::authority::Asker::Root,
+                Some(w) => crate::authority::Asker::Other {
+                    // another bia only over its own link, where its key was checked
+                    ca: if w.source.rsplit(" on ").next().is_some_and(|c| c.starts_with("web")) {
+                        peers.of.get(&w.name).cloned().unwrap_or_default()
+                    } else {
+                        String::new()
+                    },
+                    contact: w.subject.strip_prefix("contact:").unwrap_or("").to_string(),
+                },
+            }),
             "delegation_set" => {
                 let to = s("to");
                 let mine = matches!(to.as_str(), "me" | "you" | "self");
@@ -3721,7 +3733,7 @@ now: {now}",
                     let Some(ca) = peers.of.get(&to).cloned() else {
                         bail!("you can pass a right on only to a bia trusted both ways (web_peer_list); for a person root must say it (message_id)");
                     };
-                    let chain = a.i_may(all, &who, true, now)?;
+                    a.i_may(all, &who, true, now)?;
                     if days == 0 {
                         bail!("nothing signed yet: say how long with days, counted from today. If a time was named (this month, until Friday), use it; if none was, days={DEFAULT_DAYS}");
                     }
@@ -3741,9 +3753,8 @@ now: {now}",
                         now,
                     )?;
                     format!(
-"{id} signed: {to} may set rules for {} ({} → {to}), until {}. It binds on every colleague whose root gave you that right; {to} gets it by itself.",
+"{id} signed: {to} may set rules for {}, until {}. It binds on every colleague whose root gave you that right; {to} gets it by itself.",
                         scope.say(),
-                        chain.join(" → "),
                         crate::dream::Day::of(until(0)),
                     )
                 }
@@ -3757,7 +3768,7 @@ now: {now}",
                     bail!("the id and why are required (delegations lists them)");
                 }
                 let (grants, rest): (Vec<String>, Vec<String>) = ids.iter().cloned().partition(|i| i.starts_with('g') && !i.contains('#'));
-                let (signed, pauses): (Vec<String>, Vec<String>) = rest.into_iter().partition(|i| i.contains('#'));
+                let (signed, pauses): (Vec<String>, Vec<String>) = rest.into_iter().partition(|i| crate::authority::signed_id(i));
                 if !grants.is_empty() && !root {
                     bail!("root gave {}: only root ends it (message_id of root's word)", grants.join(", "));
                 }
@@ -3784,7 +3795,7 @@ now: {now}",
                     match own {
                         Ok(()) => {
                             let id = a.issue("end", Body { ends: refs, lifts: pauses.clone(), why, ..Default::default() }, &my_name, now)?;
-                            said.push(format!("{id} signed: {} ended, for every colleague too", ids.join(", ")));
+                            said.push(format!("{} signed: {} ended, for every colleague too", a.short_of(&id), ids.join(", ")));
                         }
                         // root's word on this bia needs no right of ours, but goes no further
                         Err(_) if root => {
@@ -3811,7 +3822,7 @@ now: {now}",
                     bail!("why is required: colleagues and root read it in the log");
                 }
                 let statuses = crate::profiles::statuses_of(args)?;
-                let chain = a.i_may(all, &who, false, now)?;
+                a.i_may(all, &who, false, now)?;
                 let mut replaces = vec![];
                 for id in list("replaces") {
                     let r = a.find(&id)?;
@@ -3831,13 +3842,10 @@ now: {now}",
                     now,
                 )?;
                 format!(
-                    "{id} signed for {} ({}). It binds you now and goes to your colleagues by itself ({}); delegations() shows who confirmed it. Nobody else needs to be told.",
+                    "{} signed for {}. It binds you now and goes to {} by itself. Nobody else needs to be told.",
+                    a.short_of(&id),
                     scope.say(),
-                    chain.join(" → "),
-                    match a.colleague_names() {
-                        n if n.is_empty() => "none named yet: colleagues_set".into(),
-                        n => n.join(", "),
-                    }
+                    if a.colleague_names().is_empty() { "nobody yet, no colleagues are named (colleagues_set)" } else { "all your colleagues" }
                 )
             }
             "colleagues_set" => {
@@ -4181,11 +4189,38 @@ now: {now}",
         ))
     }
 
+    /// A `say` to someone bia knows, into the direct chat of someone else it knows: a note for
+    /// root about a customer once went to the customer. Names it does not know pass.
+    fn elsewhere(&self, identity: &str, channel: &str) -> Option<String> {
+        let book = self.tools.contacts.list();
+        let is = |c: &crate::contacts::Contact| {
+            c.id.eq_ignore_ascii_case(identity)
+                || c.name.eq_ignore_ascii_case(identity)
+                || c.identifier.eq_ignore_ascii_case(identity)
+                || (identity == crate::tools::ID_ROOT && c.trust == "root")
+        };
+        let there: Vec<_> = book.iter().filter(|c| c.channels.iter().any(|x| x == channel)).collect();
+        let meant: Vec<_> = book.iter().filter(|c| is(c)).collect();
+        if there.is_empty() || meant.is_empty() || there.iter().any(|c| c.group || is(c)) || crate::contacts::identity_channel(channel) {
+            return None;
+        }
+        let known: Vec<&str> = meant.iter().flat_map(|c| c.channels.iter().map(String::as_str)).collect();
+        Some(format!(
+            "not sent: {channel} is the chat of {}, not of {identity}. If it is for {identity}, say it again on {}; if it is for {}, name them.",
+            there[0].name,
+            if known.is_empty() { "a channel of theirs".into() } else { known.join(" or ") },
+            there[0].name
+        ))
+    }
+
     /// A `say` that names a person but no channel would go to the chat that wrote last. Sent
     /// only when they are there: a note for a colleague once went to a customer that way.
     fn astray(&self, identity: &str, channel: &str) -> Option<String> {
-        if identity.is_empty() || !channel.is_empty() {
+        if identity.is_empty() {
             return None;
+        }
+        if !channel.is_empty() {
+            return self.elsewhere(identity, channel);
         }
         let (last, chat) = self.tools.target(&Value::Null);
         if crate::contacts::identity_channel(&chat) {

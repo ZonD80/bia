@@ -178,14 +178,26 @@ pub fn statuses_of(a: &Value) -> Result<Option<bool>> {
     })
 }
 
+fn yields(b: &Bound, general: &Bound) -> bool {
+    general.all && !b.all && general.chain.last() != b.chain.last() && general.chain.len() <= b.chain.len()
+}
+
 impl Item {
-    fn line(&self) -> String {
+    /// For the model. Who set it is named only to root and to whoever did (`asker`): what the
+    /// context does not hold cannot slip out to somebody else.
+    fn line(&self, asker: Option<&Author>) -> String {
+        let named = asker.is_some_and(|a| a.root || (!a.name.is_empty() && a.name == self.by));
+        let weight = match () {
+            _ if self.root && self.category == RULES => "a limit: goes before every other rule, ",
+            _ if !self.grant.is_empty() => "binds you, ",
+            _ if self.category == RULES => "their own wish, ",
+            _ => "",
+        };
         format!(
-            "- {}: {} ({}{}, since {}{})",
+            "- {}: {} ({weight}{}since {}{})",
             self.id,
             self.text,
-            self.by,
-            if self.grant.is_empty() { "" } else { ", by the right root gave them: it binds you" },
+            if named { format!("set by {}, ", self.by) } else { String::new() },
             day(self.since),
             match self.statuses {
                 Some(false) => "; statuses off",
@@ -258,7 +270,8 @@ impl Profiles {
         self.signed = bound
             .into_iter()
             .map(|(s, b)| {
-                let said: Vec<String> = b.iter().filter(|b| s == EVERYONE || !b.all).map(|b| format!("{} {} {:?} {:?} {}", b.id, b.text, b.statuses, b.chain, b.until)).collect();
+                let b_all: Vec<Bound> = b.iter().filter(|b| b.all).cloned().collect();
+                let said: Vec<String> = b.iter().filter(|b| s == EVERYONE || !b.all).map(|b| format!("{} {} {:?} {:?} {} {}", b.id, b.text, b.statuses, b.chain, b.until, b_all.iter().any(|g| yields(b, g)))).collect();
                 let tag = if said.is_empty() {
                     String::new()
                 } else {
@@ -311,6 +324,12 @@ impl Profiles {
             .get(subject)
             .map(|s| s.0.iter().filter(|b| subject == EVERYONE || !b.all).collect())
             .unwrap_or_default()
+    }
+
+    /// A rule for everyone goes before this one: it comes from nearer to root, or from another
+    /// one as near.
+    fn yields(&self, subject: &str, b: &Bound) -> bool {
+        self.signed.get(subject).is_some_and(|s| s.0.iter().any(|g| yields(b, g)))
     }
 
     /// An entry of their own that only repeats a general one, word for word.
@@ -475,6 +494,11 @@ impl Profiles {
     /// The profile as the model gets it, by category with rules first, at most about `max`
     /// characters.
     pub fn render(&self, subject: &str, max: usize) -> String {
+        self.render_for(subject, max, None)
+    }
+
+    /// The same for whoever asked: with who set what, as far as they may know.
+    fn render_for(&self, subject: &str, max: usize, asker: Option<&Author>) -> String {
         let head = match subject.split_once(':') {
             None => "General profile, for everyone; each contact and chat inherits every category of it.".to_string(),
             Some((kind, who)) => format!(
@@ -501,23 +525,24 @@ impl Profiles {
         let signed = self.told(subject);
         if !signed.is_empty() {
             s.push_str(if subject == EVERYONE {
-                "\nrules by delegation, signed, for all people but root, your colleagues and those with rights of their own (they bind you: below root's limits, above a person's own wishes; a rule in their own profile goes first when it is by the same one or by someone nearer to root):"
+                "\nbinding rules for all people but root, your colleagues and those with rights of their own (below the limits, above a person's own wishes; a binding rule in their own profile goes first unless it says otherwise):"
             } else {
-                "\nrules by delegation, signed (they bind you: below root's limits, above the person's own wishes; where two differ the first holds):"
+                "\nbinding rules (below the limits, above the person's own wishes; where two differ the first holds):"
             });
             for (i, b) in signed.iter().enumerate() {
                 if i > 0 && s.len() > max {
                     s.push_str(&format!("\n… {} more: profile(for={subject:?}) shows all", signed.len() - i));
                     break;
                 }
+                let named = asker.is_some_and(|a| a.root);
                 s.push_str(&format!(
-                    "\n- {}: {} ({}, since {}{}{}{})",
-                    b.id,
+                    "\n- {}: {} ({}since {}{}{}{})",
+                    b.short,
                     b.text,
-                    b.chain.join(" → "),
+                    if named { format!("{}: {}, ", b.id, b.chain.join(" → ")) } else { String::new() },
                     day(b.since),
                     if b.until == 0 { String::new() } else { format!(", until {}", day(b.until)) },
-                    if b.via.is_empty() { String::new() } else { format!("; from {} on {}", b.via, day(b.got)) },
+                    if subject != EVERYONE && self.yields(subject, b) { "; a general binding rule that differs goes before it" } else { "" },
                     match b.statuses {
                         Some(false) => "; statuses off",
                         Some(true) => "; statuses on",
@@ -537,7 +562,7 @@ impl Profiles {
         }
         let mut category = "";
         for (i, r) in items.iter().enumerate() {
-            let line = r.line();
+            let line = r.line(asker);
             if i > 0 && s.len() + line.len() > max {
                 s.push_str(&format!(
                     "\n… {} more: profile(for={subject:?}) shows all",
@@ -809,7 +834,7 @@ impl Profiles {
     }
 
     /// Every version, newest first: when the profile changed, by whom, and what it said.
-    pub fn history(&self, subject: &str) -> String {
+    fn history(&self, subject: &str, asker: Option<&Author>) -> String {
         let mut vs: Vec<Version> = self.versions().into_iter().filter(|v| v.subject == subject).collect();
         vs.reverse();
         if vs.is_empty() {
@@ -822,12 +847,12 @@ impl Profiles {
                 v.n,
                 crate::clock::rfc3339_unix(v.at),
                 v.kind,
-                if v.by.is_empty() { String::new() } else { format!(" by {}", v.by) },
+                if v.by.is_empty() || !asker.is_some_and(|a| a.root || a.name == v.by) { String::new() } else { format!(" by {}", v.by) },
                 if v.note.is_empty() { String::new() } else { format!(" ({})", v.note) }
             ));
             for r in &v.items {
-                out.push_str(&format!("\n  {} {}", r.category, r.line()));
-                if !r.was.is_empty() {
+                out.push_str(&format!("\n  {} {}", r.category, r.line(asker)));
+                if !r.was.is_empty() && asker.is_some_and(|a| a.root) {
                     out.push_str(&format!(" was: {}", r.was.join(" / ")));
                 }
             }
@@ -939,8 +964,8 @@ impl Profiles {
         category_of: &dyn Fn(&str, &str) -> Result<String>,
         who_of: &dyn Fn(&str) -> Who,
     ) -> Result<String> {
-        if ids(args.get("ids")).iter().chain(&ids(args.get("replaces"))).any(|i| i.contains('#')) {
-            bail!("an entry like Ines#4 is signed: rule_end or rule_set(replaces=…) changes it, by who set it, whoever delegated to them, or root");
+        if ids(args.get("ids")).iter().chain(&ids(args.get("replaces"))).any(|i| crate::authority::signed_id(i)) {
+            bail!("an entry like s-3fa9c1 is signed: only rule_end or rule_set(replaces=…) changes it, by who set it, whoever delegated to them, or root");
         }
         let subject = match str_of(args, "for") {
             "" if name == "profile" => EVERYONE.to_string(),
@@ -955,11 +980,15 @@ impl Profiles {
         };
         let done = match name {
             "profile" => {
+                let asker = match str_of(args, "message_id") {
+                    "" => None,
+                    id => Some(author(id)?),
+                };
                 if args.get("history").and_then(|v| v.as_bool()).unwrap_or(false) {
-                    return Ok(self.history(&subject));
+                    return Ok(self.history(&subject, asker.as_ref()));
                 }
                 let own = self.own();
-                let mut s = self.render(&subject, usize::MAX);
+                let mut s = self.render_for(&subject, usize::MAX, asker.as_ref());
                 if subject == EVERYONE && !own.is_empty() {
                     s.push_str(&format!("\nProfiles of their own: {}", list(&own)));
                 }
@@ -1126,7 +1155,7 @@ mod tests {
         r.set(&petra, "contact:ben", RULES, "No calls", Some(false), &[], &ben).unwrap();
         assert!(r.set(&petra, EVERYONE, RULES, "x", None, &[], &ben).is_err());
         let s = r.render("contact:ben", 9_000);
-        assert!(s.contains("p2: No calls (petra, by the right root gave them"), "{s}");
+        assert!(s.contains("p2: No calls (binds you, since") && !s.contains("petra"), "{s}");
         assert_eq!(r.statuses(&["contact:ben".into()]), Some(false), "above his own wish");
         assert!(r.end(&b, "contact:ben", &["p2".into()], "no", &ben).is_err(), "he cannot end it");
         let before = r.mark("contact:ben");
@@ -1170,7 +1199,7 @@ mod tests {
         assert_eq!(r.version(EVERYONE), Some(2));
         assert_eq!(r.items(EVERYONE).len(), 1);
         assert!(r.items(EVERYONE)[0].was[0].starts_with("Answer in English (root, since "));
-        let h = r.history(EVERYONE);
+        let h = r.history(EVERYONE, Some(&root));
         assert!(h.find("v2 ").unwrap() < h.find("v1 ").unwrap(), "{h}");
         r.undo(&root, EVERYONE, 1).unwrap();
         assert_eq!(r.items(EVERYONE)[0].text, "Answer in English");
@@ -1275,7 +1304,7 @@ mod tests {
         r.set(&who("anna", false), "contact:anna", "facts", "Works at Bay", None, &["p1".into()], &Who::default()).unwrap();
         r.set(&who("root", true), "contact:anna", RULES, "Be formal", None, &[], &Who::default()).unwrap();
         let s = r.render("contact:anna", 9999);
-        assert!(s.find("\nrules:\n- p4: Be formal").unwrap() < s.find("\nfacts:\n- p3: Works at Bay (anna").unwrap(), "{s}");
+        assert!(s.find("\nrules:\n- p4: Be formal").unwrap() < s.find("\nfacts:\n- p3: Works at Bay (since").unwrap(), "{s}");
         assert!(r
             .rewrite("contact:anna", &json!({"items": [{"from": ["p3"], "category": "rules"}, {"from": ["p4"]}]}), &same, &cat)
             .is_err());

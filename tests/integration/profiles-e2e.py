@@ -277,7 +277,7 @@ check([i["by"] for i in gen] == ["root", "root"] and gen[-1]["root"], "the boss'
 check(re.search(r"Contact carl: Carl <>, trust normal, channels \[telegram:9\].*OLDNOTE likes tea", news, re.S) and not any(c.get("notes") for c in book),
       "Carl is one entry: who he is, his old notes and the profile")
 check("New group group-telegram-77 (telegram:-77)" in news and any(c.get("group") and c["name"] == "Trip" for c in book), "the group has an entry of its own")
-check(re.search(r"Group group-telegram-77: Trip, chat telegram:-77, 2 members: Boss, Anna.*GROUPRULE only results here \(root", news, re.S), "root's rule for the group is in its entry")
+check(re.search(r"Group group-telegram-77: Trip, chat telegram:-77, 2 members: Boss, Anna.*GROUPRULE only results here \(a limit", news, re.S), "root's rule for the group is in its entry")
 dan = [c for c in book if c["name"] == "Dan"]
 check(len(dan) == 1 and dan[0]["channels"] == ["telegram:8"] and dan[0]["ids"] == ["telegram:8"], f"Dan of the group and of the direct chat is one contact ({dan})")
 hi = next(r["full"] for r in R if "MSG-H" in r["full"])

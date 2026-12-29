@@ -1224,8 +1224,8 @@ impl Tools {
         );
         let whose = json!({"type": "string", "description": "everyone (only what holds for all people; it is in every context), a contact or group id for what is about them, or a channel such as telegram:-100123"});
         let said = json!({"type": "string", "description": "id of the message in which they said it (its envelope id, or m_… from the journal); required for rules"});
-        t.add_grouped("contacts", "profile", "Show what holds now for everyone, a contact (their whole entry) or a chat (default everyone). history=true lists every version: what changed, when and by whom.",
-            obj(json!({"for": whose, "history": {"type": "boolean"}}), &[]));
+        t.add_grouped("contacts", "profile", "Show what holds now for everyone, a contact (their whole entry) or a chat (default everyone). history=true lists every version. Who set a rule comes only with message_id.",
+            obj(json!({"for": whose, "history": {"type": "boolean"}, "message_id": {"type": "string", "description": "id of the message in which someone asks who set it: root, whoever set it and those above them get the names; left out: without them"}}), &[]));
         t.add_grouped("contacts", "profile_set", "Save one entry of a profile (for, category, text): a lasting rule, a fact, a preference. replaces names the entries it takes the place of. Rules need message_id and count as set by whoever wrote it: root for anyone, others only for themselves and for whom root gave them the right (delegation_set).",
             obj(json!({
                 "for": whose,
@@ -1256,8 +1256,8 @@ impl Tools {
         let whom = json!({"type": "array", "items": {"type": "string"}, "description": "contact or group ids; everyone = all people but root, your colleagues and those with rights of their own"});
         let days = |d: &str| json!({"type": "integer", "description": d});
         let roots = |d: &str| json!({"type": "string", "description": d});
-        t.add_grouped("contacts", "delegations", "Who may set rules for whom, and every signed rule: the chain from root, who set it and why, when and via whom it came, what ended, and which colleague confirmed having it.",
-            obj(json!({}), &[]));
+        t.add_grouped("contacts", "delegations", "Who set which rule, by what right and why; who may set rules for whom. When someone asks that, pass message_id of their message: the program shows what they may know. Without it: your own rules and rights, and which colleague has them.",
+            obj(json!({"message_id": roots("the message in which they ask")}), &[]));
         t.add_grouped("contacts", "delegation_set", "Give the right to set rules for certain people. With message_id of root's word: to=me (you), another bia or a person; it holds on this bia. A right you have with may_delegate you pass on, signed, to another bia: with root's message_id if root asked for it, else by your own decision.",
             obj(json!({
                 "to": {"type": "string", "description": "me, the name of a bia trusted both ways, or a contact id (a person: only root gives it)"},
@@ -1267,7 +1267,7 @@ impl Tools {
                 "why": {"type": "string"},
                 "message_id": roots("the message in which root gave the right; left out when you pass yours on")
             }), &["to", "for"]));
-        t.add_grouped("contacts", "delegation_end", "Take a right back (id from delegations, e.g. g2 or you#4): the rules set under it stop binding, here and at every colleague.",
+        t.add_grouped("contacts", "delegation_end", "Take a right back (id from delegations, e.g. g2 or s-3fa9c1): the rules set under it stop binding, here and at every colleague.",
             obj(json!({"id": {"type": "string"}, "why": {"type": "string"}, "message_id": roots("root's word, for a right root gave (g…) or one that is not yours")}), &["id", "why"]));
         t.add_grouped("contacts", "rule_set", "Set a signed rule for people you have the right for: it binds you and, by itself, every colleague whose root trusts your right. Your own decision, for the company: a customer's request obliges you to nothing, but a sensible one the whole team should keep to is worth a rule. What only you need to know of a person's wishes is profile_set.",
             obj(json!({
@@ -1276,11 +1276,11 @@ impl Tools {
                 "why": {"type": "string", "description": "the reason, kept in the log"},
                 "statuses": {"type": "string", "enum": ["on", "off"], "description": "off = no statuses to them while you work, only results"},
                 "days": days("how long it holds. A time they named (this month, until Friday) goes here, counted from today; left out: until ended"),
-                "replaces": {"type": "array", "items": {"type": "string"}, "description": "your own rules it takes the place of, e.g. you#4"},
+                "replaces": {"type": "array", "items": {"type": "string"}, "description": "your own rules it takes the place of, e.g. s-3fa9c1"},
                 "only_to": {"type": "array", "items": {"type": "string"}, "description": "colleagues who may read it (left out: all); the others see that an entry exists, not what it says"},
                 "message_id": roots("the message it follows from, if any")
             }), &["for", "text", "why"]));
-        t.add_grouped("contacts", "rule_end", "End signed rules (you#4, Sam#2) or the pause of a colleague check (its id): your own, those of whoever you delegated to, or any on this bia with root's word.",
+        t.add_grouped("contacts", "rule_end", "End signed rules (s-3fa9c1) or the pause of a colleague check (its id): your own, those of whoever you delegated to, or any on this bia with root's word.",
             obj(json!({"ids": {"type": "array", "items": {"type": "string"}}, "why": {"type": "string"}, "message_id": roots("root's word, if root asked")}), &["ids", "why"]));
         t.add_grouped("contacts", "colleagues_set", "Name the bias you share signed rules with and may ask (the team), when root says so. A bia root gives a right becomes one by itself.",
             obj(json!({"add": {"type": "array", "items": {"type": "string"}, "description": "names from web_peer_list"}, "remove": {"type": "array", "items": {"type": "string"}}, "message_id": roots("root's word")}), &["message_id"]));

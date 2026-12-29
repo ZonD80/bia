@@ -17,9 +17,9 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 - When bia condenses a full memory, the rules and profiles are no longer condensed with it: they stay word for word, in their newest version. Profiles of people who are not in the conversation any more make room, and come back when they write or before bia writes to them.
 - bia writes to nobody it does not know: before its first message to a person, a group or another bia, and before it gives any of them access, it writes down in their profile who they are. In a live call it does this without keeping them waiting.
 - Several photos or files in one Telegram album, or in one Messenger, Instagram or MAX message, no longer overwrite each other when they arrive in the same second. WhatsApp and web files are now also never written over an earlier one.
-- What a rule says and who set it, bia tells only to whoever set it and to those above them, up to you. Anyone else hears what bia can do for them and what they need to do, and that it does not discuss how it works inside.
+- What a rule says and who set it, bia tells only to whoever set it and to those above them, up to you. Anyone else hears what bia can do for them and what they need to do, and that it does not discuss how it works inside. The program checks who asks, and bia itself gets the names only then, so it cannot let them slip from a profile.
 - A phone number linked to someone is that person, in SMS and calls as on Telegram or WhatsApp: their rules hold there, and your own number has your rights. A hidden number or a name instead of a number is nobody. Do not want that for your number? Ask bia to unlink it.
-- Fixed: a message for one person, written without saying in which chat, could go to whoever had written last. Now it is not sent until bia names the chat.
+- Fixed: a message for one person, written without saying in which chat, could go to whoever had written last. Now it is not sent until bia names the chat. The same when it names one person and the chat of another.
 - Fixed: when the AI model gave no usable summary, bia's memory could take in raw output of its tools as names of people.
 - Fixed: news about who joined or left a group, arriving while bia was writing, could reach it as raw data.
 
@@ -29,6 +29,7 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 - Working in a team of bias: each root says on their own bia who may set rules (delegation_set) and who the colleagues are (colleagues_set). They need 2.14.0 too; an older bia gets nothing. Then rule_set signs a rule and it goes out by itself: do not also send it in a chat.
 - Nothing goes to someone whose profile does not say who they are. For the people, groups and bias in contact_list you write to often and whose profile has only rules or nothing, write it now, from memory and only what you know: profile_set(for, category="about", text).
 - Phone numbers linked to contacts now carry their trust. Look at contact_list: if a phone: channel is linked to root or a contact with root trust, tell root in one line that SMS and calls from it now have those rights, and offer contact_unlink.
+- Profiles say what holds, not who set it. When someone asks who set a rule or why, call delegations(message_id=<their message>): it shows what that person may know. Tell them only that.
 - How a customer stands (strategic, on hold, a discount) is a rule. If you kept it as a fact in a profile, ask whoever decides about them, and save it as a rule.
 
 ## 2.13.0

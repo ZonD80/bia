@@ -375,7 +375,8 @@ Nobody is written to unknown (`need_profile`): `say`, direct `<bus>_send…` fun
 approving a certificate request, naming a colleague and delegating are refused until the profile of the
 other side has an entry that is not a rule (category `about`). The model writes it; if it has not by its
 third step, the program saves "not known who this is" and lets the message go. The console and a live call
-are not held. A `say` with a person but no channel goes only to a chat that person is in (`astray`).
+are not held. A `say` with a person but no channel goes only to a chat that person is in (`astray`), and one naming a known person with the direct chat of another known
+one is refused (`elsewhere`).
 A whole phone number (`phone:+…`) is a credential like any other channel; sender names, short codes and
 hidden numbers prove nobody (`Contacts::sure`).
 
@@ -408,6 +409,14 @@ general profile, and an entry that repeats a general one word for word is not sh
 then newer), the person's own wishes. The marker gets a fingerprint of the signed part
 (`[profile contact:anna v12+3fa9c1]`), and the last marker in the context counts. People are matched
 across bias by platform ids (`telegram:…`, `bia:<CA>`); a name on one bia's web app means nothing at another.
+
+Who set a rule never enters the context by itself. A profile shows a signed rule under an id that names
+nobody (`s-` and six characters, the same at every bia), with its weight (a limit, binding, their own
+wish) instead of its author; check notices say "a colleague"; `rule_set` answers without the chain. The names
+come from `delegations(message_id)` (`Asker`): root sees all, a bia over its own link what it set and
+what was set below it (by CA key), a person what they set (by contact entry), anyone else a line that there
+is nothing to tell. `profile(message_id)` names authors to root, and to a person their own entries. The prompt covers what
+the model knows from chats. `disclosure-real.py` compares two builds on a real model.
 
 Colleagues' programs exchange logs in `data` frames of the web link (`web_peer_data`, hidden from the
 model; `peer_data` events back; `Repl::authority_frame`): `sync` with the heads of all logs, `want`, `log`.
