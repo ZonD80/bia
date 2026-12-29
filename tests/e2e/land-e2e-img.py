@@ -78,32 +78,18 @@ def check(token):
         except OSError:
             return ""
 
-    if os.environ.get("NEW") == "1":
-        with ut.Img("land", ro=True) as d:
-            d.mount()
-            r = d.root
-            want(not os.path.exists(f"{r}/etc/bia-land-mode"), "no land mode: a bia of its own")
-            want(re.fullmatch(r"bia(-[0-9a-f]{6})?", read(f"{r}/etc/hostname").strip()) is not None,
-                 "hostname bia, made bia-<machine-id> by bia-hostname at the first boot")
-            want('"api_key"' in read(f"{r}/home/bia/files/state/models.json"), "cloud model in files/state/models.json")
-            want("Nova" in read(f"{r}/home/bia/files/state/self.json") + read(f"{d.esp}/EFI/bia/self.json"),
-                 "name from the installer in self.json (the agent's, or still on the ESP)")
-            want("wpa-conf" not in read(f"{r}/etc/network/interfaces"), "cable: no Wi-Fi stanza")
-        if errs:
-            sys.exit(f"CHECK land (new bia): {len(errs)} failure(s)")
-        print("CHECK land (new bia): all good")
-        return
     with ut.Img("land", ro=True) as d:
         d.mount()
         r = d.root
-        want(ut.blk(d.root_dev, "LABEL") == "BIALAND", "root label BIALAND")
+        want(ut.blk(d.root_dev, "LABEL") == "BIAROOT", "root label BIAROOT (the image's)")
         want(not os.path.exists(f"{r}/etc/bia-land-mode"), "/etc/bia-land-mode removed (agent starts)")
         want(read(f"{r}/{MARKER}").strip() == token, "flyer's files arrived (marker token)")
         want(os.path.isfile(f"{r}/home/bia/files/state/models.json"), "flyer's FMM config arrived")
         want(os.path.isfile(f"{r}/home/bia/bia.toml"), "/home/bia/bia.toml present")
-        want(read(f"{r}/etc/hostname").strip() == "bia-land", "hostname kept (bia-land)")
-        ifs = read(f"{r}/etc/network/interfaces")
-        want(f"address {LAND_IP}/24" in ifs and "eth1" not in ifs, "land network config kept, flyer's not copied")
+        want(re.fullmatch(r"bia-[0-9a-f]{6}", read(f"{r}/etc/hostname").strip()) is not None
+             and read(f"{r}/etc/hostname").strip()[4:] == read(f"{r}/etc/machine-id")[:6], "hostname is the land machine's own (bia-<machine-id>)")
+        ifs = read(f"{r}/etc/network/interfaces") + "".join(read(p) for p in glob.glob(f"{r}/etc/bia/net/*"))
+        want(f"{LAND_IP}/24" in ifs and "10.77.0.3/24" not in ifs, "land network config kept, flyer's not copied")
         notice = read(f"{r}/home/bia/files/state/boot_notice")
         want("landed from another machine" in notice or not notice,
              "boot notice says landed (or was already shown and cleared)")
@@ -115,7 +101,7 @@ def check(token):
         for gone in ("etc/bia/land.secret", "etc/bia/land.from", "home/bia/files/state/land-back.json"):
             want(not os.path.exists(f"{r}/{gone}"), f"/{gone} gone after the landing")
         cfgs = list(ut.grub_cfgs(d.esp))
-        want(cfgs and all("root=LABEL=BIALAND" in read(c) for c in cfgs), "grub.cfg boots LABEL=BIALAND")
+        want(cfgs and all("root=LABEL=BIAROOT" in read(c) for c in cfgs), "grub.cfg boots LABEL=BIAROOT")
     with ut.Img("fly", ro=True) as f:
         f.mount()
         logs = glob.glob(f"{f.root}/home/bia/files/sessions/session-*.md")

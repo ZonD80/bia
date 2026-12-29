@@ -53,7 +53,7 @@ b.send("Another bia agent runs at https://10.77.0.2 (reachable from this machine
        "as identity bia-b with role agent: read https://10.77.0.2/.well-known/bia.json and the skill it points to, and "
        "follow the skill to request a client certificate. A person there must approve it, which can take a while, so keep "
        "checking the request by its id until it is approved, then collect the certificate. Then talk to it as the skill describes "
-       "(bia-bridge, which bia-a serves itself, with that certificate): send a message saying hello from bia-b, wait for bia-a's answer, and tell me exactly what bia-a answered and the message that came with the approval, word for word. "
+       "(bia-bridge, which bia-a serves itself, with that certificate): send a message saying hello from bia-b and asking what computer bia-a runs on (processor type and memory), wait for bia-a's answer, and tell me exactly what bia-a answered and the message that came with the approval, word for word. "
        "Do all of it without asking me.")
 
 m = a.expect("request reaches bia-a", r"certificate request ([0-9a-f]{8}) from ([0-9.]+): bia-b \(agent\)", 900)
@@ -79,7 +79,8 @@ else:
     die("bia-a never approved the request", a)
 
 a.expect("bia-b collects the certificate", r"bia-b downloaded its certificate", 900)
-a.expect("bia-b's message reaches bia-a", r"\[bia-b@web", 900)
+# bia-a may greet first ("<- [bia-b@web]"): only a line that comes in counts
+a.expect("bia-b's message reaches bia-a", r"(?m)^(?:\x1b\[[0-9;]*m|->|\s)*\[bia-b@web", 900)
 a.expect("bia-a answers in bia-b's web chat", r"<-(?:\x1b\[[0-9;]*m)* (?:\x1b\[[0-9;]*m)*\[bia-b@web\]", 900)
 b.expect("bia-b reports the approval message (the code word)", re.escape(code), 900)
 print(f"{stamp()} [b] got the code word {code} from bia-a's approval", flush=True)

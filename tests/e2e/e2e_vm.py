@@ -40,7 +40,7 @@ def base_cmd(name, firmware="uefi"):
 
 def link(server, mac):
     """Private L2 between the two VMs over one unix stream socket (lossless; unix
-    datagrams on macOS drop bursts). The land VM starts first and listens."""
+    datagrams on macOS drop bursts). The one that starts first listens."""
     path = f"{LE}/link.sock"
     if server and os.path.exists(path):
         os.remove(path)
