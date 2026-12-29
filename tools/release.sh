@@ -40,8 +40,8 @@
 #   app-android    bia-deploy-android.apk + bia-deploy-android.aab  the phone app, signed with
 #                  the Play upload key (installers/android: ~/biaDeployPlayKeys.jks,
 #                  keystore.properties); the .aab is what Play Console takes
-#   app-phone      bia-phone-connect.apk  bia phone connect (installers/android-phone): a rooted
-#                  phone as bia's phone line; same key, not for Google Play
+#   app-phone      bia-phone-connect.apk + bia-phone-connect.aab  bia phone connect
+#                  (installers/android-phone): a rooted phone as bia's phone line; same key
 #   mcps           mcp-<name>.tar.gz per shipped MCP (the whole folder, both architectures'
 #                  binaries, as in /home/bia/MCPs; + "mcps" in bia-os.json: version, size,
 #                  sha256): a bia updates one MCP with mcp_update, without a system update
@@ -173,7 +173,7 @@ complete() { # pkg
     flash-windows) has bia-deploy-windows-x86_64.zip ;;
     land-*) has "bia-land-${1#land-}.iso.xz" ;;
     app-android) has bia-deploy-android.apk && has bia-deploy-android.aab ;;
-    app-phone) has bia-phone-connect.apk ;;
+    app-phone) has bia-phone-connect.apk && has bia-phone-connect.aab ;;
     app-ios) has bia-deploy-ios-unsigned.ipa ;;
     bridge-macos) has bia-bridge-macos-universal.zip ;;
     bridge-linux) has bia-bridge-linux-x86_64.tar.gz ;;
@@ -546,12 +546,13 @@ build_android() {
 }
 
 build_phone() {
-  echo "== bia phone connect (APK, the same key)"
+  echo "== bia phone connect (APK and app bundle, the same key)"
   local d=installers/android-phone lib
   BIA_VERSION_CODE=$(( $(date +%s) / 60 )) "$d/build.sh" release
   for lib in "$d"/app/src/main/jniLibs/*/*.so; do scan "$lib"; done
   cp -f "installers/dist/android/bia-phone-connect-$VERSION.apk" "$OUT/bia-phone-connect.apk"
-  UPLOAD+=("$OUT/bia-phone-connect.apk")
+  cp -f "installers/dist/android/bia-phone-connect-$VERSION.aab" "$OUT/bia-phone-connect.aab"
+  UPLOAD+=("$OUT/bia-phone-connect.apk" "$OUT/bia-phone-connect.aab")
 }
 
 build_ios() {

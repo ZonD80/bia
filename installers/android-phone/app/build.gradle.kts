@@ -63,6 +63,8 @@ android {
         disable += "ExpiredTargetSdkVersion"
     }
     packaging {
+        // libbiacall.so is run as a program, so Android must unpack it, from the app bundle too
+        jniLibs { useLegacyPackaging = true }
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }
 }

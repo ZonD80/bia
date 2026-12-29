@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# bia phone connect: the Rust link (installers/bia-phone-link), its Kotlin bindings and the APK.
+# bia phone connect: the Rust link (installers/bia-phone-link), its Kotlin bindings, the APK and the app bundle.
 #   ./build.sh           a debug APK for testing with adb
-#   ./build.sh release   signed with bia deploy's key: installers/dist/android/bia-phone-connect-<version>.apk
+#   ./build.sh release   signed with bia deploy's key: installers/dist/android/bia-phone-connect-<version>.apk and .aab
 set -euo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../android" && pwd)/build-common.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,10 +23,14 @@ cargo run -q -p bia-phone-link --features bindgen --bin phone-uniffi-bindgen -- 
 cd "$HERE"
 if [[ "${1:-}" == release ]]; then
     check_signing
-    ./gradlew -q assembleRelease
+    # one versionCode for both
+    export BIA_VERSION_CODE="${BIA_VERSION_CODE:-$(( $(date +%s) / 60 ))}"
+    ./gradlew -q assembleRelease bundleRelease
     mkdir -p "$DIST"
     OUT="$DIST/bia-phone-connect-$VERSION.apk"
     cp -f app/build/outputs/apk/release/app-release.apk "$OUT"
+    cp -f app/build/outputs/bundle/release/app-release.aab "${OUT%.apk}.aab"
+    ls -lh "${OUT%.apk}.aab"
 else
     ./gradlew -q assembleDebug
     OUT="$HERE/app/build/outputs/apk/debug/app-debug.apk"
