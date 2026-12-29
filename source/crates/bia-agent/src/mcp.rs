@@ -563,6 +563,19 @@ fn dispatch(sh: &Shared, v: Value) {
             });
             return;
         }
+        // another bia's program to ours (authority.rs): only the web MCP knows who it is
+        if let Some(d) = v.pointer("/params/data").filter(|d| d["t"] == "peer_data" && sh.name == "web") {
+            sh.con.push_inbound(Inbound {
+                identity: crate::tools::ID_SYSTEM.into(),
+                channel: crate::authority::CH_PEER_DATA.into(),
+                issued: std::time::SystemTime::now(),
+                id: String::new(),
+                text: d.to_string(),
+                sender: String::new(),
+                group: false,
+            });
+            return;
+        }
         if let Some(ib) = inbound_from_notification(&v) {
             // ignored chats: the MCP checked the finished message against the rules
             let data = v.pointer("/params/data");

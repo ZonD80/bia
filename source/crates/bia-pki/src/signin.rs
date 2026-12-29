@@ -122,6 +122,19 @@ impl Pki {
 
     /// The CA's signature over `bind_message` (P-256, fixed form).
     pub fn sign_bind(&self, nonce: &str, exporter: &[u8]) -> Result<String> {
+        self.sign_fixed(bind_message(nonce, exporter).as_bytes())
+    }
+
+    /// The CA key's signature over a text of the agent's own (`bia-…-v1` in its first line, so
+    /// no such text passes for another kind), base64url, fixed form.
+    pub fn sign_text(&self, text: &str) -> Result<String> {
+        if !text.starts_with("bia-rules-v1\n") {
+            bail!("only rule entries are signed this way");
+        }
+        self.sign_fixed(text.as_bytes())
+    }
+
+    fn sign_fixed(&self, msg: &[u8]) -> Result<String> {
         let pem = std::fs::read_to_string(self.ca_key_path()).context("read ca.key")?;
         let kp = crate::keys::key_pair(&pem)?;
         let rng = ring::rand::SystemRandom::new();
@@ -131,9 +144,7 @@ impl Pki {
             &rng,
         )
         .map_err(|_| anyhow!("the CA key is not P-256"))?;
-        let sig = key
-            .sign(&rng, bind_message(nonce, exporter).as_bytes())
-            .map_err(|_| anyhow!("sign"))?;
+        let sig = key.sign(&rng, msg).map_err(|_| anyhow!("sign"))?;
         Ok(B64U.encode(sig.as_ref()))
     }
 
@@ -203,6 +214,19 @@ pub fn verify_bind(ca_pem: &str, nonce: &str, exporter: &[u8], bind: &str) -> Re
     let sig = B64U.decode(bind.trim()).context("bind is not base64url")?;
     verify_with_cert(der.as_ref(), bind_message(nonce, exporter).as_bytes(), &sig)
         .map_err(|_| anyhow!("this server could not prove it is the bia this CA belongs to"))
+}
+
+/// Check `Pki::sign_text` of the bia whose CA (PEM) has this fingerprint.
+pub fn verify_text(ca_pem: &str, ca_sha256: &str, text: &str, sig: &str) -> Result<()> {
+    let der = crate::pem_to_cert_ders(ca_pem)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| anyhow!("empty CA"))?;
+    if crate::hex_sha256(der.as_ref()) != ca_sha256 {
+        bail!("the CA is not the one it names");
+    }
+    let sig = B64U.decode(sig.trim()).context("the signature is not base64url")?;
+    verify_with_cert(der.as_ref(), text.as_bytes(), &sig)
 }
 
 /// A client's signature over `auth_message` with its PEM key, base64url.

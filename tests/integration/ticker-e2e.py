@@ -18,6 +18,8 @@ Checks:
 import json, os, re, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "known.py")).read())
+
 bins = sys.argv[1]
 JOB_SECS = int(os.environ.get("TICKER_E2E_JOB", "75"))
 
@@ -186,6 +188,7 @@ json.dump({"name": "telegram", "version": "0", "description": "fake telegram for
 json.dump({"provider": "openai", "api_key": "mock-key", "model": "mock", "base_url": f"http://127.0.0.1:{port}/v1",
            "enabled": True, "ctx": 64000}, open(os.path.join(state, "models.json"), "w"))
 json.dump({"name": "Milo", "gender": "male"}, open(os.path.join(state, "self.json"), "w"))
+known(state, "contact:boss", "contact:friend")
 json.dump({"contacts": [
     {"id": "boss", "name": "Boss", "trust": "root", "channels": ["telegram:1"]},
     {"id": "friend", "name": "Friend", "trust": "normal", "channels": ["telegram:5"]},

@@ -3524,19 +3524,19 @@ impl Wa {
             .join("inbox")
             .join("whatsapp")
             .join(safe_name(key));
-        tokio::fs::create_dir_all(&dir)
-            .await
-            .map_err(|e| e.to_string())?;
         let short: String = msg_id
             .chars()
             .filter(|c| c.is_ascii_alphanumeric())
             .take(12)
             .collect();
         let name = format!("{}-{short}{tag}.{ext}", chrono_stamp());
-        let dest = dir.join(&name);
-        tokio::fs::write(&dest, data)
-            .await
-            .map_err(|e| format!("write {}: {e}", dest.display()))?;
+        // the sender's app picks the message id: never write over another file
+        let dest = bia_mcp::inbox::claim(&dir, &name).map_err(|e| e.to_string())?;
+        if let Err(e) = tokio::fs::write(&dest, data).await {
+            let _ = std::fs::remove_file(&dest);
+            return Err(format!("write {}: {e}", dest.display()));
+        }
+        let name = dest.file_name().and_then(|n| n.to_str()).unwrap_or(&name);
         Ok((format!("inbox/whatsapp/{}/{name}", safe_name(key)), dest))
     }
 }

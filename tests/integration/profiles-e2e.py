@@ -17,6 +17,7 @@ MCP, no real accounts. About a minute.
 import json, os, re, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+
 bins = sys.argv[1]
 SLOW = 35  # past the first reminder (20 s)
 
@@ -68,11 +69,28 @@ class LLM(BaseHTTPRequestHandler):
             return True
         with lock:
             st["reqs"].append({"t": time.time(), "new": new, "full": full})
+            # an overwhelmed brain: it refuses the prompt as too big, once, with MSG-S unanswered
+            overflow = "MSG-S" in full and "REFLECT. Do not" not in full and "overflow" not in st["did"]
+            if overflow:
+                st["did"].add("overflow")
+                st["reqs"].pop()
+                st["over"] = len(st["reqs"])
+        if overflow:
+            b = json.dumps({"error": {"message": "This model's maximum context length is 64000 tokens. However, you requested 70000 tokens."}}).encode()
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+            return
+        with lock:
             for e in ENV.finditer(new):
                 for m in ("MSG-A", "MSG-R"):
                     if m in e["msg"] and e["who"] != "system":
                         st["ids"][m] = e["id"]
-            if st["enabled"] == 0 and "booted" in full:
+            if "REFLECT. Do not call tools" in new:
+                pass
+            elif st["enabled"] == 0 and "booted" in full:
                 st["enabled"] = 1
                 calls.append({"path": "contacts", "enable": True})
             elif st["enabled"] == 1:
@@ -92,7 +110,8 @@ class LLM(BaseHTTPRequestHandler):
                               tool("profile", **{"for": "carl"}),
                               tool("profile_set", **{"for": "everyone"}, category="rules", text="NEWRULE sign as Milo", message_id=r),
                               tool("say", identity="boss", channel="telegram:1", message="saved", answered=[r])]
-                    # what this context saw of Carl is gone with a reflection: write to him then
+                # what this context saw of Carl is gone with a reflection: write to him then
+                elif "root" in st["did"] and once("reflect"):
                     calls.append(tool("memory_reflect"))
                 elif "MSG-S" in new and once("carl"):
                     calls.append(tool("say", identity="carl", channel="telegram:9", message="hello Carl"))
@@ -111,6 +130,12 @@ class LLM(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         usage = {"prompt_tokens": len(full) // 4 + 2000, "completion_tokens": 5}
+        # before its first message to anyone it writes who they are
+        for c in [c for c in calls if c.get("call") == "say"]:
+            ch = c["arguments"]["channel"]
+            if ch != "telegram:9" and ch not in st.setdefault("about", set()):  # Carl has old notes
+                st["about"].add(ch)
+                calls.insert(calls.index(c), tool("profile_set", **{"for": ch, "category": "about", "text": "Someone of this test."}))
         if calls:
             evs = [{"choices": [{"delta": {"tool_calls": [{"index": j, "id": f"c{len(st['reqs'])}_{j}", "function": {"name": "discover", "arguments": json.dumps(c)}}]}, "finish_reason": None}]} for j, c in enumerate(calls)]
             evs.append({"choices": [{"delta": {}, "finish_reason": "tool_calls"}], "usage": usage})
@@ -240,13 +265,13 @@ check(any(c["id"] == "Anna" for c in book), "Anna is a contact")
 check("Anna wrote that message and may set rules only for themselves" in news, "she cannot set a rule for everyone")
 V = [json.loads(l) for l in open(os.path.join(state, "profiles.jsonl"))]
 hers = [v for v in V if v["subject"] == "contact:Anna"]
-check(len(hers) == 1 and hers[0]["items"][0]["by"] == "Anna" and not hers[0]["items"][0]["root"] and hers[0]["items"][0]["statuses"] is False,
+check([v["by"] for v in hers] == ["Anna", "bia"] and hers[0]["items"][0]["by"] == "Anna" and not hers[0]["items"][0]["root"] and hers[0]["items"][0]["statuses"] is False,
       f"her rule is saved as hers ({hers})")
 asked = [r["new"][-1500:] for r in R if re.search(r"^system\|console\|.*\|unanswered:", r["new"], re.M)]
 check(not asked, f"no reminder while the job ran ({asked})")
 check("No statuses on telegram:5 (their rules): send only the result" in news, "the job result says so")
 check([s["args"].get("text") for s in sends("5")] == ["RESULT"], f"she got the result and nothing else ({[s['args'] for s in sends('5')]})")
-check("check each against the change now: contact:Anna (1)" in news, "a general change names the profiles to check")
+check("check each against the change now: contact:Anna (2)" in news, "a general change names the profiles to check")
 gen = [v for v in V if v["subject"] == "everyone"][-1]["items"]
 check([i["by"] for i in gen] == ["root", "root"] and gen[-1]["root"], "the boss's rule counts as root's")
 check(re.search(r"Contact carl: Carl <>, trust normal, channels \[telegram:9\].*OLDNOTE likes tea", news, re.S) and not any(c.get("notes") for c in book),
@@ -263,6 +288,43 @@ held = [r for r in R if "not sent yet" in r["new"]]
 check(len(held) == 1 and "CARLFACT" in held[0]["new"], f"the first message to Carl was held once, with his profile ({len(held)})")
 check(len(sends("9")) == 1, f"Carl got it once ({len(sends('9'))})")
 check("NEWRULE" in R[-1]["full"], "the general profile is back in the context after a reflection")
+# between reflections the context only grows at its end (the brain's cache holds)
+isref = lambda r: "REFLECT. Do not call tools" in r["full"]
+chat = [i for i, r in enumerate(R) if "booted" in r["full"] or "[reflection" in r["full"] or "reflection " in r["full"]]
+seg = [(a, b) for a, b in zip(chat, chat[1:]) if b == a + 1 and not isref(R[a]) and not isref(R[b])]
+grew = [R[b]["full"].startswith(R[a]["full"].rstrip()) for a, b in seg]
+check(len(seg) > 8 and all(grew), f"updates of a profile are added at the end, nothing before them changes ({sum(grew)} of {len(seg)})")
+two = [r for r in R if not isref(r) and r["full"].count("[profile everyone v") > 1]
+check(two, "an updated profile stands beside the old one until a reflection")
+refs = [i for i, r in enumerate(R) if isref(r)]
+check(2 <= len(refs) <= 4 and all("Leave out what the profiles say" in R[i]["full"] for i in refs), f"{len(refs)} reflections, no more than needed, were told to leave the profiles out")
+after = R[refs[0] + 1]["full"]
+check(after.count("[profile everyone v") == 1 and "NEWRULE" in after, "after it only the newest version is there")
+check("[profile contact:Anna v" not in after and "[profile contact:carl v" not in after, "nor any profile of people whose messages are gone")
+back = next(r["full"] for r in R[refs[0] + 1:] if "MSG-H" in r["full"])
+check(back.count("[profile contact:Anna v") == 1, "Anna's is back when she writes again (and Carl's before bia wrote to him, held once above)")
+late = R[-1]["full"]
+check(all((f"[profile contact:{w} v" in late) == (f"{w}|telegram:" in late) for w in ("Dan", "Anna")), "whoever has a message in the context has their profile there, nobody else")
+rec = [json.loads(l) for l in open(os.path.join(state, "reflections.jsonl"))]
+src = {i for r in rec for i in r.get("message_ids", [])}
+jr = {}
+for dp, _, fs in os.walk(os.path.join(vol, "files")):
+    for f in fs:
+        if f.endswith(".jsonl"):
+            for l in open(os.path.join(dp, f), errors="replace"):
+                try:
+                    v = json.loads(l)
+                except ValueError:
+                    continue
+                if isinstance(v, dict) and str(v.get("id", "")).startswith("m_"):
+                    jr[v["id"]] = str(v.get("content", ""))
+hit = [i for i in src if i in jr]
+check(hit and not any(jr[i].startswith("system|profile|") for i in hit), f"no profile note is the source of a reflection ({len(hit)} messages)")
+ov = next(i for i in refs if i >= st["over"])
+nxt = next(r["full"] for r in R[ov:] if not isref(r))
+memory = [r["text"] for r in rec]
+check(not any("OLDRULE" in t or "CARLFACT" in t or "[profile " in t for t in memory), "no profile text went into the memory, also when the model gives no usable reflection")
+check("[profile everyone v" in nxt and "MSG-S" in nxt and nxt.count("[profile everyone v") == 1, "after a context overflow the profiles are back before the model goes on")
 if check.failed:
     print(open(agent_log, errors="replace").read()[-6000:])
 sys.exit(1 if check.failed else 0)

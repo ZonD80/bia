@@ -107,6 +107,7 @@ fn other_stores(files: &Path) -> Vec<PathBuf> {
         state.join("dream.json"),
     ];
     walk(&files.join("sessions"), &mut v);
+    walk(&state.join("rules"), &mut v);
     walk(&files.join("logs").join("jobs"), &mut v);
     walk(&state.join("memory"), &mut v);
     walk(&state.join("ignored"), &mut v);
@@ -174,7 +175,9 @@ fn scrub(files: &Path, needles: &[String]) -> Result<Vec<String>> {
         let mut hit = false;
         for n in needles {
             let escaped = json_form(n);
-            for form in std::iter::once(n.as_str()).chain(escaped.as_deref()) {
+            // JSON inside JSON: the signed texts of state/rules
+            let twice = escaped.as_deref().and_then(json_form);
+            for form in std::iter::once(n.as_str()).chain(escaped.as_deref()).chain(twice.as_deref()) {
                 if let Some(next) = replace_all(&data, form.as_bytes(), CUT.as_bytes()) {
                     data = next;
                     hit = true;

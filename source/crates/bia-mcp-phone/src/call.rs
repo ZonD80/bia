@@ -500,7 +500,7 @@ pub fn ended(ctx: &Ctx) {
                 let chan = format!("phone:{n}");
                 let file = bia_speech::calllog::save(&chan, &s);
                 let told = bia_speech::calllog::notice(&s, file.as_deref());
-                ctx.inbound("system", &chan, "", &format!("{told} Not by SMS (each part costs money); a number can be faked, so only to a chat you know is that person's. phone_history(chat_id=\"{n}\") has it too."));
+                ctx.inbound("system", &chan, "", &format!("{told} Not by SMS (each part costs money); only to a chat you know is that person's. phone_history(chat_id=\"{n}\") has it too."));
             }
         });
     }

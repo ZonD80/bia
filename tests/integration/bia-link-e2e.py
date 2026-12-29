@@ -42,7 +42,7 @@ class Bia:
     def start(self):
         env = dict(os.environ, BIA_FILES=self.files, BIA_WEB_PORT=str(self.port), BIA_WEB_HTTP_PORT="0")
         self.p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, text=True, bufsize=1)
-        self.notes, self.results, self.rid, self.seen = [], {}, 0, 0
+        self.notes, self.results, self.rid, self.seen, self.data = [], {}, 0, 0, []
         threading.Thread(target=self._read, daemon=True).start()
         self.rpc("initialize")
         for _ in range(200):
@@ -58,6 +58,8 @@ class Bia:
                 continue
             if v.get("method") == "notifications/message":
                 d = v["params"]["data"]
+                if isinstance(d, dict) and d.get("t") == "peer_data":
+                    self.data.append(d)
                 if isinstance(d, dict) and d.get("t") == "inbound":
                     self.notes.append(d)
             elif "id" in v:
@@ -228,6 +230,8 @@ txt, err = cl.tool("peer_disconnect", peer=sv.name)
 check(err and "reason is required" in txt, f"a disconnect without a reason is refused: {txt}")
 txt, err = cl.tool("peer_disconnect", peer=sv.name, reason="swapping\nthe roles")
 check(not err and "disconnected" in txt and "told it why" in txt, f"{cl.name} (the client) disconnects: {txt}")
+txt, err = cl.tool("peer_data", peer=sv.name, data={"op": "sync"})
+check(err and "closed on purpose" in txt, f"the agent's own exchange does not open it again: {txt}")
 n = sv.notice(f"{cl.name} closed the link, so it stays closed", 20)
 check(n is not None and "It says: “swapping the roles”" in n["message"], f"{sv.name} is told at once, with the reason on one line: {n and n['message']}")
 time.sleep(1)
@@ -408,6 +412,20 @@ check(settle(alex, fred, False, 12), "…and nobody redials it")
 def wanted(a, b):
     return json.load(open(f"{a.files}/state/links/{b.name}.json")).get("want")
 check(wanted(alex, fred) is False and wanted(fred, alex) is False, "neither end wants it after an idle close")
+# the agent's own exchange (signed rules) brings an idle link up too, and never shows in the chat
+notes = len(alex.notes)
+txt, err = fred.tool("peer_data", peer="alex", data={"op": "sync", "x": 1})
+check(not err and "waiting for the link" in txt, f"fred's agent sends its own data: {txt}")
+for _ in range(300):
+    if alex.data:
+        break
+    time.sleep(0.1)
+check([(d["peer"], d["data"]) for d in alex.data] == [("fred", {"op": "sync", "x": 1})], f"alex's agent gets it: {alex.data}")
+check(not any("sync" in n["message"] for n in alex.notes[notes:]), "no message of it")
+for _ in range(400):
+    if "closed while idle" in alex.link("fred") and "closed while idle" in fred.link("alex"):
+        break
+    time.sleep(0.1)
 txt, err = fred.say("alex", "after the idle close")
 check(not err and "bringing it up now" in txt, f"a send brings it back: {txt}")
 check(alex.msg("fred", "after the idle close", 30) is not None, "…and arrives")

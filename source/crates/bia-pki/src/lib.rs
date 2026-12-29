@@ -1244,7 +1244,7 @@ pub fn pem_to_key_der(pem: &str) -> Result<PrivateKeyDer<'static>> {
     })
 }
 
-fn hex_sha256(bytes: &[u8]) -> String {
+pub fn hex_sha256(bytes: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(bytes);
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()

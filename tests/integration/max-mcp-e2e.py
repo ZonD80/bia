@@ -508,6 +508,11 @@ d = m.wait_inbound("смотри")
 got = (d or {}).get("message", "")
 path = os.path.join(files, got.split("file: ")[-1].strip()) if "file: " in got else ""
 check(path.endswith(".jpg") and os.path.isfile(path), f"a photo is saved under inbox/max: {got}")
+album = [{"_type": "PHOTO", "baseUrl": media_url() + "/media/p.jpg", "height": 1, "width": 1, "photoId": n, "photoToken": "t"} for n in (21, 22, 23)]
+fake.push(Opcode.NOTIF_MESSAGE, incoming(1080, "альбом", attaches=album))
+got = (m.wait_inbound("альбом") or {}).get("message", "")
+paths = [l.split("file: ")[1].strip() for l in got.splitlines() if "file: " in l]
+check(len(set(paths)) == 3 and all(os.path.getsize(os.path.join(files, p)) > 0 for p in paths), f"three photos of one message are three files: {got}")
 fake.push(Opcode.NOTIF_MESSAGE, incoming(109, "", attaches=[{"_type": "FILE", "fileId": 8, "name": "report.pdf", "size": 13, "token": "t"}]))
 d = m.wait_inbound(f"file: inbox/max/{DIALOG}", 20) and m.wait_inbound(".pdf", 20)
 got = (d or {}).get("message", "")

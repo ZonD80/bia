@@ -558,7 +558,7 @@ pub fn peer_add(ctx: &Ctx, args: Value) -> Result<String, String> {
         &p.request[..8.min(p.request.len())]
     ));
     Ok(format!(
-        "Asked {name} at {url} (CA {ca}). It already holds a certificate from this bia; once its root approves, this bia gets its certificate too, the link opens by itself and a [peer {name}] notice arrives. Pending until then (its request lives 3 days).",
+        "Asked {name} at {url} (CA {ca}). It already holds a certificate from this bia; once its root approves, this bia gets its certificate too, the link opens by itself and a [peer {name}] notice arrives. Pending until then (its request lives 3 days). Write now who it is, whose, and what you deal with it about: profile_set(for=\"{name}\", category=\"about\", …); without that nothing is sent to it.",
         name = p.name,
         url = p.url,
         ca = &p.ca_sha256[..16]

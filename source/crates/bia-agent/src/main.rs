@@ -2,6 +2,7 @@
 // the generated OpenAPI document is one large json! literal
 #![recursion_limit = "512"]
 mod contacts;
+mod authority;
 mod bash;
 mod buses;
 mod clock;
@@ -633,6 +634,7 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
         models_backups: Default::default(),
         turn_for: None,
         said: Default::default(),
+        unmet: Default::default(),
         probation: None,
         told_root_no_brain: false,
         load_error: None,
@@ -885,6 +887,7 @@ fn run(con: Arc<Console>, system_mode: bool) -> Result<repl::Exit> {
     }
     let mut fresh = Vec::new();
     while let Some(ib) = con.try_read_inbound() {
+        let Some(ib) = repl.intake(ib) else { continue };
         // the lines typed after a /call are its arguments: they stay for it
         let command = repl::console_command(&ib).is_some();
         fresh.push(ib);

@@ -344,7 +344,8 @@ holds only its own entries: nothing is copied. Each change appends the subject's
 version to `files/state/profiles.jsonl` (who, when, what it replaced), so the newest line is what
 holds and the older ones are the history; a memory rebuild leaves them alone. The agent works out
 who said an entry from `message_id` (`Repl::author_of`), never from the model's word: `rules` can
-be set by root for anyone and by others only for themselves, and never from `phone:`.
+be set by root for anyone, by others only for themselves or for whom root gave them the right
+(below), and never from `phone:`.
 `profile_rewrite` can add nothing and lose nothing (every entry is used or ended with a reason),
 and never merges rules of different people. Before 2.13 root's rules were
 `files/notes/rules.md`; it is imported once and renamed.
@@ -361,6 +362,23 @@ only in a group gets an entry too (`ensure_member`), which their direct chat joi
 (`join_direct`). A member's profile counts before the group's, the general one last; only root sets a group's
 rules. Contacts' `notes` from before 2.13 become entries of the category `notes`.
 
+Profiles and reflections: between reflections notes are only added at the end of the context, an update
+beside the version it replaces, so the brain's cache holds. A reflection leaves profiles out (its
+instruction says so, profile notes are not its sources, and where the prompt must be cut anyway they are
+not sent) and drops them with the span; `sweep_profiles` then removes older versions and the profiles of
+people with no message left. Before the next step `refresh_profiles` puts back the general one, those
+of the people waiting for an answer and of whoever else has a message in the context, also after a
+context overflow or when a rule changed; together at most a quarter of the
+context, the rest named in one line. The queue counts a message together with the profile it brings.
+
+Nobody is written to unknown (`need_profile`): `say`, direct `<bus>_send…` functions, calls bia starts,
+approving a certificate request, naming a colleague and delegating are refused until the profile of the
+other side has an entry that is not a rule (category `about`). The model writes it; if it has not by its
+third step, the program saves "not known who this is" and lets the message go. The console and a live call
+are not held. A `say` with a person but no channel goes only to a chat that person is in (`astray`).
+A whole phone number (`phone:+…`) is a credential like any other channel; sender names, short codes and
+hidden numbers prove nobody (`Contacts::sure`).
+
 The model gets profiles as `system|profile` notes: the general one always (again after a
 reflection), a sender's and their chat's before their message, and before bia writes to or calls
 someone first: that `say` or `*_call_start` is held once and returns the profile
@@ -371,6 +389,37 @@ general change came after (`profiles_checked.json`, 20 a night). `statuses` on a
 by `unanswered.rs` itself: with `off` no status is asked for or sent outside calls, and the message
 stays open until the result; `say(no_status=[ids])` does the same for single messages when a rule
 has a condition.
+
+Delegation (`authority.rs`): who may set rules for whom, and rules that travel between bias with
+their proof. Root's word on a bia is a *grant*, kept there only (`files/state/rules/authority.json`):
+grantee (this bia, a bia trusted both ways, or a person), scope (contacts, or everyone but root and the
+team), end date, whether it may be passed on. A person's grant lets `profile_set` take a rule from their
+own message; a bia signs instead. Its log (`state/rules/log-<CA sha256>.jsonl`) has numbered entries
+`rule`, `delegate`, `end`, `check`, each signed with its CA key (`Pki::sign_text`) over the number, time,
+kind, the hash of the entry before and the salted hash of the text. So a text can be withheld
+(`only_to`) or erased by `memory_cut` and the log still holds. There is no network consensus: a log has
+one writer, and two different entries of one number are proof of a copied key or a restored backup;
+from that entry on it counts for nothing until root grants again.
+
+What binds is worked out from the logs each time (`Authority::bound`): a rule counts when live
+delegations lead from a grant of this bia's root to its issuer, each covering the person. Ends count from
+the issuer or from someone above it. A rule for everyone is told once, in the
+general profile, and an entry that repeats a general one word for word is not shown again. Order in a profile: root, signed rules (higher in the chain first,
+then newer), the person's own wishes. The marker gets a fingerprint of the signed part
+(`[profile contact:anna v12+3fa9c1]`), and the last marker in the context counts. People are matched
+across bias by platform ids (`telegram:…`, `bia:<CA>`); a name on one bia's web app means nothing at another.
+
+Colleagues' programs exchange logs in `data` frames of the web link (`web_peer_data`, hidden from the
+model; `peer_data` events back; `Repl::authority_frame`): `sync` with the heads of all logs, `want`, `log`.
+Reported heads are the receipts; what is not confirmed is offered again with a growing wait, and once a
+day in any case. A log may come through any colleague. A bia that came back from an old backup gets its
+own entries back this way. Model functions: `delegations`, `delegation_set`, `delegation_end`, `rule_set`,
+`rule_end`, `colleagues_set`, `colleague_ask`, `colleague_answer`.
+
+A colleague check asks each colleague alone; the asker's program counts, those who heard it from the same
+source are one voice, and the outcome is a pause (7 days, lifted by root or by someone with a right for
+that person) or nothing. The answers are not signed: colleagues trust the asker's count, which can only
+tighten.
 
 Cut (`memory_cut`, `cut.rs`): erases one message for good, for a secret that landed in the
 history. `find` lists the ids holding a fragment without echoing the text; `id` replaces the

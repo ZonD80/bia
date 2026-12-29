@@ -15,6 +15,47 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
+/// A profile note (`system|profile`): what holds now, kept in profiles.rs. It is never
+/// reflected; a reflection drops it with the span, and the newest text comes back before the
+/// next step (refresh_profiles).
+fn is_profile_note(m: &Msg) -> bool {
+    m.role == Role::User
+        && m.content
+            .strip_prefix(ID_SYSTEM)
+            .and_then(|r| r.strip_prefix('|'))
+            .and_then(|r| r.strip_prefix(crate::profiles::CH_PROFILE))
+            .is_some_and(|r| r.starts_with('|'))
+}
+
+/// Keep of the profile notes only the newest of each subject in `here`.
+fn stale_profiles(history: &mut Vec<Msg>, here: &std::collections::HashSet<String>) {
+    let subject = |m: &Msg| -> Option<String> {
+        let rest = m.content.split_once("[profile ")?.1;
+        Some(rest[..rest.find(']')?].rsplit_once(" v")?.0.to_string())
+    };
+    let mut newest = std::collections::HashSet::new();
+    let mut keep: Vec<bool> = history
+        .iter()
+        .rev()
+        .map(|m| {
+            !is_profile_note(m)
+                || subject(m).is_none_or(|s| here.contains(&s) && newest.insert(s))
+        })
+        .collect();
+    keep.reverse();
+    let mut k = keep.into_iter();
+    history.retain(|_| k.next().unwrap_or(true));
+}
+
+/// Whether folding these reflections can free anything: the parts of one single reflection
+/// would only be written again, as many as before (an overfull context went round and round
+/// on that).
+fn worth_folding(spine: &[Msg]) -> bool {
+    let bundle = |m: &Msg| crate::memory::stub_field(&m.content, "bundle").filter(|b| b != "calendar");
+    let first = spine.first().and_then(bundle);
+    first.is_none() || spine.iter().any(|m| bundle(m) != first)
+}
+
 /// The reflections at the start of the context take more room than the work after them.
 fn spine_outweighs(spine: &[Msg], tail: &[Msg]) -> bool {
     est_tokens(spine) >= est_tokens(tail)
@@ -557,6 +598,13 @@ fn needs_answer(ib: &Inbound) -> bool {
         && !call_event
 }
 
+/// What an MCP tells the agent program itself: group members, and frames of other bias.
+fn internal(ib: &Inbound) -> bool {
+    ib.identity == ID_SYSTEM
+        && (ib.channel == crate::authority::CH_PEER_DATA
+            || (ib.channel == crate::groups::CH_MEMBERS && ib.text.starts_with('{')))
+}
+
 /// `false` stops generation. A slash command is queued and stops. Other input is queued and the model continues. A blank Enter stops when `stop_on_blank` is set.
 fn keep_generating(
     con: &Console,
@@ -572,6 +620,11 @@ fn keep_generating(
             con.write(&con.c(GRAY, &format!("\n  (stopping for {})\n", ib.text.trim())));
             queued.borrow_mut().push(ib);
             false
+        }
+        // for the program, not for the model: stash_busy takes it in
+        Some(ib) if internal(&ib) => {
+            queued.borrow_mut().push(ib);
+            true
         }
         Some(ib) => {
             con.write(&con.c(
@@ -657,6 +710,8 @@ pub struct Repl {
     /// The last people's messages delivered: who wrote each, for the profile entries made
     /// from them (a group's envelope does not carry the sender's id).
     pub said: std::collections::VecDeque<Said>,
+    /// subject → how many steps tried to write to them without a profile, and the last one
+    pub unmet: std::cell::RefCell<std::collections::HashMap<String, (u32, usize)>>,
     /// models.json from before the last switch, kept until the new brain's first real
     /// reply succeeds; if that reply fails they are restored and the turn runs again.
     pub probation: Option<Vec<u8>>,
@@ -692,6 +747,13 @@ const SAID_KEEP: usize = 2000;
 
 /// How often an idle bia looks for MCPs that died.
 const MCP_CHECK: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Bias trusted both ways: name → the fingerprint of their CA; and this one's own.
+#[derive(Default)]
+struct Peers {
+    me: String,
+    of: std::collections::BTreeMap<String, String>,
+}
 
 pub enum Exit {
     Reboot,
@@ -799,6 +861,11 @@ impl Repl {
                     }
                 };
                 match got {
+                    // no new prompt for what never becomes a message
+                    Ok(Some(ib)) if internal(&ib) => match self.intake(ib) {
+                        Some(ib) => break Some(ib),
+                        None => continue,
+                    },
                     Ok(ib) => break ib,
                     Err(()) => {
                         if let Some(n) = self.unanswered_due() {
@@ -806,6 +873,7 @@ impl Repl {
                         }
                         self.after_dream_calls();
                         self.dream_spine();
+                        self.authority_tick();
                     }
                 }
             };
@@ -1461,6 +1529,8 @@ impl Repl {
             return self.history.clone();
         }
         let mut v: Vec<Msg> = self.history[..end.min(self.history.len())].to_vec();
+        // the cache is lost anyway: here the profiles need not go along
+        v.retain(|m| !is_profile_note(m));
         if let Some(instr) = self.history.last() {
             v.push(instr.clone());
         }
@@ -1485,6 +1555,28 @@ impl Repl {
     fn queue_tokens(&self, ib: &Inbound) -> usize {
         let t = crate::queue::tokens(ib);
         t.max(self.scaled(t * 3 / 4))
+    }
+
+    /// The profiles that enter the context with each of these messages, in tokens (each
+    /// profile once).
+    fn profile_tokens(&self, msgs: &[&Inbound]) -> Vec<usize> {
+        let mut seen = std::collections::HashSet::new();
+        msgs.iter()
+            .map(|ib| {
+                if ib.identity == ID_SYSTEM || ib.channel.starts_with(crate::jobs::PREFIX) {
+                    return 0;
+                }
+                let who = self
+                    .contact_of(&ib.identity, &ib.channel, &ib.sender, ib.group)
+                    .unwrap_or_default();
+                Self::subjects(&self.tools.contacts, &who, &ib.channel)
+                    .into_iter()
+                    .filter(|s| seen.insert(s.clone()))
+                    .filter_map(|s| self.missing_profile(&s))
+                    .map(|t| self.scaled(t.chars().count().div_ceil(4)))
+                    .sum()
+            })
+            .collect()
     }
 
     /// The stored count no longer matches the history (a reflection, a cut): estimate again.
@@ -1555,17 +1647,20 @@ impl Repl {
     fn compact_once_with(&mut self, want: bool) -> bool {
         let spine = self.spine_len();
         let fresh = self.fresh_from().max(spine);
-        let tail = fresh - spine;
+        // profiles alone are nothing to reflect: they would only come back
+        let tail = self.history[spine..fresh].iter().filter(|m| !is_profile_note(m)).count();
         let forced = want || self.tools.pending_reflect.get();
         if !forced && !self.need_watermark() {
             return false;
         }
         const SPINE_STUB_LIMIT: usize = 8;
+        let foldable = worth_folding(&self.history[..spine]);
         // Many reflections that outweigh the new work are folded first: reflecting a small
         // tail frees nearly nothing when the reflections fill the context, and the next step
         // only reflects again (Dima, 2026-12-20: 151 stubs, ~100k tokens, five reflections
         // of a few messages each before the stubs were folded by chance).
         if spine > SPINE_STUB_LIMIT
+            && foldable
             && (tail == 0 || spine_outweighs(&self.history[..spine], &self.history[spine..fresh]))
         {
             return self.compact_range(0, spine, true);
@@ -1573,7 +1668,7 @@ impl Repl {
         if tail > 0 {
             return self.compact_range(spine, fresh, false);
         }
-        if spine > 0 {
+        if spine > 0 && foldable {
             return self.compact_range(0, spine, true);
         }
         self.tools.pending_reflect.set(false);
@@ -1595,7 +1690,14 @@ impl Repl {
                 ));
             }
         }
-        let span: Vec<Msg> = self.history[start..end].to_vec();
+        let span: Vec<Msg> = self.history[start..end]
+            .iter()
+            .filter(|m| !is_profile_note(m))
+            .cloned()
+            .collect();
+        if span.is_empty() {
+            return false;
+        }
         let t_start = span
             .iter()
             .find_map(|m| crate::memory::issued_of(&m.content))
@@ -1724,6 +1826,7 @@ impl Repl {
             ));
         }
         self.history.extend(tail);
+        self.sweep_profiles();
         // function schemas sent in the compacted span are gone from the model's view
         self.tools.forget_schemas();
         // Drop stale API usage so the next watermark check sees the compacted window.
@@ -1786,7 +1889,12 @@ impl Repl {
     fn worked_tail_tokens(&self) -> usize {
         let spine = self.spine_len();
         let fresh = self.fresh_from().max(spine);
-        self.scaled(est_tokens(&self.history[spine..fresh]))
+        let work: Vec<Msg> = self.history[spine..fresh]
+            .iter()
+            .filter(|m| !is_profile_note(m))
+            .cloned()
+            .collect();
+        self.scaled(est_tokens(&work))
     }
 
     /// One reflection of what the model already worked on, to make room for waiting messages.
@@ -1862,12 +1970,13 @@ impl Repl {
             // already worked on (once, and only when that is worth a reflection); the waiting
             // messages are still in `pending` here, so the loop guard counts them
             let reserve = self.queue_reserve_tokens(lim);
-            let need: usize = self
+            let waiting: Vec<&Inbound> = self
                 .pending
                 .iter()
                 .filter(|ib| console_command(ib).is_none())
-                .map(|ib| self.queue_tokens(ib))
-                .sum();
+                .collect();
+            let need: usize = waiting.iter().map(|ib| self.queue_tokens(ib)).sum::<usize>()
+                + self.profile_tokens(&waiting).iter().sum::<usize>();
             let free = lim.saturating_sub(self.used_tokens() + reserve);
             if free < need.min(lim / 2) && self.worked_tail_tokens() >= lim / 8 {
                 self.compact_worked();
@@ -1884,14 +1993,16 @@ impl Repl {
         let reserve = self.queue_reserve_tokens(lim);
         let free = lim.saturating_sub(self.used_tokens() + reserve);
         let tiers = self.ranker_tiers(&msgs);
+        let profiles = self.profile_tokens(&msgs.iter().collect::<Vec<_>>());
         let items: Vec<crate::queue::Item> = msgs
             .iter()
             .zip(&tiers)
-            .map(|(ib, &tier)| crate::queue::Item {
+            .zip(&profiles)
+            .map(|((ib, &tier), &extra)| crate::queue::Item {
                 tier,
                 chat: ib.channel.clone(),
                 issued: crate::clock::unix(ib.issued),
-                tokens: self.queue_tokens(ib),
+                tokens: self.queue_tokens(ib) + extra,
             })
             .collect();
         let mut picked = crate::queue::pick(&items, free);
@@ -2004,15 +2115,17 @@ impl Repl {
         }
         let cand: Vec<Inbound> = idx.iter().map(|&i| self.pending[i].clone()).collect();
         let tiers = self.ranker_tiers(&cand);
+        let profiles = self.profile_tokens(&cand.iter().collect::<Vec<_>>());
         let items: Vec<crate::queue::Item> = cand
             .iter()
             .zip(&tiers)
-            .map(|(ib, &tier)| crate::queue::Item {
+            .zip(&profiles)
+            .map(|((ib, &tier), &extra)| crate::queue::Item {
                 // one chat: its own order, oldest first
                 tier: if chat.is_empty() { tier } else { 0 },
                 chat: ib.channel.clone(),
                 issued: crate::clock::unix(ib.issued),
-                tokens: self.queue_tokens(ib),
+                tokens: self.queue_tokens(ib) + extra,
             })
             .collect();
         let mut used = 0;
@@ -2276,6 +2389,7 @@ impl Repl {
         }));
         self.history = fresh;
         self.history.extend(tail);
+        self.sweep_profiles();
         self.tools.forget_schemas();
         self.forget_usage();
         self.save_state(false);
@@ -3152,6 +3266,11 @@ now: {now}",
                 self.model_config_call(&args)
             } else if name == "memory_cut" {
                 self.cut_call(&args)
+            } else if crate::authority::is_function(name.as_ref()) {
+                match self.authority_call(name.as_ref(), &args) {
+                    Ok(s) => (s, false),
+                    Err(e) => (format!("error: {e:#}"), true),
+                }
             } else if name == "profile" || name.starts_with("profile_") {
                 match self.profile_call(&name, &args) {
                     Ok(s) => (s, false),
@@ -3250,6 +3369,14 @@ now: {now}",
         if id == crate::tools::ID_ROOT || book.list().iter().any(|c| c.id == id) {
             return Ok(crate::profiles::contact(id));
         }
+        // on web everyone goes by their name: a bia, or someone who asks for a certificate
+        if self.said.iter().any(|s| s.identity == id && crate::tools::is_web(&s.channel))
+            || self.pki().is_ok_and(|p| {
+                p.peers().iter().any(|x| x.name == id) || p.list_requests().iter().any(|r| r.identity == id)
+            })
+        {
+            return Ok(crate::profiles::contact(id));
+        }
         let ch = n.strip_prefix("chat:").unwrap_or(n);
         if crate::tools::chat_bus(ch).is_some() || ch.starts_with("phone:") {
             return Ok(match book.find_for("", ch).or_else(|| book.find_group(ch)) {
@@ -3315,8 +3442,8 @@ now: {now}",
         let Some(s) = hits.first() else {
             anyhow::bail!("no message of a person has the id {id}: pass the id of the message in which they said it");
         };
-        if s.channel.starts_with("phone:") {
-            anyhow::bail!("the number of an SMS or a call can be faked, so it sets nothing: ask them on another chat");
+        if !crate::contacts::Contacts::sure(&s.channel) {
+            anyhow::bail!("a sender name or a hidden number on an SMS or a call can be anyone's, so it sets nothing: ask them on another chat");
         }
         let book = &self.tools.contacts;
         let root = if s.group {
@@ -3346,6 +3473,423 @@ now: {now}",
         })
     }
 
+    /// The bias trusted both ways and this one. Read only where
+    /// delegation is used (or `force`).
+    fn peer_cas(&self, force: bool) -> Peers {
+        if !force && !self.tools.dream.profiles.lock().unwrap().authority.in_use() {
+            return Default::default();
+        }
+        let Ok(pki) = self.pki() else { return Default::default() };
+        Peers {
+            me: pki.ca_sha256().unwrap_or_default(),
+            of: pki
+                .peers()
+                .into_iter()
+                .filter(|p| p.status == "active")
+                .map(|p| (p.name, p.ca_sha256))
+                .collect(),
+        }
+    }
+
+    /// A subject as rules see it: by the ids other bias know them by too.
+    fn who_of(&self, subject: &str, peers: &Peers) -> crate::authority::Who {
+        let mut w = crate::authority::Who::default();
+        if let Some(ch) = subject.strip_prefix("chat:") {
+            w.name = ch.into();
+            w.ids = vec![ch.into()];
+            w.group = self.tools.chat_groups.get(ch).is_some();
+            return w;
+        }
+        let id = subject.strip_prefix("contact:").unwrap_or(subject);
+        if id == crate::tools::ID_ROOT {
+            w.root = true;
+        }
+        let Some(c) = self.tools.contacts.list().iter().find(|c| c.id == id) else {
+            w.name = id.into();
+            return w;
+        };
+        w.name = if c.name.is_empty() { c.id.clone() } else { c.name.clone() };
+        w.root |= c.trust == "root";
+        w.group = c.group;
+        for i in c.channels.iter().chain(&c.ids) {
+            if !crate::contacts::identity_channel(i) && !w.ids.contains(i) {
+                w.ids.push(i.clone());
+            }
+        }
+        if let Some(ca) = peers.of.get(&c.id) {
+            w.ids.push(format!("bia:{ca}"));
+        }
+        // their name on this bia's web app, which only this bia knows them by
+        w.ids.push(format!("web:{id}@{}", peers.me));
+        w
+    }
+
+    /// Bring the signed rules of every profile up to date (they end by date, by withdrawal,
+    /// and new ones arrive between turns).
+    fn sign_in(&mut self) {
+        let store = self.tools.dream.clone();
+        if !store.profiles.lock().unwrap().authority.in_use() {
+            return;
+        }
+        let peers = self.peer_cas(false);
+        let mut p = store.profiles.lock().unwrap();
+        let _ = p.authority.my_ca();
+        p.authority.set_peers(peers.of.clone());
+        let subjects = self
+            .tools
+            .contacts
+            .list()
+            .iter()
+            .map(|c| crate::profiles::contact(&c.id))
+            .chain(p.own().into_iter().map(|(s, _)| s).filter(|s| s.starts_with("chat:")))
+            .collect::<Vec<_>>();
+        let who: Vec<(String, crate::authority::Who)> = subjects
+            .into_iter()
+            .map(|s| {
+                let w = self.who_of(&s, &peers);
+                (s, w)
+            })
+            .collect();
+        p.sign_in(&who);
+    }
+
+    /// Do what the rule logs ask for: frames to other bias, notices for the model.
+    fn authority_do(&mut self, t: crate::authority::Todo) {
+        for (peer, data) in t.send {
+            if let Err(e) = self.tools.peer_send(&peer, data) {
+                self.log("system", &format!("rules for {peer} not sent: {e:#}"));
+            }
+        }
+        for n in t.note {
+            self.con.writeln(&self.con.c(GRAY, &format!("  [rules] {n}")));
+            self.log("system", &format!("rules: {n}"));
+        }
+        for text in t.tell {
+            self.con.push_inbound(Inbound {
+                identity: ID_SYSTEM.into(),
+                channel: crate::authority::CH_COLLEAGUES.into(),
+                issued: crate::clock::now(),
+                id: crate::console::mint_msg_id(),
+                text,
+                sender: String::new(),
+                group: false,
+            });
+        }
+    }
+
+    /// Tell colleagues what is new, and close checks whose time is up.
+    fn authority_tick(&mut self) {
+        let store = self.tools.dream.clone();
+        if !store.profiles.lock().unwrap().authority.in_use() {
+            return;
+        }
+        let peers = self.peer_cas(false);
+        let t = {
+            let mut p = store.profiles.lock().unwrap();
+            p.authority.set_peers(peers.of);
+            p.authority.tick(crate::clock::unix(crate::clock::now()))
+        };
+        self.authority_do(t);
+    }
+
+    /// Another bia's program wrote to this one.
+    fn authority_frame(&mut self, text: &str) {
+        let Ok(v) = serde_json::from_str::<Value>(text) else { return };
+        let peers = self.peer_cas(true);
+        let store = self.tools.dream.clone();
+        let t = {
+            let mut p = store.profiles.lock().unwrap();
+            p.authority.set_peers(peers.of);
+            p.authority.on_frame(
+                v["peer"].as_str().unwrap_or(""),
+                &v["data"],
+                crate::clock::unix(crate::clock::now()),
+            )
+        };
+        self.authority_do(t);
+        self.authority_tick();
+    }
+
+    fn authority_call(&mut self, name: &str, args: &Value) -> anyhow::Result<String> {
+        use crate::authority::{Answer, Body, Scope, Who, DEFAULT_DAYS};
+        use anyhow::{anyhow, bail};
+        let now = crate::clock::unix(crate::clock::now());
+        let s = |k: &str| args.get(k).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        let flag = |k: &str| args.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
+        let list = |k: &str| crate::profiles::ids(args.get(k));
+        let one_line = |t: String| {
+            crate::dream::redact(&t).split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let peers = self.peer_cas(true);
+        let me = peers.me.clone();
+        let my_name = self.pki().map_err(|e| anyhow!("{e}"))?.agent_name();
+        // whose message it is; nothing the model says decides it
+        let author = match s("message_id") {
+            m if m.is_empty() => None,
+            m => Some(self.author_of(&m)?),
+        };
+        let root = author.as_ref().is_some_and(|a| a.root);
+        // whom it is about
+        let mut all = false;
+        let mut who: Vec<(String, Who)> = vec![];
+        if matches!(name, "delegation_set" | "rule_set" | "colleague_ask") {
+            for f in list("for") {
+                if f == crate::profiles::EVERYONE {
+                    all = true;
+                    continue;
+                }
+                let subject = self.subject_of(&f)?;
+                let w = self.who_of(&subject, &peers);
+                if w.root {
+                    bail!("{f} is root: nobody sets rules for root");
+                }
+                who.push((subject, w));
+            }
+            if !all && who.is_empty() {
+                bail!("for is required: contact ids, or everyone (all people but root, colleagues and those with rights of their own)");
+            }
+            if all && !who.is_empty() {
+                bail!("everyone already holds the others in for");
+            }
+        }
+        let scope = if all {
+            Scope { all: true, ..Default::default() }
+        } else {
+            Scope::of(&who.iter().map(|(_, w)| w).collect::<Vec<_>>())
+        };
+        let days = args.get("days").and_then(|v| v.as_u64()).unwrap_or(0).min(3650);
+        let until = |default: u64| match if days == 0 { default } else { days } {
+            0 => 0,
+            d => now + d * 86_400,
+        };
+        // why, and by whose message, for whoever reads the log
+        let why = one_line(match &author {
+            Some(a) => format!("{} (after {}'s message {})", s("why"), a.name, a.source),
+            None => s("why"),
+        });
+        let store = self.tools.dream.clone();
+        let mut p = store.profiles.lock().unwrap();
+        let a = &mut p.authority;
+        a.set_peers(peers.of.clone());
+        let mut todo = crate::authority::Todo::default();
+        let out = match name {
+            "delegations" => a.describe(now),
+            "delegation_set" => {
+                let to = s("to");
+                let mine = matches!(to.as_str(), "me" | "you" | "self");
+                if to.is_empty() {
+                    bail!("to is required: me (you), a colleague bia, or a contact id");
+                }
+                // root tells a bia that may pass its right on to do so: signed, or the other would
+                // never hear of it
+                let pass_on = root && !mine && peers.of.contains_key(&to) && a.i_may(all, &who, true, now).is_ok();
+                if root && !pass_on {
+                    let (label, ca, contact) = if mine {
+                        (my_name.clone(), me.clone(), String::new())
+                    } else if let Some(ca) = peers.of.get(&to) {
+                        (to.clone(), ca.clone(), to.clone())
+                    } else {
+                        let id = to.strip_prefix("contact:").unwrap_or(&to).to_string();
+                        let Some(c) = self.tools.contacts.list().iter().find(|c| c.id == id) else {
+                            bail!("no contact {to}, and no bia of that name trusted both ways (web_peer_list)");
+                        };
+                        if c.group || c.trust == "root" {
+                            bail!("{to} is {}: a right goes to one person or bia", if c.group { "a group" } else { "root" });
+                        }
+                        (id.clone(), String::new(), id)
+                    };
+                    let person = ca.is_empty();
+                    let said = author.as_ref().map(|a| a.source.clone()).unwrap_or_default();
+                    let id = a.grant(&label, &ca, &contact, scope.clone(), flag("may_delegate") && !person, until(0), &said, now)?;
+                    format!(
+                        "{id}: {} may set rules for {}{} on this bia, by root's word. {}",
+                        if mine { "you" } else { label.as_str() },
+                        scope.say(),
+                        if flag("may_delegate") && !person { " and pass that right on" } else { "" },
+                        if mine {
+                            "Colleagues follow your rules once their own root says there that you may set them."
+                        } else if person {
+                            "It holds only here, for rules they give in their own messages (profile_set), and they cannot pass it on."
+                        } else {
+                            "It holds only here: on their own bia their root says it, or you delegate it signed (this function without message_id), if you may."
+                        }
+                    )
+                } else {
+                    if mine {
+                        bail!("only root gives you a right: pass message_id of the message in which root said it");
+                    }
+                    let Some(ca) = peers.of.get(&to).cloned() else {
+                        bail!("you can pass a right on only to a bia trusted both ways (web_peer_list); for a person root must say it (message_id)");
+                    };
+                    let chain = a.i_may(all, &who, true, now)?;
+                    if days == 0 {
+                        bail!("nothing signed yet: say how long with days, counted from today. If a time was named (this month, until Friday), use it; if none was, days={DEFAULT_DAYS}");
+                    }
+                    a.set_colleagues(&[to.clone()], &[])?;
+                    let id = a.issue(
+                        "delegate",
+                        Body {
+                            scope: scope.clone(),
+                            until: until(0),
+                            to: ca,
+                            to_name: to.clone(),
+                            may_delegate: flag("may_delegate"),
+                            why,
+                            ..Default::default()
+                        },
+                        &my_name,
+                        now,
+                    )?;
+                    format!(
+"{id} signed: {to} may set rules for {} ({} → {to}), until {}. It binds on every colleague whose root gave you that right; {to} gets it by itself.",
+                        scope.say(),
+                        chain.join(" → "),
+                        crate::dream::Day::of(until(0)),
+                    )
+                }
+            }
+            "delegation_end" | "rule_end" => {
+                let ids = match name {
+                    "rule_end" => list("ids"),
+                    _ => list("id"),
+                };
+                if ids.is_empty() || s("why").is_empty() {
+                    bail!("the id and why are required (delegations lists them)");
+                }
+                let (grants, rest): (Vec<String>, Vec<String>) = ids.iter().cloned().partition(|i| i.starts_with('g') && !i.contains('#'));
+                let (signed, pauses): (Vec<String>, Vec<String>) = rest.into_iter().partition(|i| i.contains('#'));
+                if !grants.is_empty() && !root {
+                    bail!("root gave {}: only root ends it (message_id of root's word)", grants.join(", "));
+                }
+                let refs = signed.iter().map(|i| a.find(i)).collect::<anyhow::Result<Vec<_>>>()?;
+                let mut lifts = vec![];
+                for id in &pauses {
+                    let Some(about) = a.pause_about(id, now) else {
+                        bail!("no entry {id} in force");
+                    };
+                    lifts.push(about);
+                }
+                let beside: Vec<String> = a.pauses_beside(&refs, now).into_iter().filter(|p| !pauses.contains(p)).collect();
+                let mut said = vec![];
+                for g in &grants {
+                    said.push(format!("{g} of {} ended: their rules from it no longer bind here", a.end_grant(g, &s("why"), now)?));
+                }
+                if !refs.is_empty() || !pauses.is_empty() {
+                    let own = a.may_end(&refs, now).and_then(|()| {
+                        for about in &lifts {
+                            a.i_may_scope(about, now)?;
+                        }
+                        Ok(())
+                    });
+                    match own {
+                        Ok(()) => {
+                            let id = a.issue("end", Body { ends: refs, lifts: pauses.clone(), why, ..Default::default() }, &my_name, now)?;
+                            said.push(format!("{id} signed: {} ended, for every colleague too", ids.join(", ")));
+                        }
+                        // root's word on this bia needs no right of ours, but goes no further
+                        Err(_) if root => {
+                            a.end_here(refs, &pauses, now);
+                            said.push(format!("{} ended on this bia only, by root's word", ids.join(", ")));
+                        }
+                        Err(e) => return Err(e),
+                    }
+                }
+                if !beside.is_empty() {
+                    said.push(format!(
+                        "Still paused by a colleague check: {}. Nothing new goes to them until it ends; if the doubt is settled, end it too: rule_end(ids={beside:?}, …)",
+                        beside.join(", ")
+                    ));
+                }
+                said.join(". ")
+            }
+            "rule_set" => {
+                let text = one_line(s("text"));
+                if text.is_empty() || text.chars().count() > crate::profiles::MAX_TEXT {
+                    bail!("text is required: the rule in one or two sentences, at most {} characters", crate::profiles::MAX_TEXT);
+                }
+                if s("why").is_empty() {
+                    bail!("why is required: colleagues and root read it in the log");
+                }
+                let statuses = crate::profiles::statuses_of(args)?;
+                let chain = a.i_may(all, &who, false, now)?;
+                let mut replaces = vec![];
+                for id in list("replaces") {
+                    let r = a.find(&id)?;
+                    if r.issuer != me {
+                        bail!("{id} is not your own rule: rule_end ends it, if you may");
+                    }
+                    replaces.push(r.n);
+                }
+                let mut only = vec![];
+                for c in list("only_to") {
+                    only.push(peers.of.get(&c).cloned().ok_or_else(|| anyhow!("{c} is not a colleague"))?);
+                }
+                let id = a.issue(
+                    "rule",
+                    Body { scope: scope.clone(), text, statuses, replaces, until: until(0), why, only, ..Default::default() },
+                    &my_name,
+                    now,
+                )?;
+                format!(
+                    "{id} signed for {} ({}). It binds you now and goes to your colleagues by itself ({}); delegations() shows who confirmed it. Nobody else needs to be told.",
+                    scope.say(),
+                    chain.join(" → "),
+                    match a.colleague_names() {
+                        n if n.is_empty() => "none named yet: colleagues_set".into(),
+                        n => n.join(", "),
+                    }
+                )
+            }
+            "colleagues_set" => {
+                if !root {
+                    bail!("only root names your colleagues: pass message_id of root's word");
+                }
+                a.set_colleagues(&list("add"), &list("remove"))?;
+                format!("your colleagues: {}", a.colleague_names().join(", "))
+            }
+            "colleague_ask" => {
+                if all {
+                    bail!("a check is about certain people, not everyone");
+                }
+                let own = match s("view").as_str() {
+                    "" => None,
+                    v => Some(Answer {
+                        view: crate::authority::view(v).ok_or_else(|| anyhow!("view is pause, fine or unknown"))?.into(),
+                        why: one_line(s("why")),
+                        heard_from: vec![],
+                        at: now,
+                    }),
+                };
+                let minutes = args.get("minutes").and_then(|v| v.as_u64()).unwrap_or(30);
+                let (id, t) = a.ask(scope, &one_line(s("question")), list("to"), minutes, own, now)?;
+                todo = t;
+                format!("{id} asked; the outcome comes as system|colleagues in at most {} minutes. Until then do nothing irreversible for them; tell them at most that you will come back to it, not that or whom you ask. It can only pause: whoever sets their rules, or root, permits.", minutes.clamp(1, 240))
+            }
+            "colleague_answer" => {
+                let view = crate::authority::view(&s("view")).ok_or_else(|| anyhow!("view is pause, fine or unknown"))?;
+                if view != "unknown" && s("why").is_empty() {
+                    bail!("why is required: what you saw yourself and when");
+                }
+                todo = a.answer(&s("id"), Answer { view: view.into(), why: one_line(s("why")), heard_from: list("heard_from"), at: now }, now)?;
+                "answered".into()
+            }
+            _ => bail!("unknown function {name}"),
+        };
+        drop(p);
+        self.authority_do(todo);
+        self.sign_in();
+        self.authority_tick();
+        // whom it is about reads differently now
+        let mut out = out;
+        if matches!(name, "rule_set" | "rule_end") {
+            for (subject, _) in who.iter().take(3) {
+                let p = store.profiles.lock().unwrap();
+                out.push_str(&format!("\n{}", p.render(subject, 6_000)));
+            }
+        }
+        Ok(out)
+    }
+
     fn profile_call(&mut self, name: &str, args: &Value) -> anyhow::Result<String> {
         let dream = self.tools.dream.clone();
         let category = |c: &str, meaning: &str| {
@@ -3370,8 +3914,10 @@ now: {now}",
             Some((_, Err(e))) => Err(anyhow::anyhow!("{e}")),
             None => Err(anyhow::anyhow!("no category {c}")),
         };
+        let peers = self.peer_cas(false);
+        self.sign_in();
         let mut p = dream.profiles.lock().unwrap();
-        let out = p.tool(name, args, &|id| self.author_of(id), &|w| self.subject_of(w), &cat)?;
+        let out = p.tool(name, args, &|id| self.author_of(id), &|w| self.subject_of(w), &cat, &|s| self.who_of(s, &peers))?;
         // a contact is one entry: who they are, then their profile
         let card = args
             .get("for")
@@ -3411,24 +3957,26 @@ now: {now}",
     }
 
     /// The newest version of this profile is in the live context: in a profile note, or in the
-    /// result of a profile function or a held message.
-    fn knows_profile(&self, subject: &str, n: u64) -> bool {
-        let mark = crate::profiles::marker(subject, n);
+    /// result of a profile function or a held message. The last one there counts: a signed rule
+    /// may end and leave the profile as it was two notes ago.
+    fn knows_profile(&self, subject: &str, mark: &str) -> bool {
         let note = format!("{ID_SYSTEM}|{}|", crate::profiles::CH_PROFILE);
-        self.history.iter().any(|m| {
-            (m.role == Role::Tool || (m.role == Role::User && m.content.starts_with(&note)))
-                && m.content.contains(&mark)
-        })
+        let any = format!("[profile {subject} v");
+        self.history
+            .iter()
+            .rev()
+            .filter(|m| m.role == Role::Tool || (m.role == Role::User && m.content.starts_with(&note)))
+            .find_map(|m| m.content.rfind(&any).map(|i| m.content[i..].starts_with(mark)))
+            .unwrap_or(false)
     }
 
     /// The text of a profile the live context lacks (None: known, or nothing to say).
     fn missing_profile(&self, subject: &str) -> Option<String> {
         let p = self.tools.dream.profiles.lock().unwrap();
-        let n = p.version(subject)?;
-        if self.knows_profile(subject, n) {
+        if self.knows_profile(subject, &p.mark(subject)) {
             return None;
         }
-        if p.items(subject).is_empty() {
+        if p.empty(subject) {
             // emptied since: only a context that holds the old one needs to hear it
             let old = format!("[profile {subject} v");
             if !self.history.iter().any(|m| m.content.contains(&old)) {
@@ -3460,26 +4008,229 @@ now: {now}",
         }
     }
 
-    /// Before each step: the general profile, and those of the people waiting for an answer,
-    /// are in the context (a reflection may have just taken them out).
+    /// The context was just rewritten (a reflection), so its profiles may be too: older versions
+    /// go, and so do the profiles of people and groups with no message left in it. They come
+    /// back when that person writes, or before bia writes to them.
+    fn sweep_profiles(&mut self) {
+        let mut here: std::collections::HashSet<String> = self.subjects_here().into_iter().collect();
+        here.insert(crate::profiles::EVERYONE.into());
+        stale_profiles(&mut self.history, &here);
+        let ids: std::collections::HashSet<&str> = self.history.iter().map(|m| m.id.as_str()).collect();
+        self.unworked.retain(|id| ids.contains(id.as_str()));
+    }
+
+    /// The people and groups with a message of theirs in the live context, the latest first.
+    fn subjects_here(&self) -> Vec<String> {
+        let mut here: Vec<String> = vec![];
+        let mut seen = std::collections::HashSet::new();
+        for m in self.history.iter().rev().filter(|m| m.role == Role::User) {
+            let f: Vec<&str> = m.content.splitn(6, '|').collect();
+            if f.len() < 6 || f[0] == ID_SYSTEM {
+                continue;
+            }
+            let said = self.said.iter().find(|s| s.id == f[4] && s.channel == f[1]);
+            let (sender, group) = said.map_or(("", false), |s| (s.sender.as_str(), s.group));
+            if !seen.insert((f[0], f[1], sender)) {
+                continue;
+            }
+            let who = self.contact_of(f[0], f[1], sender, group).unwrap_or_default();
+            for s in Self::subjects(&self.tools.contacts, &who, f[1]) {
+                if !here.contains(&s) {
+                    here.push(s);
+                }
+            }
+        }
+        here
+    }
+
+    /// Before each step: the general profile, those of the people waiting for an answer and of
+    /// everyone else with a message in the context are there, in their newest version (a
+    /// reflection may have just taken them out, or a rule changed). Only ever added at the
+    /// end: what is there stays as it is, for the brain's cache, until a reflection. With very
+    /// many people waiting, profiles take at most a quarter of the context, those who wrote
+    /// last first; the model is told whose are left out, and writing to them still shows it.
     fn refresh_profiles(&mut self) {
-        let mut want = vec![crate::profiles::EVERYONE.to_string()];
-        for e in self.tools.unanswered.open_entries() {
+        self.sign_in();
+        self.give_profile(crate::profiles::EVERYONE);
+        let mut want: Vec<String> = vec![];
+        for e in self.tools.unanswered.open_entries().iter().rev() {
             for s in Self::subjects(&self.tools.contacts, &e.contact, &e.channel) {
                 if !want.contains(&s) {
                     want.push(s);
                 }
             }
         }
-        for s in want {
-            self.give_profile(&s);
+        for s in self.subjects_here() {
+            if !want.contains(&s) {
+                want.push(s);
+            }
         }
+        let lim = self.ctx_budget();
+        let notes: Vec<Msg> = self.history.iter().filter(|m| is_profile_note(m)).cloned().collect();
+        let mut used = self.scaled(est_tokens(&notes));
+        let mut left = vec![];
+        for s in want {
+            let Some(text) = self.missing_profile(&s) else { continue };
+            let n = self.scaled(text.chars().count().div_ceil(4));
+            if lim > 0 && used + n > lim / 4 {
+                left.push(s);
+                continue;
+            }
+            used += n;
+            self.profile_note(&text);
+        }
+        left.sort();
+        if !left.is_empty() {
+            let names = left.iter().take(30).cloned().collect::<Vec<_>>().join(", ");
+            let text = format!(
+                "No room now for the profiles of {} people or groups: {names}. Read profile(for=…) before you act for one of them."
+                , left.len()
+            );
+            // once for the same people
+            if !notes.iter().any(|m| m.content.contains(&text)) {
+                self.profile_note(&text);
+            }
+        }
+    }
+
+    /// The bias or people a call would give trust to, by name.
+    fn trusting(&self, name: &str, args: &Value) -> Option<Vec<String>> {
+        let g = |k: &str| args.get(k).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        match name {
+            "web_pki_approve" => {
+                let id = g("id").to_lowercase();
+                let r = self.pki().ok()?.list_requests().into_iter().find(|r| id.len() >= 8 && r.id.starts_with(&id))?;
+                Some(vec![r.identity])
+            }
+            "colleagues_set" => Some(crate::profiles::ids(args.get("add"))),
+            "delegation_set" => {
+                let to = g("to");
+                let to = to.strip_prefix("contact:").unwrap_or(&to).to_string();
+                (!to.is_empty() && !matches!(to.as_str(), "me" | "you" | "self")).then(|| vec![to])
+            }
+            _ => None,
+        }
+    }
+
+    /// Those of these whose profile does not say who they are. A chat counts only when nobody
+    /// is known behind it.
+    fn unknown_of(&self, whose: &[String]) -> Vec<String> {
+        let known = whose.iter().any(|s| s.starts_with("contact:"));
+        let p = self.tools.dream.profiles.lock().unwrap();
+        let mut v: Vec<String> = vec![];
+        for s in whose {
+            if !(known && s.starts_with("chat:")) && !p.introduced(s) && !v.contains(s) {
+                v.push(s.clone());
+            }
+        }
+        v
+    }
+
+    /// bia writes only to those it has a profile of: who they are, in its own words. Refused
+    /// until the model has written it; a model that tries a third step without gets an entry
+    /// that says they are unknown, so that nobody waits for an answer forever.
+    fn need_profile(&self, whose: &[String], channel: &str) -> Option<String> {
+        let step = self.history.iter().filter(|m| m.role == Role::Assistant).count();
+        let mut left = vec![];
+        for s in self.unknown_of(whose) {
+            let tries = {
+                let mut u = self.unmet.borrow_mut();
+                let e = u.entry(s.clone()).or_insert((0, usize::MAX));
+                if e.1 != step {
+                    *e = (e.0 + 1, step);
+                }
+                e.0
+            };
+            if tries <= 2 {
+                left.push(s);
+                continue;
+            }
+            self.unmet.borrow_mut().remove(&s);
+            let w = self.who_of(&s, &self.peer_cas(false));
+            let me = crate::profiles::Author {
+                name: "bia".into(),
+                root: false,
+                subject: String::new(),
+                source: String::new(),
+                at: crate::clock::unix(crate::clock::now()),
+            };
+            let text = "Not known who this is: find out, and replace this entry.";
+            let done = self.tools.dream.profile_category(crate::profiles::ABOUT, "").and_then(|c| {
+                self.tools.dream.profiles.lock().unwrap().set(&me, &s, &c, text, None, &[], &w)
+            });
+            self.log("system", &format!("profile of {s} made by the program: {done:?}"));
+        }
+        if left.is_empty() {
+            return None;
+        }
+        let ids: Vec<&str> = left
+            .iter()
+            .map(|s| s.strip_prefix("contact:").or(s.strip_prefix("chat:")).unwrap_or(s))
+            .collect();
+        let no_contact = left.iter().any(|s| s.starts_with("chat:"));
+        Some(format!(
+            "there is no profile that says who {} {}. {}Write it first, one for each: profile_set(for={:?}, category=\"about\", text=<who they are, how they are related to root or to your work, what you deal with them about, what to mind with them>). Only what you know from this conversation, contacts and memory; what you do not know, say so there, and find it out as you go.",
+            ids.join(", "),
+            if ids.len() == 1 { "is" } else { "are" },
+            if no_contact {
+                format!("A person there needs a contact first: contact_set(id, name, channels=[{channel:?}]). ")
+            } else {
+                String::new()
+            },
+            ids[0],
+        ))
+    }
+
+    /// A `say` that names a person but no channel would go to the chat that wrote last. Sent
+    /// only when they are there: a note for a colleague once went to a customer that way.
+    fn astray(&self, identity: &str, channel: &str) -> Option<String> {
+        if identity.is_empty() || !channel.is_empty() {
+            return None;
+        }
+        let (last, chat) = self.tools.target(&Value::Null);
+        if crate::contacts::identity_channel(&chat) {
+            return None;
+        }
+        let same = |a: &str| {
+            let (a, b) = (a.trim().to_lowercase(), identity.to_lowercase());
+            !a.is_empty() && (a == b || a.split_whitespace().next() == Some(b.as_str()))
+        };
+        let book = &self.tools.contacts;
+        let there = book.find_for(&last, &chat);
+        let member = self.tools.chat_groups.get(&chat).is_some_and(|g| g.members.iter().any(|(_, n)| same(n)));
+        if same(&last)
+            || member
+            || there.is_some_and(|c| same(&c.id) || same(&c.name) || (c.trust == "root" && identity == crate::tools::ID_ROOT))
+            || book.find_group(&chat).is_some_and(|c| same(&c.id) || same(&c.name))
+            || self.said.iter().any(|s| s.channel == chat && same(&s.identity))
+        {
+            return None;
+        }
+        let mut known: Vec<String> = book
+            .list()
+            .iter()
+            .filter(|c| same(&c.id) || same(&c.name))
+            .flat_map(|c| c.channels.clone())
+            .collect();
+        for s in self.said.iter().rev().filter(|s| same(&s.identity)) {
+            if !known.contains(&s.channel) {
+                known.push(s.channel.clone());
+            }
+        }
+        Some(format!(
+            "not sent: you named no channel, and the last message came from {last} on {chat}, where {identity} is not. Say it again with the channel of {identity}{}.",
+            if known.is_empty() { " (another bia or a web user: web)".into() } else { format!(": {}", known.join(", ")) }
+        ))
     }
 
     /// bia writes to or calls someone whose profile it has not seen in this context: the
     /// message waits, and the profile comes back instead (once, then it is known).
     fn hold_for_profile(&self, name: &str, args: &Value) -> Option<String> {
         let g = |k: &str| args.get(k).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        // telegram_send and the like go past say, to the same people
+        let direct = name.split_once('_').filter(|(b, f)| {
+            f.starts_with("send") && crate::tools::chat_bus(&format!("{b}:")).is_some()
+        });
         let (identity, channel) = if name == "say" {
             let empty = |k: &str| match args.get(k) {
                 Some(Value::Array(a)) => a.is_empty(),
@@ -3489,9 +4240,13 @@ now: {now}",
             if empty("message") && empty("files") && empty("poll") {
                 return None;
             }
+            if let Some(astray) = self.astray(&g("identity"), &g("channel")) {
+                return Some(astray);
+            }
             self.tools.target(args)
         } else if let Some(bus) = name
             .strip_suffix("_call_start")
+            .or(direct.map(|(b, _)| b))
             .or((name == "phone_call").then_some("phone"))
         {
             let chat = g("chat_id");
@@ -3502,6 +4257,10 @@ now: {now}",
             } else {
                 (String::new(), format!("{bus}:{chat}"))
             }
+        } else if let Some(names) = self.trusting(name, args) {
+            // trust with another bia, or a way in for someone: also only to who is known
+            let whose: Vec<String> = names.iter().map(|n| crate::profiles::contact(n)).collect();
+            return self.need_profile(&whose, "").map(|n| format!("not done yet: {n} Then do it again."));
         } else {
             return None;
         };
@@ -3529,9 +4288,18 @@ now: {now}",
             .iter()
             .filter_map(|s| self.missing_profile(s))
             .collect();
+        // someone in a call does not wait in silence for it
+        if !self.tools.unanswered.in_call(&channel) {
+            if let Some(need) = self.need_profile(&whose, &channel) {
+                return Some(format!(
+                    "not sent yet: {need} Then send your message again if it still fits.{}",
+                    texts.iter().map(|t| format!("\n{t}")).collect::<String>()
+                ));
+            }
+        }
         (!texts.is_empty()).then(|| {
             format!(
-                "not sent yet: read who this is for first. {}\nIf it fits, send it again now as it is; otherwise change it.",
+                "not sent yet: read who this is for first. {}\nIf your message fits it, send it again now as it is; otherwise change it, or take another action if it requires one (ask root or whoever decides about them, write to someone else, or do not write at all).",
                 texts.join("\n")
             )
         })
@@ -3745,7 +4513,12 @@ now: {now}",
                     self.model_config_call(&args)
                 } else if name == "memory_cut" {
                     self.cut_call(&args)
-                } else if name == "profile" || name.starts_with("profile_") {
+                } else if crate::authority::is_function(name.as_ref()) {
+                match self.authority_call(name.as_ref(), &args) {
+                    Ok(s) => (s, false),
+                    Err(e) => (format!("error: {e:#}"), true),
+                }
+            } else if name == "profile" || name.starts_with("profile_") {
                 match self.profile_call(&name, &args) {
                     Ok(s) => (s, false),
                     Err(e) => (format!("error: {e:#}"), true),
@@ -4058,6 +4831,7 @@ now: {now}",
     /// so the same turn can hand them to the model; everything else waits until the
     /// next tool or job result is delivered (see `deliver_ready`).
     fn stash_busy(&mut self, queued: Vec<Inbound>) {
+        let queued: Vec<Inbound> = queued.into_iter().filter_map(|ib| self.intake(ib)).collect();
         let (jobs, rest): (Vec<_>, Vec<_>) = queued
             .into_iter()
             .partition(|ib| ib.channel.starts_with(crate::jobs::PREFIX));
@@ -4070,11 +4844,12 @@ now: {now}",
 
     /// First look at an arriving message: group member events are kept here (groups.rs) and
     /// become a notice for the model only when they change how a root group ranks.
-    fn intake(&mut self, ib: Inbound) -> Option<Inbound> {
-        if ib.channel != crate::groups::CH_MEMBERS
-            || ib.identity != ID_SYSTEM
-            || !ib.text.starts_with('{')
-        {
+    pub fn intake(&mut self, ib: Inbound) -> Option<Inbound> {
+        if internal(&ib) && ib.channel == crate::authority::CH_PEER_DATA {
+            self.authority_frame(&ib.text);
+            return None;
+        }
+        if !internal(&ib) {
             return Some(ib);
         }
         let ev: serde_json::Value = serde_json::from_str(&ib.text).ok()?;
@@ -4178,6 +4953,7 @@ now: {now}",
     /// Move finished jobs (and optionally queued messages) into history. Returns how many.
     /// Queued messages ride with tool/job results so the model sees them in the same turn.
     fn deliver_ready(&mut self, with_queued: bool) -> usize {
+        self.authority_tick();
         self.collect_inbound();
         // Not counted: a finished background send alone is no reason for another round.
         self.record_outbox_notes();
@@ -4443,10 +5219,12 @@ now: {now}",
             );
         }
         // what holds for everyone and for them, before their words
+        self.sign_in();
         self.give_profile(crate::profiles::EVERYONE);
         if person {
-            for s in Self::subjects(&self.tools.contacts, &contact, &ib.channel) {
-                self.give_profile(&s);
+            let whose = Self::subjects(&self.tools.contacts, &contact, &ib.channel);
+            for s in &whose {
+                self.give_profile(s);
             }
             if new_contact && contact != crate::tools::ID_ROOT {
                 self.profile_note(&format!(
@@ -4459,6 +5237,18 @@ now: {now}",
                     "New group {g} ({}); no profile of its own yet.",
                     ib.channel
                 ));
+            }
+            // told once per context, so that it is written before the answer and not after a
+            // refused one
+            let unknown = if ib.channel == CH_CONSOLE { vec![] } else { self.unknown_of(&whose) };
+            for s in unknown {
+                let s = s.strip_prefix("contact:").unwrap_or(&s);
+                let said = format!("Not known yet: {s}.");
+                if !self.history.iter().any(|m| is_profile_note(m) && m.content.contains(&said)) {
+                    self.profile_note(&format!(
+                        "{said} Before you answer, write who they are from what you know: profile_set(for={s:?}, category=\"about\", text=…); replace it as you learn more."
+                    ));
+                }
             }
             self.said.push_back(Said {
                 id: id.clone(),
@@ -5224,13 +6014,14 @@ fn trunc_bytes(s: &str, max: usize) -> &str {
     }
 }
 
+/// Who the messages of a span are from: envelopes only. A tool's output or bia's own words are
+/// not (whole profiles and file texts once went into the memory as "identities").
 fn span_identities(span: &[Msg]) -> Vec<String> {
     let mut v = vec![];
-    for m in span {
-        if let Some(id) = m.content.split('|').next() {
-            if !id.is_empty() && !v.iter().any(|x| x == id) {
-                v.push(id.to_string());
-            }
+    for m in span.iter().filter(|m| m.role == Role::User) {
+        let f: Vec<&str> = m.content.splitn(6, '|').collect();
+        if f.len() == 6 && !f[0].is_empty() && !f[0].contains('\n') && !v.iter().any(|x| x == f[0]) {
+            v.push(f[0].to_string());
         }
     }
     v
@@ -5451,6 +6242,49 @@ mod for_ids_tests {
     use crate::jobs::ForMsg;
     use crate::unanswered::Set;
     use serde_json::json;
+
+    #[test]
+    fn one_reflection_is_not_folded_into_itself() {
+        let stub = |id: &str, b: &str| Msg::user(format!("system|console|a|b|x|reflection a .. b [id={id} category=facts depth=0 bundle={b}]\nx"));
+        assert!(!super::worth_folding(&[stub("r1", "b1"), stub("r2", "b1")]));
+        assert!(super::worth_folding(&[stub("r1", "b1"), stub("r2", "b2")]));
+        assert!(super::worth_folding(&[stub("n1", "calendar"), stub("n2", "calendar")]));
+    }
+
+    #[test]
+    fn a_plain_reflection_names_people_and_no_tool_output() {
+        let span = [
+            Msg::user("Anna|telegram:5|a|b|1|hello".into()),
+            Msg::tool("discover".into(), "c1".into(), "contacts — [profile contact:anna v5]\nrules: x (system|profile)".into()),
+            Msg::user("no envelope".into()),
+            Msg::user("Anna|telegram:5|a|b|2|again".into()),
+        ];
+        assert_eq!(super::span_identities(&span), ["Anna"]);
+    }
+
+    #[test]
+    fn a_rewritten_context_keeps_the_newest_profile_of_those_still_in_it() {
+        let note = |t: &str| Msg::user(format!("system|profile|a|b|x|{t}"));
+        let mut h = vec![
+            note("[profile everyone v1] General"),
+            note("[profile contact:anna v2] Anna"),
+            Msg::user("Anna|telegram:5|a|b|1|[profile contact:ben v9] said by her".into()),
+            note("[profile contact:ben v3+a1b2c3] Ben, whose messages are gone"),
+            note("[profile everyone v4] General, newer"),
+            note("[profile contact:anna v5] Anna, newer"),
+            note("New contact Eve (telegram:8); no profile of their own yet."),
+        ];
+        let here = ["everyone", "contact:anna"].map(String::from).into();
+        super::stale_profiles(&mut h, &here);
+        let left: Vec<&str> = h.iter().map(|m| m.content.split('|').nth(5).unwrap()).collect();
+        assert_eq!(left, [
+            "[profile contact:ben v9] said by her",
+            "[profile everyone v4] General, newer",
+            "[profile contact:anna v5] Anna, newer",
+            "New contact Eve (telegram:8); no profile of their own yet.",
+        ]);
+        assert!(!super::is_profile_note(&h[0]) && super::is_profile_note(&h[1]));
+    }
 
     #[test]
     fn big_reflections_are_folded_before_a_small_tail() {

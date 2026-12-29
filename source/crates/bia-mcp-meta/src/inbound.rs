@@ -725,27 +725,28 @@ fn save_attachment(chat: &str, id: &str, a: &Value) -> Result<(String, PathBuf, 
         state::stamp(),
         ext_for(s(a, "mime"), s(a, "name"), &kind)
     );
-    let dest = dir.join(&name);
+    // several files of one message share its id and often the second
+    let dest = bia_mcp::inbox::claim(&dir, &name).map_err(|e| format!("[{what} not received: {e}]"))?;
     match helper::get().call("download", json!({"ref": r, "path": dest}), LONG) {
         Ok(res) => {
             // the real type is known only now: fix the extension if it was guessed
             let mime = s(&res, "mime");
             let mut dest = dest;
-            let mut name = name;
             if !mime.is_empty() && s(a, "name").is_empty() {
                 let want = ext_for(mime, "", &kind);
                 if dest.extension().and_then(|e| e.to_str()) != Some(want.as_str()) {
                     let fixed = dest.with_extension(&want);
-                    if std::fs::rename(&dest, &fixed).is_ok() {
-                        name = fixed
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or(&name)
-                            .to_string();
-                        dest = fixed;
+                    let fixed = fixed.file_name().and_then(|n| n.to_str()).unwrap_or(&name);
+                    if let Ok(fixed) = bia_mcp::inbox::claim(&dir, fixed) {
+                        if std::fs::rename(&dest, &fixed).is_ok() {
+                            dest = fixed;
+                        } else {
+                            let _ = std::fs::remove_file(&fixed);
+                        }
                     }
                 }
             }
+            let name = dest.file_name().and_then(|n| n.to_str()).unwrap_or(&name);
             Ok((
                 format!("inbox/{}/{}/{name}", p.name(), state::safe_name(chat)),
                 dest,
@@ -753,6 +754,7 @@ fn save_attachment(chat: &str, id: &str, a: &Value) -> Result<(String, PathBuf, 
             ))
         }
         Err(e) => {
+            let _ = std::fs::remove_file(&dest);
             log(&format!("{} media {chat}: {e}", p.name()));
             Err(format!(
                 "[{what} not received: {e}; ask them to send it again if you need it]"

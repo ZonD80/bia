@@ -24,6 +24,8 @@ Everywhere: a chat is never asked for a status twice within its interval.
 import json, os, re, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "known.py")).read())
+
 bins = sys.argv[1]
 SLOW = 32  # seconds a slow job runs
 CALL_SLOW = 60  # the call's job: long enough for a status, a reminder and the fallback
@@ -243,6 +245,7 @@ json.dump({"name": "telegram", "version": "0", "description": "fake telegram for
 json.dump({"provider": "openai", "api_key": "mock-key", "model": "mock", "base_url": f"http://127.0.0.1:{port}/v1",
            "enabled": True, "ctx": 64000}, open(os.path.join(state, "models.json"), "w"))
 json.dump({"name": "Milo", "gender": "male"}, open(os.path.join(state, "self.json"), "w"))
+known(state, "chat:telegram:-100", "chat:telegram:7", "contact:Anna", "contact:Ben", "contact:Carl")
 
 agent_log = os.path.join(work, "agent.log")
 agent = subprocess.Popen([os.path.join(bins, "bia-agent"), "--volume", vol], stdin=subprocess.PIPE,

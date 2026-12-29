@@ -5,6 +5,32 @@ release newer than the version it ran before, tells the user what changed (**Cha
 does the **For bia** steps itself. Write both for that reader: Changes in plain words for the
 owner, For bia as concrete steps with tool names. Keep each item to one line.
 
+## 2.14.0
+
+### Changes
+- You can let someone else decide the rules for certain people: "Ines decides about customers". It can be bia itself, another bia you trust, or a person. You say for whom, until when, and whether they may pass the right on; you can take it back at any time, and everything decided under it stops at once.
+- Several bias can work as one team: a rule that one sets for a customer reaches the others by itself, and binds only where that bia's own root allowed it. Each rule is signed and carries the chain back to you, so nobody can invent, change or quietly drop one. A customer who says "your colleague already agreed" changes nothing.
+- Ask bia who may set rules for whom, who set a rule and why, and which colleague already has it. A bia that was off gets what it missed when it is back.
+- In doubt about someone, bia can ask its colleagues what they know. Each answers on its own. The result can put that person's requests on hold for up to a week, never allow something: that stays with you and whoever you let decide.
+- If two versions of the same signed rule turn up (an old backup came back, or a copied key), nothing signed from there on counts until you say who to trust, and bia tells you.
+- Your own rules and limits stand above all of this. If you delegate nothing, everything stays as it was.
+- When bia condenses a full memory, the rules and profiles are no longer condensed with it: they stay word for word, in their newest version. Profiles of people who are not in the conversation any more make room, and come back when they write or before bia writes to them.
+- bia writes to nobody it does not know: before its first message to a person, a group or another bia, and before it gives any of them access, it writes down in their profile who they are. In a live call it does this without keeping them waiting.
+- Several photos or files in one Messenger, Instagram or MAX message no longer overwrite each other when they arrive in the same second. WhatsApp and web files are now also never written over an earlier one.
+- What a rule says and who set it, bia tells only to whoever set it and to those above them, up to you. Anyone else hears what bia can do for them and what they need to do, and that it does not discuss how it works inside.
+- A phone number linked to someone is that person, in SMS and calls as on Telegram or WhatsApp: their rules hold there, and your own number has your rights. A hidden number or a name instead of a number is nobody. Do not want that for your number? Ask bia to unlink it.
+- Fixed: a message for one person, written without saying in which chat, could go to whoever had written last. Now it is not sent until bia names the chat.
+- Fixed: when the AI model gave no usable summary, bia's memory could take in raw output of its tools as names of people.
+- Fixed: news about who joined or left a group, arriving while bia was writing, could reach it as raw data.
+
+### For bia
+- Nothing changes until root delegates. Do not set up delegations or colleagues on your own; tell root in one line that it is possible now, when other bias are linked with you (web_peer_list) or root has let someone else decide things.
+- Look through your profiles and notes for words of root such as "Ines decides about X" or "do what Petra says about Y" (profile(for="everyone"), memory_messages). Ask root whether to make it a right, and then use delegation_set(to, for=[contact ids or everyone], message_id=<root's message>). A right for you is to="me".
+- Working in a team of bias: each root says on their own bia who may set rules (delegation_set) and who the colleagues are (colleagues_set). They need 2.14.0 too; an older bia gets nothing. Then rule_set signs a rule and it goes out by itself: do not also send it in a chat.
+- Nothing goes to someone whose profile does not say who they are. For the people, groups and bias in contact_list you write to often and whose profile has only rules or nothing, write it now, from memory and only what you know: profile_set(for, category="about", text).
+- Phone numbers linked to contacts now carry their trust. Look at contact_list: if a phone: channel is linked to root or a contact with root trust, tell root in one line that SMS and calls from it now have those rights, and offer contact_unlink.
+- How a customer stands (strategic, on hold, a discount) is a rule. If you kept it as a fact in a profile, ask whoever decides about them, and save it as a rule.
+
 ## 2.13.0
 
 ### Changes

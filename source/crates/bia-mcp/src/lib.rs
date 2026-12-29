@@ -7,6 +7,7 @@
 
 pub mod apps;
 pub mod ignore;
+pub mod inbox;
 pub mod lanes;
 pub mod md;
 pub mod members;
@@ -69,6 +70,10 @@ impl Ctx {
             "method": "notifications/message",
             "params": params
         }));
+    }
+    /// An event for the agent program itself (`{"t": …}`), not a message for the model.
+    pub fn event(&self, data: Value) {
+        self.note(data);
     }
     /// Log a progress/info line. Shown live on the agent console (and the job log).
     pub fn log(&self, msg: impl AsRef<str>) {

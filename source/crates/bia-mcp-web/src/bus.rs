@@ -71,6 +71,14 @@ impl Bus {
         *self.ctx.lock().unwrap() = Some(ctx);
     }
 
+    /// Something for the agent program itself. Before the session is up it is dropped: the
+    /// agent asks again.
+    pub fn event(&self, v: serde_json::Value) {
+        if let Some(ctx) = self.ctx.lock().unwrap().as_ref() {
+            ctx.event(v);
+        }
+    }
+
     pub fn push_inbound(&self, ib: Inbound) {
         match self.ctx.lock().unwrap().as_ref() {
             Some(ctx) => ctx.inbound(&ib.identity, &ib.channel, &ib.id, &ib.text),

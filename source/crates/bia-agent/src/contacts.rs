@@ -64,10 +64,13 @@ pub struct Contacts {
     contacts: Vec<Contact>,
 }
 
-/// SMS and phone calls name a sender nobody checks: anyone can send with another person's
-/// number. Such a channel says who it probably is, and never gives root's rights.
+/// A phone number is a credential like a Telegram or WhatsApp id: linked to a contact, it is
+/// them, root too. Only a whole number is: a sender name, a short code or a hidden number is
+/// whatever the sender chose.
 fn proves_sender(channel: &str) -> bool {
-    !channel.starts_with("phone:")
+    channel.strip_prefix("phone:").is_none_or(|n| {
+        n.strip_prefix('+').is_some_and(|d| (8..=15).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit()))
+    })
 }
 
 impl Contacts {
@@ -297,10 +300,15 @@ impl Contacts {
             || (proves_sender(id) && self.find_by_id(id).is_some_and(|c| c.trust == "root"))
     }
 
+    /// Whether a message there is surely from whom the channel names.
+    pub fn sure(channel: &str) -> bool {
+        proves_sender(channel)
+    }
+
     /// Root itself, or a contact with root trust writing where the sender is certain.
     pub fn is_root_at(&self, identity: &str, channel: &str) -> bool {
         proves_sender(channel)
-            && (identity == crate::tools::ID_ROOT
+            && ((identity == crate::tools::ID_ROOT && !channel.starts_with("phone:"))
                 || self.find_for(identity, channel).is_some_and(|c| c.trust == "root"))
     }
 
@@ -598,16 +606,21 @@ mod tests {
     }
 
     #[test]
-    fn a_phone_number_is_never_root() {
+    fn a_linked_phone_number_is_its_contact_and_a_name_on_an_sms_is_not() {
         let (mut b, _) = book();
         b.upsert("zond", Some("ZonD"), None, Some("root"), None, None).unwrap();
         b.link("zond", "phone:+34600000000").unwrap();
         b.link("zond", "telegram:5").unwrap();
-        // known by name, but without root's rights
         assert_eq!(b.find_for("+34600000000", "phone:+34600000000").unwrap().id, "zond");
-        assert!(!b.is_root_at("+34600000000", "phone:+34600000000"));
-        assert!(!b.is_root_at("root", "phone:root"));
-        assert!(!b.is_root_id("phone:+34600000000"));
+        assert!(b.is_root_at("+34600000000", "phone:+34600000000"));
+        assert!(b.is_root_id("phone:+34600000000"));
+        // another number, a chosen name, a hidden one: nobody's
+        assert!(!b.is_root_at("+34600000001", "phone:+34600000001"));
+        assert!(!b.is_root_at("root", "phone:root") && !b.is_root_at("root", "phone:+34600000001"));
+        for ch in ["phone:Movistar", "phone:hidden", "phone:600000000"] {
+            b.link("zond", ch).unwrap();
+            assert!(!b.is_root_at("x", ch) && !b.is_root_id(ch), "{ch}");
+        }
         assert!(b.is_root_at("x", "telegram:5") && b.is_root_id("telegram:5"));
         assert!(b.is_root_at("root", "web"));
     }

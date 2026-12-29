@@ -347,6 +347,10 @@ impl Gen {
             None => cat,
         };
         if !cats.contains_key(&cat) {
+            let meaning = match meaning {
+                "" if cat == crate::profiles::ABOUT => "who a person, group or bia is, how they are related to us, what we deal with them about",
+                m => m,
+            };
             if meaning.is_empty() {
                 bail!("{cat} is a new category: pass meaning (one line: what it keeps), or use one of: {}", cats.keys().cloned().collect::<Vec<_>>().join(", "));
             }
@@ -2530,7 +2534,7 @@ mod tests {
             at: 1,
         };
         for s in [crate::profiles::EVERYONE, "contact:anna"] {
-            d.profiles.lock().unwrap().set(&root, s, "rules", "Be brief", None, &[]).unwrap();
+            d.profiles.lock().unwrap().set(&root, s, "rules", "Be brief", None, &[], &Default::default()).unwrap();
         }
         assert!(d.start_now().contains("starts in a moment"));
         let text = d.tick().expect("a task");

@@ -35,6 +35,8 @@ the brains in order: the first thinks, the others are the fallbacks.
 import json, os, re, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "known.py")).read())
+
 bins = sys.argv[1]
 
 def check(cond, what):
@@ -227,6 +229,7 @@ def setup(name, models, who="Friend (5)", chat="telegram:5", old=None):
     for fname, content in (old or {}).items():
         json.dump(content, open(os.path.join(state, fname), "w"))
     json.dump({"name": "Milo", "gender": "male"}, open(os.path.join(state, "self.json"), "w"))
+    known(state, "contact:boss", "contact:friend")
     json.dump({"contacts": [
         {"id": "boss", "name": "Boss", "trust": "root", "channels": ["telegram:1"]},
         {"id": "friend", "name": "Friend", "trust": "normal", "channels": ["telegram:5"]},

@@ -474,6 +474,7 @@ pub fn instruction(span_start: &str, span_end: &str, known: &[String], rollup: b
     format!(
         "REFLECT. Do not call tools. Do not speak to root.\n\
 {kind}\n\
+Leave out what the profiles say (system|profile notes, and the profile text in results of profile functions): it is kept elsewhere and comes back by itself after this, newest version only. That someone changed a rule is an event and may be noted in a few words, without the rule's text.\n\
 Period: {span_start} .. {span_end}\n\
 Write 2 or more blocks in this exact form:\n\
 REFLECTION category=summary\nstart={span_start}\nend={span_end}\nreflection {span_start} .. {span_end}\n<dense text>\nEND\n\

@@ -242,6 +242,9 @@ fn main() {
         .tool("peer_cancel", "Stop sending the files of one of your messages to an identity (it then gets the message without them).",
             obj(json!({"peer": {"type": "string"}, "message_id": {"type": "string", "description": "id of the message say returned"}}), &["peer", "message_id"]),
             link::tool_cancel)
+        .tool("peer_data", "The agent's own data for another bia (signed rules).",
+            obj(json!({"peer": {"type": "string"}, "data": {"type": "object"}}), &["peer", "data"]),
+            link::tool_data)
         .tool("peer_root", "Root's link controls (console /peer, web Settings): action list|connect|disconnect|ban|unban.",
             obj(json!({"action": {"type": "string"}, "peer": {"type": "string"}, "reason": {"type": "string", "description": "for disconnect: what the other bia is told"}}), &["action"]),
             link::tool_root)

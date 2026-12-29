@@ -399,6 +399,9 @@ struct Rt {
     unsaved: u32,
     /// The highest chat revision any session of this identity said it has (`ack {seq}`).
     delivered: u64,
+    /// `data` frames for a bia whose link is down, until it is up (not kept over a restart:
+    /// the agent sends again what was not confirmed).
+    data: VecDeque<Value>,
 }
 
 /// One file being pulled: its size and the session it comes over.
@@ -1375,6 +1378,7 @@ impl Links {
             rt.links.clear();
         }
         rt.links.push(link.clone());
+        let data = std::mem::take(&mut rt.data);
         let sessions = rt.links.iter().filter(|l| !l.dialed).count();
         rt.dup_since = None;
         rt.dup_told = false;
@@ -1448,6 +1452,9 @@ impl Links {
             self.tell_sessions(name, Some(link.id));
         }
         self.bus.web_opened(name, &link.ip);
+        for f in &data {
+            link.w.json(f);
+        }
         self.changed.notify_all();
         self.pump(name);
         if link.dialed {
@@ -1626,6 +1633,46 @@ impl Links {
         self.changed.notify_all();
     }
 
+    /// The other bia's agent sent ours something for the program, not for the chat (signed
+    /// rules, colleague checks): only from a bia trusted both ways.
+    fn on_data(&self, name: &str, v: &Value) {
+        if self.is_peer(name) && v["data"].is_object() {
+            self.bus
+                .event(json!({"t": "peer_data", "peer": name, "data": v["data"]}));
+        }
+    }
+
+    /// Our agent's `data` for another bia: over the link that is up, or kept (the newest
+    /// DATA_KEPT) while the link is brought up. Returns whether it went out now.
+    fn send_data(&self, name: &str, data: Value) -> Result<bool, String> {
+        self.require_peer(name)?;
+        let f = json!({"t": "data", "data": data});
+        let mut inner = self.inner.lock().unwrap();
+        let rt = self.rt(&mut inner, name);
+        if let Some(l) = rt.link() {
+            l.w.json(&f);
+            return Ok(true);
+        }
+        // a program's exchange does not open again what somebody closed on purpose: a message
+        // does. (An idle close is nobody's purpose.)
+        if rt.st.closed || (!rt.st.want && !rt.st.idle_closed) {
+            return Err(format!("the link with {name} was closed on purpose"));
+        }
+        if rt.data.len() >= DATA_KEPT {
+            rt.data.pop_front();
+        }
+        rt.data.push_back(f);
+        let dialing = bring_up(rt, Instant::now());
+        self.save_state(name, &rt.st);
+        drop(inner);
+        self.changed.notify_all();
+        if dialing {
+            Ok(false)
+        } else {
+            Err(format!("{name} cannot be reached now"))
+        }
+    }
+
     /// The identity's sessions learn how many are open now (`sessions {n}`), all but `skip`
     /// (which had it in its hello).
     fn tell_sessions(&self, name: &str, skip: Option<u64>) {
@@ -1651,6 +1698,7 @@ impl Links {
         link.talked(v["t"].as_str().unwrap_or(""));
         match v["t"].as_str().unwrap_or("") {
             "ping" | "typing" => {}
+            "data" => self.on_data(name, v),
             "link" => link.take_meta(v),
             "active" => link
                 .active
@@ -1717,6 +1765,7 @@ impl Links {
         link.talked(v["t"].as_str().unwrap_or(""));
         match v["t"].as_str().unwrap_or("") {
             "link" => link.take_meta(v),
+            "data" => self.on_data(name, v),
             "m" | "gone" => {
                 let seq = v["seq"].as_u64().unwrap_or(0);
                 if v["t"] == "m" {
@@ -2052,8 +2101,16 @@ impl Links {
         }
         match part {
             Some(p) => {
-                let dest = unique_path(&self.inbox_dir(name), &fname);
-                if fs::rename(p, &dest).is_ok() {
+                let dest = bia_mcp::inbox::claim(&self.inbox_dir(name), &fname)
+                    .ok()
+                    .filter(|d| {
+                        let moved = fs::rename(p, d).is_ok();
+                        if !moved {
+                            let _ = fs::remove_file(d);
+                        }
+                        moved
+                    });
+                if let Some(dest) = dest {
                     self.own(&dest);
                     crate::chat::file_settled(name, fid, Ok(&dest));
                 } else {
@@ -2742,22 +2799,6 @@ fn mtime(m: &fs::Metadata) -> u64 {
         .unwrap_or(0)
 }
 
-pub(crate) fn unique_path(dir: &Path, name: &str) -> PathBuf {
-    let _ = fs::create_dir_all(dir);
-    let p = dir.join(name);
-    if !p.exists() {
-        return p;
-    }
-    let (stem, ext) = match name.rsplit_once('.') {
-        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
-        _ => (name.to_string(), String::new()),
-    };
-    (2..)
-        .map(|i| dir.join(format!("{stem} ({i}){ext}")))
-        .find(|p| !p.exists())
-        .unwrap()
-}
-
 fn pct(a: u64, b: u64) -> u64 {
     if b == 0 {
         100
@@ -2848,6 +2889,23 @@ pub fn tool_cancel(_: &bia_mcp::Ctx, args: Value) -> Result<String, String> {
     l()?.cancel(&peer_arg(&args)?, &id)
 }
 
+/// The agent's own data for another bia (`peer_data`, never offered to the model).
+pub fn tool_data(_: &bia_mcp::Ctx, args: Value) -> Result<String, String> {
+    let name = peer_arg(&args)?;
+    if !args["data"].is_object() {
+        return Err("data is required".into());
+    }
+    if args["data"].to_string().len() as u64 > crate::linkproto::MAX_FRAME / 2 {
+        return Err("data is too big for one frame".into());
+    }
+    Ok(if l()?.send_data(&name, args["data"].clone())? {
+        "sent"
+    } else {
+        "waiting for the link"
+    }
+    .into())
+}
+
 /// Root's controls (console /peer, web Settings): bans by root outrank the model's.
 pub fn tool_root(_: &bia_mcp::Ctx, args: Value) -> Result<String, String> {
     let action = bia_mcp::arg_str_opt(&args, "action")
@@ -2906,6 +2964,9 @@ fn bring_up(rt: &mut Rt, now: Instant) -> bool {
     }
     true
 }
+
+/// `data` frames kept for a bia whose link is down.
+const DATA_KEPT: usize = 20;
 
 /// Sends to a peer that is down dial it again at most this often (the regular backoff goes on).
 const SEND_REDIAL: Duration = Duration::from_secs(5);
@@ -3019,7 +3080,7 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join("a.txt"), "x").unwrap();
-        assert_eq!(unique_path(&d, "a.txt"), d.join("a (2).txt"));
+        assert_eq!(bia_mcp::inbox::claim(&d, "a.txt").unwrap(), d.join("a-2.txt"));
         assert_eq!(human_bytes(1536), "1 KB");
         assert_eq!(pct(1, 4), 25);
         let o = Out {
