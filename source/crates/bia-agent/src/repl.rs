@@ -5699,7 +5699,7 @@ now: {now}",
                 }
                 match &d.origin {
                     Some(o) if same.is_empty() => out.push_str(&format!(
-                        " Now tell {}: say(identity={:?}, channel={:?}, message=…, answered=[{:?}]), in your own words, without whom you asked or what they said. It gives nobody a right: what goes beyond their rules needs a rule first.",
+                        " Now tell {}: say(identity={:?}, channel={:?}, message=…, answered=[{:?}]), in your own words, without whom you asked or what they said. It gives nobody a right: what goes beyond their rules needs a rule first, and what is agreed for longer belongs in one (you may set rules for them: rule_set; else ask whoever may).",
                         o.identity, o.identity, o.channel, o.id
                     )),
                     Some(o) => out.push_str(&format!(" {} still waits for the answer from you.", o.identity)),
