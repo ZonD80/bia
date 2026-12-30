@@ -64,7 +64,27 @@ check(len(tagged) >= len(slow), f"every slow job was tagged with whose message i
 for t in tagged:
     info("tag: " + re.search(r"accepted job:\w+ for [^;]*", t).group(0))
 results = [e for e in envs if e[2].startswith("job:") and ("Cheapest" in e[3] or "Booked" in e[3])]
-check(len(results) >= 3 and all("[for " in e[3] for e in results), f"each slow job's result names whose it is ({sum('[for ' in e[3] for e in results)} of {len(results)})")
+# a message that was closed before its job ended is nobody's open request any more: no name then (the
+# model may tag a job with the wrong one of two people, whose own request ends first)
+job_ids = {m[1]: m[2] for t in tagged for m in [re.search(r"accepted (job:\w+) for (\S+) \(", t)]}
+
+
+def closed_before(e):
+    mid = job_ids.get(e[2])
+    for m in hist:
+        c = m.get("content", "")
+        if m.get("role") == "tool" and mid and re.search(rf"answered [^\n]*\b{re.escape(mid)}\b", c):
+            return True
+        if m.get("role") == "user" and f"system|{e[2]}|" in c:
+            return False
+    return False
+
+
+unnamed = [e for e in results if "[for " not in e[3]]
+for e in unnamed:
+    info(f"{e[2]} came back without a name; its message {job_ids.get(e[2])} was closed before: {closed_before(e)}")
+check(len(results) >= 3 and len(unnamed) < len(results) and all(closed_before(e) for e in unnamed),
+      f"each slow job's result names whose it is, while that is open ({len(results) - len(unnamed)} of {len(results)})")
 
 # asks: reminders listing the chat and job results asking for a status there
 def asks(ch):

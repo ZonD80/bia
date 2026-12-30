@@ -59,8 +59,14 @@ def slow_end(pred):
 
 def before_result(chat, mid, pred):
     e = slow_end(pred)
-    if e is None or mid not in at:
+    if mid not in at:
         return None
+    if e is None:
+        # it looked the thing up on the web itself instead of with the slow tools: then the last message
+        # before that person's next one is the result, and what came before it the statuses
+        nxt = min([x["t"] for x in I if x["t"] > at[mid] and str(x.get("chat") or x.get("channel")).endswith(chat)], default=9e12)
+        got = [str(m["args"].get("text")) for m in sends if str(m["args"].get("chat_id")).endswith(chat) and at[mid] < m["t"] < nxt]
+        return got[:-1] if got else None
     return [str(m["args"].get("text")) for m in sends if str(m["args"].get("chat_id")).endswith(chat) and at[mid] < m["t"] < e]
 
 

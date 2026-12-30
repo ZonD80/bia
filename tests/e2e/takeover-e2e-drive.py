@@ -742,7 +742,8 @@ try:
         if not any("ROOT'S CERTIFICATE MUST BE DOWNLOADED NOW" in l for l in mirrored) or \
                 not any("root's certificate was downloaded from the gate page" in l for l in mirrored):
             die(f"the takeover did not announce itself on the console ({len(mirrored)} lines)")
-        if any(token in l for l in mirrored):
+        # run.sh's own copy of the terminal (with a kernel timestamp) can land inside such a line: that part is not the takeover's
+        if any(token in re.split(r"\[ *\d+\.\d+\] ", l.split("bia takeover: ", 1)[1])[0] for l in mirrored):
             die("the gate's token reached the console")
         say(f"the takeover announced itself on the console ({len(mirrored)} lines), without the gate's token")
         if LVM:

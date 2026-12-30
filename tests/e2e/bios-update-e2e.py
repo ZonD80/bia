@@ -124,7 +124,7 @@ def run(scen):
         print(f"{stamp()} [disk1] stick hot-plugged ahead of the disk {out.strip()[-80:]!r}", flush=True)
         time.sleep(10)
         trigger(vm, "/update")
-        vm.expect("other ESP marked for BIOS", r"legacy BIOS: the firmware picks the next drive", 600, fail=FAIL_UPD)
+        vm.expect("other ESP marked for BIOS", r"legacy BIOS: the firmware picks the next drive", T, fail=FAIL_UPD)  # an emulated processor rebuilds 144 packages in over 10 minutes
         if follow_rescue(vm):
             vm = boot("disk2", stick=False, disk=True)
         finish(vm)
@@ -133,7 +133,7 @@ def run(scen):
         vm.expect("agent on the stick", READY, T)
         time.sleep(10)
         trigger(vm, "/update")
-        vm.expect("other ESP marked for BIOS", r"legacy BIOS: the firmware picks the next drive", 600, fail=FAIL_UPD)
+        vm.expect("other ESP marked for BIOS", r"legacy BIOS: the firmware picks the next drive", T, fail=FAIL_UPD)
         if follow_rescue(vm):
             die("the stick was the destination and booted the rescue; it should reboot, not power off", vm)
         finish(vm)
@@ -142,11 +142,13 @@ def run(scen):
         vm.expect("agent on the stick", READY, T)
         time.sleep(10)
         trigger(vm, "/rescue")
-        vm.expect("other ESP marked for BIOS", r"legacy BIOS: the firmware picks the next drive", 600, fail=FAIL_UPD)
+        vm.expect("other ESP marked for BIOS", r"legacy BIOS: the firmware picks the next drive", T, fail=FAIL_UPD)
         if not follow_rescue(vm):
             die("the rescue rebooted into the stick instead of powering off for the disk", vm)
         vm = boot("rescue2", stick=False, disk=True)
         finish(vm)
+    with open(f"{UT}/run-{scen}.log", "w") as f:  # the check reads what bia said here, as in update-e2e.sh
+        f.write("\n".join(v.text() for v in e2e_vm.VMS))
     image_tool("check", scen)
 
 
