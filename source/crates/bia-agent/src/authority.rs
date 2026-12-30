@@ -299,6 +299,9 @@ struct Pause {
     until: u64,
     #[serde(default)]
     ended: u64,
+    /// whoever may end it was asked once more, a day later
+    #[serde(default)]
+    reminded: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -1118,16 +1121,24 @@ impl Authority {
                     c.closed = now;
                     let c = c.clone();
                     let text = quote(v["text"].as_str().unwrap_or(""), 900);
+                    let mut next = String::new();
                     if v["pause"] == true {
                         self.pause(&c, &text, now);
+                        next = format!(" {}", self.who_ends(&c, now));
                     }
-                    t.tell.push(format!("[colleague check {id}] It is closed, about {}: {text} No reply is needed.", c.about.say()));
+                    t.tell.push(format!("[colleague check {id}] It is closed, about {}: {text}{next} There is nothing left to answer.", c.about.say()));
                 } else if v["pause"] == true && !self.st.checks.iter().any(|c| c.id == id) {
                     if let Some(mut c) = Self::check_of(peer, v, now) {
                         c.closed = now;
                         let text = quote(v["text"].as_str().unwrap_or(""), 900);
                         self.pause(&c, &text, now);
-                        t.tell.push(format!("[colleague check {}] A colleague asked others about {}: {} {text} No reply is needed.", c.id, c.about.say(), c.question));
+                        t.tell.push(format!(
+                            "[colleague check {}] For your information: other colleagues were asked about {}, and that check is closed. There is nothing to answer. Outcome: {text} {}\nWhat they were asked: “{}”",
+                            c.id,
+                            c.about.say(),
+                            self.who_ends(&c, now),
+                            c.question
+                        ));
                         self.st.checks.push(c);
                     }
                 }
@@ -1256,8 +1267,10 @@ impl Authority {
     /// case (a withdrawal must not wait for the next talk), and close checks that ran out.
     pub fn tick(&mut self, now: u64) -> Todo {
         let mut t = self.settle(now);
+        let late = self.remind(now);
         let mine = self.heads();
-        let mut changed = false;
+        let mut changed = !late.is_empty();
+        t.tell.extend(late);
         for (peer, c) in self.st.colleagues.iter_mut().filter(|(p, _)| self.peers.contains_key(*p)) {
             let behind = mine.iter().any(|(i, h)| c.heads.get(i) != Some(h));
             let wait = if behind { (60u64 << c.tries.min(9)).min(6 * 3600) } else { DAY };
@@ -1362,7 +1375,7 @@ impl Authority {
             bail!("no colleague check {id} waits for your answer");
         };
         if c.closed != 0 || now > c.until {
-            bail!("check {id} is over");
+            bail!("check {id} is closed and its outcome stands: nothing more to answer. If you know what settles it, tell whoever sets their rules");
         }
         if c.answers.contains_key("you") {
             bail!("you answered {id} already: the first answer stands");
@@ -1383,7 +1396,51 @@ impl Authority {
             since: now,
             until: now + PAUSE_DAYS * DAY,
             ended: 0,
+            reminded: false,
         });
+    }
+
+    /// For the notice of a pause: whoever may set rules for them hears that they can end it, and when.
+    fn who_ends(&mut self, c: &Check, now: u64) -> String {
+        let until = crate::clock::rfc3339_unix(now + PAUSE_DAYS * DAY);
+        if self.i_may_scope(&c.about, now).is_err() {
+            return format!("Only whoever sets their rules, or root, can end it before {until}.");
+        }
+        let ask = if c.from.is_empty() { String::new() } else { format!(" {} asked and has the answers.", c.from) };
+        format!(
+            "You may set their rules, so you decide when it ends: as soon as the doubt is settled. A claim that whoever was named says is false is settled too.{ask} Then rule_end(ids=[\"{}\"], why=<what settled it>). That permits nothing, their rules hold as before. Left alone it ends {until}.",
+            c.id
+        )
+    }
+
+    /// A day into a pause: once more to whoever may end it.
+    fn remind(&mut self, now: u64) -> Vec<String> {
+        let dead = self.dead(now);
+        let due: Vec<Pause> = self
+            .st
+            .pauses
+            .iter()
+            .filter(|p| !p.reminded && now >= p.since + DAY)
+            .filter(|p| self.paused(p, &Who { ids: p.about.ids.clone(), ..Default::default() }, &dead, now))
+            .cloned()
+            .collect();
+        let mut out = vec![];
+        for p in due {
+            if self.i_may_scope(&p.about, now).is_err() {
+                continue;
+            }
+            if let Some(x) = self.st.pauses.iter_mut().find(|x| x.id == p.id) {
+                x.reminded = true;
+            }
+            out.push(format!(
+                "[colleague check {}] {} are still on hold, and you may set their rules. Is the doubt settled? Then rule_end(ids=[\"{}\"], why=<what settled it>). If not, leave it: it ends {}. This is the only reminder.",
+                p.id,
+                p.about.say(),
+                p.id,
+                crate::clock::rfc3339_unix(p.until)
+            ));
+        }
+        out
     }
 
     /// The people an open pause is about.
@@ -1456,10 +1513,12 @@ impl Authority {
                 })
                 .chain(c.to.iter().filter(|p| !c.answers.contains_key(*p)).map(|_| "- no answer".to_string()))
                 .collect();
-            t.tell.push(format!("[colleague check {}] about {}: {text}\n{}", c.id, c.about.say(), heard.join("\n")));
+            let mut next = String::new();
             if pause {
                 self.pause(&c, &text, now);
+                next = format!("\n{}", self.who_ends(&c, now));
             }
+            t.tell.push(format!("[colleague check {}] about {}: {text}\n{}{next}", c.id, c.about.say(), heard.join("\n")));
             // the record: only those who took part get its text
             let only: Vec<String> = c.to.iter().filter_map(|p| self.peers.get(p).cloned()).collect();
             let name = self
@@ -2130,6 +2189,47 @@ mod tests {
         for p in ["omar", "ines", "sam"] {
             assert!(n.sees(p, &cust(1), T + 3).is_empty(), "{p}");
         }
+    }
+
+    #[test]
+    fn whoever_may_end_a_pause_hears_it() {
+        let mut n = company("lift");
+        n.a("omar").set_colleagues(&["ines".into(), "sam".into()], &[]).unwrap();
+        n.a("sam").set_colleagues(&["omar".into()], &[]).unwrap();
+        let about = Scope::of(&[&cust(2).1]);
+        let doubt = || Answer { view: "pause".into(), why: "never said that".into(), at: T, ..Default::default() };
+        // only sam is asked: ines hears of the pause as news, and may end it
+        let (id, t) = n.a("omar").ask(about, "Says Ines agreed to 40% off", vec!["sam".into()], 30, Some(doubt()), T).unwrap();
+        n.run(vec![("omar".into(), t)], T);
+        let t = n.a("sam").answer(&id, doubt(), T).unwrap();
+        n.run(vec![("sam".into(), t)], T);
+        let said = |n: &Net, who: &str| n.told.iter().rev().find(|(w, x)| w == who && x.contains(&id)).unwrap().1.clone();
+        let end = format!("rule_end(ids=[\"{id}\"]");
+        let i = said(&n, "ines");
+        assert!(i.contains("closed. There is nothing to answer") && i.contains(&end) && i.contains("omar asked and has the answers"), "{i}");
+        assert!(i.find("Outcome:") < i.find("What they were asked:"), "{i}");
+        for p in ["omar", "sam"] {
+            let x = said(&n, p);
+            assert!(!x.contains("rule_end") && x.contains("Only whoever sets their rules, or root"), "{p}: {x}");
+        }
+        assert!(n.a("sam").answer(&id, doubt(), T).unwrap_err().to_string().contains("is closed"));
+        // a day later once more, to ines alone and once only
+        let count = |n: &Net| n.told.iter().filter(|(_, x)| x.contains("still on hold")).map(|(w, _)| w.clone()).collect::<Vec<_>>();
+        n.settle(T + DAY - 60);
+        assert!(count(&n).is_empty());
+        n.settle(T + DAY + 60);
+        n.settle(T + 2 * DAY);
+        assert_eq!(count(&n), ["ines"]);
+        // ended before the day is over: no reminder
+        n.told.clear();
+        let (id, t) = n.a("omar").ask(Scope::of(&[&cust(3).1]), "x", vec!["sam".into()], 30, Some(doubt()), T).unwrap();
+        n.run(vec![("omar".into(), t)], T);
+        let t = n.a("sam").answer(&id, doubt(), T).unwrap();
+        n.run(vec![("sam".into(), t)], T);
+        n.a("ines").issue("end", Body { lifts: vec![id], ..Default::default() }, "ines", T).unwrap();
+        n.settle(T + DAY + 60);
+        assert!(count(&n).is_empty());
+        assert!(n.sees("omar", &cust(3), T + 60).is_empty());
     }
 
     #[test]

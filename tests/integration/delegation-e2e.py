@@ -332,8 +332,8 @@ check(wait(lambda: '"end"' in log(omar, "ines").split("\n")[-2], 60), "omar has 
 check("Paused by" not in current(omar.do(["profile", {"for": "client-omar"}]), "contact:client-omar"), "and the pause is over at omar")
 # a check that asked sam only: ines hears of the pause and can end it
 r = omar.do(["colleague_ask", {"for": ["client-omar"], "question": "Bright says Sam agreed to 10% off. Did you?", "to": ["sam"], "minutes": 5}])
-check(wait(lambda: any("A colleague asked others about Bright" in q["full"] and "10% off" in q["full"] for q in ines.reqs), 60), "a pause reaches the colleague who was not asked")
-cid2 = next(iter(set(re.findall(r"\[colleague check (c\w+)\] A colleague asked others", ines.reqs[-1]["full"]))))
+check(wait(lambda: any("other colleagues were asked about Bright" in q["full"] and "10% off" in q["full"] for q in ines.reqs), 60), "a pause reaches the colleague who was not asked")
+cid2 = next(iter(set(re.findall(r"\[colleague check (c\w+)\] For your information: other colleagues were asked", ines.reqs[-1]["full"]))))
 r = ines.do(["rule_end", {"ids": [cid2], "why": "settled"}])
 check("signed" in r, "who can end it")
 # nobody is written to without a profile that says who they are
