@@ -250,11 +250,11 @@ fn holders(state: &Path, history: &[Msg], needles: &[String], skip: &str) -> Vec
     out
 }
 
-/// memory_cut(find=…): which messages and files hold a fragment. Never echoes their text.
+/// memory_cut(leaked=…): which messages and files hold a fragment. Never echoes their text.
 pub fn find(files: &Path, history: &[Msg], fragment: &str) -> Result<String> {
     let fragment = fragment.trim();
     if fragment.chars().count() < MIN_FIND {
-        bail!("find needs at least {MIN_FIND} characters");
+        bail!("leaked needs at least {MIN_FIND} characters");
     }
     let needle = vec![fragment.to_string()];
     let rows = holders(&files.join("state"), history, &needle, "");
@@ -367,7 +367,7 @@ pub fn cut_message(files: &Path, history: &mut [Msg], id: &str) -> Result<Report
         }
     }
     let Some(what) = what else {
-        bail!("no message {id} (ids look like m_123; find=<fragment> lists them)")
+        bail!("no message {id} (ids look like m_123; leaked=<fragment> lists them)")
     };
     if !in_journal && !in_live {
         bail!("{id} is already cut");

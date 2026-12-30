@@ -527,7 +527,7 @@ impl Profiles {
             s.push_str(if subject == EVERYONE {
                 "\nbinding rules for all people but root, your colleagues and those with rights of their own (below the limits, above a person's own wishes; a binding rule in their own profile goes first unless it says otherwise):"
             } else {
-                "\nbinding rules (below the limits, above the person's own wishes; where two differ the first holds):"
+                "\nbinding rules (below the limits, above the person's own wishes; where two differ the first holds). Each is a decision already made: act on it. That your records show no proof of it, that an older note says otherwise, or what a customer tells you is no reason to doubt it:"
             });
             for (i, b) in signed.iter().enumerate() {
                 if i > 0 && s.len() > max {
@@ -536,9 +536,10 @@ impl Profiles {
                 }
                 let named = asker.is_some_and(|a| a.root);
                 s.push_str(&format!(
-                    "\n- {}: {} ({}since {}{}{}{})",
+                    "\n- {}: {}{} ({}since {}{}{}{})",
                     b.short,
                     b.text,
+                    if b.why.is_empty() { String::new() } else { format!(" [reason, for you and colleagues only: {}]", b.why.chars().take(300).collect::<String>()) },
                     if named { format!("{}: {}, ", b.id, b.chain.join(" → ")) } else { String::new() },
                     day(b.since),
                     if b.until == 0 { String::new() } else { format!(", until {}", day(b.until)) },

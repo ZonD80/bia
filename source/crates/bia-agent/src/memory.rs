@@ -608,6 +608,49 @@ pub fn tool_tree(dir: &Path, args: &Value) -> Result<String> {
     Ok(lines.join("\n"))
 }
 
+/// memory_messages(find=…): the newest messages that hold all the words, with the text around
+/// the first of them.
+fn search(st: &Store, args: &Value, find: &str) -> Result<String> {
+    const MAX: usize = 40;
+    let time = |k: &str, end: bool| match args.get(k).and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+        None => Ok(None),
+        Some(s) => parse_query_time(s, end).map(Some).ok_or_else(|| anyhow::anyhow!("{k}: no time {s}")),
+    };
+    let rows = match (time("from", false)?, time("to", true)?) {
+        (None, None) => st.journal_all(),
+        (a, b) => st.journal_range(a.unwrap_or(0), b.unwrap_or(u64::MAX)),
+    };
+    let words: Vec<&str> = find.split_whitespace().collect();
+    let hits: Vec<(JournalMsg, String)> = rows
+        .into_iter()
+        .filter_map(|m| {
+            let text = crate::dream::redact(&m.content).replace('\n', " ");
+            let low = text.to_lowercase();
+            words.iter().all(|w| low.contains(w)).then_some((m, text))
+        })
+        .collect();
+    if hits.is_empty() {
+        return Ok("(no message holds that)".into());
+    }
+    let total = hits.len();
+    let mut lines: Vec<String> = hits
+        .into_iter()
+        .rev()
+        .take(MAX)
+        .map(|(m, text)| {
+            let at = text.to_lowercase().find(words[0]).map_or(0, |i| text.to_lowercase()[..i].chars().count());
+            let from = if at < 200 { 0 } else { at - 100 };
+            let part: String = text.chars().skip(from).take(300).collect();
+            format!("{} {} {}{part}", m.id, m.role, if from > 0 { "… " } else { "" })
+        })
+        .collect();
+    if total > MAX {
+        lines.push(format!("… the newest {MAX} of {total}: add words, or from/to"));
+    }
+    lines.push("ids=[…], full=true gives them whole".into());
+    Ok(lines.join("\n"))
+}
+
 pub fn tool_messages(dir: &Path, args: &Value) -> Result<String> {
     let st = Store::open(dir);
     let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("").trim();
@@ -621,6 +664,10 @@ pub fn tool_messages(dir: &Path, args: &Value) -> Result<String> {
                 .collect()
         })
         .unwrap_or_default();
+    let find = args.get("find").and_then(|v| v.as_str()).unwrap_or("").trim().to_lowercase();
+    if !find.is_empty() {
+        return search(&st, args, &find);
+    }
     let rows = if !ids.is_empty() {
         st.journal_by_ids(&ids)
     } else if !id.is_empty() {
@@ -649,7 +696,7 @@ pub fn tool_messages(dir: &Path, args: &Value) -> Result<String> {
             .and_then(|s| parse_query_time(s, true));
         let (from, to) = match (from, to) {
             (Some(a), Some(b)) => (a, b),
-            _ => bail!("id or from+to required"),
+            _ => bail!("find, id, ids or from+to required"),
         };
         st.journal_range(from, to)
     };

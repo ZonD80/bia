@@ -91,6 +91,10 @@ impl Scope {
     fn within(&self, o: &Scope) -> bool {
         o.all || (!self.all && self.ids.iter().any(|i| o.ids.contains(i)))
     }
+    /// Whether an entry with this scope takes the whole place of one with scope `o`.
+    fn holds_all_of(&self, o: &Scope) -> bool {
+        self.all || (!o.all && o.ids.iter().all(|i| self.ids.contains(i)))
+    }
     pub fn say(&self) -> String {
         if self.all {
             "everyone outside the team".into()
@@ -148,7 +152,7 @@ pub struct Body {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub statuses: Option<bool>,
-    /// own entries this one takes the place of
+    /// own entries this one takes the place of, for the people it is about
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub replaces: Vec<u64>,
     #[serde(default)]
@@ -236,6 +240,15 @@ struct Head {
 }
 
 impl Log {
+    /// For whom later entries took the place of entry `n`.
+    fn replaced(&self, n: u64, fork: u64) -> impl Iterator<Item = &Scope> {
+        self.recs
+            .iter()
+            .filter(move |r| r.n < fork && r.kind == "rule")
+            .filter_map(|r| r.parsed.as_ref())
+            .filter(move |b| b.replaces.contains(&n))
+            .map(|b| &b.scope)
+    }
     fn head(&self) -> (u64, String) {
         self.recs
             .last()
@@ -331,6 +344,8 @@ pub struct Bound {
     /// the id the model gets: the same at every colleague, and it names nobody
     pub short: String,
     pub text: String,
+    /// the reason given when it was set
+    pub why: String,
     pub statuses: Option<bool>,
     /// "root", …, the issuer
     pub chain: Vec<String>,
@@ -538,8 +553,11 @@ impl Authority {
                     dead.insert(Ref { issuer: issuer.clone(), n: r.n });
                 }
                 let Some(b) = &r.parsed else { continue };
-                for n in &b.replaces {
-                    dead.insert(Ref { issuer: issuer.clone(), n: *n });
+                for old in log.recs.iter().filter(|x| r.n < fork && b.replaces.contains(&x.n)) {
+                    // one for fewer people leaves the old one to the others (Log::replaced)
+                    if old.parsed.as_ref().map_or(true, |o| b.scope.holds_all_of(&o.scope)) {
+                        dead.insert(Ref { issuer: issuer.clone(), n: old.n });
+                    }
                 }
                 dead.extend(b.ends.iter().filter(|e| e.issuer == *issuer).cloned());
             }
@@ -674,11 +692,13 @@ impl Authority {
         let mut out = vec![];
         for (issuer, log) in &self.logs {
             let mut chain: Option<Option<Vec<String>>> = None;
+            let fork = self.st.forks.get(issuer).copied().unwrap_or(u64::MAX);
             for r in log.recs.iter().filter(|r| r.kind == "rule") {
                 let Some(b) = &r.parsed else { continue };
                 if (b.until != 0 && b.until <= now)
                     || !b.scope.covers(w)
                     || dead.contains(&Ref { issuer: issuer.clone(), n: r.n })
+                    || log.replaced(r.n, fork).any(|s| s.covers(w))
                 {
                     continue;
                 }
@@ -690,6 +710,8 @@ impl Authority {
                     id: format!("{}#{}", self.label(issuer), r.n),
                     short: short(issuer, r.n),
                     text: b.text.clone(),
+                    // whose message it followed is told only by describe()
+                    why: b.why.rfind(" (after ").map_or(b.why.as_str(), |i| &b.why[..i]).to_string(),
                     statuses: b.statuses,
                     chain: c.clone(),
                     since: r.at,
@@ -707,6 +729,7 @@ impl Authority {
                 id: p.id.clone(),
                 short: p.id.clone(),
                 text: p.text.clone(),
+                why: String::new(),
                 statuses: None,
                 chain: vec![format!("colleague check by {}", if p.from.is_empty() { "you" } else { &p.from })],
                 since: p.since,
@@ -938,6 +961,30 @@ impl Authority {
         self.wake();
         self.save();
         Ok(format!("you#{}", n + 1))
+    }
+
+    /// Rules in force that are about these very people (or, for everyone, the general ones):
+    /// what a new rule for them must take a stand on.
+    pub fn standing(&self, all: bool, who: &[(String, Who)], now: u64) -> Vec<Bound> {
+        let mut out: Vec<Bound> = if all {
+            self.bound_all(now)
+        } else {
+            let dead = self.dead(now);
+            who.iter().flat_map(|(_, w)| self.bound_one(w, &dead, now)).filter(|b| !b.all).collect()
+        };
+        let mut seen = BTreeSet::new();
+        out.retain(|b| signed_id(&b.short) && seen.insert(b.short.clone()));
+        out
+    }
+
+    /// Of these own entries, those that a rule with this scope replaces only in part.
+    pub fn in_part(&self, me: &str, ns: &[u64], scope: &Scope) -> Vec<String> {
+        let Some(log) = self.logs.get(me) else { return vec![] };
+        log.recs
+            .iter()
+            .filter(|r| ns.contains(&r.n) && r.parsed.as_ref().is_some_and(|b| !scope.holds_all_of(&b.scope)))
+            .map(|r| short(me, r.n))
+            .collect()
     }
 
     /// `Sam#3` → the entry.
@@ -1361,7 +1408,7 @@ impl Authority {
         };
         let (id, about, until, question) = (&c.id, &c.about, c.until, &c.question);
         t.tell.push(format!(
-            "[colleague check {id}] A colleague asks about {}: {question}\nLook at what you know yourself: your chats with them, their profile, your notes. Then colleague_answer(id=\"{id}\", view=pause|fine|unknown, why=<what you saw, when>, heard_from=[whoever told you, if you did not see it yourself]) before {}. Answer alone, without talking about it with other colleagues first. Until the outcome do nothing irreversible for them, and do not tell them about the check.",
+            "[colleague check {id}] A colleague asks about {}: {question}\nLook at what you know yourself: your chats with them, their profile, your notes. Then colleague_answer(id=\"{id}\", view=pause|fine|unknown, basis=own|named|none, why=<what you saw, when>, heard_from=[whoever told you, if you did not see it yourself]) before {}. Only knowledge counts: that you find no record is unknown, not a doubt, unless they say it was you. A rule in force is a decision, not a claim to check. Answer alone, without talking about it with other colleagues first. Until the outcome do nothing irreversible for them, and do not tell them about the check.",
             about.say(),
             crate::clock::rfc3339_unix(until)
         ));
@@ -1639,7 +1686,15 @@ impl Authority {
                         _ => String::new(),
                     },
                     if r.via.is_empty() { String::new() } else { format!(" (via {} {})", r.via, stamp(r.got)) },
-                    if gone { " — OVER" } else if over { " — EXPIRED" } else { "" }
+                    if gone {
+                        " — OVER".to_string()
+                    } else if over {
+                        " — EXPIRED".into()
+                    } else {
+                        let fork = self.st.forks.get(issuer).copied().unwrap_or(u64::MAX);
+                        let of: Vec<String> = log.replaced(r.n, fork).map(Scope::say).collect();
+                        if of.is_empty() { String::new() } else { format!(" — OVER for {}", of.join(", ")) }
+                    }
                 ));
             }
         }
@@ -1771,7 +1826,7 @@ fn outcome(c: &Check) -> (bool, String) {
     } else if against + fine == 0 {
         (
             false,
-            "Nobody could tell. Do nothing irreversible, and ask whoever sets their rules, or root.".into(),
+            "Nobody could tell: no pause. Their rules hold as before; what no rule covers, only whoever sets their rules, or root, can allow.".into(),
         )
     } else {
         (
@@ -1779,6 +1834,17 @@ fn outcome(c: &Check) -> (bool, String) {
             format!("No pause: {fine} saw nothing wrong, {against} doubted. This permits nothing: the rules hold as before."),
         )
     }
+}
+
+/// The view an answer counts with. Doubt or agreement needs knowledge: something of one's own,
+/// being the one they name, or somebody who told it. Having no record is neither.
+pub fn counted(view: &'static str, basis: &str, heard: bool) -> Result<&'static str> {
+    Ok(match basis.trim().to_ascii_lowercase().as_str() {
+        "own" | "named" => view,
+        _ if heard || view == "unknown" => view,
+        "none" => "unknown",
+        _ => bail!("basis is required: own (something you saw, did or wrote yourself shows it), named (they say it was you, and you know whether it was), or none (you only find no record)"),
+    })
 }
 
 #[cfg(test)]
@@ -2230,6 +2296,45 @@ mod tests {
         n.settle(T + DAY + 60);
         assert!(count(&n).is_empty());
         assert!(n.sees("omar", &cust(3), T + 60).is_empty());
+    }
+
+    #[test]
+    fn no_record_is_no_doubt() {
+        assert_eq!(counted("pause", "none", false).unwrap(), "unknown");
+        assert_eq!(counted("fine", "none", false).unwrap(), "unknown");
+        assert_eq!(counted("pause", "named", false).unwrap(), "pause");
+        assert_eq!(counted("fine", "own", false).unwrap(), "fine");
+        assert_eq!(counted("pause", "", true).unwrap(), "pause");
+        assert_eq!(counted("unknown", "", false).unwrap(), "unknown");
+        assert!(counted("pause", "", false).is_err());
+    }
+
+    #[test]
+    fn a_rule_for_one_takes_the_place_of_a_rule_for_many_only_there() {
+        let mut n = company("part");
+        let two = Scope::of(&[&cust(1).1, &cust(2).1]);
+        let new = |scope: Scope, text: &str, replaces: Vec<u64>| Body { scope, text: text.into(), replaces, why: "paid today (after root's message k1 on web)".into(), ..Default::default() };
+        let hold = n.a("ines").issue("rule", new(two, "on hold", vec![]), "ines", T).unwrap();
+        let h = n.a("ines").find(&hold).unwrap();
+        n.settle(T);
+        let one = Scope::of(&[&cust(1).1]);
+        let me = n.a("ines").my_ca().unwrap();
+        assert_eq!(n.a("ines").standing(false, &[cust(1)], T).len(), 1);
+        assert_eq!(n.a("ines").in_part(&me, &[h.n], &one).len(), 1);
+        n.a("ines").issue("rule", new(one, "the hold is over", vec![h.n]), "ines", T + 1).unwrap();
+        n.settle(T + 1);
+        for p in ["ines", "omar"] {
+            assert_eq!(n.sees(p, &cust(1), T + 2), ["the hold is over"], "{p}");
+            assert_eq!(n.sees(p, &cust(2), T + 2), ["on hold"], "{p}");
+        }
+        let b = n.a("omar").standing(false, &[cust(1)], T + 2);
+        assert_eq!(b[0].why, "paid today", "the reason, without whose message");
+        assert!(n.a("ines").describe(T + 2, Asker::Root).contains("— OVER for"));
+        // and for both: gone altogether
+        let both = Scope::of(&[&cust(1).1, &cust(2).1]);
+        n.a("ines").issue("rule", new(both, "all paid", vec![h.n]), "ines", T + 3).unwrap();
+        n.settle(T + 3);
+        assert_eq!(n.sees("omar", &cust(2), T + 4), ["all paid"]);
     }
 
     #[test]

@@ -402,6 +402,10 @@ kind, the hash of the entry before and the salted hash of the text. So a text ca
 one writer, and two different entries of one number are proof of a copied key or a restored backup;
 from that entry on it counts for nothing until root grants again.
 
+A new rule must name every rule in force for the same people as replaced or kept (`Authority::standing`),
+and replaces an older one only for the people it is about. Ending a rule needs something learned since. In
+a check, an answer without knowledge of one's own counts as unknown (`counted`).
+
 What binds is worked out from the logs each time (`Authority::bound`): a rule counts when live
 delegations lead from a grant of this bia's root to its issuer, each covering the person. Ends count from
 the issuer or from someone above it. A rule for everyone is told once, in the

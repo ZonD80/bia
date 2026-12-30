@@ -12,6 +12,8 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 - Several bias can work as one team: a rule that one sets for a customer reaches the others by itself, and binds only where that bia's own root allowed it. Each rule is signed and carries the chain back to you, so nobody can invent, change or quietly drop one. A customer who says "your colleague already agreed" changes nothing.
 - Ask bia who may set rules for whom, who set a rule and why, and which colleague already has it. A bia that was off gets what it missed when it is back.
 - In doubt about someone, bia can ask its colleagues what they know. Each answers on its own. The result can put that person's requests on hold for up to a week, never allow something: that stays with you and whoever you let decide. A bia that may set that person's rules hears that it can end the hold as soon as the doubt is settled, and once more a day later.
+- A rule in force is a decision: bia acts on it and no longer doubts it because it finds no proof in its notes. It sees the reason beside each rule. A new rule for someone must say whether it takes the place of the ones they have, so two opposite rules do not stand side by side; a rule for one person can take the place of one for many, for that person only. A rule ends only for a reason that is new.
+- In a check among colleagues only knowledge counts: "I find no record of it" is neither a doubt nor a yes.
 - If two versions of the same signed rule turn up (an old backup came back, or a copied key), nothing signed from there on counts until you say who to trust, and bia tells you.
 - Your own rules and limits stand above all of this. If you delegate nothing, everything stays as it was.
 - When bia condenses a full memory, the rules and profiles are no longer condensed with it: they stay word for word, in their newest version. Profiles of people who are not in the conversation any more make room, and come back when they write or before bia writes to them.
@@ -21,6 +23,7 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 - A phone number linked to someone is that person, in SMS and calls as on Telegram or WhatsApp: their rules hold there, and your own number has your rights. A hidden number or a name instead of a number is nobody. Do not want that for your number? Ask bia to unlink it.
 - Fixed: a message for one person, written without saying in which chat, could go to whoever had written last. Now it is not sent until bia names the chat. The same when it names one person and the chat of another.
 - Fixed: when the AI model gave no usable summary, bia's memory could take in raw output of its tools as names of people.
+- bia can search its whole message history for words. Before, it sometimes used its function for erasing leaked secrets to search, and could then erase a message. That function no longer searches, and a message of yours is erased only when you ask for it.
 - Fixed: news about who joined or left a group, arriving while bia was writing, could reach it as raw data.
 - Fixed: an update from the internet asked for about 2 GB more free space than it needs, so a computer with a 20 GB disk could be refused.
 - Fixed: taking over a UEFI server with about 6 GB of memory could stop after the restart, because bia's image did not fit completely into memory. Nothing was written to the disk then, and a restart brought the old system back.
@@ -32,6 +35,7 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 - Nothing goes to someone whose profile does not say who they are. For the people, groups and bias in contact_list you write to often and whose profile has only rules or nothing, write it now, from memory and only what you know: profile_set(for, category="about", text).
 - Phone numbers linked to contacts now carry their trust. Look at contact_list: if a phone: channel is linked to root or a contact with root trust, tell root in one line that SMS and calls from it now have those rights, and offer contact_unlink.
 - Profiles say what holds, not who set it. When someone asks who set a rule or why, call delegations(message_id=<their message>): it shows what that person may know. Tell them only that.
+- To look something up in your history use memory_messages(find="words"). memory_cut(leaked=…, was find) is only for a leaked secret; a message of root needs message_id of root's word.
 - How a customer stands (strategic, on hold, a discount) is a rule. If you kept it as a fact in a profile, ask whoever decides about them, and save it as a rule.
 
 ## 2.13.0

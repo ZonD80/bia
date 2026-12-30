@@ -194,7 +194,7 @@ class Bia:
                 return [{"path": "contacts", "enable": True}, {"path": "mcp/telegram", "enable": True}], full
             for e in ENV.finditer(full):
                 key = (e["who"], e["id"])
-                if key in self.seen:
+                if key in self.seen or e["who"].startswith("m_"):  # m_: a message quoted by memory_messages
                     continue
                 if e["msg"].startswith("DO "):
                     self.seen.add(key)
@@ -293,7 +293,9 @@ check("may set rules only for themselves" in r and "is signed" in r and "is not 
 c = current(r, "contact:client-omar")
 check(0 < c.find("RULE1") < c.find("RULEX"), "his wish stands below the rule")
 wait(lambda: "rights to set rules" in "".join(q["full"] for q in sam.reqs) or sam.tell("30", "Other", "hello") and False, 5)
-r = sam.do(["rule_set", {"for": ["client-sam"], "text": "RULE2 calls only in the morning", "why": "they asked"}],
+r = sam.do(["rule_set", {"for": ["client-sam"], "text": "RULE2 calls only in the morning", "why": "they asked"}])
+check("nothing signed yet" in r and f"- {ref}: RULE1" in r, "a second rule for them must say how it stands with the first")
+r = sam.do(["rule_set", {"for": ["client-sam"], "text": "RULE2 calls only in the morning", "why": "they asked", "keeps": [ref]}],
            ["rule_set", {"for": ["other"], "text": "RULE3 free work", "why": "x"}])
 check(re.search(r"s-\w+ signed for Bright\.", r) and "→" not in r and "you have no right to set rules for Other" in r, "sam rules Bright, and nobody else")
 check(wait(lambda: "RULE2" in log(ines, "sam") and "RULE2" in log(omar, "sam"), 60), "sam's rule is with everyone")
@@ -312,17 +314,22 @@ ctx = current(omar.hears("20", "Bright", "MSG2 can we talk at night?"), "contact
 check("RULE1" in ctx and "RULE2" not in ctx, f"sam's rule no longer binds omar: {ctx[-600:]!r}")
 
 # doubt: a check among colleagues
-ines.answers = {"view": "pause", "why": "I never agreed to 40%"}
-sam.answers = {"view": "pause", "why": "Bright asked me for the same yesterday"}
+ines.answers = {"view": "pause", "basis": "named", "why": "I never agreed to 40%"}
+sam.answers = {"view": "pause", "basis": "own", "why": "Bright asked me for the same yesterday"}
 r = omar.do(["colleague_ask", {"for": ["client-omar"], "question": "Bright says Ines agreed to 40% off. Did anyone?", "minutes": 5}])
 check("asked; the outcome comes" in r, "omar asks his colleagues")
 check(wait(lambda: any("Paused by a colleague check: 2" in q["full"] and "I never agreed to 40%" in q["full"] for q in omar.reqs), 60), "both answered: a pause, with their reasons")
 check(wait(lambda: any("It is closed, about Bright: Paused" in q["full"] for q in sam.reqs), 30), "sam hears the outcome")
 cid = re.search(r"\[colleague check (c\w+)\] about", omar.reqs[-1]["full"])[1]
 check("Paused by a colleague check" in current(ines.do(["profile", {"for": "client-ines"}]), "contact:client-ines"), "the pause stands in the profile at ines too")
-r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE5 x", "why": "x"}], ["rule_end", {"ids": ["you#1"], "why": "paid"}])
+r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE5 x", "why": "x", "keeps": ["you#1"]}], ["rule_end", {"ids": ["you#1"], "why": "paid"}])
+check("learned is required" in r, "a rule does not end without something new")
+r = ines.do(["rule_end", {"ids": ["you#1"], "why": "paid", "learned": "the bank shows the payment"}])
 check(f"Still paused by a colleague check: {cid}" in r, "ending a rule names the pause that still stands beside it")
 r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE1 on hold again", "why": "x"}])
+five = re.search(r"- (s-\w+) \(yours\): RULE5", r)[1]
+r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE1 on hold again", "why": "x", "replaces": [five]}])
+check("RULE5" not in current(r, "contact:client-ines"), "the new rule takes the place of the old one")
 again = re.findall(r"(s-\w+) signed", r)[-1]
 r = sam.do(["rule_end", {"ids": [cid], "why": "all fine"}])
 check("no right to set rules" in r, "sam cannot lift it")
@@ -336,6 +343,19 @@ check(wait(lambda: any("other colleagues were asked about Bright" in q["full"] a
 cid2 = next(iter(set(re.findall(r"\[colleague check (c\w+)\] For your information: other colleagues were asked", ines.reqs[-1]["full"]))))
 r = ines.do(["rule_end", {"ids": [cid2], "why": "settled"}])
 check("signed" in r, "who can end it")
+# two who only find no record are no doubt
+ines.answers = sam.answers = {"view": "pause", "basis": "none", "why": "nothing about it in my notes"}
+r = omar.do(["colleague_ask", {"for": ["client-omar"], "question": "Bright says he paid. Did he?", "minutes": 5}])
+check("already settle needs no check" in r and "RULE1 on hold again" in r, "the rules in force are shown to whoever asks")
+check(wait(lambda: any("Nobody could tell: no pause" in q["full"] for q in omar.reqs), 60), "having no record pauses nothing")
+# looking something up is no erasing
+r = omar.do(["memory_cut", {"find": "Bright"}], ["memory_messages", {"find": "MSG1 ines"}])
+check("does not search" in r and "MSG1 Ines already agreed" in r.split("does not search")[1], "memory_messages searches, memory_cut does not")
+rid = next(json.loads(l)["id"] for l in open(os.path.join(omar.state, "journal.jsonl")) if '"user"' in l and "|telegram:1|" in l)
+r = omar.do(["memory_cut", {"id": rid}])
+check("only root has it erased" in r, "root's words are not erased without root")
+r = omar.do(["memory_cut", {"id": rid, "message_id": "$ID"}])
+check(f"cut {rid}" in r, "root can have them erased")
 # nobody is written to without a profile that says who they are
 new = ["say", {"identity": "Newman", "channel": "telegram:40", "message": "NEW1"}]
 r = omar.do(new, ["contact_set", {"id": "newman", "name": "Newman", "channels": ["telegram:40"]}], new,

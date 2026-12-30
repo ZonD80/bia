@@ -2930,7 +2930,12 @@ impl Repl {
                 .unwrap_or("")
                 .to_string()
         };
-        let (id, fragment) = (arg("id"), arg("find"));
+        let (id, fragment) = (arg("id"), arg("leaked"));
+        // an unknown `find` arrives here as id
+        let is_id = id.strip_prefix("m_").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        if !arg("find").is_empty() || (!id.is_empty() && !is_id) {
+            return ("error: memory_cut does not search, it only erases a message with a leaked secret for good, by its id (m_123). To look something up: memory_messages(find=\"…\")".into(), true);
+        }
         let Some(files) = self.memory.dir.parent().map(|p| p.to_path_buf()) else {
             return ("error: no files directory".into(), true);
         };
@@ -2941,7 +2946,14 @@ impl Repl {
             };
         }
         if id.is_empty() {
-            return ("error: id or find required".into(), true);
+            return ("error: id or leaked required".into(), true);
+        }
+        // root's words are root's: only root has them erased
+        if let Ok(a) = self.author_of(&id) {
+            let asked = Some(arg("message_id")).filter(|m| !m.is_empty()).and_then(|m| self.author_of(&m).ok());
+            if a.root && !asked.is_some_and(|w| w.root && w.source != a.source) {
+                return (format!("error: {id} is a message of root: only root has it erased. If it holds a secret, tell root and ask; then pass message_id of root's answer. Its words still hold"), true);
+            }
         }
         let old = crate::cut::hold(&[
             self.state_path.clone(),
@@ -3663,9 +3675,10 @@ now: {now}",
             d => now + d * 86_400,
         };
         // why, and by whose message, for whoever reads the log
+        let given = [s("why"), s("learned")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("; learned: ");
         let why = one_line(match &author {
-            Some(a) => format!("{} (after {}'s message {})", s("why"), a.name, a.source),
-            None => s("why"),
+            Some(a) => format!("{given} (after {}'s message {})", a.name, a.source),
+            None => given,
         });
         let store = self.tools.dream.clone();
         let mut p = store.profiles.lock().unwrap();
@@ -3792,6 +3805,9 @@ now: {now}",
                         }
                         Ok(())
                     });
+                    if own.is_ok() && name == "rule_end" && !refs.is_empty() && !root && s("learned").is_empty() {
+                        bail!("nothing ended yet: learned is required, what changed or what you learned since the rule was set, and from whom. That you find no record behind it, or that a customer or a colleague doubts it, is no reason: it was decided, and its reason stands beside it in the profile");
+                    }
                     match own {
                         Ok(()) => {
                             let id = a.issue("end", Body { ends: refs, lifts: pauses.clone(), why, ..Default::default() }, &my_name, now)?;
@@ -3831,6 +3847,21 @@ now: {now}",
                     }
                     replaces.push(r.n);
                 }
+                // two rules that contradict each other help nobody: say how they stand together
+                let named: Vec<String> = list("replaces").into_iter().chain(list("keeps")).map(|i| a.short_of(&i)).collect();
+                let open: Vec<String> = a
+                    .standing(all, &who, now)
+                    .iter()
+                    .filter(|b| !named.contains(&b.short))
+                    .map(|b| format!("- {}{}: {}", b.short, if a.find(&b.short).is_ok_and(|r| r.issuer == me) { " (yours)" } else { "" }, b.text))
+                    .collect();
+                if !open.is_empty() {
+                    bail!(
+                        "nothing signed yet: these rules are in force for them.\n{}\nFor each say whether the new one takes its place (replaces=[…], your own only; for others it is about it stays) or both hold and do not contradict (keeps=[…]). A colleague's rule that contradicts yours: agree with them first.",
+                        open.join("\n")
+                    );
+                }
+                let part = a.in_part(&me, &replaces, &scope);
                 let mut only = vec![];
                 for c in list("only_to") {
                     only.push(peers.of.get(&c).cloned().ok_or_else(|| anyhow!("{c} is not a colleague"))?);
@@ -3842,10 +3873,11 @@ now: {now}",
                     now,
                 )?;
                 format!(
-                    "{} signed for {}. It binds you now and goes to {} by itself. Nobody else needs to be told.",
+                    "{} signed for {}. It binds you now and goes to {} by itself. Nobody else needs to be told.{}",
                     a.short_of(&id),
                     scope.say(),
-                    if a.colleague_names().is_empty() { "nobody yet, no colleagues are named (colleagues_set)" } else { "all your colleagues" }
+                    if a.colleague_names().is_empty() { "nobody yet, no colleagues are named (colleagues_set)" } else { "all your colleagues" },
+                    if part.is_empty() { String::new() } else { format!(" {} still holds for the others it is about.", part.join(", ")) }
                 )
             }
             "colleagues_set" => {
@@ -3862,7 +3894,12 @@ now: {now}",
                 let own = match s("view").as_str() {
                     "" => None,
                     v => Some(Answer {
-                        view: crate::authority::view(v).ok_or_else(|| anyhow!("view is pause, fine or unknown"))?.into(),
+                        view: crate::authority::counted(
+                            crate::authority::view(v).ok_or_else(|| anyhow!("view is pause, fine or unknown"))?,
+                            &s("basis"),
+                            false,
+                        )?
+                        .into(),
                         why: one_line(s("why")),
                         heard_from: vec![],
                         at: now,
@@ -3871,15 +3908,18 @@ now: {now}",
                 let minutes = args.get("minutes").and_then(|v| v.as_u64()).unwrap_or(30);
                 let (id, t) = a.ask(scope, &one_line(s("question")), list("to"), minutes, own, now)?;
                 todo = t;
-                format!("{id} asked; the outcome comes as system|colleagues in at most {} minutes. Until then do nothing irreversible for them; tell them at most that you will come back to it, not that or whom you ask. It can only pause: whoever sets their rules, or root, permits.", minutes.clamp(1, 240))
+                let rules: Vec<String> = a.standing(false, &who, now).iter().map(|b| format!("{}: {}", b.short, b.text)).collect();
+                let rules = if rules.is_empty() { String::new() } else { format!(" What their rules already settle needs no check, act on it: {}", rules.join(" | ")) };
+                format!("{id} asked; the outcome comes as system|colleagues in at most {} minutes. Until then do nothing irreversible for them; tell them at most that you will come back to it, not that or whom you ask. It can only pause: whoever sets their rules, or root, permits.{rules}", minutes.clamp(1, 240))
             }
             "colleague_answer" => {
                 let view = crate::authority::view(&s("view")).ok_or_else(|| anyhow!("view is pause, fine or unknown"))?;
                 if view != "unknown" && s("why").is_empty() {
                     bail!("why is required: what you saw yourself and when");
                 }
-                todo = a.answer(&s("id"), Answer { view: view.into(), why: one_line(s("why")), heard_from: list("heard_from"), at: now }, now)?;
-                "answered".into()
+                let counts = crate::authority::counted(view, &s("basis"), !list("heard_from").is_empty())?;
+                todo = a.answer(&s("id"), Answer { view: counts.into(), why: one_line(s("why")), heard_from: list("heard_from"), at: now }, now)?;
+                if counts == view { "answered".into() } else { "answered, as unknown: having no record is neither a doubt nor a yes".into() }
             }
             _ => bail!("unknown function {name}"),
         };
