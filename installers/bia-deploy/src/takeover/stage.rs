@@ -293,6 +293,8 @@ pub fn info(
 /// `image_initrd`: the image goes in as an initrd (`newc:`); false for legacy BIOS, where
 /// the rescue reads it from the disk instead.
 pub fn grub_entry(rel: &str, id: &str, image_initrd: bool) -> String {
+    // rootfstype=ramfs: the kernel's default (tmpfs) holds only half of the RAM left beside the loaded
+    // image, so an image that fits by need_mem was cut off while unpacking.
     // Without its initrds the kernel would only panic; then start the old system again
     // (the one-shot entry is used up) instead of hanging. panic=30 covers a later failure.
     let image = if image_initrd {
@@ -307,7 +309,7 @@ insmod mdraid1x
 search --no-floppy --set=bia_tk --file {rel}/{id}
 menuentry "bia takeover" --id bia-takeover {{
   echo "bia takeover: loading bia and its image into memory..."
-  linux ($bia_tk){rel}/vmlinuz-lts rdinit=/bia-rescue/init bia.takeover=1 panic=30 console=tty0 console=ttyS0,115200
+  linux ($bia_tk){rel}/vmlinuz-lts rdinit=/bia-rescue/init rootfstype=ramfs bia.takeover=1 panic=30 console=tty0 console=ttyS0,115200
   if initrd ($bia_tk){rel}/initramfs-lts ($bia_tk){rel}/rescue.cpio.gz ($bia_tk){rel}/seed.cpio{image}; then
     boot
   fi
@@ -427,7 +429,7 @@ mod tests {
         let e = grub_cfg_uefi("/@/bia-takeover", "takeover-ab12.id", true);
         assert!(e.contains("--file /@/bia-takeover/takeover-ab12.id"));
         assert!(e.contains("newc:bia-takeover/bia.img.xz:($bia_tk)/@/bia-takeover/bia.img.xz"));
-        assert!(e.contains("rdinit=/bia-rescue/init bia.takeover=1 panic=30"));
+        assert!(e.contains("rdinit=/bia-rescue/init rootfstype=ramfs bia.takeover=1 panic=30"));
         assert!(
             e.contains("then\n    boot\n  fi") && e.contains("reboot\n}"),
             "never boots without its initrds"
