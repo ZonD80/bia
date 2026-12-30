@@ -108,6 +108,8 @@ pub struct Profiles {
     /// people and groups bia itself may set rules for by a right for just them (a right for
     /// everyone stands in the general profile only)
     mine: std::collections::BTreeSet<String>,
+    /// what else is shown with each: their groups, and what is undecided about them
+    beside: BTreeMap<String, String>,
 }
 
 fn rules_category() -> String {
@@ -225,6 +227,7 @@ impl Profiles {
             signed: BTreeMap::new(),
             rights: String::new(),
             mine: Default::default(),
+            beside: Default::default(),
         };
         let fresh = !r.path.exists();
         for v in r.versions() {
@@ -282,6 +285,11 @@ impl Profiles {
             .collect();
     }
 
+    /// What the program knows of each beside the profile: groups, decisions.
+    pub fn set_beside(&mut self, beside: BTreeMap<String, String>) {
+        self.beside = beside;
+    }
+
     /// How the current text of a profile is marked.
     pub fn mark(&self, subject: &str) -> String {
         let mut tag = self.signed.get(subject).map(|s| s.1.clone()).unwrap_or_default();
@@ -301,6 +309,9 @@ impl Profiles {
         if off > 0 {
             tag.push_str(&format!("-{off}"));
         }
+        if let Some(b) = self.beside.get(subject) {
+            tag.push_str(&bia_pki::hex_sha256(b.as_bytes())[..6]);
+        }
         let m = marker(subject, self.version(subject).unwrap_or(0));
         if tag.is_empty() { m } else { m.replace(']', &format!("+{tag}]")) }
     }
@@ -315,6 +326,7 @@ impl Profiles {
         self.items(subject).iter().all(|r| !self.counts(r))
             && self.told(subject).is_empty()
             && !self.mine.contains(subject)
+            && !self.beside.contains_key(subject)
             && !(subject == EVERYONE && !self.rights.is_empty())
     }
 
@@ -521,6 +533,10 @@ impl Profiles {
         }
         if self.mine.contains(subject) {
             s.push_str("\nYou yourself may set rules for them (rule_set): what the whole team should keep to with them is yours to decide and sign, no need to ask who gave you the right.");
+        }
+        if let Some(b) = self.beside.get(subject) {
+            s.push('\n');
+            s.push_str(b);
         }
         let signed = self.told(subject);
         if !signed.is_empty() {

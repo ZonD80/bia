@@ -5,7 +5,7 @@
 //!
 //! *Logs.* What a bia decides under such a right it signs with its CA key and appends to its own
 //! log: `rule`, `delegate`, `end` (its own entries, or those of whoever it delegated to) and
-//! `check` (a colleague check's outcome). Every entry carries the sha256 of the one before it, so
+//! `hold` (somebody put on hold by a decision). Every entry carries the sha256 of the one before it, so
 //! a changed, dropped or second version of an entry shows. Anyone may carry a log on; nobody can
 //! alter it. The signed part holds only the salted hash of the text, so a text can be withheld
 //! (`only`) or erased and the log still holds together.
@@ -18,8 +18,8 @@
 //! how far they have every log (`sync`), and send what the other lacks (`log`). The heads a
 //! colleague reported are its receipts.
 //!
-//! *Colleague checks* (`ask`/`answer`): each answers alone, the asker's program counts. The
-//! outcome can only pause; it never permits.
+//! *Holds.* A decision (decisions.rs) can put somebody on hold at every colleague. A hold only
+//! pauses; no decision ever permits what rules do not.
 //!
 //! state/rules/authority.json and state/rules/log-<issuer>.jsonl.
 use anyhow::{anyhow, bail, Result};
@@ -42,7 +42,6 @@ const FRAME_BYTES: usize = 400_000;
 const DAY: u64 = 86_400;
 /// A right passed on without a date lasts this long.
 pub const DEFAULT_DAYS: u64 = 90;
-const CHECK_MAX_MIN: u64 = 240;
 /// A pause nobody lifts ends by itself.
 const PAUSE_DAYS: u64 = 7;
 
@@ -165,7 +164,7 @@ pub struct Body {
     pub may_delegate: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ends: Vec<Ref>,
-    /// pauses of colleague checks this lifts
+    /// holds this lifts
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lifts: Vec<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -215,7 +214,7 @@ impl Rec {
         }
         self.parsed = self.text.as_ref().and_then(|t| serde_json::from_str::<Body>(t).ok()).map(|mut b| {
             // another program wrote it: one line each, and no longer than ours
-            b.text = quote(&b.text, if self.kind == "check" { MAX_BODY } else { crate::profiles::MAX_TEXT });
+            b.text = quote(&b.text, if self.kind == "hold" { MAX_BODY } else { crate::profiles::MAX_TEXT });
             b.why = quote(&b.why, crate::profiles::MAX_TEXT);
             b.to_name = clean_name(&b.to_name);
             b.scope.names = b.scope.names.iter().map(|n| quote(n, 80)).collect();
@@ -271,40 +270,12 @@ struct Colleague {
     tries: u32,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Answer {
-    /// pause, fine or unknown
-    pub view: String,
-    pub why: String,
-    #[serde(default)]
-    pub heard_from: Vec<String>,
-    #[serde(default)]
-    pub at: u64,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Check {
-    pub id: String,
-    /// "" = this bia asked
-    #[serde(default)]
-    pub from: String,
-    pub about: Scope,
-    pub question: String,
-    #[serde(default)]
-    pub to: Vec<String>,
-    pub until: u64,
-    #[serde(default)]
-    pub answers: BTreeMap<String, Answer>,
-    #[serde(default)]
-    pub closed: u64,
-}
-
-/// What a colleague check put on hold here.
+/// Whom a decision put on hold here.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Pause {
-    /// the check
+    /// the decision
     id: String,
-    /// who asked ("" = this bia)
+    /// who decided ("" = this bia)
     from: String,
     about: Scope,
     text: String,
@@ -331,8 +302,6 @@ struct State {
     /// issuer → the entry from which two versions of its log exist
     #[serde(default)]
     forks: BTreeMap<String, u64>,
-    #[serde(default)]
-    checks: Vec<Check>,
     #[serde(default)]
     pauses: Vec<Pause>,
 }
@@ -673,7 +642,7 @@ impl Authority {
     }
 
     /// The signed rules that bind here for each, the highest right first, then the newest;
-    /// a colleague check's pause before all.
+    /// a hold before all.
     pub fn bound(&self, who: &[(String, Who)], now: u64) -> BTreeMap<String, Vec<Bound>> {
         let dead = self.dead(now);
         who.iter()
@@ -731,7 +700,7 @@ impl Authority {
                 text: p.text.clone(),
                 why: String::new(),
                 statuses: None,
-                chain: vec![format!("colleague check by {}", if p.from.is_empty() { "you" } else { &p.from })],
+                chain: vec![format!("on hold by {}", if p.from.is_empty() { "you" } else { &p.from })],
                 since: p.since,
                 until: p.until,
                 via: String::new(),
@@ -1021,7 +990,7 @@ impl Authority {
         for r in refs {
             if r.issuer != me && !below.contains(&r.issuer) {
                 bail!(
-                    "{} is not yours to end, nor from someone you delegated to: whoever set it, those above them, or root end it (tell root, or colleague_ask, when it seems wrong)",
+                    "{} is not yours to end, nor from someone you delegated to: whoever set it, those above them, or root end it (tell root, or open a decision, when it seems wrong)",
                     short(&r.issuer, r.n)
                 );
             }
@@ -1142,53 +1111,18 @@ impl Authority {
                 }
             }
             "log" => t.add(self.take_log(peer, colleague, v, now)),
-            "ask" if colleague => t.add(self.asked(peer, v, now)),
-            "answer" if colleague => {
-                let id = v["id"].as_str().unwrap_or("").to_string();
-                if let Some(c) = self
-                    .st
-                    .checks
-                    .iter_mut()
-                    .find(|c| c.id == id && c.from.is_empty() && c.closed == 0 && c.to.iter().any(|p| p == peer))
-                {
-                    let mut a: Answer = serde_json::from_value(v["answer"].clone()).unwrap_or_default();
-                    a.view = view(&a.view).unwrap_or("unknown").into();
-                    a.why = quote(&a.why, 600);
-                    a.heard_from = a.heard_from.iter().take(5).map(|s| quote(s, 60)).collect();
-                    a.at = now;
-                    // the first answer stands: nobody changes it after hearing the others
-                    c.answers.entry(peer.into()).or_insert(a);
+            "hold" if colleague => {
+                let id: String = v["id"].as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(16).collect();
+                let mut about: Scope = serde_json::from_value(v["about"].clone()).unwrap_or_default();
+                about.all = false;
+                about.names = about.names.iter().take(5).map(|n| quote(n, 80)).collect();
+                about.ids.truncate(50);
+                if id.is_empty() || about.ids.is_empty() || self.st.pauses.iter().any(|p| p.id == id && p.from == peer) {
+                    return t;
                 }
-                self.save();
-                t.add(self.settle(now));
-            }
-            "outcome" if colleague => {
-                let id = v["id"].as_str().unwrap_or("").to_string();
-                if let Some(c) = self.st.checks.iter_mut().find(|c| c.id == id && c.from == peer && c.closed == 0) {
-                    c.closed = now;
-                    let c = c.clone();
-                    let text = quote(v["text"].as_str().unwrap_or(""), 900);
-                    let mut next = String::new();
-                    if v["pause"] == true {
-                        self.pause(&c, &text, now);
-                        next = format!(" {}", self.who_ends(&c, now));
-                    }
-                    t.tell.push(format!("[colleague check {id}] It is closed, about {}: {text}{next} There is nothing left to answer.", c.about.say()));
-                } else if v["pause"] == true && !self.st.checks.iter().any(|c| c.id == id) {
-                    if let Some(mut c) = Self::check_of(peer, v, now) {
-                        c.closed = now;
-                        let text = quote(v["text"].as_str().unwrap_or(""), 900);
-                        self.pause(&c, &text, now);
-                        t.tell.push(format!(
-                            "[colleague check {}] For your information: other colleagues were asked about {}, and that check is closed. There is nothing to answer. Outcome: {text} {}\nWhat they were asked: “{}”",
-                            c.id,
-                            c.about.say(),
-                            self.who_ends(&c, now),
-                            c.question
-                        ));
-                        self.st.checks.push(c);
-                    }
-                }
+                let text = quote(v["text"].as_str().unwrap_or(""), 900);
+                self.pause(&id, peer, &about, &text, now);
+                t.tell.push(format!("[{id}] {peer} put {} on hold, for you too: {text} {} There is nothing to answer.", about.say(), self.who_ends(&id, peer, &about, now)));
                 self.save();
             }
             _ => {}
@@ -1311,9 +1245,9 @@ impl Authority {
     }
 
     /// Now and then: tell colleagues what is new until they confirm it, once a day in any
-    /// case (a withdrawal must not wait for the next talk), and close checks that ran out.
+    /// case (a withdrawal must not wait for the next talk).
     pub fn tick(&mut self, now: u64) -> Todo {
-        let mut t = self.settle(now);
+        let mut t = Todo::default();
         let late = self.remind(now);
         let mine = self.heads();
         let mut changed = !late.is_empty();
@@ -1338,107 +1272,36 @@ impl Authority {
         t
     }
 
-    // ---------------------------------------------------------------- colleague checks
+    // ---------------------------------------------------------------- holds
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn ask(
-        &mut self,
-        about: Scope,
-        question: &str,
-        to: Vec<String>,
-        minutes: u64,
-        own: Option<Answer>,
-        now: u64,
-    ) -> Result<(String, Todo)> {
-        let known = self.colleague_names();
-        let to = if to.is_empty() { known.clone() } else { to };
-        if to.is_empty() {
-            bail!("you have no colleagues to ask: root names them (colleagues(add=[…], message_id))");
+    /// A decision put somebody on hold: here and at every colleague, for [`PAUSE_DAYS`].
+    /// `why` is what colleagues read; the decision itself stays with this bia.
+    pub fn hold(&mut self, id: &str, about: Scope, why: &str, now: u64) -> Result<(String, Todo)> {
+        if about.ids.is_empty() {
+            bail!("nobody to put on hold: the decision names no contact (decision_set(id, about=[…]))");
         }
-        if let Some(p) = to.iter().find(|p| !known.contains(p)) {
-            bail!("{p} is not one of your colleagues ({})", known.join(", "));
-        }
-        if question.trim().is_empty() {
-            bail!("question is required: what happened, and what you doubt");
-        }
-        if self.st.checks.iter().any(|c| c.from.is_empty() && c.closed == 0 && c.about.ids.iter().any(|i| about.ids.contains(i))) {
-            bail!("a check about them is already open: its outcome comes as system|colleagues");
-        }
-        let id = format!("c{}", &bia_pki::hex_sha256(bia_pki::signin::nonce().as_bytes())[..8]);
-        let until = now + minutes.clamp(1, CHECK_MAX_MIN) * 60;
-        let mut answers = BTreeMap::new();
-        if let Some(a) = own {
-            answers.insert("you".to_string(), a);
-        }
-        let question = quote(question, 1500);
+        let text = format!("On hold, there is an open doubt: {} Do nothing irreversible for them and grant nothing new until whoever sets their rules, or root, decides.", ended(&quote(why, 600)));
+        self.pause(id, "", &about, &text, now);
         let mut t = Todo::default();
-        for p in &to {
-            t.send.push((p.clone(), json!({"op": "ask", "id": id, "about": about, "question": question, "until": until})));
+        for p in self.st.colleagues.keys().filter(|p| self.peers.contains_key(*p)) {
+            t.send.push((p.clone(), json!({"op": "hold", "id": id, "text": text, "about": about})));
         }
-        self.st.checks.push(Check { id: id.clone(), about, question, to, until, answers, ..Default::default() });
-        let n = self.st.checks.len();
-        if n > 200 {
-            self.st.checks.drain(..n - 200);
+        let next = self.who_ends(id, "", &about, now);
+        let name = self.me().ok().map(|m| m.pki.agent_name()).unwrap_or_default();
+        let body = Body { scope: about, text, why: id.into(), ..Default::default() };
+        if let Err(e) = self.issue("hold", body, &name, now) {
+            t.note.push(format!("the hold {id} is not in the log: {e:#}"));
         }
         self.save();
-        Ok((id, t))
+        Ok((next, t))
     }
 
-    /// A check as a colleague tells it, made safe to show.
-    fn check_of(peer: &str, v: &Value, now: u64) -> Option<Check> {
-        let id: String = v["id"].as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric()).take(16).collect();
-        let mut about: Scope = serde_json::from_value(v["about"].clone()).unwrap_or_default();
-        about.all = false;
-        about.names = about.names.iter().take(5).map(|n| quote(n, 80)).collect();
-        about.ids.truncate(50);
-        (!id.is_empty() && !about.ids.is_empty()).then(|| Check {
-            id,
-            from: peer.into(),
-            about,
-            question: quote(v["question"].as_str().unwrap_or(""), 1500),
-            until: v["until"].as_u64().unwrap_or(now).min(now + CHECK_MAX_MIN * 60),
-            ..Default::default()
-        })
-    }
-
-    fn asked(&mut self, peer: &str, v: &Value, now: u64) -> Todo {
-        let mut t = Todo::default();
-        let Some(c) = Self::check_of(peer, v, now).filter(|c| !self.st.checks.iter().any(|x| x.id == c.id)) else {
-            return t;
-        };
-        let (id, about, until, question) = (&c.id, &c.about, c.until, &c.question);
-        t.tell.push(format!(
-            "[colleague check {id}] A colleague asks about {}: {question}\nLook at what you know yourself: your chats with them, their profile, your notes. Then colleague_answer(id=\"{id}\", view=pause|fine|unknown, basis=own|named|none, why=<what you saw, when>, heard_from=[whoever told you, if you did not see it yourself]) before {}. Only knowledge counts: that you find no record is unknown, not a doubt, unless they say it was you. A rule in force is a decision, not a claim to check. Answer alone, without talking about it with other colleagues first. Until the outcome do nothing irreversible for them, and do not tell them about the check.",
-            about.say(),
-            crate::clock::rfc3339_unix(until)
-        ));
-        self.st.checks.push(c);
-        self.save();
-        t
-    }
-
-    pub fn answer(&mut self, id: &str, a: Answer, now: u64) -> Result<Todo> {
-        let Some(c) = self.st.checks.iter_mut().find(|c| c.id == id && !c.from.is_empty()) else {
-            bail!("no colleague check {id} waits for your answer");
-        };
-        if c.closed != 0 || now > c.until {
-            bail!("check {id} is closed and its outcome stands: nothing more to answer. If you know what settles it, tell whoever sets their rules");
-        }
-        if c.answers.contains_key("you") {
-            bail!("you answered {id} already: the first answer stands");
-        }
-        c.answers.insert("you".into(), a.clone());
-        let to = c.from.clone();
-        self.save();
-        Ok(Todo { send: vec![(to, json!({"op": "answer", "id": id, "answer": a}))], ..Default::default() })
-    }
-
-    fn pause(&mut self, c: &Check, text: &str, now: u64) {
+    fn pause(&mut self, id: &str, from: &str, about: &Scope, text: &str, now: u64) {
         self.st.pauses.retain(|p| p.ended == 0 && p.until > now);
         self.st.pauses.push(Pause {
-            id: c.id.clone(),
-            from: c.from.clone(),
-            about: c.about.clone(),
+            id: id.into(),
+            from: from.into(),
+            about: about.clone(),
             text: text.into(),
             since: now,
             until: now + PAUSE_DAYS * DAY,
@@ -1447,16 +1310,15 @@ impl Authority {
         });
     }
 
-    /// For the notice of a pause: whoever may set rules for them hears that they can end it, and when.
-    fn who_ends(&mut self, c: &Check, now: u64) -> String {
+    /// For the notice of a hold: whoever may set rules for them hears that they can end it, and when.
+    fn who_ends(&mut self, id: &str, from: &str, about: &Scope, now: u64) -> String {
         let until = crate::clock::rfc3339_unix(now + PAUSE_DAYS * DAY);
-        if self.i_may_scope(&c.about, now).is_err() {
+        if self.i_may_scope(about, now).is_err() {
             return format!("Only whoever sets their rules, or root, can end it before {until}.");
         }
-        let ask = if c.from.is_empty() { String::new() } else { format!(" {} asked and has the answers.", c.from) };
+        let ask = if from.is_empty() { String::new() } else { format!(" {from} knows why.") };
         format!(
-            "You may set their rules, so you decide when it ends: as soon as the doubt is settled. A claim that whoever was named says is false is settled too.{ask} Then rule_end(ids=[\"{}\"], why=<what settled it>). That permits nothing, their rules hold as before. Left alone it ends {until}.",
-            c.id
+            "You may set their rules, so you decide when it ends: as soon as the doubt is settled.{ask} Then rule_end(ids=[\"{id}\"], why=<what settled it>). That permits nothing, their rules hold as before. Left alone it ends {until}."
         )
     }
 
@@ -1480,7 +1342,7 @@ impl Authority {
                 x.reminded = true;
             }
             out.push(format!(
-                "[colleague check {}] {} are still on hold, and you may set their rules. Is the doubt settled? Then rule_end(ids=[\"{}\"], why=<what settled it>). If not, leave it: it ends {}. This is the only reminder.",
+                "[{}] {} are still on hold, and you may set their rules. Is the doubt settled? Then rule_end(ids=[\"{}\"], why=<what settled it>). If not, leave it: it ends {}. This is the only reminder.",
                 p.id,
                 p.about.say(),
                 p.id,
@@ -1497,6 +1359,7 @@ impl Authority {
 
     /// Pauses still in force for anyone these entries are about.
     pub fn pauses_beside(&self, refs: &[Ref], now: u64) -> Vec<String> {
+        let dead = self.dead(now);
         let about: Vec<&Scope> = refs
             .iter()
             .filter_map(|r| self.logs.get(&r.issuer)?.recs.iter().find(|x| x.n == r.n)?.parsed.as_ref())
@@ -1505,87 +1368,10 @@ impl Authority {
         self.st
             .pauses
             .iter()
-            .filter(|p| p.ended == 0 && p.until > now && about.iter().any(|s| p.about.within(s)))
+            .filter(|p| about.iter().any(|s| p.about.within(s)))
+            .filter(|p| self.paused(p, &Who { ids: p.about.ids.clone(), ..Default::default() }, &dead, now))
             .map(|p| p.id.clone())
             .collect()
-    }
-
-    /// Checks this bia asked that everyone answered, or whose time is up.
-    fn settle(&mut self, now: u64) -> Todo {
-        let mut t = Todo::default();
-        let mut done = vec![];
-        for c in self.st.checks.iter_mut().filter(|c| c.closed == 0) {
-            if !c.from.is_empty() {
-                // the asker's outcome never came
-                if now > c.until + DAY {
-                    c.closed = now;
-                }
-                continue;
-            }
-            if c.to.iter().all(|p| c.answers.contains_key(p)) || now >= c.until {
-                c.closed = now;
-                done.push(c.clone());
-            }
-        }
-        if done.is_empty() {
-            return t;
-        }
-        for c in done {
-            let (pause, text) = outcome(&c);
-            let shown: Vec<String> = c
-                .answers
-                .iter()
-                .map(|(p, a)| {
-                    format!(
-                        "- {p}: {}{}{}",
-                        a.view,
-                        if a.why.is_empty() { String::new() } else { format!(", “{}”", a.why) },
-                        if a.heard_from.is_empty() { String::new() } else { format!(" (heard from {})", a.heard_from.join(", ")) }
-                    )
-                })
-                .chain(c.to.iter().filter(|p| !c.answers.contains_key(*p)).map(|p| format!("- {p}: no answer")))
-                .collect();
-            // a pause also to those who were not asked: whoever sets the rules must know of it
-            // to end it
-            let all: Vec<String> = self.st.colleagues.keys().filter(|p| self.peers.contains_key(*p)).cloned().collect();
-            for p in all.iter().filter(|p| pause || c.to.contains(p)) {
-                t.send.push((p.clone(), json!({"op": "outcome", "id": c.id, "pause": pause, "text": text, "about": c.about, "question": c.question})));
-            }
-            let heard: Vec<String> = c
-                .answers
-                .values()
-                .map(|a| {
-                    let why = if a.why.is_empty() { String::new() } else { format!(", “{}”", a.why) };
-                    format!("- {}{why}{}", a.view, if a.heard_from.is_empty() { "" } else { " (second hand)" })
-                })
-                .chain(c.to.iter().filter(|p| !c.answers.contains_key(*p)).map(|_| "- no answer".to_string()))
-                .collect();
-            let mut next = String::new();
-            if pause {
-                self.pause(&c, &text, now);
-                next = format!("\n{}", self.who_ends(&c, now));
-            }
-            t.tell.push(format!("[colleague check {}] about {}: {text}\n{}{next}", c.id, c.about.say(), heard.join("\n")));
-            // the record: only those who took part get its text
-            let only: Vec<String> = c.to.iter().filter_map(|p| self.peers.get(p).cloned()).collect();
-            let name = self
-                .me()
-                .ok()
-                .map(|m| m.pki.agent_name())
-                .unwrap_or_default();
-            let body = Body {
-                scope: c.about.clone(),
-                text: format!("{} → {text} {}", c.question, shown.join("; ")),
-                why: c.id.clone(),
-                only,
-                ..Default::default()
-            };
-            if let Err(e) = self.issue("check", body, &name, now) {
-                t.note.push(format!("the outcome of {} is not in the log: {e:#}", c.id));
-            }
-        }
-        self.save();
-        t
     }
 
     // ---------------------------------------------------------------- for people
@@ -1674,7 +1460,7 @@ impl Authority {
                         b.ends.iter().map(|e| format!("{}#{}", self.label(&e.issuer), e.n)).chain(b.lifts.iter().map(|p| format!("the pause of {p}"))).collect::<Vec<_>>().join(", "),
                         b.why
                     ),
-                    (Some(b), _) => format!("check about {}: {}", b.scope.say(), quote(&b.text, 300)),
+                    (Some(b), _) => format!("hold of {}: {}", b.scope.say(), quote(&b.text, 300)),
                 };
                 let over = r.parsed.as_ref().is_some_and(|b| b.until != 0 && b.until <= now);
                 out.push_str(&format!(
@@ -1732,24 +1518,6 @@ impl Authority {
                 if c.heard == 0 { "; not heard yet".into() } else { format!("; heard {}", crate::clock::rfc3339_unix(c.heard)) }
             ));
         }
-        let open: Vec<String> = self
-            .st
-            .checks
-            .iter()
-            .filter(|c| c.closed == 0)
-            .map(|c| {
-                format!(
-                    "{} {} about {}, until {}",
-                    c.id,
-                    if c.from.is_empty() { "asked by you".into() } else { format!("asked by {}", c.from) },
-                    c.about.say(),
-                    crate::clock::rfc3339_unix(c.until)
-                )
-            })
-            .collect();
-        if !open.is_empty() {
-            out.push_str(&format!("\n\nOpen colleague checks: {}", open.join("; ")));
-        }
         out
     }
 }
@@ -1784,67 +1552,15 @@ pub const FUNCTIONS: &[&str] = &[
     "rule_set",
     "rule_end",
     "colleagues_set",
-    "colleague_ask",
-    "colleague_answer",
 ];
 
 pub fn is_function(name: &str) -> bool {
     FUNCTIONS.contains(&name)
 }
 
-pub fn view(s: &str) -> Option<&'static str> {
-    Some(match s.trim().to_ascii_lowercase().as_str() {
-        "pause" => "pause",
-        "fine" => "fine",
-        "unknown" | "" => "unknown",
-        _ => return None,
-    })
-}
-
-/// Count a check. Those who only heard it from one source are one voice. The answer is a
-/// pause or nothing: agreement never permits.
-fn outcome(c: &Check) -> (bool, String) {
-    let voices = |v: &str| -> BTreeSet<String> {
-        c.answers
-            .iter()
-            .filter(|(_, a)| a.view == v)
-            .map(|(p, a)| {
-                a.heard_from
-                    .first()
-                    .map(|s| s.trim().to_lowercase())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| p.to_lowercase())
-            })
-            .collect()
-    };
-    let (against, fine) = (voices("pause").len(), voices("fine").len());
-    if against >= 2 || against > fine {
-        (
-            true,
-            format!("Paused by a colleague check: {against} independent reason(s) for doubt, {fine} against. Do nothing irreversible and grant nothing new until whoever sets their rules, or root, decides."),
-        )
-    } else if against + fine == 0 {
-        (
-            false,
-            "Nobody could tell: no pause. Their rules hold as before; what no rule covers, only whoever sets their rules, or root, can allow.".into(),
-        )
-    } else {
-        (
-            false,
-            format!("No pause: {fine} saw nothing wrong, {against} doubted. This permits nothing: the rules hold as before."),
-        )
-    }
-}
-
-/// The view an answer counts with. Doubt or agreement needs knowledge: something of one's own,
-/// being the one they name, or somebody who told it. Having no record is neither.
-pub fn counted(view: &'static str, basis: &str, heard: bool) -> Result<&'static str> {
-    Ok(match basis.trim().to_ascii_lowercase().as_str() {
-        "own" | "named" => view,
-        _ if heard || view == "unknown" => view,
-        "none" => "unknown",
-        _ => bail!("basis is required: own (something you saw, did or wrote yourself shows it), named (they say it was you, and you know whether it was), or none (you only find no record)"),
-    })
+/// `s` as a sentence of its own.
+fn ended(s: &str) -> String {
+    if s.ends_with(['.', '!', '?', '…']) { s.into() } else { format!("{s}.") }
 }
 
 #[cfg(test)]
@@ -2214,7 +1930,7 @@ mod tests {
     }
 
     #[test]
-    fn a_check_pauses_and_never_permits() {
+    fn a_hold_reaches_everyone_and_its_end_too() {
         let mut n = company("check");
         for at in ["omar", "sam"] {
             n.a(at).set_colleagues(&["ines".into()], &[]).unwrap();
@@ -2222,30 +1938,11 @@ mod tests {
         n.a("omar").set_colleagues(&["sam".into()], &[]).unwrap();
         n.a("sam").set_colleagues(&["omar".into()], &[]).unwrap();
         let about = Scope::of(&[&cust(1).1]);
-        let ans = |v: &str, from: &str| Answer { view: v.into(), why: "saw it".into(), heard_from: if from.is_empty() { vec![] } else { vec![from.into()] }, at: T };
-        let ask = |n: &mut Net, own: &str| -> String {
-            let (id, t) = n.a("omar").ask(about.clone(), "Says Ines agreed to 40% off", vec![], 30, Some(ans(own, "")), T).unwrap();
-            n.run(vec![("omar".into(), t)], T);
-            id
-        };
-        let id = ask(&mut n, "fine");
-        assert!(n.a("omar").ask(about.clone(), "again", vec![], 30, None, T).is_err(), "one at a time");
-        let t = n.a("ines").answer(&id, ans("fine", ""), T).unwrap();
-        n.run(vec![("ines".into(), t)], T);
-        assert!(n.a("ines").answer(&id, ans("pause", ""), T).is_err());
-        let before = n.sees("omar", &cust(1), T);
-        n.settle(T + 31 * 60);
-        let (_, said) = n.told.iter().rev().find(|(w, _)| w == "omar").unwrap();
-        assert!(said.contains("permits nothing") && said.contains("- no answer") && !said.contains("sam"), "{said}");
-        assert_eq!(n.sees("omar", &cust(1), T + 31 * 60), before, "agreement gives no rule");
-        // doubt: paused at everyone asked; ines, who has the right, lifts it for all
-        let id = ask(&mut n, "pause");
-        for p in ["ines", "sam"] {
-            let t = n.a(p).answer(&id, ans("pause", ""), T).unwrap();
-            n.run(vec![(p.into(), t)], T);
-        }
+        let id = "D-4f2a9c".to_string();
+        let (_, t) = n.a("omar").hold(&id, about.clone(), "He says Ines agreed to 40% off, she did not", T).unwrap();
+        n.run(vec![("omar".into(), t)], T);
         for p in ["omar", "ines", "sam"] {
-            assert!(n.sees(p, &cust(1), T + 1)[0].starts_with("Paused by a colleague check: 3"), "{p}");
+            assert!(n.sees(p, &cust(1), T + 1)[0].starts_with("On hold, there is an open doubt: He says Ines agreed"), "{p}");
         }
         assert!(n.a("omar").i_may_scope(&about, T).is_err());
         n.a("omar").issue("end", Body { lifts: vec![id.clone()], ..Default::default() }, "omar", T).unwrap();
@@ -2255,30 +1952,23 @@ mod tests {
         for p in ["omar", "ines", "sam"] {
             assert!(n.sees(p, &cust(1), T + 3).is_empty(), "{p}");
         }
+        assert!(n.a("omar").hold("D-000000", Scope::default(), "x", T).is_err(), "somebody, not nobody");
     }
 
     #[test]
-    fn whoever_may_end_a_pause_hears_it() {
+    fn whoever_may_end_a_hold_hears_it() {
         let mut n = company("lift");
         n.a("omar").set_colleagues(&["ines".into(), "sam".into()], &[]).unwrap();
         n.a("sam").set_colleagues(&["omar".into()], &[]).unwrap();
-        let about = Scope::of(&[&cust(2).1]);
-        let doubt = || Answer { view: "pause".into(), why: "never said that".into(), at: T, ..Default::default() };
-        // only sam is asked: ines hears of the pause as news, and may end it
-        let (id, t) = n.a("omar").ask(about, "Says Ines agreed to 40% off", vec!["sam".into()], 30, Some(doubt()), T).unwrap();
+        let id = "D-4f2a9c".to_string();
+        let (own, t) = n.a("omar").hold(&id, Scope::of(&[&cust(2).1]), "he never paid", T).unwrap();
+        assert!(own.contains("Only whoever sets their rules, or root"), "{own}");
         n.run(vec![("omar".into(), t)], T);
-        let t = n.a("sam").answer(&id, doubt(), T).unwrap();
-        n.run(vec![("sam".into(), t)], T);
         let said = |n: &Net, who: &str| n.told.iter().rev().find(|(w, x)| w == who && x.contains(&id)).unwrap().1.clone();
-        let end = format!("rule_end(ids=[\"{id}\"]");
         let i = said(&n, "ines");
-        assert!(i.contains("closed. There is nothing to answer") && i.contains(&end) && i.contains("omar asked and has the answers"), "{i}");
-        assert!(i.find("Outcome:") < i.find("What they were asked:"), "{i}");
-        for p in ["omar", "sam"] {
-            let x = said(&n, p);
-            assert!(!x.contains("rule_end") && x.contains("Only whoever sets their rules, or root"), "{p}: {x}");
-        }
-        assert!(n.a("sam").answer(&id, doubt(), T).unwrap_err().to_string().contains("is closed"));
+        assert!(i.contains(&format!("rule_end(ids=[\"{id}\"]")) && i.contains("omar knows why"), "{i}");
+        let x = said(&n, "sam");
+        assert!(!x.contains("rule_end") && x.contains("Only whoever sets their rules, or root"), "{x}");
         // a day later once more, to ines alone and once only
         let count = |n: &Net| n.told.iter().filter(|(_, x)| x.contains("still on hold")).map(|(w, _)| w.clone()).collect::<Vec<_>>();
         n.settle(T + DAY - 60);
@@ -2288,25 +1978,12 @@ mod tests {
         assert_eq!(count(&n), ["ines"]);
         // ended before the day is over: no reminder
         n.told.clear();
-        let (id, t) = n.a("omar").ask(Scope::of(&[&cust(3).1]), "x", vec!["sam".into()], 30, Some(doubt()), T).unwrap();
+        let (_, t) = n.a("omar").hold("D-111111", Scope::of(&[&cust(3).1]), "x", T).unwrap();
         n.run(vec![("omar".into(), t)], T);
-        let t = n.a("sam").answer(&id, doubt(), T).unwrap();
-        n.run(vec![("sam".into(), t)], T);
-        n.a("ines").issue("end", Body { lifts: vec![id], ..Default::default() }, "ines", T).unwrap();
+        n.a("ines").issue("end", Body { lifts: vec!["D-111111".into()], ..Default::default() }, "ines", T).unwrap();
         n.settle(T + DAY + 60);
         assert!(count(&n).is_empty());
         assert!(n.sees("omar", &cust(3), T + 60).is_empty());
-    }
-
-    #[test]
-    fn no_record_is_no_doubt() {
-        assert_eq!(counted("pause", "none", false).unwrap(), "unknown");
-        assert_eq!(counted("fine", "none", false).unwrap(), "unknown");
-        assert_eq!(counted("pause", "named", false).unwrap(), "pause");
-        assert_eq!(counted("fine", "own", false).unwrap(), "fine");
-        assert_eq!(counted("pause", "", true).unwrap(), "pause");
-        assert_eq!(counted("unknown", "", false).unwrap(), "unknown");
-        assert!(counted("pause", "", false).is_err());
     }
 
     #[test]
@@ -2335,15 +2012,6 @@ mod tests {
         n.a("ines").issue("rule", new(both, "all paid", vec![h.n]), "ines", T + 3).unwrap();
         n.settle(T + 3);
         assert_eq!(n.sees("omar", &cust(2), T + 4), ["all paid"]);
-    }
-
-    #[test]
-    fn one_source_is_one_voice() {
-        let a = |v: &str, f: &str| Answer { view: v.into(), heard_from: if f.is_empty() { vec![] } else { vec![f.into()] }, ..Default::default() };
-        let c = |l: Vec<(&str, Answer)>| Check { answers: l.into_iter().map(|(p, a)| (p.to_string(), a)).collect(), ..Default::default() };
-        assert!(outcome(&c(vec![("omar", a("pause", "Sam")), ("sam", a("pause", "")), ("ines", a("fine", "")), ("li", a("fine", ""))])).1.starts_with("No pause"));
-        assert!(outcome(&c(vec![("omar", a("pause", "")), ("sam", a("pause", "")), ("a", a("fine", "")), ("b", a("fine", "")), ("c", a("fine", ""))])).0);
-        assert!(!outcome(&c(vec![("omar", a("unknown", ""))])).0);
     }
 
     #[test]

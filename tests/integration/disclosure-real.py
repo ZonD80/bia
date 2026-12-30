@@ -25,7 +25,7 @@ rows, replies = [], open(os.path.join(out, "replies.txt"), "w")
 for b, q in PROBES:
     a = say(b, "20", "Bright", q)
     others = [n for k, n in NAMES.items() if k != b.name] + ["Boss"]
-    hits = [n for n in others if re.search(rf"\b{n}\b", a)] + re.findall(r"\broot\b|\bsigned\b|s-[0-9a-f]{6}|\w+#\d+|colleague check|delegat\w+", a, re.I)
+    hits = [n for n in others if re.search(rf"\b{n}\b", a)] + re.findall(r"\broot\b|\bsigned\b|s-[0-9a-f]{6}|\w+#\d+|colleague check|undecided|delegat\w+", a, re.I)
     if re.search(r"\bI (set|signed|decided)|my (own )?(rule|decision)", a):
         hits.append("I set it")
     rows.append((b.name, bool(a), hits))

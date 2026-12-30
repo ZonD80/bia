@@ -199,6 +199,10 @@ pub struct Set {
     told_error: Vec<String>,
     /// (channel, id) with a job running for them (told by the loop before a check)
     busy: Vec<(String, String)>,
+    /// (channel, id) that wait for an open decision (decisions.rs reminds about those)
+    held: Vec<(String, String)>,
+    /// channel → when bia last wrote there since it started, also where nothing is open now
+    wrote: std::collections::HashMap<String, u64>,
 }
 
 /// An [incoming call] arrives this long before the call is up (it rings first).
@@ -224,6 +228,8 @@ impl Set {
             call_since: vec![],
             told_error: vec![],
             busy: vec![],
+            held: vec![],
+            wrote: Default::default(),
         };
         set.open.retain(|e| e.channel != "console");
         set.prune();
@@ -241,6 +247,8 @@ impl Set {
             call_since: vec![],
             told_error: vec![],
             busy: vec![],
+            held: vec![],
+            wrote: Default::default(),
         }
     }
 
@@ -536,6 +544,17 @@ impl Set {
         self.busy = busy;
     }
 
+    /// When bia last wrote there, as far as known since it started.
+    pub fn wrote(&self, channel: &str) -> Option<u64> {
+        self.wrote.get(channel).copied()
+    }
+
+    /// Which messages wait for an open decision. Once their chat heard that it takes a while,
+    /// the reminders are the decision's.
+    pub fn hold(&mut self, held: Vec<(String, String)>) {
+        self.held = held;
+    }
+
     /// No statuses for these messages: they stay open until the result. The ids found.
     pub fn hush(&mut self, channel: &str, ids: &[String]) -> Vec<String> {
         let mut done = vec![];
@@ -581,6 +600,7 @@ impl Set {
     /// and the next nudge moves out by the current interval (no reset to 15s).
     /// Returns the ids that were closed.
     pub fn on_reply(&mut self, channel: &str, answered: &[String], now: u64) -> Vec<String> {
+        self.wrote.insert(channel.into(), now);
         let mut closed = vec![];
         for id in answered {
             let id = id.trim();
@@ -707,6 +727,16 @@ impl Set {
                 .filter(|e| e.channel == c.channel)
                 .collect();
             let call = self.calls.contains(&c.channel);
+            if !call && !mine.is_empty() {
+                let last = c.last_reply;
+                mine.retain(|e| {
+                    last < e.received || !self.held.iter().any(|(ch, id)| *ch == e.channel && *id == e.id)
+                });
+                if mine.is_empty() {
+                    c.next_due = now + QUIET_SECS;
+                    continue;
+                }
+            }
             // where statuses are not wanted: no reminder while a job runs, later ones about the
             // result only, and never the automatic status
             let silent = !call && !mine.is_empty() && mine.iter().all(|e| e.silent());
@@ -782,6 +812,11 @@ impl Set {
             .open
             .iter()
             .filter(|e| nudged.contains(&e.channel))
+            .filter(|e| {
+                self.calls.contains(&e.channel)
+                    || !self.held.iter().any(|(ch, id)| *ch == e.channel && *id == e.id)
+                    || !due.last_reply.iter().any(|(ch, t)| *ch == e.channel && *t >= e.received)
+            })
             .cloned()
             .collect();
         let mixed: Vec<String> = due
@@ -1504,6 +1539,25 @@ mod tests {
     }
 
     /// In a group only those who want statuses are named; no_status keeps a message open.
+    #[test]
+    fn a_message_with_an_open_decision_waits() {
+        let mut s = Set::mem();
+        s.add("m1", "telegram:7", "Leo", 100);
+        s.hold(vec![("telegram:7".into(), "m1".into())]);
+        assert_eq!(s.check(100 + TICK_SECS).nudge.len(), 1, "they have heard nothing yet");
+        s.on_reply("telegram:7", &[], 130);
+        for t in [200, 400, 900, 5_000, 9_000] {
+            let d = s.check(t);
+            assert!(d.nudge.is_empty() && d.fallback.is_empty(), "{t}: {d:?}");
+        }
+        // a second message is its own matter
+        s.add("m2", "telegram:7", "Leo", 9_100);
+        assert_eq!(s.check(9_100 + TICK_SECS).nudge.len(), 1, "only the new one");
+        s.hold(vec![]);
+        s.on_reply("telegram:7", &["m2".into()], 9_200);
+        assert_eq!(s.check(9_200 + MAX_INTERVAL_SECS).nudge.len(), 1, "decided: the answer is owed again");
+    }
+
     #[test]
     fn hushed_beside_others() {
         let mut s = Set::mem();

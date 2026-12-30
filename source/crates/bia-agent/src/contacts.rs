@@ -41,6 +41,10 @@ pub struct Contact {
     /// as members and senders in groups.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ids: Vec<String>,
+    /// What they belong to, in bia's own words: customer, strategic, supplier, staff, sales.
+    /// It gives them no right.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<String>,
 }
 
 /// Channels that name the person by their identity (console: root; web: the client certificate)
@@ -166,6 +170,7 @@ impl Contacts {
             lang_set: false,
             lang_pending: String::new(),
             ids: vec![sender.into()],
+            groups: vec![],
         });
         let _ = self.save();
         true
@@ -228,6 +233,7 @@ impl Contacts {
                 lang_set: false,
                 lang_pending: String::new(),
                 ids: vec![],
+                groups: vec![],
             });
             dirty = true;
             (id, true)
@@ -278,6 +284,7 @@ impl Contacts {
             lang_set: false,
             lang_pending: String::new(),
             ids: vec![],
+            groups: vec![],
         });
         let _ = self.save();
         true
@@ -367,6 +374,7 @@ impl Contacts {
                         lang_set: false,
                         lang_pending: String::new(),
                         ids: vec![],
+                        groups: vec![],
                     });
                     self.contacts.len() - 1
                 }
@@ -409,11 +417,15 @@ impl Contacts {
         self.check_group(id, None, &[channel.to_string()])?;
         let mut carried = String::new();
         let mut emptied = Vec::new();
+        let mut groups: Vec<String> = Vec::new();
         for c in self.contacts.iter_mut().filter(|c| c.id != id) {
             if c.channels.iter().any(|ch| ch == channel) {
                 c.channels.retain(|ch| ch != channel);
                 if carried.is_empty() {
                     carried = c.lang.clone();
+                }
+                if c.channels.is_empty() {
+                    groups.append(&mut c.groups.clone());
                 }
                 // auto-created for this channel (no notes, nothing set by hand)
                 if c.channels.is_empty() && c.notes.is_empty() && !c.noted && !c.lang_set && c.trust == "normal"
@@ -433,6 +445,11 @@ impl Contacts {
         }
         if c.lang.is_empty() && !carried.is_empty() {
             c.lang = carried;
+        }
+        for g in groups {
+            if !c.groups.contains(&g) {
+                c.groups.push(g);
+            }
         }
         let out = c.clone();
         self.save()?;
@@ -514,6 +531,7 @@ impl Contacts {
             lang_set: false,
             lang_pending: String::new(),
             ids: vec![],
+            groups: vec![],
         };
         self.contacts.push(c.clone());
         self.save()?;
@@ -573,10 +591,27 @@ impl Contacts {
             lang: lang.unwrap_or_default(),
             lang_pending: String::new(),
             ids: vec![],
+            groups: vec![],
         };
         self.contacts.push(c.clone());
         self.save()?;
         Ok(c)
+    }
+
+    /// The groups they belong to, all of them; [] = none.
+    pub fn set_groups(&mut self, id: &str, groups: &[String]) -> Result<()> {
+        let Some(c) = self.contacts.iter_mut().find(|c| c.id == id) else {
+            bail!("no contact {id}");
+        };
+        let mut v: Vec<String> = vec![];
+        for g in groups {
+            let g = g.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+            if !g.is_empty() && g.chars().count() <= 40 && !v.contains(&g) && v.len() < 20 {
+                v.push(g);
+            }
+        }
+        c.groups = v;
+        self.save()
     }
 
     pub fn remove(&mut self, id: &str) -> Result<bool> {

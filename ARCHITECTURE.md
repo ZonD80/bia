@@ -416,7 +416,7 @@ across bias by platform ids (`telegram:…`, `bia:<CA>`); a name on one bia's we
 
 Who set a rule never enters the context by itself. A profile shows a signed rule under an id that names
 nobody (`s-` and six characters, the same at every bia), with its weight (a limit, binding, their own
-wish) instead of its author; check notices say "a colleague"; `rule_set` answers without the chain. The names
+wish) instead of its author; `rule_set` answers without the chain. The names
 come from `delegations(message_id)` (`Asker`): root sees all, a bia over its own link what it set and
 what was set below it (by CA key), a person what they set (by contact entry), anyone else a line that there
 is nothing to tell. `profile(message_id)` names authors to root, and to a person their own entries. The prompt covers what
@@ -427,12 +427,21 @@ model; `peer_data` events back; `Repl::authority_frame`): `sync` with the heads 
 Reported heads are the receipts; what is not confirmed is offered again with a growing wait, and once a
 day in any case. A log may come through any colleague. A bia that came back from an old backup gets its
 own entries back this way. Model functions: `delegations`, `delegation_set`, `delegation_end`, `rule_set`,
-`rule_end`, `colleagues_set`, `colleague_ask`, `colleague_answer`.
+`rule_end`, `colleagues_set`.
 
-A colleague check asks each colleague alone; the asker's program counts, those who heard it from the same
-source are one voice, and the outcome is a pause (7 days, lifted by root or by someone with a right for
-that person) or nothing. The answers are not signed: colleagues trust the asker's count, which can only
-tighten.
+Decisions (`decisions.rs`, `Repl::decision_call`, state/decisions.json): what the model cannot settle from what
+it knows. `decision_open` on a message, `say(decision, pass_on)` to ask, `decision_set`, `decision_close`,
+`decisions`. The model asks, judges and decides; the program keeps the record, links each answer to its
+message and sender (`on_decisions`), and reads nothing out of the words except the id and the line it
+wrote itself: `[D-4f2a9c of lena; you may pass it on to: sales]`. The record stays with whoever opened it;
+whoever is asked keeps an entry with `from`, `owner` and `pass_on`, so any bus will do, and people can answer
+too. `decision_say` refuses the chat of whoever asked, and passing on to someone the owner did not name
+(names, contact `groups`, or colleagues). While a decision is open and its asker has heard something, the
+`unanswered:` reminders for that message stop and `undecided:` takes over (3 min, growing to a day). Another
+bia's message on a closed decision is read with the next turn and wakes nobody. Open and recent decisions
+stand in the profile of whom they are about. `decision_close(hold=…)` puts that person on hold at every
+colleague (`authority.rs`, op `hold`, 7 days, lifted by root or someone with a right for them); a decision
+never permits.
 
 Cut (`memory_cut`, `cut.rs`): erases one message for good, for a secret that landed in the
 history. `find` lists the ids holding a fragment without echoing the text; `id` replaces the

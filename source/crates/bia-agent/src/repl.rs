@@ -684,6 +684,8 @@ pub struct Repl {
     pub queue_noticed_at: u64,
     /// messages queue_take took: they follow the round's tool results
     pub taken: Vec<Inbound>,
+    /// what other bias still wrote on a closed decision: read with the next turn, wakes nobody
+    pub late: Vec<Inbound>,
     /// chat messages handed to the model since the last read receipts: (channel, id, sender)
     pub to_read: Vec<(String, String, String)>,
     pub show_thinking: bool,
@@ -833,16 +835,14 @@ impl Repl {
                 let now = crate::clock::unix(crate::clock::now());
                 // a nudge already due goes first: inbound that never makes a turn (member
                 // events, empty lines) must not keep the timeout below from ever firing
-                if self.tools.unanswered.secs_until_due(now) == Some(0) {
-                    if let Some(n) = self.unanswered_due() {
+                if self.secs_until_due(now) == Some(0) {
+                    if let Some(n) = self.reminder_due() {
                         break Some(n);
                     }
                 }
                 // wake now and then also for the night's work: a task closed or the calendar
                 // spine waiting since the scheduler ended the night while bia sat idle
                 let wait = self
-                    .tools
-                    .unanswered
                     .secs_until_due(now)
                     .map_or(DREAM_IDLE_SECS, |s| {
                         s.clamp(1, crate::unanswered::TICK_SECS)
@@ -868,7 +868,7 @@ impl Repl {
                     },
                     Ok(ib) => break ib,
                     Err(()) => {
-                        if let Some(n) = self.unanswered_due() {
+                        if let Some(n) = self.reminder_due() {
                             break Some(n);
                         }
                         self.after_dream_calls();
@@ -2962,6 +2962,7 @@ impl Repl {
         match crate::cut::cut_message(&files, &mut self.history, &id) {
             Ok(report) => {
                 self.tools.dream.profiles.lock().unwrap().reload();
+                self.tools.decisions.reload();
                 self.tools.forget_schemas();
                 self.forget_usage();
                 self.save_state(false);
@@ -3233,6 +3234,19 @@ now: {now}",
                 self.push_history(Msg::tool(c.name.clone(), c.id.clone(), note_body(held)));
                 continue;
             }
+            let (args, asks) = if is_say {
+                match self.decision_say(&args) {
+                    Ok(x) => x,
+                    Err(e) => {
+                        self.con.writeln(&self.con.c(GRAY, &format!("     {}", first_line(&e))));
+                        self.log(&format!("tool {name}"), &e);
+                        self.push_history(Msg::tool(c.name.clone(), c.id.clone(), note_body(e)));
+                        continue;
+                    }
+                }
+            } else {
+                (args, None)
+            };
             if name == "bash" {
                 match self.tools.fire_bash(&args, &c.id) {
                     Ok(jid) => {
@@ -3283,6 +3297,11 @@ now: {now}",
                     Ok(s) => (s, false),
                     Err(e) => (format!("error: {e:#}"), true),
                 }
+            } else if crate::decisions::is_function(name.as_ref()) {
+                match self.decision_call(name.as_ref(), &args) {
+                    Ok(s) => (s, false),
+                    Err(e) => (format!("error: {e:#}"), true),
+                }
             } else if name == "profile" || name.starts_with("profile_") {
                 match self.profile_call(&name, &args) {
                     Ok(s) => (s, false),
@@ -3298,6 +3317,9 @@ now: {now}",
                     con.writeln(&con.c(GRAY, &format!("     {line}")))
                 })
             };
+            if let Some((id, a)) = asks.filter(|_| !is_err) {
+                self.tools.decisions.asked(&id, a, crate::clock::unix(crate::clock::now()));
+            }
             if !is_say || is_err {
                 let shown_result = if name == "discover" && !is_err {
                     if result.chars().count() > 2000 {
@@ -3540,6 +3562,22 @@ now: {now}",
     /// and new ones arrive between turns).
     fn sign_in(&mut self) {
         let store = self.tools.dream.clone();
+        let mut beside: std::collections::BTreeMap<String, String> = Default::default();
+        for c in self.tools.contacts.list().iter().filter(|c| !c.groups.is_empty()) {
+            beside.insert(crate::profiles::contact(&c.id), format!("belongs to: {} (gives no right)", c.groups.join(", ")));
+        }
+        let mut open: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+        for (who, line) in self.tools.decisions.lines(crate::clock::unix(crate::clock::now())) {
+            open.entry(crate::profiles::contact(&who)).or_default().push(line);
+        }
+        for (who, lines) in open {
+            let s = beside.entry(who).or_default();
+            if !s.is_empty() {
+                s.push('\n');
+            }
+            s.push_str(&format!("decisions about them (yours to know, not theirs; decisions(id=…) shows one):\n{}", lines.join("\n")));
+        }
+        store.profiles.lock().unwrap().set_beside(beside);
         if !store.profiles.lock().unwrap().authority.in_use() {
             return;
         }
@@ -3623,7 +3661,7 @@ now: {now}",
     }
 
     fn authority_call(&mut self, name: &str, args: &Value) -> anyhow::Result<String> {
-        use crate::authority::{Answer, Body, Scope, Who, DEFAULT_DAYS};
+        use crate::authority::{Body, Scope, Who, DEFAULT_DAYS};
         use anyhow::{anyhow, bail};
         let now = crate::clock::unix(crate::clock::now());
         let s = |k: &str| args.get(k).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
@@ -3644,7 +3682,7 @@ now: {now}",
         // whom it is about
         let mut all = false;
         let mut who: Vec<(String, Who)> = vec![];
-        if matches!(name, "delegation_set" | "rule_set" | "colleague_ask") {
+        if matches!(name, "delegation_set" | "rule_set") {
             for f in list("for") {
                 if f == crate::profiles::EVERYONE {
                     all = true;
@@ -3684,7 +3722,7 @@ now: {now}",
         let mut p = store.profiles.lock().unwrap();
         let a = &mut p.authority;
         a.set_peers(peers.of.clone());
-        let mut todo = crate::authority::Todo::default();
+        let todo = crate::authority::Todo::default();
         let out = match name {
             "delegations" => a.describe(now, match &author {
                 None => crate::authority::Asker::Me,
@@ -3823,7 +3861,7 @@ now: {now}",
                 }
                 if !beside.is_empty() {
                     said.push(format!(
-                        "Still paused by a colleague check: {}. Nothing new goes to them until it ends; if the doubt is settled, end it too: rule_end(ids={beside:?}, …)",
+                        "Still on hold: {}. Nothing new goes to them until it ends; if the doubt is settled, end it too: rule_end(ids={beside:?}, …)",
                         beside.join(", ")
                     ));
                 }
@@ -3886,40 +3924,6 @@ now: {now}",
                 }
                 a.set_colleagues(&list("add"), &list("remove"))?;
                 format!("your colleagues: {}", a.colleague_names().join(", "))
-            }
-            "colleague_ask" => {
-                if all {
-                    bail!("a check is about certain people, not everyone");
-                }
-                let own = match s("view").as_str() {
-                    "" => None,
-                    v => Some(Answer {
-                        view: crate::authority::counted(
-                            crate::authority::view(v).ok_or_else(|| anyhow!("view is pause, fine or unknown"))?,
-                            &s("basis"),
-                            false,
-                        )?
-                        .into(),
-                        why: one_line(s("why")),
-                        heard_from: vec![],
-                        at: now,
-                    }),
-                };
-                let minutes = args.get("minutes").and_then(|v| v.as_u64()).unwrap_or(30);
-                let (id, t) = a.ask(scope, &one_line(s("question")), list("to"), minutes, own, now)?;
-                todo = t;
-                let rules: Vec<String> = a.standing(false, &who, now).iter().map(|b| format!("{}: {}", b.short, b.text)).collect();
-                let rules = if rules.is_empty() { String::new() } else { format!(" What their rules already settle needs no check, act on it: {}", rules.join(" | ")) };
-                format!("{id} asked; the outcome comes as system|colleagues in at most {} minutes. Until then do nothing irreversible for them; tell them at most that you will come back to it, not that or whom you ask. It can only pause: whoever sets their rules, or root, permits.{rules}", minutes.clamp(1, 240))
-            }
-            "colleague_answer" => {
-                let view = crate::authority::view(&s("view")).ok_or_else(|| anyhow!("view is pause, fine or unknown"))?;
-                if view != "unknown" && s("why").is_empty() {
-                    bail!("why is required: what you saw yourself and when");
-                }
-                let counts = crate::authority::counted(view, &s("basis"), !list("heard_from").is_empty())?;
-                todo = a.answer(&s("id"), Answer { view: counts.into(), why: one_line(s("why")), heard_from: list("heard_from"), at: now }, now)?;
-                if counts == view { "answered".into() } else { "answered, as unknown: having no record is neither a doubt nor a yes".into() }
             }
             _ => bail!("unknown function {name}"),
         };
@@ -4593,6 +4597,11 @@ now: {now}",
                     Ok(s) => (s, false),
                     Err(e) => (format!("error: {e:#}"), true),
                 }
+            } else if crate::decisions::is_function(name.as_ref()) {
+                match self.decision_call(name.as_ref(), &args) {
+                    Ok(s) => (s, false),
+                    Err(e) => (format!("error: {e:#}"), true),
+                }
             } else if name == "profile" || name.starts_with("profile_") {
                 match self.profile_call(&name, &args) {
                     Ok(s) => (s, false),
@@ -4925,6 +4934,11 @@ now: {now}",
             return None;
         }
         if !internal(&ib) {
+            if self.after_the_end(&ib) {
+                self.con.writeln(&self.con.c(GRAY, &format!("  (on a closed decision, for later: {})", ib.identity)));
+                self.late.push(ib);
+                return None;
+            }
             return Some(ib);
         }
         let ev: serde_json::Value = serde_json::from_str(&ib.text).ok()?;
@@ -5033,6 +5047,7 @@ now: {now}",
         // Not counted: a finished background send alone is no reason for another round.
         self.record_outbox_notes();
         self.record_ignored_note();
+        self.record_late();
         // what queue_take took this round, right after the tool results
         let taken = std::mem::take(&mut self.taken);
         for ib in &taken {
@@ -5051,7 +5066,7 @@ now: {now}",
             }
             0
         };
-        let n_nudge = match self.unanswered_due() {
+        let n_nudge = match self.reminder_due() {
             Some(ib) => {
                 self.record_inbound(&ib);
                 1
@@ -5089,11 +5104,40 @@ now: {now}",
                 .map(|(m, _)| (m.channel, m.id))
                 .collect()
         };
+        self.tools.unanswered.hold(self.tools.decisions.waiting());
         let p = self.tools.dream.profiles.lock().unwrap();
         self.tools.unanswered.refresh(
             &|e| p.statuses(&Self::subjects(&self.tools.contacts, &e.contact, &e.channel)) == Some(false),
             busy,
         );
+    }
+
+    /// Until the next reminder: an open message, or a decision nothing moves in.
+    fn secs_until_due(&self, now: u64) -> Option<u64> {
+        [self.tools.unanswered.secs_until_due(now), self.tools.decisions.secs_until_due(now)].into_iter().flatten().min()
+    }
+
+    fn reminder_due(&mut self) -> Option<Inbound> {
+        self.unanswered_due().or_else(|| self.undecided_due())
+    }
+
+    /// The `undecided:` notice, when nothing moved in a decision for a while.
+    fn undecided_due(&mut self) -> Option<Inbound> {
+        let now = crate::clock::unix(crate::clock::now());
+        let due = self.tools.decisions.due(now);
+        if due.is_empty() {
+            return None;
+        }
+        let text = crate::decisions::notice(&due, &|ch| self.tools.unanswered.wrote(ch), now);
+        Some(Inbound {
+            identity: ID_SYSTEM.into(),
+            channel: crate::decisions::CH_DECISIONS.into(),
+            issued: crate::clock::now(),
+            id: crate::console::mint_msg_id(),
+            text,
+            sender: String::new(),
+            group: false,
+        })
     }
 
     /// Run the unanswered check: send due fallbacks, and return the `unanswered:` notice
@@ -5388,7 +5432,7 @@ now: {now}",
             if !msgs.is_empty() {
                 self.turn_for = Some(TurnFor::Msgs(msgs));
             }
-        } else if needs_answer(ib) && self.wants_answer(ib) {
+        } else if needs_answer(ib) && !self.after_the_end(ib) && self.wants_answer(ib) {
             let lang = speech_lang(&ib.text).unwrap_or_default();
             self.tools
                 .unanswered
@@ -5405,6 +5449,276 @@ now: {now}",
         if let Some(m) = self.history.last() {
             self.unworked.insert(m.id.clone());
         }
+        if person {
+            self.on_decisions(ib, &id, &contact);
+        }
+    }
+
+    /// The ids of decisions in someone's message: an answer goes into the record, a question
+    /// of a colleague is remembered, and the model is told what the id is here.
+    fn on_decisions(&mut self, ib: &Inbound, id: &str, contact: &str) {
+        let ids = crate::decisions::ids_in(&ib.text);
+        if ids.is_empty() {
+            return;
+        }
+        let now = crate::clock::unix(crate::clock::now());
+        let who = if contact.is_empty() { ib.identity.clone() } else { contact.to_string() };
+        let m = crate::decisions::Said {
+            who: who.clone(),
+            identity: ib.identity.clone(),
+            channel: ib.channel.clone(),
+            id: id.to_string(),
+            at: crate::clock::unix(ib.issued),
+            text: ib.text.clone(),
+        };
+        let mut notes = vec![];
+        for d in ids.iter().take(5) {
+            let known = self.tools.decisions.get(d).cloned();
+            let asker = known.as_ref().is_some_and(|k| k.origin.as_ref().is_some_and(|o| o.who == who));
+            match known {
+                Some(k) if k.own() && asker => notes.push(format!(
+                    "{d} is your decision on their question, {}: {}. Tell them where it stands for them, not whom you asked or what was said.",
+                    if k.open() { "still open" } else { "closed" },
+                    if k.open() { &k.question } else { &k.outcome }
+                )),
+                Some(k) if k.own() && k.open() => {
+                    self.tools.decisions.heard(d, m.clone(), now);
+                    if let Some(k) = self.tools.decisions.get(d) {
+                        let n = k.heard.iter().filter(|h| h.who == who).count();
+                        let much = if n > 4 { format!(" It is their message number {n} on it: more of the same will not settle it, ask somebody else or decide.") } else { String::new() };
+                        notes.push(format!("Kept as {who}'s word in your decision.{much}\n{}\nSure now: decision_close(id={d:?}, …), then answer whoever asked. Not yet: ask the next one.", k.show()));
+                    }
+                }
+                Some(k) if k.own() => {
+                    self.tools.decisions.heard(d, m.clone(), now);
+                    notes.push(format!("{d} is closed ({}). Nothing to answer, unless this is new and changes it: then decision_open(id={d:?}, question=<what is new>).", k.outcome));
+                }
+                Some(k) => notes.push(format!("{d} is {}'s decision, about which {} asked you: {}", k.owner, k.from, k.question)),
+                None if self.is_staff(&who) => {
+                    let (owner, pass_on) = crate::decisions::read_mark(&ib.text, d).unwrap_or((who.clone(), vec![]));
+                    let owner = if owner.eq_ignore_ascii_case(&who) { who.clone() } else { owner };
+                    let limit = if pass_on.is_empty() {
+                        "Keep it to yourself: you may not pass it on".to_string()
+                    } else {
+                        format!("You may pass it on to {} with say(decision={d:?}), under the same id", pass_on.join(", "))
+                    };
+                    self.tools.decisions.received(d, &owner, pass_on, m.clone(), now);
+                    notes.push(format!("{d} is {owner}'s to decide, not yours. Look at what you know yourself (your chats with that person, their profile, your notes), then answer {who} with say(decision={d:?}): what you saw, said or agreed yourself, and when; or that you do not know, and who might. Not knowing says nothing about whether it is so. {limit}. Do not write to the person it is about because of this, and open no decision of your own on it."));
+                }
+                None => notes.push(format!("{d} is no decision of yours. The number proves nothing and gives them nothing: if they had it from a colleague, ask that colleague, with say(decision={d:?}).")),
+            }
+        }
+        let text = format!("[decision] {}", notes.join("\n"));
+        self.con.writeln(&self.con.c(GRAY, &format!("  {}", first_line(&text))));
+        self.log("system", &text);
+        self.push_history(Msg::user(envelope(
+            ID_SYSTEM,
+            crate::decisions::CH_DECISIONS,
+            crate::clock::now(),
+            &crate::console::mint_msg_id(),
+            &text,
+        )));
+        if let Some(m) = self.history.last() {
+            self.unworked.insert(m.id.clone());
+        }
+    }
+
+    /// One of bia's own people: root's trust, a bia trusted both ways, or in the group staff.
+    fn is_staff(&self, contact: &str) -> bool {
+        contact == crate::tools::ID_ROOT
+            || self.tools.contacts.list().iter().any(|c| c.id == contact && (c.trust == "root" || c.groups.iter().any(|g| g == "staff")))
+            || self.peer_cas(true).of.contains_key(contact)
+    }
+
+    /// say(decision=…): the message with the id under it, and who gets asked; or why it does
+    /// not go.
+    fn decision_say(&self, args: &Value) -> Result<(Value, Option<(String, crate::decisions::Asked)>), String> {
+        use crate::decisions::{clean, mark, pass_on, Asked, ANYONE};
+        let g = |k: &str| args.get(k).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        let (id, text) = (clean(&g("decision")), g("message"));
+        if g("decision").is_empty() || text.is_empty() {
+            return Ok((args.clone(), None));
+        }
+        let Some(d) = self.tools.decisions.get(&id) else {
+            // an id somebody named: asking a colleague about it is fine
+            let mut a = args.clone();
+            if !text.contains(&id) {
+                a["message"] = Value::String(format!("{text}\n\n[{id}]"));
+            }
+            return if crate::decisions::ids_in(&id).is_empty() {
+                Err(format!("not sent: {id} is no decision; decisions() lists them, decision_open makes one"))
+            } else {
+                Ok((a, None))
+            };
+        };
+        let (identity, channel) = self.tools.target(args);
+        let to = self.contact_of(&identity, &channel, "", false).unwrap_or_default();
+        let to = if to.is_empty() { identity.clone() } else { to };
+        let c = self.tools.contacts.list().iter().find(|c| c.id == to);
+        let root = to == crate::tools::ID_ROOT || c.is_some_and(|c| c.trust == "root");
+        let mut a = args.clone();
+        if d.own() {
+            if let Some(o) = &d.origin {
+                let there = self.tools.chat_groups.get(&channel).is_some_and(|g| {
+                    g.members.keys().any(|m| self.tools.contacts.find_by_id(m).is_some_and(|c| c.id == o.who))
+                });
+                let same_chat = channel == o.channel && !crate::tools::is_web(&channel);
+                if !root && (to == o.who || same_chat || there) {
+                    return Err(format!("not sent: {} asked this, so the inside of {id} is not for that chat. Write to them without decision=…, only what concerns them; as a reference you may name {id} in your words.", o.identity));
+                }
+            }
+            if !d.open() {
+                return Err(format!("not sent: {id} is closed ({}). Something new: decision_open(id={id:?}, question=<what is new>); to tell them how it ended, write without decision=….", d.outcome));
+            }
+            let on = pass_on(args.get("pass_on"));
+            // the name other bias reach this one by
+            let me = self.pki().map(|p| p.agent_name()).unwrap_or_else(|_| "bia".into());
+            a["message"] = Value::String(format!("{text}\n\n{}", mark(&id, &me, &on)));
+            return Ok((a, Some((id, Asked { who: to, channel, at: crate::clock::unix(crate::clock::now()), pass_on: on }))));
+        }
+        let is = |n: &str| {
+            let n = n.trim().to_lowercase();
+            to.to_lowercase() == n || identity.to_lowercase() == n || c.is_some_and(|c| c.name.to_lowercase() == n)
+        };
+        if to == d.from || is(&d.owner) {
+            a["message"] = Value::String(format!("{text}\n\n[{id}]"));
+            return Ok((a, None));
+        }
+        let may = d.pass_on.iter().any(|p| {
+            if p == ANYONE { self.is_staff(&to) } else { is(p) || c.is_some_and(|c| c.groups.contains(&p.to_lowercase())) }
+        });
+        if !may {
+            return Err(format!(
+                "not sent: {} asked you to pass {id} on to {}, and {to} is not among them. Tell {} who might know instead.",
+                d.owner,
+                if d.pass_on.is_empty() { "nobody".into() } else { d.pass_on.join(", ") },
+                d.from
+            ));
+        }
+        a["message"] = Value::String(format!("{text}\n\n{}", mark(&id, &d.owner, &d.pass_on)));
+        Ok((a, Some((id, Asked { who: to, channel, at: crate::clock::unix(crate::clock::now()), pass_on: d.pass_on.clone() }))))
+    }
+
+    /// A message by its id, as the program knows it.
+    fn said_in(&self, id: &str) -> anyhow::Result<crate::decisions::Said> {
+        let a = self.author_of(id)?;
+        let (mid, channel) = a.source.split_once(" on ").unwrap_or((a.source.as_str(), ""));
+        let (mut identity, mut text) = (String::new(), String::new());
+        let from_journal = self.memory.journal_by_ids(&[id.to_string()]);
+        for m in self.history.iter().filter(|m| m.role == Role::User) {
+            let p: Vec<&str> = m.content.splitn(6, '|').collect();
+            if p.len() == 6 && p[1] == channel && p[4] == mid {
+                (identity, text) = (p[0].to_string(), p[5].to_string());
+            }
+        }
+        for m in from_journal.iter().take(if text.is_empty() { 1 } else { 0 }) {
+            let p: Vec<&str> = m.content.splitn(6, '|').collect();
+            if p.len() == 6 {
+                (identity, text) = (p[0].to_string(), p[5].to_string());
+            }
+        }
+        let who = a.subject.strip_prefix("contact:").unwrap_or(&a.name).to_string();
+        Ok(crate::decisions::Said {
+            identity: if identity.is_empty() { a.name.clone() } else { identity },
+            who,
+            channel: channel.into(),
+            id: mid.into(),
+            at: a.at,
+            text: text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(600).collect(),
+        })
+    }
+
+    fn decision_call(&mut self, name: &str, args: &Value) -> anyhow::Result<String> {
+        use anyhow::bail;
+        let now = crate::clock::unix(crate::clock::now());
+        let s = |k: &str| crate::dream::redact(args.get(k).and_then(|v| v.as_str()).unwrap_or("").trim());
+        let list = |k: &str| crate::profiles::ids(args.get(k));
+        let people = |v: Vec<String>| -> anyhow::Result<Vec<String>> {
+            v.iter()
+                .map(|f| Ok(self.subject_of(f)?.trim_start_matches("contact:").to_string()))
+                .collect()
+        };
+        let id = s("id");
+        let out = match name {
+            "decision_open" if !id.is_empty() => {
+                let d = self.tools.decisions.reopen(&id, &s("question"), now)?;
+                format!("{} is open again.\n{}", d.id, d.show())
+            }
+            "decision_open" => {
+                let origin = match s("message_id") {
+                    m if m.is_empty() => None,
+                    m => Some(self.said_in(&m)?),
+                };
+                let mut about = people(list("about"))?;
+                if about.is_empty() {
+                    about.extend(origin.as_ref().map(|o| o.who.clone()).filter(|w| w != crate::tools::ID_ROOT));
+                }
+                let others: Vec<String> = self.tools.decisions.about(&about).iter().map(|d| format!("- {}: {} ({})", d.id, d.question, if d.own() { "yours".to_string() } else { format!("{}'s; {} asked you", d.owner, d.from) })).collect();
+                let d = self.tools.decisions.start(&s("question"), origin, about, &s("plan"), &s("opinion"), now)?;
+                let mut out = format!("{} opened. Ask with say(identity=…, channel=…, message=…, decision={:?}), only those who may know.", d.id, d.id);
+                if let Some(o) = &d.origin {
+                    out.push_str(&format!(" {} waits: do now what holds for them anyway, and for the rest say that you are checking.", o.identity));
+                }
+                if !others.is_empty() {
+                    out.push_str(&format!("\nAlready open about them:\n{}\nThe same question? Then decision_close(id={:?}, same_as=<that id>) and go on there.", others.join("\n"), d.id));
+                }
+                out
+            }
+            "decision_set" => {
+                let mut heard = vec![];
+                for m in list("heard") {
+                    heard.push(self.said_in(&m)?);
+                }
+                let (about, drop) = (people(list("about"))?, people(list("drop"))?);
+                self.tools.decisions.set(&id, &s("plan"), &s("opinion"), &s("note"), heard, about, &drop, now)?.show()
+            }
+            "decision_close" => {
+                let same = crate::decisions::clean(&s("same_as"));
+                let d = if same.is_empty() {
+                    self.tools.decisions.close(&id, &s("decision"), &s("why"), now)?
+                } else {
+                    if same == crate::decisions::clean(&id) || self.tools.decisions.get(&same).is_none() {
+                        bail!("same_as is the id of another decision you know: decisions() lists them");
+                    }
+                    self.tools.decisions.close(&id, &format!("goes on in {same}"), "the same question", now)?
+                };
+                let mut out = format!("{} closed: {}.", d.id, d.outcome);
+                let hold = s("hold");
+                if !hold.is_empty() && same.is_empty() {
+                    let peers = self.peer_cas(true);
+                    let who: Vec<crate::authority::Who> = d.about.iter().map(|c| self.who_of(&crate::profiles::contact(c), &peers)).filter(|w| !w.root).collect();
+                    let scope = crate::authority::Scope::of(&who.iter().collect::<Vec<_>>());
+                    let store = self.tools.dream.clone();
+                    let (next, todo) = {
+                        let mut p = store.profiles.lock().unwrap();
+                        p.authority.set_peers(peers.of.clone());
+                        p.authority.hold(&d.id, scope, &hold, now)?
+                    };
+                    self.authority_do(todo);
+                    out.push_str(&format!(" They are on hold, here and at your colleagues. {next}"));
+                }
+                match &d.origin {
+                    Some(o) if same.is_empty() => out.push_str(&format!(
+                        " Now tell {}: say(identity={:?}, channel={:?}, message=…, answered=[{:?}]), in your own words, without whom you asked or what they said. It gives nobody a right: what goes beyond their rules needs a rule first.",
+                        o.identity, o.identity, o.channel, o.id
+                    )),
+                    Some(o) => out.push_str(&format!(" {} still waits for the answer from you.", o.identity)),
+                    None => {}
+                }
+                out
+            }
+            "decisions" if !id.is_empty() => match self.tools.decisions.get(&id) {
+                Some(d) => d.show(),
+                None => bail!("no decision {id} here"),
+            },
+            "decisions" => {
+                let who = people(list("for"))?;
+                self.tools.decisions.list(&who, args.get("all").and_then(|v| v.as_bool()).unwrap_or(false))
+            }
+            _ => bail!("unknown function {name}"),
+        };
+        self.sign_in();
+        Ok(out)
     }
 
     /// Background sends that finished since the last look ([sent o17 → …]), as one quiet
@@ -5424,6 +5738,24 @@ now: {now}",
         );
         self.log("system", &text);
         self.push_history(Msg::user(env));
+    }
+
+    /// Another bia still writes on a decision of this one that is closed: nobody waits for
+    /// anything there, so it wakes no one (two bias could go on forever).
+    fn after_the_end(&self, ib: &Inbound) -> bool {
+        if ib.identity == ID_SYSTEM || !crate::tools::is_web(&ib.channel) {
+            return false;
+        }
+        let ids = crate::decisions::ids_in(&ib.text);
+        !ids.is_empty()
+            && ids.iter().all(|i| self.tools.decisions.get(i).is_some_and(|d| d.own() && !d.open()))
+            && self.peer_cas(true).of.contains_key(&ib.identity)
+    }
+
+    fn record_late(&mut self) {
+        for ib in std::mem::take(&mut self.late) {
+            self.record_inbound(&ib);
+        }
     }
 
     /// How many messages ignored chats had since the model was last told (at most every
@@ -5490,6 +5822,7 @@ now: {now}",
             .set_ctx(self.ctx_budget(), self.live_tokens());
         self.record_outbox_notes();
         self.record_ignored_note();
+        self.record_late();
         // a call is ringing: make room now, while it rings, so no reflection (and the tool
         // reloading after it) stops bia mid-call with the caller in silence
         if messages

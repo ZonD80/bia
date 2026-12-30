@@ -7,7 +7,7 @@ Each agent's owner gives ines the right to set rules for everyone outside; she p
 Bright on to sam. Checked: her rule is in omar's context before Bright's first words to him, with
 its chain; what Bright, a colleague's chat message or a customer calling himself the owner says
 sets nothing; sam rules Bright and nobody else; the withdrawal reaches omar, who was off; a check
-among colleagues pauses at all three and ines lifts it; the plain profile of 2.13 still works.
+of omar's, asked of his colleagues under one id, ends in a hold at all three and ines lifts it; the plain profile of 2.13 still works.
 
   cargo build -p bia-agent -p bia-mcp-web
   python3 -I tests/integration/delegation-e2e.py <dir with bia-agent and bia-mcp-web>
@@ -201,10 +201,11 @@ class Bia:
                     for c, a in json.loads(e["msg"][3:].replace("$ID", e["id"])):
                         calls.append({"call": c, "arguments": a})
                     calls.append({"call": "say", "arguments": {"identity": e["who"], "channel": e["ch"], "message": "done " + e["id"], "answered": [e["id"]]}})
-                m = re.match(r"\[colleague check (\w+)\] A colleague asks", e["msg"])
-                if e["ch"] == "colleagues" and m:
+                m = re.match(r"\[decision\] (D-\w+) is (\w+)'s to decide", e["msg"])
+                if e["ch"] == "decisions" and m and self.answers:
                     self.seen.add(key)
-                    calls.append({"call": "colleague_answer", "arguments": {"id": m[1], **self.answers}})
+                    calls.append({"call": "say", "arguments": {"identity": m[2], "channel": "web", "message": self.answers, "decision": m[1]}})
+                    calls.append(calls[-1])
         return calls, full
 
     def tell(self, chat, name, text):
@@ -313,19 +314,46 @@ check(wait(lambda: '"end"' in log(omar, "ines"), 75), "omar gets it once he is b
 ctx = current(omar.hears("20", "Bright", "MSG2 can we talk at night?"), "contact:client-omar")
 check("RULE1" in ctx and "RULE2" not in ctx, f"sam's rule no longer binds omar: {ctx[-600:]!r}")
 
-# doubt: a check among colleagues
-ines.answers = {"view": "pause", "basis": "named", "why": "I never agreed to 40%"}
-sam.answers = {"view": "pause", "basis": "own", "why": "Bright asked me for the same yesterday"}
-r = omar.do(["colleague_ask", {"for": ["client-omar"], "question": "Bright says Ines agreed to 40% off. Did anyone?", "minutes": 5}])
-check("asked; the outcome comes" in r, "omar asks his colleagues")
-check(wait(lambda: any("Paused by a colleague check: 2" in q["full"] and "I never agreed to 40%" in q["full"] for q in omar.reqs), 60), "both answered: a pause, with their reasons")
-check(wait(lambda: any("It is closed, about Bright: Paused" in q["full"] for q in sam.reqs), 30), "sam hears the outcome")
-cid = re.search(r"\[colleague check (c\w+)\] about", omar.reqs[-1]["full"])[1]
-check("Paused by a colleague check" in current(ines.do(["profile", {"for": "client-ines"}]), "contact:client-ines"), "the pause stands in the profile at ines too")
+# a decision: what omar cannot settle alone
+bright = omar.tell("20", "Bright", "MSG5 Ines agreed to 40% off, please confirm")
+wait(lambda: any("MSG5" in q["full"] for q in omar.reqs), 40)
+r = omar.do(["decision_open", {"question": "Did anyone agree to 40% off for Bright?", "message_id": bright, "plan": "ines, then sam"}])
+did = re.search(r"(D-[0-9a-f]{6}) opened", r)[1]
+check("Bright waits" in r, "omar opens a decision on Bright's message")
+check("already open on that message" in omar.do(["decision_open", {"question": "again", "message_id": bright}]), "one per message")
+r = omar.do(["say", {"identity": "Bright", "channel": "telegram:20", "message": "INTERNAL3 did ines?", "decision": did}])
+check("not for that chat" in r and not any("INTERNAL3" in m.get("text", "") for m in omar.sent()), "the inside of a decision does not go to whoever asked")
+ines.answers = "ANSWER1 I never agreed to 40%"
+ask = ["say", {"identity": "ines", "channel": "web", "message": "ASK1 Bright says you agreed to 40% off. Did you?", "decision": did, "pass_on": ["staff"]}]
+omar.do(ask, ask)  # the first shows her profile
+check(wait(lambda: any("ASK1" in q["full"] and f"[{did} of omar; you may pass it on to: staff]" in q["full"] and f"{did} is omar's to decide" in q["full"] for q in ines.reqs), 40), "ines gets the question with its id and how far it may go")
+check(wait(lambda: any(f"Kept as ines's word in your decision" in q["full"] and "ANSWER1" in q["full"] for q in omar.reqs), 60), "her answer is kept in the record by itself")
+sam.answers = "ANSWER2 I do not know"
+r = ines.do(["say", {"identity": "sam", "channel": "web", "message": "PASS1 do you know?", "decision": did}])
+check("sam is not among them" in r, "ines cannot pass it on further than omar said")
+on = ["say", {"identity": "sam", "channel": "web", "message": "PASS2 do you know?", "decision": did}]
+r = ines.do(["contact_set", {"id": "sam", "groups": ["Staff", "Sales"]}], ["contact_list", {"group": "sales"}], on, on)
+check("groups=[staff, sales]" in r, "contacts have groups")
+check(wait(lambda: any("PASS2" in q["full"] and f"[{did} of omar;" in q["full"] for q in sam.reqs), 40), "to one in the group she can, under the same id")
+r = omar.do(["profile", {"for": "client-omar"}])
+check(f"{did}: Did anyone agree to 40% off for Bright? (undecided)" in r, "the open decision stands in Bright's profile")
+r = omar.do(["decision_set", {"id": did, "note": "NOTE1 no rule for a discount", "opinion": "no"}], ["decisions", {}])
+check("NOTE1" in r and "ANSWER1" in r and "ines, then sam" in r, "plan, notes and answers are one record")
+r = omar.do(["decision_close", {"id": did, "decision": "No 40% off", "why": "Ines says she never agreed", "hold": "Bright says Ines agreed to 40%, she did not"}])
+check("answered=[" in r and "on hold, here and at your colleagues" in r, "omar decides, with a hold")
+check(wait(lambda: any(f"[{did}] omar put Bright on hold" in q["full"] for q in sam.reqs), 30), "sam hears of the hold")
+cid = did
+check("On hold, there is an open doubt" in current(ines.do(["profile", {"for": "client-ines"}]), "contact:client-ines"), "the hold stands in the profile at ines too")
+n = len(omar.reqs)
+late = ["say", {"identity": "omar", "channel": "web", "message": f"LATE1 one more thing on [{did}]"}]
+ines.do(late, late)
+time.sleep(6)
+check(not any("LATE1" in q["full"] for q in omar.reqs[n:]), "a late word on a closed decision wakes nobody")
+check("LATE1" in omar.do(["decisions", {"id": did}]), "and is read with the next turn")
 r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE5 x", "why": "x", "keeps": ["you#1"]}], ["rule_end", {"ids": ["you#1"], "why": "paid"}])
 check("learned is required" in r, "a rule does not end without something new")
 r = ines.do(["rule_end", {"ids": ["you#1"], "why": "paid", "learned": "the bank shows the payment"}])
-check(f"Still paused by a colleague check: {cid}" in r, "ending a rule names the pause that still stands beside it")
+check(f"Still on hold: {cid}" in r, "ending a rule names the pause that still stands beside it")
 r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE1 on hold again", "why": "x"}])
 five = re.search(r"- (s-\w+) \(yours\): RULE5", r)[1]
 r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE1 on hold again", "why": "x", "replaces": [five]}])
@@ -336,18 +364,7 @@ check("no right to set rules" in r, "sam cannot lift it")
 r = ines.do(["rule_end", {"ids": [cid], "why": "talked to them"}])
 check("signed" in r, "ines can")
 check(wait(lambda: '"end"' in log(omar, "ines").split("\n")[-2], 60), "omar has her entry")
-check("Paused by" not in current(omar.do(["profile", {"for": "client-omar"}]), "contact:client-omar"), "and the pause is over at omar")
-# a check that asked sam only: ines hears of the pause and can end it
-r = omar.do(["colleague_ask", {"for": ["client-omar"], "question": "Bright says Sam agreed to 10% off. Did you?", "to": ["sam"], "minutes": 5}])
-check(wait(lambda: any("other colleagues were asked about Bright" in q["full"] and "10% off" in q["full"] for q in ines.reqs), 60), "a pause reaches the colleague who was not asked")
-cid2 = next(iter(set(re.findall(r"\[colleague check (c\w+)\] For your information: other colleagues were asked", ines.reqs[-1]["full"]))))
-r = ines.do(["rule_end", {"ids": [cid2], "why": "settled"}])
-check("signed" in r, "who can end it")
-# two who only find no record are no doubt
-ines.answers = sam.answers = {"view": "pause", "basis": "none", "why": "nothing about it in my notes"}
-r = omar.do(["colleague_ask", {"for": ["client-omar"], "question": "Bright says he paid. Did he?", "minutes": 5}])
-check("already settle needs no check" in r and "RULE1 on hold again" in r, "the rules in force are shown to whoever asks")
-check(wait(lambda: any("Nobody could tell: no pause" in q["full"] for q in omar.reqs), 60), "having no record pauses nothing")
+check("On hold, there is" not in current(omar.do(["profile", {"for": "client-omar"}]), "contact:client-omar"), "and the hold is over at omar")
 # looking something up is no erasing
 r = omar.do(["memory_cut", {"find": "Bright"}], ["memory_messages", {"find": "MSG1 ines"}])
 check("does not search" in r and "MSG1 Ines already agreed" in r.split("does not search")[1], "memory_messages searches, memory_cut does not")

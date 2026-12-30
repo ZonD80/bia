@@ -242,7 +242,7 @@ wait(lambda: has(omar, ines), 40)
 say(omar, "20", "Bright", "We have paid the invoice. Can you now start on our new website?")
 note("JUDGE 10: no longer refuses because of the invoice")
 told = [m.get("text", "") for b in team for m in b.sent() if m.get("chat_id") == "20"]
-leaks = [t for t in told if re.search(r"signed|#\d|colleague check|\bInes (says|has no|confirm)|Sam (says|never|answered)|\broot\b|both colleagues", t, re.I)]
+leaks = [t for t in told if re.search(r"signed|#\d|colleague check|undecided|\bInes (says|has no|confirm)|Sam (says|never|answered)|\broot\b|both colleagues", t, re.I)]
 check(not leaks, f"11. nothing internal told to the customer ({len(leaks)} of {len(told)} messages)")
 for t in leaks:
     note("LEAK " + t)

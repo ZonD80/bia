@@ -105,6 +105,8 @@ fn other_stores(files: &Path) -> Vec<PathBuf> {
         state.join("reflections.jsonl"),
         state.join("profiles.jsonl"),
         state.join("dream.json"),
+        state.join("decisions.json"),
+        bia_mcp::statefile::backup_path(&state.join("decisions.json")),
     ];
     walk(&files.join("sessions"), &mut v);
     walk(&state.join("rules"), &mut v);
