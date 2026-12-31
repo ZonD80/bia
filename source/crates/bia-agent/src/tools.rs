@@ -2179,7 +2179,18 @@ impl Tools {
             } else if call == "discover" {
                 ("discover".into(), Self::take_arguments(&args))
             } else {
-                (call, Self::take_arguments(&args))
+                // a field of the call written beside its arguments, such as a say's channel:
+                // lost, the message would go to whoever wrote last
+                let mut inner = Self::take_arguments(&args);
+                if let (Some(top), Some(m)) = (args.as_object(), inner.as_object_mut()) {
+                    for (k, v) in top {
+                        let own = ["path", "enable", "q", "restart", "call", "arguments", "for_ids"];
+                        if !own.contains(&k.as_str()) && !m.contains_key(k) {
+                            m.insert(k.clone(), v.clone());
+                        }
+                    }
+                }
+                (call, inner)
             }
         } else {
             (name, args)
@@ -3350,12 +3361,20 @@ impl Tools {
         let mut known: serde_json::Map<String, Value> = serde_json::Map::new();
         let mut stray: Vec<(String, Value)> = vec![];
         let mut notes = vec![];
+        // say, react, delete_messages…: without a channel they act on the chat that wrote last,
+        // so a field they do not have may be the receiver and stops the call
+        let to_last = props.contains_key("channel")
+            && !required.iter().any(|r| r == "channel")
+            && !self.is_mcp(name);
+        let mut unknown: Vec<String> = vec![];
         for (k, v) in incoming {
             if props.contains_key(&k) {
                 known.insert(k, v);
-            } else if let Some(real) = props
+            } else if let Some((_, real)) = props
                 .keys()
-                .find(|p| edit_distance(&p.to_lowercase(), &k.to_lowercase()) <= 2)
+                .map(|p| (edit_distance(&p.to_lowercase(), &k.to_lowercase()), p))
+                .filter(|(d, _)| *d <= 2)
+                .min()
             {
                 notes.push(format!("{k} is {real}"));
                 known.insert(real.clone(), v);
@@ -3392,8 +3411,19 @@ impl Tools {
             .cloned()
             .collect();
         for (k, v) in stray {
+            let blank = match &v {
+                Value::Null | Value::Bool(false) => true,
+                Value::String(s) => s.trim().is_empty(),
+                Value::Array(a) => a.is_empty(),
+                Value::Object(o) => o.is_empty(),
+                _ => false,
+            };
             let Some(text) = v.as_str() else {
-                notes.push(format!("ignored {k}"));
+                if to_last && !blank {
+                    unknown.push(k);
+                } else {
+                    notes.push(format!("ignored {k}"));
+                }
                 continue;
             };
             let mut best: Option<(i32, String)> = None;
@@ -3413,7 +3443,18 @@ impl Tools {
                     continue;
                 }
             }
-            notes.push(format!("ignored {k}"));
+            if to_last && !blank {
+                unknown.push(k);
+            } else {
+                notes.push(format!("ignored {k}"));
+            }
+        }
+        if !unknown.is_empty() {
+            return Err(format!(
+                "not done, nothing was sent: {name} has no {}. Whom it is for goes in identity (the person) and channel (their chat); without them it goes to whoever wrote last. Its arguments: {}. Call {name} again with those only.",
+                unknown.join(", "),
+                props.keys().cloned().collect::<Vec<_>>().join(", ")
+            ));
         }
         let missing: Vec<String> = required
             .iter()
@@ -5055,6 +5096,32 @@ done
             &json!({"path": "memory", "arguments": {"x": 1}}),
         );
         assert_eq!(name, "discover");
+    }
+
+    /// say(to="root") once went to the customer who had written last.
+    #[test]
+    fn an_unknown_field_stops_a_message_before_it_is_sent() {
+        let dir = std::env::temp_dir().join(format!("bia-say-to-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut t = Tools::new(&dir, Console::for_test());
+        let e = t
+            .guide_call("say", &json!({"message": "report", "to": "root"}))
+            .unwrap_err();
+        assert!(e.contains("nothing was sent") && e.contains("no to") && e.contains("identity"), "{e}");
+        assert!(t.guide_call("say", &json!({"message": "x", "arguments": {"channel": "web"}})).is_err());
+        assert!(t.guide_call("delete_messages", &json!({"message_ids": ["o1"], "chat": "telegram:5"})).is_err());
+        // empty ones and close spellings are no reason to stop
+        assert!(t.guide_call("say", &json!({"message": "a", "to": ""})).is_ok());
+        let (_, a, _) = t.guide_call("say", &json!({"message": "b", "chanel": "web"})).unwrap();
+        assert_eq!(a["channel"], "web");
+        // beside the arguments: not lost
+        let (n, a) = Tools::expand_call(
+            "discover",
+            &json!({"call": "say", "arguments": {"message": "c"}, "channel": "web", "restart": false}),
+        );
+        assert_eq!((n.as_str(), a), ("say", json!({"message": "c", "channel": "web"})));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
