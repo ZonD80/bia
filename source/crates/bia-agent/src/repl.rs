@@ -75,6 +75,24 @@ fn est_tokens(msgs: &[Msg]) -> usize {
         .sum()
 }
 
+/// The rate (tokens per char/4) after the brain counted `tokens` for a history of `est`, `last`
+/// being its previous count and the history then (0: none). It comes from the growth, but a
+/// small growth can be off by much: the whole history at that rate, with `overhead` (system
+/// prompt and tools), is never more than what the brain has just counted.
+fn learned_rate(rate: f64, last: (u64, usize), tokens: u64, est: usize, overhead: usize) -> f64 {
+    let (t0, h0) = last;
+    let rate = if t0 > 0 && est >= h0 + 500 && tokens > t0 {
+        ((tokens - t0) as f64 / (est - h0) as f64).clamp(0.8, 3.0)
+    } else {
+        rate
+    };
+    if est == 0 {
+        return rate;
+    }
+    let most = (tokens as usize).saturating_sub(overhead) as f64 / est as f64;
+    rate.min(most.max(0.5))
+}
+
 /// Language of the first `[speech xx]` tag in a message (`?` = not learned yet).
 fn speech_lang(text: &str) -> Option<String> {
     let i = text.find("[speech ")?;
@@ -1477,11 +1495,13 @@ impl Repl {
         if tokens == 0 {
             return;
         }
-        let (t0, h0) = self.tok_last;
-        if t0 > 0 && history_est >= h0 + 500 && tokens > t0 {
-            let r = (tokens - t0) as f64 / (history_est - h0) as f64;
-            self.tok_ratio = r.clamp(0.8, 3.0);
-        }
+        self.tok_ratio = learned_rate(
+            self.tok_ratio,
+            self.tok_last,
+            tokens,
+            history_est,
+            self.overhead_estimate(),
+        );
         self.tok_last = (tokens, history_est);
         self.tok_fixed = Some((tokens as usize).saturating_sub(self.scaled(history_est)));
     }
@@ -6650,6 +6670,26 @@ mod for_ids_tests {
     use crate::jobs::ForMsg;
     use crate::unanswered::Set;
     use serde_json::json;
+
+    #[test]
+    fn the_learned_rate_never_counts_more_than_the_brain_did() {
+        let whole = |rate: f64, est: usize| (est as f64 * rate).ceil() as usize;
+        // a small growth that cost many tokens (2026-12-31: reflected at 111k of 131k)
+        let r = learned_rate(1.1, (109_133, 82_000), 110_742, 82_600, 9_000);
+        assert!(whole(r, 82_600) <= 110_742 - 9_000 + 1, "{r}");
+        // the same with no growth to learn from: an older rate too high for this history
+        let r = learned_rate(3.0, (0, 0), 60_000, 40_000, 9_000);
+        assert!(whole(r, 40_000) <= 60_000 - 9_000 + 1, "{r}");
+        // an ordinary growth is learned as it is, a fixed part of the server's own left out
+        let r = learned_rate(1.0, (50_000, 20_000), 51_300, 21_000, 9_000);
+        assert!((r - 1.3).abs() < 1e-9, "{r}");
+        // text that costs much from the start stays counted high
+        let r = learned_rate(1.0, (30_000, 9_000), 32_000, 10_000, 9_000);
+        assert!((r - 2.0).abs() < 1e-9, "{r}");
+        // nothing to go by
+        assert_eq!(learned_rate(1.2, (0, 0), 9_500, 0, 9_000), 1.2);
+        assert!(learned_rate(1.2, (0, 0), 5_000, 4_000, 9_000) >= 0.5);
+    }
 
     #[test]
     fn one_reflection_is_not_folded_into_itself() {

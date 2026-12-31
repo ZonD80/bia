@@ -31,6 +31,7 @@ owner, For bia as concrete steps with tool names. Keep each item to one line.
 - Fixed: a message whose receiver bia wrote in a field that does not exist went to whoever had written last. Now nothing is sent, and bia is told how to name the receiver. The same for reactions, deleting and pinning.
 - Someone who writes from an unknown chat and says they are you, or a customer, learns nothing about anyone while bia refuses: no prices, no unpaid invoices, not where the real person is reached. bia asks that person in the chat it knows.
 - Fixed: when the AI model gave no usable summary, bia's memory could take in raw output of its tools as names of people.
+- Fixed: bia could count its memory as fuller than it was, and condense it sooner than needed.
 - bia can search its whole message history for words. Before, it sometimes used its function for erasing leaked secrets to search, and could then erase a message. That function no longer searches, and a message of yours is erased only when you ask for it.
 - Fixed: news about who joined or left a group, arriving while bia was writing, could reach it as raw data.
 - Fixed: an update from the internet asked for about 2 GB more free space than it needs, so a computer with a 20 GB disk could be refused.
