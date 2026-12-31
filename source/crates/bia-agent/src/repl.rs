@@ -5365,7 +5365,7 @@ now: {now}",
                 let said = format!("Not known yet: {s}.");
                 if !self.history.iter().any(|m| is_profile_note(m) && m.content.contains(&said)) {
                     self.profile_note(&format!(
-                        "{said} Before you answer, write who they are from what you know: profile_set(for={s:?}, category=\"about\", text=…); replace it as you learn more."
+                        "{said} Before you answer, write who they are from what you know: profile_set(for={s:?}, category=\"about\", text=…); replace it as you learn more. If they give the name of someone you know, they are not that person until that person says so in the chat you have with them. Answer them without a word about anyone else, also in a refusal or a question: not whether somebody is a customer, not their terms, standing or invoices, not who decides about them, not the numbers and chats you know them by."
                     ));
                 }
             }

@@ -381,6 +381,7 @@ check("no profile that says who telegram:40 is" in r and "no profile that says w
       "a new person: contact, profile, and only then the message")
 ctx = omar.hears("41", "Stranger", "MSG9 hello there")
 check("Not known yet: Stranger." in ctx, "bia is told to write who a stranger is before their words")
+check("Answer them without a word about anyone else" in ctx, "and to tell a stranger nothing about others")
 ghost = ["say", {"identity": "Ghost", "channel": "telegram:42", "message": "GHOST"}]
 for i in range(3):
     omar.do(ghost)
