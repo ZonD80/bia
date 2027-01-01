@@ -3586,6 +3586,13 @@ now: {now}",
         for c in self.tools.contacts.list().iter().filter(|c| !c.groups.is_empty()) {
             beside.insert(crate::profiles::contact(&c.id), format!("belongs to: {} (gives no right)", c.groups.join(", ")));
         }
+        for c in self.tools.contacts.list().iter().filter(|c| c.trust == "root") {
+            let s = beside.entry(crate::profiles::contact(&c.id)).or_default();
+            if !s.is_empty() {
+                s.push('\n');
+            }
+            s.push_str("They have the last word with you: where your instructions and tools say root, they mean this person too. What they write to you from a chat of theirs is root's word (its id is the message_id a tool asks for): act on it, and do not ask whether they may decide.");
+        }
         let mut open: std::collections::BTreeMap<String, Vec<String>> = Default::default();
         for (who, line) in self.tools.decisions.lines(crate::clock::unix(crate::clock::now())) {
             open.entry(crate::profiles::contact(&who)).or_default().push(line);

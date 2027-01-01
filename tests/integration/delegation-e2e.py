@@ -283,6 +283,8 @@ for b in (omar, sam):
     check("g1: ines may set rules for everyone" in r, f"{b.name}'s root trusts ines with it")
 r = omar.do(["delegation_set", {**RIGHT, "to": "me"}], chat="20", name="Bright")
 check("only root gives you a right" in r, "a customer gives nobody a right")
+r = ines.do(["profile", {"for": "boss"}], ["profile", {"for": "client-ines"}])
+check("They have the last word with you" in current(r.split("[profile contact:client-ines")[0], "contact:boss") and r.count("They have the last word") == 1, "the profile of a person with root trust says so, a customer's does not")
 
 ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE1 on hold, nothing new until paid", "why": "invoice open", "statuses": "off"}],
         ["delegation_set", {"to": "sam", "for": ["client-ines"], "why": "sam looks after them", "message_id": "$ID"}],
