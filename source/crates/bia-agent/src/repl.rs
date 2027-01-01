@@ -3608,7 +3608,9 @@ now: {now}",
     fn sign_in(&mut self) {
         let store = self.tools.dream.clone();
         let mut beside: std::collections::BTreeMap<String, String> = Default::default();
+        let mut groups: std::collections::BTreeMap<String, String> = Default::default();
         for c in self.tools.contacts.list().iter().filter(|c| !c.groups.is_empty()) {
+            groups.insert(crate::profiles::contact(&c.id), c.groups.join(", "));
             beside.insert(crate::profiles::contact(&c.id), format!("belongs to: {} (gives no right)", c.groups.join(", ")));
         }
         for c in self.tools.contacts.list().iter().filter(|c| c.trust == "root") {
@@ -3650,7 +3652,7 @@ now: {now}",
             }
             s.push_str(&line);
         }
-        store.profiles.lock().unwrap().set_beside(beside);
+        store.profiles.lock().unwrap().set_beside(beside, groups);
         if !store.profiles.lock().unwrap().authority.in_use() {
             return;
         }
@@ -4190,6 +4192,13 @@ now: {now}",
         if name != "profile" {
             let subject = self.subject_of(args.get("for").and_then(|v| v.as_str()).unwrap_or(""))?;
             out.push_str(&format!("\n{}", dream.profiles.lock().unwrap().whole(name, &subject)));
+            if subject != crate::profiles::EVERYONE {
+                let ids = self.who_of(&subject, &self.peer_cas(true)).ids;
+                let open = self.tools.rooms.open_about(&ids);
+                if !open.is_empty() {
+                    out.push_str(&format!("\n{open}"));
+                }
+            }
         }
         // a contact is one entry: who they are, then their profile
         let card = args
@@ -6017,7 +6026,7 @@ now: {now}",
                     cas.into_iter().map(|ca| crate::rooms::Seat { name: peers.of.iter().find(|(_, c)| **c == ca).map(|(n, _)| n.clone()).unwrap_or_default(), ca }).collect()
                 };
                 let about = crate::authority::Scope::of(&who.iter().collect::<Vec<_>>());
-                let same: Vec<String> = self.tools.rooms.about(&about.ids).iter().map(|r| format!("{} ({}, host {})", r.id, r.topic, r.host.name)).collect();
+                let same = self.tools.rooms.open_about(&about.ids);
                 let names: Vec<String> = seats.iter().map(|x| x.name.clone()).collect();
                 let ask = crate::rooms::Ask {
                     topic: s("topic"),
@@ -6030,7 +6039,7 @@ now: {now}",
                 let (id, d) = self.tools.rooms.open(&pki, ask, seats, now)?;
                 let mut out = format!("{id}: {} invited. You are told what they say when those who join have answered; until then there is nothing to do here.", names.join(", "));
                 if !same.is_empty() {
-                    out.push_str(&format!("\nAlready open about them: {}. The same question? Then close yours.", same.join("; ")));
+                    out.push_str(&format!("\n{same}"));
                 }
                 (out, d)
             }

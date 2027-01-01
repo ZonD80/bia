@@ -895,6 +895,30 @@ impl Authority {
         out
     }
 
+    /// Which colleagues know these people, from the entries shared about them: those who wrote or
+    /// answered one (true), and those who were told and have not answered yet (false). Signed
+    /// rules do not count: everyone has those, and who set one is not told here.
+    pub fn knows(&self, w: &Who, now: u64) -> BTreeMap<String, bool> {
+        let dead = self.dead(now);
+        let mut out: BTreeMap<String, bool> = BTreeMap::new();
+        let mut about: BTreeSet<Ref> = BTreeSet::new();
+        for (r, _, b) in self.live("record", &dead, now).filter(|(_, _, b)| b.scope.names(w)) {
+            out.insert(r.issuer.clone(), true);
+            for c in &b.with {
+                out.entry(c.clone()).or_insert(false);
+            }
+            about.insert(r);
+        }
+        for (r, _, b) in self.live("answer", &dead, now) {
+            if b.on.iter().any(|o| about.contains(o)) {
+                out.insert(r.issuer, true);
+            }
+        }
+        // only those bia works with, by the names it knows them by
+        let names = self.colleague_names();
+        out.into_iter().filter_map(|(ca, k)| names.iter().find(|n| self.peers.get(*n) == Some(&ca)).map(|n| (n.clone(), k))).collect()
+    }
+
     /// Whose entries and answers count here: bia's own and those of whom it works with (a log
     /// can come along with somebody else's).
     fn heard_out(&self, issuer: &str, dead: &Dead, now: u64) -> bool {
@@ -1675,7 +1699,7 @@ impl Authority {
                     let what = self.logs.get(&me).and_then(|l| l.recs.iter().find(|x| x.n == on.n)).and_then(|x| x.parsed.as_ref());
                     if let Some(w) = what {
                         t.tell.push(format!(
-                            "[shared] {} does not agree with {} that you shared about {} (\"{}\"): {}. If they are right, end or merge it (profile_shared, answer=merge: one text you both can stand by). If not, say so to them; when it concerns three of you or more, talk it over together (room_open, ids=[the entry]). Not agreed by the third version: ask whoever has the last word.",
+                            "[shared] {} does not agree with {} that you shared about {} (\"{}\"): {}. If they are right, end or merge it (profile_shared, answer=merge: one text you both can stand by). If not, say so to them. When more of you know this person, settle the new text together before anyone sends it (room_open, ids=[the entry], with=[those of them it concerns]). Not agreed by the third version: ask whoever has the last word.",
                             clean_name(&name), short(&me, on.n), w.scope.say(), w.text, b.text
                         ));
                     }
@@ -2609,6 +2633,10 @@ mod tests {
             assert!(g.len() == 1 && g[0].short == m && g[0].waiting.is_empty() && g[0].against.is_empty() && !g[0].new, "{at}: {g:?}");
         }
         assert!(got(&n, "ines", 1).is_empty() && n.sees("ines", &cust(2), T + 3).is_empty(), "nobody else, and no rule");
+        // each sees who else knows them; nobody else is known to
+        let knows = |n: &Net, at: &str, w: u32| n.of[at].knows(&cust(w).1, T + 9).into_iter().collect::<Vec<_>>();
+        assert_eq!(knows(&n, "omar", 2), [("ines".to_string(), true), ("sam".to_string(), true)]);
+        assert!(knows(&n, "omar", 1).is_empty());
         // ines may still set the rule: it informs
         n.rule("ines", &cust(2), "four free hours", T + 4).unwrap();
         // zed is no colleague: his log may come along, his word does not count

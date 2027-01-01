@@ -111,6 +111,8 @@ pub struct Profiles {
     over: BTreeMap<String, Vec<Over>>,
     /// what is on record, by subject
     noted: BTreeMap<String, Vec<Noted>>,
+    /// which colleagues know them too: who said or signed something about them, and who was only told
+    known: BTreeMap<String, BTreeMap<String, bool>>,
     /// those a night has looked at already (short ids)
     over_checked: std::collections::BTreeSet<String>,
     rights: String,
@@ -119,6 +121,8 @@ pub struct Profiles {
     mine: std::collections::BTreeSet<String>,
     /// what else is shown with each: their groups, and what is undecided about them
     beside: BTreeMap<String, String>,
+    /// what each belongs to, by subject
+    groups: BTreeMap<String, String>,
 }
 
 fn rules_category() -> String {
@@ -260,6 +264,7 @@ impl Profiles {
             checked: bia_mcp::statefile::read_or_default(&path.with_file_name("profiles_checked.json")),
             over: BTreeMap::new(),
             noted: BTreeMap::new(),
+            known: BTreeMap::new(),
             over_checked: bia_mcp::statefile::read_or_default(&path.with_file_name("rules_over_checked.json")),
             path,
             latest: BTreeMap::new(),
@@ -271,6 +276,7 @@ impl Profiles {
             rights: String::new(),
             mine: Default::default(),
             beside: Default::default(),
+            groups: Default::default(),
         };
         let fresh = !r.path.exists();
         for v in r.versions() {
@@ -340,13 +346,15 @@ impl Profiles {
 
     fn noted_in(&mut self, who: &[(String, Who)], t: u64) {
         self.noted = self.authority.noted(who, t);
+        self.known = who.iter().map(|(s, w)| (s.clone(), self.authority.knows(w, t))).filter(|(_, k)| !k.is_empty()).collect();
         if let Some(all) = self.noted.remove("") {
             self.noted.insert(EVERYONE.into(), all);
         }
     }
 
     /// What the program knows of each beside the profile: groups, decisions.
-    pub fn set_beside(&mut self, beside: BTreeMap<String, String>) {
+    pub fn set_beside(&mut self, beside: BTreeMap<String, String>, groups: BTreeMap<String, String>) {
+        self.groups = groups;
         self.beside = beside;
     }
 
@@ -639,6 +647,7 @@ impl Profiles {
                 ));
             }
         }
+        s.push_str(&self.known_lines(subject));
         s.push_str(&self.noted_lines(subject, max.saturating_sub(s.len())));
         let mut items: Vec<&Item> = self
             .items(subject)
@@ -686,11 +695,32 @@ impl Profiles {
         format!("{} {}", self.mark(subject), s.replace("[profile ", "(profile "))
     }
 
+    /// Which colleagues know them too, as far as the shared entries tell, and who each of those
+    /// is for bia: what they belong to, and its own words about them.
+    fn known_lines(&self, subject: &str) -> String {
+        let Some(known) = self.known.get(subject) else { return String::new() };
+        let mut s = String::from("\nwho else knows them (from the entries you share; who each of them is, from your own profile of them). Discuss this person only with those it concerns by their work or by what they know:");
+        let mut known: Vec<(&String, &bool)> = known.iter().collect();
+        known.sort_by_key(|(_, k)| !**k);
+        for (name, k) in known {
+            let them = contact(name);
+            let mut is: Vec<String> = self.groups.get(&them).into_iter().cloned().collect();
+            is.extend(self.items(&them).iter().filter(|r| r.category == ABOUT && self.counts(r)).map(|r| one_line(&r.text)));
+            let is: String = is.join("; ").chars().take(240).collect();
+            s.push_str(&format!(
+                "\n- {name} ({}): {}",
+                if is.is_empty() { "you have noted nothing of who they are" } else { &is },
+                if *k { "shared or answered something about them" } else { "was told, has not answered" }
+            ));
+        }
+        s
+    }
+
     /// What is shared about them, the newest first: the last few always, the rest as far as
     /// `room` goes.
     fn noted_lines(&self, subject: &str, room: usize) -> String {
         let Some(noted) = self.noted.get(subject) else { return String::new() };
-        let mut s = String::from("\nshared (by those you work with, and how decisions ended; yours to know, not theirs). It tells you what was said and by whom, and allows nothing new: only a rule does. What is answered here you need not ask again. If whoever has the last word with you said no, do not decide the opposite: ask them when something has changed. Those marked new wait for you: profile_shared accepts them, declines them with why, or merges them with what you know into one text for everybody who has them, until all of you stand by the same:");
+        let mut s = String::from("\nshared (by those you work with, and how decisions ended; yours to know, not theirs). It tells you what was said and by whom, and allows nothing new: only a rule does. What is answered here you need not ask again. If whoever has the last word with you said no, do not decide the opposite: ask them when something has changed. Those marked new wait for you: profile_shared accepts them, declines them with why, or merges them with what you know into one text for everybody who has them. Several who merge at once make as many versions: when others know them too and the text has to change, talk it over in one room first (path=\"rooms\"); what only says the same in other words you accept:");
         for (i, n) in noted.iter().enumerate() {
             if i >= 8 && s.len() > room {
                 s.push_str(&format!("\n… {} more: profile(for={subject:?}) shows all", noted.len() - i));
@@ -717,7 +747,7 @@ impl Profiles {
         if own + self.noted.get(subject).map_or(0, Vec::len) < 2 {
             return "";
         }
-        "\nThis is all of it now. If you think it needs it, put it in order: one fact, one entry. What says the same becomes one, what the change made wrong or pointless goes, everything else stays as it is. Your own entries: profile_rewrite. If shared ones (s-…) are among them: one text in place of all of them, profile_set(…, replaces=[their ids], share=…). Signed rules stay. It is fine as it is: go on."
+        "\nThis is all of it now. If you think it needs it, put it in order: one fact, one entry. What says the same becomes one, what the change made wrong or pointless goes, everything else stays as it is. Your own entries: profile_rewrite. If shared ones (s-…) are among them: they are the others' too. Look who else knows them, and settle the one text that takes their place with those in a room (room_open, for, ids=[these entries], with=[those of them it concerns]; is one open about them, say it there); its result replaces them for all. You alone know them, or the others have agreed: profile_set(…, replaces=[their ids], share=…). Signed rules stay. It is fine as it is: go on."
     }
 
     /// Own entries reworded since they were shared: (subject, entry).

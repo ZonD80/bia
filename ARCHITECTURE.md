@@ -442,6 +442,10 @@ chooses `room_next(pass)`, `room_wait` or `room_close`; the program never goes o
 A result agreed by all who answered closes the room and becomes a `record` of the host, which those who agreed
 accept by themselves (`Authority::stand_by`); `private` limits it to the room.
 
+Who else knows a contact is read from the shared entries, never from rules, whose author is not told here (`Authority::knows`: wrote or answered something, or was only
+told) and stands in the profile as information. The program never opens a room or picks who merges: the model decides, told by the
+profile, the offer to tidy and the guides; `Rooms::open_about` names the rooms already open about the same person.
+
 Every change to a profile (also a signed rule and a closed decision) returns the whole profile as it is after signing
 and sharing, and an offer to put it in order (`Profiles::whole`, `tidy`); `profile_rewrite` returns it without the
 offer. `profile_set` with `share` may name shared entries in `replaces`: the new record has them in `merges`. After a

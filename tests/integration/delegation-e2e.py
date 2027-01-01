@@ -244,6 +244,8 @@ r = sam.do(["profile_set", {**once, "share": ["colleagues"]}])
 five = re.search(r"shared with colleagues as (s-\w+)", r)[1]
 p = current(r, "contact:other")
 check("TWICE2" in p and "TWICE1" not in p and "SHARE2" not in p, "one text in place of two")
+knows = re.search(r"who else knows them[^\n]*((?:\n- (?:ines|omar) \([^\n]*)+)", p)
+check(knows and "- ines (" in knows[1] and "- omar (" in knows[1], f"the profile shows who else knows them: {p[:900]!r}")
 check(wait(lambda: "TWICE2" in log(ines, "sam") and "TWICE2" in log(omar, "sam"), 60), "it goes to both")
 r = omar.do(["profile_shared", {"for": "other", "ids": [five], "answer": "accept"}])
 p = current(r, "contact:other")

@@ -448,6 +448,16 @@ impl Rooms {
         self.at(id).map(|i| self.all[i].entries.clone()).unwrap_or_default()
     }
 
+    /// For the model: the live rooms about one of these ids, and which one stays when two are
+    /// about the same (every side can tell it from the ids alone). Empty when there is none.
+    pub fn open_about(&self, ids: &[String]) -> String {
+        let v: Vec<String> = self.about(ids).iter().map(|r| format!("{} (\"{}\", host {})", r.id, r.topic, if r.hosting { "you" } else { &r.host.name })).collect();
+        if v.is_empty() {
+            return String::new();
+        }
+        format!("Already open about them: {}. If it is the same question, one room is enough: the one whose id comes first in the alphabet stays, the host of the other closes it, and what you have to say you say there.", v.join("; "))
+    }
+
     /// Live rooms about one of these ids.
     pub fn about(&self, ids: &[String]) -> Vec<&Room> {
         self.all.iter().filter(|r| r.live() && r.about.ids.iter().any(|i| ids.contains(i))).collect()
@@ -890,6 +900,12 @@ impl Rooms {
                     if others.is_empty() { String::new() } else { format!(", with {}", others.join(", ")) },
                     r.question, r.id
                 ));
+                // several may have thought of it at the same time
+                let same = self.open_about(&r.about.ids);
+                if !same.is_empty() {
+                    let last = d.todo.tell.len() - 1;
+                    d.todo.tell[last].push_str(&format!("\n{same}"));
+                }
                 self.all.push(r);
             }
             "room_ask" => {
