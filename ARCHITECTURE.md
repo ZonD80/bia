@@ -429,6 +429,19 @@ day in any case. A log may come through any colleague. A bia that came back from
 own entries back this way. Model functions: `delegations`, `delegation_set`, `delegation_end`, `rule_set`,
 `rule_end`, `colleagues_set`.
 
+The same logs carry what colleagues share (`record`, `answer`): a profile entry saved with `share`, or how
+a decision ended. It binds nobody; each accepts, declines or merges it (`profile_shared`) until all have the same.
+
+Rooms (`rooms.rs`, `Repl::room_call`, state/rooms.json): several bias settle one thing together. All goes through
+the host, as `room_*` ops in the same `data` frames. The host signs the invitation (topic, whom it is about, who is
+invited, until when); each invited bia signs a join over that invitation's hash; the host signs the roster and sends
+it with all joins, and each checks them. Every word is signed by its author over room, roster and round, so the host
+cannot change it, add people, or use it elsewhere. One answer a round each: a model is woken once a round. Frames
+repeat until answered. After 3 minutes without one (then 6, 12, …) the host's model is told who is silent and
+chooses `room_next(pass)`, `room_wait` or `room_close`; the program never goes on by itself, and silence is no yes.
+A result agreed by all who answered closes the room and becomes a `record` of the host, which those who agreed
+accept by themselves (`Authority::stand_by`); `private` limits it to the room.
+
 Decisions (`decisions.rs`, `Repl::decision_call`, state/decisions.json): what the model cannot settle from what
 it knows. `decision_open` on a message, `say(decision, pass_on)` to ask, `decision_set`, `decision_close`,
 `decisions`. The model asks, judges and decides; the program keeps the record, links each answer to its

@@ -1063,6 +1063,36 @@ impl Authority {
         Ok((self.short_of(&id), round))
     }
 
+    /// What everybody in a room agreed to, when it comes as a shared entry of its host (its CA
+    /// key, the text): bia stands by it already.
+    pub fn stand_by(&mut self, agreed: &[(String, String)], my_name: &str, now: u64) -> Result<bool> {
+        let me = self.my_ca()?;
+        let ids: Vec<String> = {
+            let dead = self.dead(now);
+            let answers = self.answers(&dead, now);
+            self.live("record", &dead, now)
+                .filter(|(r, _, b)| r.issuer != me && agreed.iter().any(|(h, t)| *h == r.issuer && *t == b.text))
+                .filter(|(r, _, _)| !answers.get(r).is_some_and(|a| a.contains_key(&me)))
+                .map(|(r, _, _)| short(&r.issuer, r.n))
+                .collect()
+        };
+        if !ids.is_empty() {
+            self.answer(&ids, true, "", my_name, now)?;
+        }
+        Ok(!ids.is_empty())
+    }
+
+    /// The first of these colleagues who may not read all of these shared entries.
+    pub fn kept_from(&self, ids: &[String], cas: &[String]) -> Result<Option<String>> {
+        for id in ids {
+            let (r, b) = self.shared_entry(id)?;
+            if let Some(c) = cas.iter().find(|c| !b.only.is_empty() && **c != r.issuer && !b.only.contains(c)) {
+                return Ok(Some(self.name_of(c)));
+            }
+        }
+        Ok(None)
+    }
+
     fn versions(&self, r: &Ref, depth: usize) -> usize {
         let b = self.logs.get(&r.issuer).and_then(|l| l.recs.iter().find(|x| x.n == r.n)).and_then(|x| x.parsed.as_ref());
         match b {
@@ -1610,7 +1640,7 @@ impl Authority {
                     let what = self.logs.get(&me).and_then(|l| l.recs.iter().find(|x| x.n == on.n)).and_then(|x| x.parsed.as_ref());
                     if let Some(w) = what {
                         t.tell.push(format!(
-                            "[shared] {} does not agree with {} that you shared about {} (\"{}\"): {}. If they are right, end or merge it (profile_shared, answer=merge: one text you both can stand by). If not, say so to them. Not agreed by the third version: ask whoever has the last word.",
+                            "[shared] {} does not agree with {} that you shared about {} (\"{}\"): {}. If they are right, end or merge it (profile_shared, answer=merge: one text you both can stand by). If not, say so to them; when it concerns three of you or more, talk it over together (room_open, ids=[the entry]). Not agreed by the third version: ask whoever has the last word.",
                             clean_name(&name), short(&me, on.n), w.scope.say(), w.text, b.text
                         ));
                     }

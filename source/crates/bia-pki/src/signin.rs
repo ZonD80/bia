@@ -128,8 +128,8 @@ impl Pki {
     /// The CA key's signature over a text of the agent's own (`bia-…-v1` in its first line, so
     /// no such text passes for another kind), base64url, fixed form.
     pub fn sign_text(&self, text: &str) -> Result<String> {
-        if !text.starts_with("bia-rules-v1\n") {
-            bail!("only rule entries are signed this way");
+        if !["bia-rules-v1\n", "bia-room-v1\n"].iter().any(|k| text.starts_with(k)) {
+            bail!("only rule entries and the words of rooms are signed this way");
         }
         self.sign_fixed(text.as_bytes())
     }

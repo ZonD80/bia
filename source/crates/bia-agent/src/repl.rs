@@ -3337,6 +3337,11 @@ now: {now}",
                     Ok(s) => (s, false),
                     Err(e) => (format!("error: {e:#}"), true),
                 }
+            } else if crate::rooms::is_function(name.as_ref()) {
+                match self.room_call(name.as_ref(), &args) {
+                    Ok(s) => (s, false),
+                    Err(e) => (format!("error: {e:#}"), true),
+                }
             } else if crate::decisions::is_function(name.as_ref()) {
                 match self.decision_call(name.as_ref(), &args) {
                     Ok(s) => (s, false),
@@ -3624,6 +3629,27 @@ now: {now}",
             }
             s.push_str(&format!("decisions about them (yours to know, not theirs; decisions(id=…) shows one):\n{}", lines.join("\n")));
         }
+        // open rooms about someone, for when the talk itself left the memory
+        let about: Vec<(String, String)> = {
+            let peers = self.peer_cas(false);
+            self.tools
+                .contacts
+                .list()
+                .iter()
+                .map(|c| crate::profiles::contact(&c.id))
+                .flat_map(|s| {
+                    let ids = self.who_of(&s, &peers).ids;
+                    self.tools.rooms.about(&ids).iter().map(|r| (s.clone(), format!("room {} with colleagues about them (yours to know, not theirs; rooms(id) shows it): {}", r.id, r.topic))).collect::<Vec<_>>()
+                })
+                .collect()
+        };
+        for (who, line) in about {
+            let s = beside.entry(who).or_default();
+            if !s.is_empty() {
+                s.push('\n');
+            }
+            s.push_str(&line);
+        }
         store.profiles.lock().unwrap().set_beside(beside);
         if !store.profiles.lock().unwrap().authority.in_use() {
             return;
@@ -3679,6 +3705,7 @@ now: {now}",
 
     /// Tell colleagues what is new, and close checks whose time is up.
     fn authority_tick(&mut self) {
+        self.rooms_tick();
         let store = self.tools.dream.clone();
         if !store.profiles.lock().unwrap().authority.in_use() {
             return;
@@ -3696,6 +3723,9 @@ now: {now}",
     fn authority_frame(&mut self, text: &str) {
         let Ok(v) = serde_json::from_str::<Value>(text) else { return };
         let peers = self.peer_cas(true);
+        if v["data"]["op"].as_str().is_some_and(|o| o.starts_with("room_")) {
+            return self.room_frame(v["peer"].as_str().unwrap_or(""), &v["data"], &peers);
+        }
         let store = self.tools.dream.clone();
         let t = {
             let mut p = store.profiles.lock().unwrap();
@@ -4733,6 +4763,11 @@ now: {now}",
                     Ok(s) => (s, false),
                     Err(e) => (format!("error: {e:#}"), true),
                 }
+            } else if crate::rooms::is_function(name.as_ref()) {
+                match self.room_call(name.as_ref(), &args) {
+                    Ok(s) => (s, false),
+                    Err(e) => (format!("error: {e:#}"), true),
+                }
             } else if crate::decisions::is_function(name.as_ref()) {
                 match self.decision_call(name.as_ref(), &args) {
                     Ok(s) => (s, false),
@@ -5250,7 +5285,7 @@ now: {now}",
 
     /// Until the next reminder: an open message, or a decision nothing moves in.
     fn secs_until_due(&self, now: u64) -> Option<u64> {
-        [self.tools.unanswered.secs_until_due(now), self.tools.decisions.secs_until_due(now)].into_iter().flatten().min()
+        [self.tools.unanswered.secs_until_due(now), self.tools.decisions.secs_until_due(now), self.tools.rooms.secs_until_due(now)].into_iter().flatten().min()
     }
 
     fn reminder_due(&mut self) -> Option<Inbound> {
@@ -5803,6 +5838,151 @@ now: {now}",
         }
         self.authority_tick();
         Ok(true)
+    }
+
+    /// A frame of a room, from the program of another bia.
+    fn room_frame(&mut self, peer: &str, v: &Value, peers: &Peers) {
+        let Some(ca) = peers.of.get(peer).cloned() else { return };
+        let colleague = {
+            let p = self.tools.dream.profiles.lock().unwrap();
+            p.authority.colleague_names().iter().any(|n| n == peer)
+        };
+        let known = peers.of.iter().map(|(n, c)| (c.clone(), n.clone())).collect();
+        let now = crate::clock::unix(crate::clock::now());
+        let did = self.pki().map_err(|e| anyhow::anyhow!("{e}")).and_then(|pki| self.tools.rooms.on_frame(&pki, peer, &ca, colleague, &known, v, now));
+        match did {
+            Ok(d) => self.room_do(d),
+            Err(e) => self.log("system", &format!("room frame of {peer} refused: {e:#}")),
+        }
+    }
+
+    fn rooms_tick(&mut self) {
+        let now = crate::clock::unix(crate::clock::now());
+        if self.tools.rooms.secs_until_due(now) == Some(0) {
+            if let Ok(pki) = self.pki() {
+                let d = self.tools.rooms.tick(&pki, now);
+                self.room_do(d);
+            }
+        }
+        // results bia agreed to in a room arrive as shared entries: nothing left to ask it
+        let agreed = self.tools.rooms.agreed();
+        if agreed.is_empty() {
+            return;
+        }
+        let Ok(name) = self.pki().map(|p| p.agent_name()) else { return };
+        let store = self.tools.dream.clone();
+        let r = store.profiles.lock().unwrap().authority.stand_by(&agreed, &name, now);
+        if let Err(e) = r {
+            self.log("system", &format!("result of a room not accepted: {e:#}"));
+        }
+    }
+
+    fn room_do(&mut self, d: crate::rooms::Did) {
+        for a in d.agreed {
+            if let Err(e) = self.room_result(&a) {
+                self.log("system", &format!("result of room {} not shared: {e:#}", a.room));
+                self.con.push_inbound(Inbound {
+                    identity: ID_SYSTEM.into(),
+                    channel: crate::authority::CH_COLLEAGUES.into(),
+                    issued: crate::clock::now(),
+                    id: crate::console::mint_msg_id(),
+                    text: format!("[room {}] the result could not be shared: {e:#}. Save it with profile_set and share.", a.room),
+                    sender: String::new(),
+                    group: false,
+                });
+            }
+        }
+        self.authority_do(d.todo);
+    }
+
+    /// What all in a room agreed to, as a shared entry of its host.
+    fn room_result(&mut self, a: &crate::rooms::Agreed) -> anyhow::Result<()> {
+        if a.about.ids.is_empty() {
+            return Ok(());
+        }
+        let peers = self.peer_cas(true);
+        let now = crate::clock::unix(crate::clock::now());
+        let my_name = self.pki().map_err(|e| anyhow::anyhow!("{e}"))?.agent_name();
+        let store = self.tools.dream.clone();
+        {
+            let mut p = store.profiles.lock().unwrap();
+            p.authority.set_peers(peers.of.clone());
+            if a.entries.is_empty() {
+                let in_it: Vec<String> = a.members.iter().filter(|c| **c != peers.me).cloned().collect();
+                let (with, only) = if a.private { (in_it.clone(), in_it) } else { (p.authority.colleague_cas(), vec![]) };
+                let why = format!("agreed in a room by {}", a.names.join(", "));
+                let body = crate::authority::Body { scope: a.about.clone(), text: a.text.clone(), why, with, only, ..Default::default() };
+                p.authority.issue("record", body, &my_name, now)?;
+            } else {
+                p.authority.merge(&a.entries, &a.text, "", &my_name, now)?;
+            }
+        }
+        self.authority_tick();
+        self.sign_in();
+        Ok(())
+    }
+
+    fn room_call(&mut self, name: &str, args: &Value) -> anyhow::Result<String> {
+        use anyhow::{anyhow, bail};
+        let now = crate::clock::unix(crate::clock::now());
+        let s = |k: &str| crate::dream::redact(args.get(k).and_then(|v| v.as_str()).unwrap_or("").trim());
+        let pki = self.pki().map_err(|e| anyhow!("{e}"))?;
+        let id = s("id");
+        let (out, did) = match name {
+            "room_open" => {
+                let peers = self.peer_cas(true);
+                let list = |k: &str| crate::profiles::ids(args.get(k));
+                let mut who = vec![];
+                for w in list("for") {
+                    who.push(self.who_of(&self.subject_of(&w)?, &peers));
+                }
+                let entries = list("ids");
+                if !entries.is_empty() && who.is_empty() {
+                    bail!("for is required with ids: whom the entries are about");
+                }
+                let seats: Vec<crate::rooms::Seat> = {
+                    let store = self.tools.dream.clone();
+                    let mut p = store.profiles.lock().unwrap();
+                    p.authority.set_peers(peers.of.clone());
+                    let mut cas = match only_for(&p, &list("with"), &peers).map_err(|e| anyhow!("{}", e.to_string().replace("nothing saved yet", "not opened")))? {
+                        v if v.is_empty() && !list("with").is_empty() => p.authority.colleague_cas(),
+                        v => v,
+                    };
+                    cas.sort();
+                    cas.dedup();
+                    if let Some(n) = p.authority.kept_from(&entries, &cas)? {
+                        bail!("not opened: one of these entries was not shared with {n}. Invite only who has it, or leave it out of ids");
+                    }
+                    cas.into_iter().map(|ca| crate::rooms::Seat { name: peers.of.iter().find(|(_, c)| **c == ca).map(|(n, _)| n.clone()).unwrap_or_default(), ca }).collect()
+                };
+                let about = crate::authority::Scope::of(&who.iter().collect::<Vec<_>>());
+                let same: Vec<String> = self.tools.rooms.about(&about.ids).iter().map(|r| format!("{} ({}, host {})", r.id, r.topic, r.host.name)).collect();
+                let names: Vec<String> = seats.iter().map(|x| x.name.clone()).collect();
+                let ask = crate::rooms::Ask {
+                    topic: s("topic"),
+                    question: s("message"),
+                    about,
+                    entries,
+                    private: args.get("private").and_then(|v| v.as_bool()).unwrap_or(false),
+                    minutes: args.get("minutes").and_then(|v| v.as_u64()).unwrap_or(0),
+                };
+                let (id, d) = self.tools.rooms.open(&pki, ask, seats, now)?;
+                let mut out = format!("{id}: {} invited. You are told what they say when those who join have answered; until then there is nothing to do here.", names.join(", "));
+                if !same.is_empty() {
+                    out.push_str(&format!("\nAlready open about them: {}. The same question? Then close yours.", same.join("; ")));
+                }
+                (out, d)
+            }
+            "room_join" => self.tools.rooms.join(&pki, &id, &s("refuse"), &s("message"))?,
+            "room_say" => self.tools.rooms.say(&pki, &id, &s("message"), args.get("agree").and_then(|v| v.as_bool()))?,
+            "room_next" => self.tools.rooms.next(&pki, &id, &s("message"), &s("result"), &crate::profiles::ids(args.get("pass")), now)?,
+            "room_wait" => self.tools.rooms.wait(&id, args.get("minutes").and_then(|v| v.as_u64()).unwrap_or(5), now)?,
+            "room_close" => self.tools.rooms.end(&pki, &id, &s("why"))?,
+            "rooms" => (self.tools.rooms.list(&id)?, Default::default()),
+            _ => bail!("unknown function {name}"),
+        };
+        self.room_do(did);
+        Ok(out)
     }
 
     fn decision_call(&mut self, name: &str, args: &Value) -> anyhow::Result<String> {

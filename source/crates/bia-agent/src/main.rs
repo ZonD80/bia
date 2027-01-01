@@ -34,6 +34,7 @@ mod release;
 mod remote;
 mod repairs;
 mod repl;
+mod rooms;
 mod runaway;
 mod textcalls;
 mod schedules;
