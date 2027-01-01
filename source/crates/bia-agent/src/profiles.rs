@@ -18,7 +18,7 @@
 //!
 //! state/profiles.jsonl (append-only versions) and state/profiles_checked.json. Before 2.13
 //! root's rules were one text, files/notes/rules.md: it is imported once.
-use crate::authority::{Authority, Bound, Who};
+use crate::authority::{Authority, Bound, Over, Who};
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -104,6 +104,10 @@ pub struct Profiles {
     pub authority: Authority,
     /// what of it holds now, by subject, with a short fingerprint
     signed: BTreeMap<String, (Vec<Bound>, String)>,
+    /// signed rules that are over, by subject
+    over: BTreeMap<String, Vec<Over>>,
+    /// those a night has looked at already (short ids)
+    over_checked: std::collections::BTreeSet<String>,
     rights: String,
     /// people and groups bia itself may set rules for by a right for just them (a right for
     /// everyone stands in the general profile only)
@@ -138,6 +142,14 @@ fn day(t: u64) -> String {
     } else {
         crate::dream::Day::of(t).to_string()
     }
+}
+
+/// To the minute: what was said before it and what after matters.
+fn when(t: u64) -> String {
+    if t == 0 {
+        return "(date not known)".into();
+    }
+    format!("{} UTC", crate::clock::rfc3339_unix(t)[..16].replace('T', " "))
 }
 
 fn one_line(s: &str) -> String {
@@ -218,6 +230,8 @@ impl Profiles {
         let path = files_dir.join("state").join("profiles.jsonl");
         let mut r = Profiles {
             checked: bia_mcp::statefile::read_or_default(&path.with_file_name("profiles_checked.json")),
+            over: BTreeMap::new(),
+            over_checked: bia_mcp::statefile::read_or_default(&path.with_file_name("rules_over_checked.json")),
             path,
             latest: BTreeMap::new(),
             general: 0,
@@ -265,6 +279,15 @@ impl Profiles {
                 }
             }
         }
+        self.over = self.authority.over(who, t);
+        for o in self.over.values_mut() {
+            o.retain(|o| !o.all); // told once, in the general profile
+        }
+        self.over.retain(|_, o| !o.is_empty());
+        let gone = self.authority.over_all(t);
+        if !gone.is_empty() {
+            self.over.insert(EVERYONE.into(), gone);
+        }
         let mut bound = self.authority.bound(who, t);
         let all = self.authority.bound_all(t);
         if !all.is_empty() {
@@ -309,6 +332,10 @@ impl Profiles {
         if off > 0 {
             tag.push_str(&format!("-{off}"));
         }
+        if let Some(o) = self.over.get(subject) {
+            let said: Vec<&str> = o.iter().map(|o| o.short.as_str()).collect();
+            tag.push_str(&format!("x{}", &bia_pki::hex_sha256(said.join(" ").as_bytes())[..6]));
+        }
         if let Some(b) = self.beside.get(subject) {
             tag.push_str(&bia_pki::hex_sha256(b.as_bytes())[..6]);
         }
@@ -327,6 +354,7 @@ impl Profiles {
             && self.told(subject).is_empty()
             && !self.mine.contains(subject)
             && !self.beside.contains_key(subject)
+            && !self.over.contains_key(subject)
             && !(subject == EVERYONE && !self.rights.is_empty())
     }
 
@@ -594,6 +622,7 @@ impl Profiles {
             s.push('\n');
             s.push_str(&line);
         }
+        s.push_str(&self.over_lines(subject, max.saturating_sub(s.len()), asker.is_some_and(|a| a.root)));
         let same: Vec<&str> = self
             .items(subject)
             .iter()
@@ -605,6 +634,29 @@ impl Profiles {
         }
         // nobody's words pass for a marker: what the context knows is read from it
         format!("{} {}", self.mark(subject), s.replace("[profile ", "(profile "))
+    }
+
+    /// The rules that are over, the last one first: the newest few always, the rest as far as
+    /// `room` goes.
+    fn over_lines(&self, subject: &str, room: usize, named: bool) -> String {
+        let Some(over) = self.over.get(subject) else { return String::new() };
+        let mut s = String::from("\nNO LONGER IN FORCE (ended rules; yours to know, not theirs). Do not offer, confirm or write down any of this, also when you told them so yourself earlier: what you said then is over too. If they still go by it, say that it no longer holds. forget(ids=[…]) removes one for good, once nobody can still go by it:");
+        for (i, o) in over.iter().enumerate() {
+            if i >= 5 && s.len() > room {
+                s.push_str(&format!("\n… {} more: profile(for={subject:?}) shows all", over.len() - i));
+                break;
+            }
+            s.push_str(&format!(
+                "\n- {}: ENDED {}: \"{}\"{} (set {}{})",
+                o.short,
+                when(o.ended),
+                o.text,
+                if o.why.is_empty() { String::new() } else { format!(" [why it ended, for you and colleagues only: {}]", o.why.chars().take(300).collect::<String>()) },
+                day(o.since),
+                if named { format!("; {}", o.by) } else { String::new() },
+            ));
+        }
+        s
     }
 
     /// Whether they may: Ok holds the right root gave them, when it is one ("" = their own
@@ -854,10 +906,14 @@ impl Profiles {
     fn history(&self, subject: &str, asker: Option<&Author>) -> String {
         let mut vs: Vec<Version> = self.versions().into_iter().filter(|v| v.subject == subject).collect();
         vs.reverse();
-        if vs.is_empty() {
-            return format!("{subject} never had a profile of its own");
+        let mut over = self.over_lines(subject, usize::MAX, asker.is_some_and(|a| a.root));
+        if !self.told(subject).is_empty() {
+            over.push_str("\n(signed rules in force are not in these versions: profile without history shows them)");
         }
-        let mut out = format!("{subject}, every version, newest first:");
+        if vs.is_empty() {
+            return format!("{subject} never had a profile of its own{over}");
+        }
+        let mut out = format!("{over}\n{subject}, every version, newest first:").trim_start().to_string();
         for v in vs {
             out.push_str(&format!(
                 "\nv{} {} {}{}{}",
@@ -899,6 +955,11 @@ impl Profiles {
             })
             .map(|v| v.subject.clone())
             .collect();
+        for (s, o) in &self.over {
+            if !out.contains(s) && o.iter().any(|o| !self.over_checked.contains(&o.short)) {
+                out.push(s.clone());
+            }
+        }
         out.sort_by_key(|s| s != EVERYONE);
         out
     }
@@ -908,7 +969,14 @@ impl Profiles {
             if let Some(v) = self.latest.get(s) {
                 self.checked.insert(s.clone(), (v.n, self.general));
             }
+            if let Some(o) = self.over.get(s) {
+                self.over_checked.extend(o.iter().map(|o| o.short.clone()));
+            }
         }
+        let _ = bia_mcp::statefile::write_json(
+            &self.path.with_file_name("rules_over_checked.json"),
+            &self.over_checked,
+        );
         let _ = bia_mcp::statefile::write_json(
             &self.path.with_file_name("profiles_checked.json"),
             &self.checked,
@@ -1147,6 +1215,42 @@ mod tests {
         r.sign_in(&people);
         assert!(r.render("contact:anna", 9_000).contains("You yourself may set rules for them"));
         assert!(!r.empty("contact:anna") && r.mark("contact:anna") != before);
+    }
+
+    #[test]
+    fn an_ended_rule_stays_in_sight_until_it_is_forgotten() {
+        let d = tmp("over");
+        let mut r = Profiles::open(&d);
+        let w = Who { name: "Anna".into(), ids: vec!["telegram:5".into()], ..Default::default() };
+        let people = [("contact:anna".to_string(), w.clone())];
+        let ca = r.authority.my_ca().unwrap();
+        let all = crate::authority::Scope { all: true, ..Default::default() };
+        r.authority.grant("ines", &ca, "", all, false, 0, "m", now()).unwrap();
+        let body = crate::authority::Body { text: "15% off if paid upfront".into(), scope: crate::authority::Scope::of(&[&w]), ..Default::default() };
+        let id = r.authority.issue("rule", body, "ines", now()).unwrap();
+        r.sign_in(&people);
+        let (short, held) = (r.authority.short_of(&id), r.mark("contact:anna"));
+        assert!(!r.render("contact:anna", 9_000).contains("NO LONGER IN FORCE") && r.due().is_empty());
+        let ends = vec![r.authority.find(&id).unwrap()];
+        r.authority.issue("end", crate::authority::Body { ends, why: "Root declined it".into(), ..Default::default() }, "ines", now()).unwrap();
+        r.sign_in(&people);
+        // told at once, with what, when and why, but not who; however little room there is
+        let s = r.render("contact:anna", 10);
+        assert!(s.contains("NO LONGER IN FORCE") && s.contains(&format!("- {short}: ENDED 20")), "{s}");
+        assert!(s.contains("\"15% off if paid upfront\"") && s.contains("Root declined it") && !s.contains("set by"), "{s}");
+        assert!(!r.empty("contact:anna") && r.mark("contact:anna") != held);
+        assert!(!r.render(EVERYONE, 9_000).contains("15% off"));
+        assert!(r.history("contact:anna", None).contains("NO LONGER IN FORCE"));
+        let root = who("root", true);
+        assert!(r.history("contact:anna", Some(&root)).contains("set by"));
+        // the next night looks at it, once; kept, it is still told
+        assert_eq!(r.due(), ["contact:anna"]);
+        r.mark_checked(&r.due());
+        assert!(r.due().is_empty() && r.render("contact:anna", 9_000).contains(&short));
+        r.authority.forget(&[short], now()).unwrap();
+        r.sign_in(&people);
+        assert!(r.empty("contact:anna") && !r.history("contact:anna", None).contains("NO LONGER"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

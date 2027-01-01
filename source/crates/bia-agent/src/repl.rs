@@ -3873,7 +3873,7 @@ now: {now}",
                         }
                         // root's word on this bia needs no right of ours, but goes no further
                         Err(_) if root => {
-                            a.end_here(refs, &pauses, now);
+                            a.end_here(refs, &pauses, &s("why"), now);
                             said.push(format!("{} ended on this bia only, by root's word", ids.join(", ")));
                         }
                         Err(e) => return Err(e),

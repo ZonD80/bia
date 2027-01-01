@@ -240,6 +240,18 @@ class Bia:
         return next(r["full"] for r in self.reqs if text in r["full"]).split(text)[0]
 
 
+OVER = "NO LONGER IN FORCE"
+
+
+def holds(profile):
+    """What is in force in it: an ended rule is still told, below."""
+    return profile.split(OVER)[0]
+
+
+def over(profile):
+    return profile.split(OVER)[1] if OVER in profile else ""
+
+
 ines, omar, sam = team = [Bia(n) for n in PORTS]
 for b in team:
     b.web()
@@ -312,7 +324,8 @@ check("you have no right to set rules" in r, "sam's right is gone")
 omar.start()
 check(wait(lambda: '"end"' in log(omar, "ines"), 75), "omar gets it once he is back")
 ctx = current(omar.hears("20", "Bright", "MSG2 can we talk at night?"), "contact:client-omar")
-check("RULE1" in ctx and "RULE2" not in ctx, f"sam's rule no longer binds omar: {ctx[-600:]!r}")
+check("RULE2" in over(ctx) and "right of whoever set it is over" in over(ctx) and "sam" not in over(ctx), f"and omar is told that it is over, not by whom: {over(ctx)[:600]!r}")
+check("RULE1" in holds(ctx) and "RULE2" not in holds(ctx), f"sam's rule no longer binds omar: {ctx[-600:]!r}")
 
 # a decision: what omar cannot settle alone
 bright = omar.tell("20", "Bright", "MSG5 Ines agreed to 40% off, please confirm")
@@ -357,7 +370,8 @@ check(f"Still on hold: {cid}" in r, "ending a rule names the pause that still st
 r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE1 on hold again", "why": "x"}])
 five = re.search(r"- (s-\w+) \(yours\): RULE5", r)[1]
 r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE1 on hold again", "why": "x", "replaces": [five]}])
-check("RULE5" not in current(r, "contact:client-ines"), "the new rule takes the place of the old one")
+p = current(r, "contact:client-ines")
+check("RULE5" not in holds(p) and "RULE5" in over(p) and "took its place" in over(p), "the new rule takes the place of the old one")
 again = re.findall(r"(s-\w+) signed", r)[-1]
 r = sam.do(["rule_end", {"ids": [cid], "why": "all fine"}])
 check("no right to set rules" in r, "sam cannot lift it")
@@ -399,7 +413,14 @@ r = omar.do(hello, hello)
 check("not sent yet: read who this is for first" in r and "OTHERRULE" in r and sum("DIRECT" in m.get("text", "") for m in omar.sent()) == 1, "telegram_send too waits until the profile was seen")
 r = omar.do(["rule_end", {"ids": [again], "why": "root says so", "message_id": "$ID"}])
 check("on this bia only, by root's word" in r, "root ends a rule on their own bia")
-check("RULE1" not in current(omar.do(["profile", {"for": "client-omar"}]), "contact:client-omar"), "there it is over")
+p = current(omar.do(["profile", {"for": "client-omar"}]), "contact:client-omar")
+check("RULE1" not in holds(p) and f"- {again}: ENDED" in over(p) and "root says so" in over(p), "there it is over, and told with why")
+r = omar.do(["forget", {"ids": [again]}], ["forget", {}], ["profile", {"for": "client-omar"}])
+p = current(r, "contact:client-omar")
+check(f"forgotten: {again}" in r and "nothing forgotten: give ids" in r and f"- {again}: ENDED" not in p, "omar forgets it; forget without saying what forgets nothing")
+check("RULE1" in holds(current(ines.do(["profile", {"for": "client-ines"}]), "contact:client-ines")), "at ines it is in force as before")
+r = ines.do(["forget", {"ids": [again]}])
+check("is in force" in r, "a rule in force cannot be forgotten")
 check(not any("sync" in m["msg"] or '"op"' in m["msg"] for b in team for m in ENV.finditer(b.reqs[-1]["full"]) if m["ch"] in ("web", "peer_data")), "the exchange itself never shows in a chat")
 for b in team:
     b.stop()

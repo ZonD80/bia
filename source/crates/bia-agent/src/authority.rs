@@ -297,6 +297,12 @@ struct State {
     /// entries root ended on this bia
     #[serde(default)]
     ended: Vec<Ref>,
+    /// when and why, by short id
+    #[serde(default)]
+    ended_why: BTreeMap<String, (u64, String)>,
+    /// rules that are over and that bia chose to forget (short ids): never shown again
+    #[serde(default)]
+    forgotten: BTreeSet<String>,
     #[serde(default)]
     colleagues: BTreeMap<String, Colleague>,
     /// issuer → the entry from which two versions of its log exist
@@ -323,6 +329,20 @@ pub struct Bound {
     pub via: String,
     pub got: u64,
     /// a rule for everyone outside the team: told once, in the general profile
+    pub all: bool,
+}
+
+/// A signed rule that bound here once and no longer does. It is told for as long as bia keeps
+/// it: a rule that only disappears leaves the old terms standing in the conversation.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Over {
+    pub short: String,
+    pub text: String,
+    pub since: u64,
+    pub ended: u64,
+    pub why: String,
+    /// who set it and who ended it: for root only
+    pub by: String,
     pub all: bool,
 }
 
@@ -679,8 +699,7 @@ impl Authority {
                     id: format!("{}#{}", self.label(issuer), r.n),
                     short: short(issuer, r.n),
                     text: b.text.clone(),
-                    // whose message it followed is told only by describe()
-                    why: b.why.rfind(" (after ").map_or(b.why.as_str(), |i| &b.why[..i]).to_string(),
+                    why: plain(&b.why),
                     statuses: b.statuses,
                     chain: c.clone(),
                     since: r.at,
@@ -709,6 +728,126 @@ impl Authority {
             });
         }
         out
+    }
+
+    /// The signed rules that are over, for each, the last one ended first.
+    pub fn over(&self, who: &[(String, Who)], now: u64) -> BTreeMap<String, Vec<Over>> {
+        let dead = self.dead(now);
+        let ends = self.ends(&dead, now);
+        who.iter()
+            .map(|(s, w)| (s.clone(), self.over_one(&self.placed(s, w, now), &dead, &ends, now)))
+            .filter(|(_, o)| !o.is_empty())
+            .collect()
+    }
+
+    /// The same for the rules for everyone outside the team.
+    pub fn over_all(&self, now: u64) -> Vec<Over> {
+        let dead = self.dead(now);
+        let anyone = Who { name: "anyone".into(), ..Default::default() };
+        self.over_one(&anyone, &dead, &self.ends(&dead, now), now).into_iter().filter(|o| o.all).collect()
+    }
+
+    /// Entry → when, why and by whom it was ended, by an end that counts.
+    fn ends(&self, dead: &Dead, now: u64) -> BTreeMap<Ref, (u64, String, String)> {
+        let mut out: BTreeMap<Ref, (u64, String, String)> = BTreeMap::new();
+        for r in &self.st.ended {
+            let (at, why) = self.st.ended_why.get(&short(&r.issuer, r.n)).cloned().unwrap_or_default();
+            out.insert(r.clone(), (at, why, "root".into()));
+        }
+        for (issuer, log) in &self.logs {
+            let fork = self.st.forks.get(issuer).copied().unwrap_or(u64::MAX);
+            for r in log.recs.iter().filter(|r| r.kind == "end" && r.n < fork) {
+                let Some(b) = &r.parsed else { continue };
+                for e in b.ends.iter().filter(|e| dead.contains(e)) {
+                    if e.issuer == *issuer || self.below(issuer, dead, now).contains(&e.issuer) {
+                        out.entry(e.clone()).or_insert_with(|| (r.at, plain(&b.why), self.label(issuer)));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn over_one(&self, w: &Who, dead: &Dead, ends: &BTreeMap<Ref, (u64, String, String)>, now: u64) -> Vec<Over> {
+        let mut out = vec![];
+        for (issuer, log) in &self.logs {
+            let fork = self.st.forks.get(issuer).copied().unwrap_or(u64::MAX);
+            let right = self.chain(issuer, &|s| s.permits(w), false, dead, now, &mut vec![]).is_some();
+            // their own right is over: with it went all they had set
+            let lost = self
+                .st
+                .grants
+                .iter()
+                .filter(|g| !right && g.ca == *issuer && !g.live(now) && g.scope.permits(w))
+                .map(|g| if g.ended != 0 { g.ended } else { g.until })
+                // or a colleague who may had passed it on, and it is over
+                .chain(self.logs.iter().filter(|(from, _)| !right && *from != issuer && self.chain(from, &|s| s.permits(w), true, dead, now, &mut vec![]).is_some()).flat_map(|(from, l)| {
+                    l.recs.iter().filter(|r| r.kind == "delegate").filter_map(move |r| {
+                        let b = r.parsed.as_ref().filter(|b| b.to == *issuer && b.scope.permits(w))?;
+                        let end = ends.get(&Ref { issuer: from.clone(), n: r.n }).map(|e| e.0);
+                        end.or((b.until != 0 && b.until <= now).then_some(b.until))
+                    })
+                }))
+                .max();
+            if !right && lost.is_none() {
+                continue;
+            }
+            for r in log.recs.iter().filter(|r| r.kind == "rule" && r.n < fork) {
+                let Some(b) = &r.parsed else { continue };
+                let id = short(issuer, r.n);
+                if !b.scope.covers(w) || self.st.forgotten.contains(&id) {
+                    continue;
+                }
+                let me = Ref { issuer: issuer.clone(), n: r.n };
+                let (ended, why, by) = if let Some(e) = ends.get(&me) {
+                    e.clone()
+                } else if let Some(x) = log.recs.iter().find(|x| {
+                    x.n < fork && x.kind == "rule" && x.parsed.as_ref().is_some_and(|p| p.replaces.contains(&r.n) && p.scope.covers(w))
+                }) {
+                    (x.at, format!("{} took its place", short(issuer, x.n)), self.label(issuer))
+                } else if b.until != 0 && b.until <= now {
+                    (b.until, "it was set until then".into(), String::new())
+                } else if let Some(t) = lost {
+                    (t, "the right of whoever set it is over".into(), "root".into())
+                } else {
+                    continue;
+                };
+                out.push(Over {
+                    short: id,
+                    text: b.text.clone(),
+                    since: r.at,
+                    ended,
+                    why,
+                    by: format!("set by {}{}", self.label(issuer), if by.is_empty() { String::new() } else { format!(", ended by {by}") }),
+                    all: b.scope.all,
+                });
+            }
+        }
+        out.sort_by(|a, b| b.ended.cmp(&a.ended).then(b.since.cmp(&a.since)));
+        out
+    }
+
+    /// Bia will not be told of these again. Only rules that are over, and only here: the signed
+    /// log stays, for root and for the colleagues.
+    pub fn forget(&mut self, ids: &[String], now: u64) -> Result<Vec<String>> {
+        let dead = self.dead(now);
+        let mut out = vec![];
+        for id in ids {
+            let r = self.find(id)?;
+            let id = short(&r.issuer, r.n);
+            let log = &self.logs[&r.issuer];
+            let b = log.recs.iter().find(|x| x.n == r.n && x.kind == "rule").and_then(|x| x.parsed.as_ref());
+            let Some(b) = b else { bail!("{id} is no rule") };
+            let fork = self.st.forks.get(&r.issuer).copied().unwrap_or(u64::MAX);
+            let right = self.chain(&r.issuer, &|_| true, false, &dead, now, &mut vec![]).is_some();
+            if right && !dead.contains(&r) && (b.until == 0 || b.until > now) && log.replaced(r.n, fork).next().is_none() {
+                bail!("nothing forgotten: {id} is in force. Only a rule that is over can be forgotten; rule_end ends one, if you may");
+            }
+            out.push(id);
+        }
+        self.st.forgotten.extend(out.iter().cloned());
+        self.save();
+        Ok(out)
     }
 
     /// A pause stands until its time is up, or root here or someone with a right for them
@@ -998,7 +1137,10 @@ impl Authority {
         Ok(())
     }
 
-    pub fn end_here(&mut self, refs: Vec<Ref>, pauses: &[String], now: u64) {
+    pub fn end_here(&mut self, refs: Vec<Ref>, pauses: &[String], why: &str, now: u64) {
+        for r in &refs {
+            self.st.ended_why.insert(short(&r.issuer, r.n), (now, quote(why, crate::profiles::MAX_TEXT)));
+        }
         self.st.ended.extend(refs);
         for p in self.st.pauses.iter_mut().filter(|p| pauses.contains(&p.id)) {
             p.ended = now;
@@ -1539,6 +1681,11 @@ fn short(issuer: &str, n: u64) -> String {
     format!("{SHORT}{}", &bia_pki::hex_sha256(format!("{issuer}#{n}").as_bytes())[..6])
 }
 
+/// A reason without whose message it followed: that is told only by describe().
+fn plain(why: &str) -> String {
+    why.rfind(" (after ").map_or(why, |i| &why[..i]).to_string()
+}
+
 /// The id of a signed entry, in either form.
 pub fn signed_id(id: &str) -> bool {
     id.contains('#') || id.starts_with(SHORT)
@@ -1813,11 +1960,64 @@ mod tests {
         assert_eq!(n.sees("omar", &cust(1), T + 4), ["Two"]);
         // root of omar: only there
         let two = n.of["omar"].find("ines#2").unwrap();
-        n.a("omar").end_here(vec![two], &[], T + 5);
+        n.a("omar").end_here(vec![two], &[], "root said so", T + 5);
         assert!(n.sees("omar", &cust(1), T + 6).is_empty());
         assert_eq!(n.sees("sam", &cust(1), T + 6), ["Two"]);
         n.a("sam").end_grant("g1", "ines left", T + 7).unwrap();
         assert!(n.sees("sam", &cust(1), T + 8).is_empty(), "the grant gone, all under it gone");
+    }
+
+    #[test]
+    fn what_is_over_is_told_until_it_is_forgotten() {
+        let mut n = company("over");
+        let over = |n: &Net, at: &str, c: u32, t: u64| n.of[at].over(&[cust(c)], t).remove(&cust(c).0).unwrap_or_default();
+        let id = n.rule("ines", &cust(2), "15% off if paid upfront", T + 1).unwrap();
+        n.settle(T + 2);
+        assert!(over(&n, "omar", 2, T + 2).is_empty(), "in force, so not over");
+        let short = n.of["ines"].short_of(&id);
+        assert!(n.a("omar").forget(&[short.clone()], T + 2).unwrap_err().to_string().contains("in force"));
+        let r = n.of["ines"].find(&id).unwrap();
+        n.a("ines").issue("end", Body { ends: vec![r], why: "Root declined it (after m_9)".into(), ..Default::default() }, "ines", T + 5).unwrap();
+        n.settle(T + 6);
+        let o = over(&n, "omar", 2, T + 400 * DAY);
+        assert_eq!((o.len(), o[0].short.as_str(), o[0].text.as_str(), o[0].ended), (1, short.as_str(), "15% off if paid upfront", T + 5));
+        assert_eq!((o[0].why.as_str(), o[0].by.as_str()), ("Root declined it", "set by ines, ended by ines"));
+        assert!(over(&n, "omar", 1, T + 6).is_empty(), "only for whom it was about");
+        assert!(over(&n, "zed", 2, T + 6).is_empty(), "it never bound there");
+        // forgotten by one bia, kept by the others, also after a restart
+        assert_eq!(n.a("omar").forget(&[short], T + 7).unwrap().len(), 1);
+        n.a("omar").reload();
+        assert!(over(&n, "omar", 2, T + 7).is_empty() && over(&n, "ines", 2, T + 7).len() == 1);
+    }
+
+    #[test]
+    fn a_rule_is_over_by_its_date_by_a_newer_one_by_root_and_with_the_right() {
+        let mut n = company("overways");
+        let why = |n: &Net, t: u64| -> Vec<(String, String)> {
+            n.of["omar"].over(&[cust(3)], t).remove(&cust(3).0).unwrap_or_default().into_iter().map(|o| (o.text, o.why)).collect()
+        };
+        let rule = |text: &str| Body { scope: Scope::of(&[&cust(3).1]), text: text.into(), ..Default::default() };
+        n.a("ines").issue("rule", Body { until: T + 10, ..rule("DATED") }, "ines", T + 1).unwrap();
+        let old = n.a("ines").issue("rule", rule("OLD"), "ines", T + 2).unwrap();
+        let k = n.of["ines"].find(&old).unwrap().n;
+        let new = n.a("ines").issue("rule", Body { replaces: vec![k], ..rule("NEW") }, "ines", T + 3).unwrap();
+        let here = n.a("ines").issue("rule", rule("HERE"), "ines", T + 4).unwrap();
+        n.settle(T + 5);
+        assert_eq!(why(&n, T + 6), [("OLD".to_string(), format!("{} took its place", n.of["ines"].short_of(&new)))]);
+        assert_eq!(why(&n, T + 11)[0], ("DATED".to_string(), "it was set until then".to_string()));
+        let r = n.of["omar"].find(&n.of["ines"].short_of(&here)).unwrap();
+        n.a("omar").end_here(vec![r], &[], "not here", T + 12);
+        assert_eq!(why(&n, T + 13)[0], ("HERE".to_string(), "not here".to_string()));
+        // a right that was passed on and is over takes the rules set by it along
+        n.rule("sam", &cust(1), "SAMS", T + 14).unwrap();
+        n.settle(T + 15);
+        let sams = |n: &Net, t: u64| n.of["omar"].over(&[cust(1)], t).remove(&cust(1).0).unwrap_or_default();
+        assert!(sams(&n, T + 15).is_empty());
+        let o = sams(&n, T + 31 * DAY);
+        assert_eq!((o.len(), o[0].text.as_str(), o[0].ended), (1, "SAMS", T + 30 * DAY));
+        let g = n.of["omar"].st.grants[0].id.clone();
+        n.a("omar").end_grant(&g, "no more", T + 20).unwrap();
+        assert!(why(&n, T + 21).contains(&("NEW".to_string(), "the right of whoever set it is over".to_string())));
     }
 
     #[test]

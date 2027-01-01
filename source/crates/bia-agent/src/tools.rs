@@ -925,7 +925,7 @@ const BRANCHES: &[Branch] = &[
     Branch {
         id: "machine",
         blurb: "Context window, updating one MCP, reboot, poweroff, forget.",
-        guide: "set_model_config shows or changes how you run; only the fields you pass change: context (tokens; reloads you, restoring the old window on failure), max_tool_rounds (rounds before a status), and local sampling (temperature, top_p, top_k, min_p, repeat_penalty, repeat_last_n; other brains keep theirs). mcp_update shows a release's MCPs and updates one or all from GitHub without a system update, putting the old one back if the new one does not start. reboot, poweroff (the conversation resumes) and forget (start over) only when root asks. Use tools before asking root anything you can look up; network, packages, files, disks and your own logins need no extra confirmation.",
+        guide: "set_model_config shows or changes how you run; only the fields you pass change: context (tokens; reloads you, restoring the old window on failure), max_tool_rounds (rounds before a status), and local sampling (temperature, top_p, top_k, min_p, repeat_penalty, repeat_last_n; other brains keep theirs). mcp_update shows a release's MCPs and updates one or all from GitHub without a system update, putting the old one back if the new one does not start. reboot, poweroff (the conversation resumes) and forget(everything=true) (start over) only when root asks; forget(ids=[…]) drops ended rules nobody can still go by. Use tools before asking root anything you can look up; network, packages, files, disks and your own logins need no extra confirmation.",
     },
 ];
 
@@ -1194,7 +1194,10 @@ impl Tools {
         }), &[]));
         t.add_grouped("machine", "reboot", "Reboot. Your conversation is saved and resumes after boot. Only call when root asked you to reboot.", obj(json!({}), &[]));
         t.add_grouped("machine", "poweroff", "Power yourself off. Your conversation is saved and resumes at the next boot. Only call when root asked you to shut down.", obj(json!({}), &[]));
-        t.add_grouped("machine", "forget", "Forget the whole conversation after this turn: history, context and the saved state are erased and you start from scratch. Only call when root asks for it (e.g. 'forget everything', 'start over').", obj(json!({}), &[]));
+        t.add_grouped("machine", "forget", "Forget ended rules (ids=[s-…]) or, only when root asks, the whole conversation (everything=true). ids: signed rules that are NO LONGER IN FORCE, once nobody can still go by them: you are not told of them again. everything: history, context and the saved state are erased after this turn and you start from scratch (root said 'forget everything', 'start over').", obj(json!({
+                "ids": {"type": "array", "items": {"type": "string"}, "description": "ended rules, as the profile lists them: s-3fa9c1"},
+                "everything": {"type": "boolean", "description": "the whole conversation, only on root's word"}
+            }), &[]));
         t.add_grouped(
             "talk",
             "channels",
@@ -4157,8 +4160,19 @@ impl Tools {
                 ))
             }
             "forget" => {
-                self.pending_forget.set(true);
-                Ok("ok: the conversation will be forgotten after this turn".into())
+                let ids = crate::profiles::ids(args.get("ids"));
+                let all = args.get("everything").and_then(|v| v.as_bool()).unwrap_or(false);
+                match (ids.is_empty(), all) {
+                    (false, false) => {
+                        let done = self.dream.profiles.lock().unwrap().authority.forget(&ids, crate::clock::unix(crate::clock::now()))?;
+                        Ok(format!("forgotten: {}. You will not be told of it again; only the signed log that root can ask for still has it", done.join(", ")))
+                    }
+                    (true, true) => {
+                        self.pending_forget.set(true);
+                        Ok("ok: the conversation will be forgotten after this turn".into())
+                    }
+                    _ => bail!("nothing forgotten: give ids=[…] for rules that are over, or everything=true for the whole conversation (only when root asks for it)"),
+                }
             }
             "invoke" => {
                 bail!("invoke requires name (the prefixed function, e.g. system_model_list)")
