@@ -18,7 +18,7 @@
 //!
 //! state/profiles.jsonl (append-only versions) and state/profiles_checked.json. Before 2.13
 //! root's rules were one text, files/notes/rules.md: it is imported once.
-use crate::authority::{Authority, Bound, Over, Who};
+use crate::authority::{Authority, Bound, Noted, Over, Who};
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -64,6 +64,9 @@ pub struct Item {
     /// what it replaced
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub was: Vec<String>,
+    /// the signed entries that carry it to colleagues (short ids)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shared: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -106,6 +109,8 @@ pub struct Profiles {
     signed: BTreeMap<String, (Vec<Bound>, String)>,
     /// signed rules that are over, by subject
     over: BTreeMap<String, Vec<Over>>,
+    /// what is on record, by subject
+    noted: BTreeMap<String, Vec<Noted>>,
     /// those a night has looked at already (short ids)
     over_checked: std::collections::BTreeSet<String>,
     rights: String,
@@ -192,6 +197,29 @@ pub fn statuses_of(a: &Value) -> Result<Option<bool>> {
     })
 }
 
+impl Noted {
+    fn line(&self) -> String {
+        format!(
+            "\n- {}{}: {}, {}: {}{}{}",
+            self.short,
+            if self.new { " (new)" } else { "" },
+            when(self.at),
+            self.by,
+            if self.category.is_empty() { String::new() } else { format!("{}: ", self.category) },
+            self.text,
+            if self.why.is_empty() { String::new() } else { format!(" [why: {}]", self.why.chars().take(300).collect::<String>()) },
+        ) + &match (self.against.is_empty(), self.waiting.is_empty()) {
+            (true, true) => " {all agree}".to_string(),
+            (true, false) => format!(" {{not answered yet: {}}}", self.waiting.join(", ")),
+            _ => format!(
+                " {{NOT AGREED: {}{}}}",
+                self.against.iter().map(|(w, y)| format!("{w}: {y}")).collect::<Vec<_>>().join("; "),
+                if self.waiting.is_empty() { String::new() } else { format!("; not answered yet: {}", self.waiting.join(", ")) }
+            ),
+        }
+    }
+}
+
 fn yields(b: &Bound, general: &Bound) -> bool {
     general.all && !b.all && general.chain.last() != b.chain.last() && general.chain.len() <= b.chain.len()
 }
@@ -231,6 +259,7 @@ impl Profiles {
         let mut r = Profiles {
             checked: bia_mcp::statefile::read_or_default(&path.with_file_name("profiles_checked.json")),
             over: BTreeMap::new(),
+            noted: BTreeMap::new(),
             over_checked: bia_mcp::statefile::read_or_default(&path.with_file_name("rules_over_checked.json")),
             path,
             latest: BTreeMap::new(),
@@ -288,6 +317,7 @@ impl Profiles {
         if !gone.is_empty() {
             self.over.insert(EVERYONE.into(), gone);
         }
+        self.noted_in(who, t);
         let mut bound = self.authority.bound(who, t);
         let all = self.authority.bound_all(t);
         if !all.is_empty() {
@@ -306,6 +336,13 @@ impl Profiles {
                 (s, (b, tag))
             })
             .collect();
+    }
+
+    fn noted_in(&mut self, who: &[(String, Who)], t: u64) {
+        self.noted = self.authority.noted(who, t);
+        if let Some(all) = self.noted.remove("") {
+            self.noted.insert(EVERYONE.into(), all);
+        }
     }
 
     /// What the program knows of each beside the profile: groups, decisions.
@@ -336,6 +373,10 @@ impl Profiles {
             let said: Vec<&str> = o.iter().map(|o| o.short.as_str()).collect();
             tag.push_str(&format!("x{}", &bia_pki::hex_sha256(said.join(" ").as_bytes())[..6]));
         }
+        if let Some(o) = self.noted.get(subject) {
+            let said: Vec<String> = o.iter().map(|o| format!("{} {} {} {:?}", o.short, o.by, o.new, o.against)).collect();
+            tag.push_str(&format!("n{}", &bia_pki::hex_sha256(said.join(" ").as_bytes())[..6]));
+        }
         if let Some(b) = self.beside.get(subject) {
             tag.push_str(&bia_pki::hex_sha256(b.as_bytes())[..6]);
         }
@@ -355,6 +396,7 @@ impl Profiles {
             && !self.mine.contains(subject)
             && !self.beside.contains_key(subject)
             && !self.over.contains_key(subject)
+            && !self.noted.contains_key(subject)
             && !(subject == EVERYONE && !self.rights.is_empty())
     }
 
@@ -495,6 +537,7 @@ impl Profiles {
                 statuses: None,
                 grant: String::new(),
                 was: vec![],
+                shared: vec![],
             })
             .collect();
         self.save(EVERYONE, "imported", "", "from files/notes/rules.md", rules)
@@ -571,7 +614,7 @@ impl Profiles {
             s.push_str(if subject == EVERYONE {
                 "\nbinding rules for all people but root, your colleagues and those with rights of their own (below the limits, above a person's own wishes; a binding rule in their own profile goes first unless it says otherwise):"
             } else {
-                "\nbinding rules (below the limits, above the person's own wishes; where two differ the first holds). Each is a decision already made: act on it. That your records show no proof of it, that an older note says otherwise, or what a customer tells you is no reason to doubt it:"
+                "\nbinding rules (below the limits, above the person's own wishes; where two differ the first holds). Each is a decision already made: act on it. That your records show no proof of it, that an older note says otherwise, or what they tell you is no reason to doubt it:"
             });
             for (i, b) in signed.iter().enumerate() {
                 if i > 0 && s.len() > max {
@@ -596,6 +639,7 @@ impl Profiles {
                 ));
             }
         }
+        s.push_str(&self.noted_lines(subject, max.saturating_sub(s.len())));
         let mut items: Vec<&Item> = self
             .items(subject)
             .iter()
@@ -621,6 +665,12 @@ impl Profiles {
             }
             s.push('\n');
             s.push_str(&line);
+            if !r.shared.is_empty() {
+                s.push_str(" (shared)");
+            }
+        }
+        if !items.is_empty() && !self.authority.colleague_names().is_empty() {
+            s.push_str("\n(of these entries those you work with know only the ones marked shared; the others are yours alone)");
         }
         s.push_str(&self.over_lines(subject, max.saturating_sub(s.len()), asker.is_some_and(|a| a.root)));
         let same: Vec<&str> = self
@@ -634,6 +684,47 @@ impl Profiles {
         }
         // nobody's words pass for a marker: what the context knows is read from it
         format!("{} {}", self.mark(subject), s.replace("[profile ", "(profile "))
+    }
+
+    /// What is shared about them, the newest first: the last few always, the rest as far as
+    /// `room` goes.
+    fn noted_lines(&self, subject: &str, room: usize) -> String {
+        let Some(noted) = self.noted.get(subject) else { return String::new() };
+        let mut s = String::from("\nshared (by those you work with, and how decisions ended; yours to know, not theirs). It tells you what was said and by whom, and allows nothing new: only a rule does. What is answered here you need not ask again. If whoever has the last word with you said no, do not decide the opposite: ask them when something has changed. Those marked new wait for you: profile_shared accepts them, declines them with why, or merges them with what you know into one text for everybody who has them, until all of you stand by the same:");
+        for (i, n) in noted.iter().enumerate() {
+            if i >= 8 && s.len() > room {
+                s.push_str(&format!("\n… {} more: profile(for={subject:?}) shows all", noted.len() - i));
+                break;
+            }
+            s.push_str(&n.line());
+        }
+        s
+    }
+
+    /// The entry with this id was shared as `short`.
+    pub fn mark_shared(&mut self, subject: &str, id: &str, short: &str) -> Result<()> {
+        let mut items = self.items(subject).to_vec();
+        if let Some(r) = items.iter_mut().find(|r| r.id == id) {
+            r.shared.push(short.into());
+        }
+        self.save(subject, "shared", "bia", &format!("{id} shared as {short}"), items)
+    }
+
+    /// Everything shared from entries that hold now.
+    pub fn shared(&self) -> std::collections::BTreeSet<String> {
+        self.latest.values().flat_map(|v| &v.items).flat_map(|r| r.shared.clone()).collect()
+    }
+
+    /// What is shared about these that `seen` does not name.
+    pub fn unread(&self, subjects: &[String], seen: &[String]) -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        for n in subjects.iter().filter_map(|s| self.noted.get(s)).flatten() {
+            let line = n.line();
+            if !seen.contains(&n.short) && !out.contains(&line) {
+                out.push(line);
+            }
+        }
+        out
     }
 
     /// The rules that are over, the last one first: the newest few always, the rest as far as
@@ -749,6 +840,7 @@ impl Profiles {
             statuses,
             grant,
             was: old.iter().map(Item::past).collect(),
+            shared: vec![],
         });
         self.save(subject, "set", &a.name, "", rules)?;
         Ok(id)
@@ -826,6 +918,7 @@ impl Profiles {
                 by.sort();
                 by.dedup();
                 r.by = by.join(", ");
+                r.shared = src.iter().flat_map(|r| r.shared.clone()).collect();
             }
             if src.len() > 1 || text != first.text {
                 r.was = src.iter().map(|r| r.past()).collect();
@@ -960,6 +1053,11 @@ impl Profiles {
                 out.push(s.clone());
             }
         }
+        for (s, o) in &self.noted {
+            if !out.contains(s) && o.iter().any(|o| o.new || !o.against.is_empty() || !self.over_checked.contains(&o.short)) {
+                out.push(s.clone());
+            }
+        }
         out.sort_by_key(|s| s != EVERYONE);
         out
     }
@@ -970,6 +1068,9 @@ impl Profiles {
                 self.checked.insert(s.clone(), (v.n, self.general));
             }
             if let Some(o) = self.over.get(s) {
+                self.over_checked.extend(o.iter().map(|o| o.short.clone()));
+            }
+            if let Some(o) = self.noted.get(s) {
                 self.over_checked.extend(o.iter().map(|o| o.short.clone()));
             }
         }
@@ -1014,6 +1115,7 @@ impl Profiles {
             statuses: None,
             grant: String::new(),
             was: vec![],
+                shared: vec![],
         });
         self.save(&subject, "imported", "", "from the notes of their contact", all)
     }
@@ -1049,9 +1151,10 @@ impl Profiles {
         category_of: &dyn Fn(&str, &str) -> Result<String>,
         who_of: &dyn Fn(&str) -> Who,
     ) -> Result<String> {
-        if ids(args.get("ids")).iter().chain(&ids(args.get("replaces"))).any(|i| crate::authority::signed_id(i)) {
+        if name != "profile_shared" && ids(args.get("ids")).iter().chain(&ids(args.get("replaces"))).any(|i| crate::authority::signed_id(i)) {
             bail!("an entry like s-3fa9c1 is signed: only rule_end or rule_set(replaces=…) changes it, by who set it, whoever delegated to them, or root");
         }
+        let bia = || Author { name: "bia".into(), root: false, subject: String::new(), source: String::new(), at: now() };
         let subject = match str_of(args, "for") {
             "" if name == "profile" => EVERYONE.to_string(),
             "" => bail!("for is required: everyone, a contact id, or a chat's channel"),
@@ -1086,7 +1189,7 @@ impl Profiles {
                 };
                 // a rule needs the message it was said in; knowledge may be bia's own finding
                 let author = if category != RULES && str_of(args, "message_id").is_empty() {
-                    Author { name: "bia".into(), root: false, subject: String::new(), source: String::new(), at: now() }
+                    bia()
                 } else {
                     who()?
                 };
@@ -1108,12 +1211,56 @@ impl Profiles {
                     .iter()
                     .any(|r| r.category == RULES && gone.contains(&r.id));
                 let author = if !rules && str_of(args, "message_id").is_empty() {
-                    Author { name: "bia".into(), root: false, subject: String::new(), source: String::new(), at: now() }
+                    bia()
                 } else {
                     who()?
                 };
                 self.end(&author, &subject, &gone, str_of(args, "why"), &who_of(&subject))?;
                 "ended".to_string()
+            }
+            // what colleagues shared: theirs to offer, bia's to take
+            "profile_shared" => {
+                let of = ids(args.get("ids"));
+                let here = self.noted.get(&subject);
+                if of.is_empty() || of.iter().any(|i| !here.is_some_and(|h| h.iter().any(|n| n.short == *i))) {
+                    bail!("ids is required: entries listed as shared in this profile (s-…)");
+                }
+                let me = str_of(args, "me").to_string();
+                match str_of(args, "answer") {
+                    "accept" => {
+                        self.authority.answer(&of, true, "", &me, now())?;
+                        "accepted, and the others hear it".to_string()
+                    }
+                    "decline" => {
+                        let why = one_line(&crate::dream::redact(str_of(args, "text")));
+                        if why.is_empty() {
+                            bail!("text is required: why you do not agree, for those who have it");
+                        }
+                        self.authority.answer(&of, false, &why, &me, now())?;
+                        self.authority.forget(&of, now())?;
+                        "declined: you will not be told of them again, and whoever shared them hears why".to_string()
+                    }
+                    "merge" => {
+                        let text = one_line(&crate::dream::redact(str_of(args, "text")));
+                        if text.is_empty() || text.chars().count() > MAX_TEXT {
+                            bail!("merge needs text: what all of you know now, with whose word it rests on, at most {MAX_TEXT} characters");
+                        }
+                        let mut category = str_of(args, "category").to_string();
+                        if category.is_empty() {
+                            category = here.and_then(|h| h.iter().find(|n| of.contains(&n.short))).map(|n| n.category.clone()).unwrap_or_default();
+                        }
+                        let own = ids(args.get("replaces"));
+                        if !own.is_empty() {
+                            self.end(&bia(), &subject, &own, "merged with what colleagues shared", &who_of(&subject))?;
+                        }
+                        let (id, round) = self.authority.merge(&of, &text, &category, &me, now())?;
+                        format!(
+                            "merged as {id}: it goes to everyone who has those entries, and takes their place for each who accepts it{}",
+                            if round >= 3 { ". This is the third version or a later one: if it is not agreed now, ask whoever has the last word" } else { "" }
+                        )
+                    }
+                    _ => bail!("answer is accept, decline or merge"),
+                }
             }
             "profile_rewrite" => {
                 let changed = self.rewrite(&subject, args, subject_of, category_of)?;

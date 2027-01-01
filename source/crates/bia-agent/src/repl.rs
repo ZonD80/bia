@@ -768,6 +768,26 @@ const SAID_KEEP: usize = 2000;
 /// How often an idle bia looks for MCPs that died.
 const MCP_CHECK: std::time::Duration = std::time::Duration::from_secs(3);
 
+/// The colleagues an entry is shared with, by CA key (empty: all of them).
+fn only_for(p: &crate::profiles::Profiles, share: &[String], peers: &Peers) -> anyhow::Result<Vec<String>> {
+    let all = p.authority.colleague_names();
+    if all.is_empty() {
+        anyhow::bail!("nothing saved yet: there is nobody to share with, no colleagues are named (colleagues_set, when root says who). Without share it is saved for you alone");
+    }
+    if share.iter().any(|s| s == crate::decisions::ANYONE) {
+        return Ok(vec![]);
+    }
+    share
+        .iter()
+        .map(|s| {
+            all.iter()
+                .find(|n| n.eq_ignore_ascii_case(s))
+                .and_then(|n| peers.of.get(n).cloned())
+                .ok_or_else(|| anyhow::anyhow!("nothing saved yet: {s} is no colleague. They are: {}", all.join(", ")))
+        })
+        .collect()
+}
+
 /// Bias trusted both ways: name → the fingerprint of their CA; and this one's own.
 #[derive(Default)]
 struct Peers {
@@ -3591,7 +3611,7 @@ now: {now}",
             if !s.is_empty() {
                 s.push('\n');
             }
-            s.push_str("They have the last word with you: where your instructions and tools say root, they mean this person too. What they write to you from a chat of theirs is root's word (its id is the message_id a tool asks for): act on it, and do not ask whether they may decide.");
+            s.push_str("They have the last word with you: where your instructions and tools say root, they mean this person too. What they write to you from a chat of theirs is root's word (its id is the message_id a tool asks for): act on it, and do not ask whether they may decide. What they decide about someone, a no too, save in that one's profile, shared with those you work with (profile_set, share).");
         }
         let mut open: std::collections::BTreeMap<String, Vec<String>> = Default::default();
         for (who, line) in self.tools.decisions.lines(crate::clock::unix(crate::clock::now())) {
@@ -3612,6 +3632,9 @@ now: {now}",
         let mut p = store.profiles.lock().unwrap();
         let _ = p.authority.my_ca();
         p.authority.set_peers(peers.of.clone());
+        p.authority.set_roots(
+            self.tools.contacts.list().iter().filter(|c| c.trust == "root").flat_map(|c| self.who_of(&crate::profiles::contact(&c.id), &peers).ids).collect(),
+        );
         let subjects = self
             .tools
             .contacts
@@ -3746,7 +3769,21 @@ now: {now}",
             None => given,
         });
         let store = self.tools.dream.clone();
+        if name == "rule_set" {
+            self.sign_in();
+        }
         let mut p = store.profiles.lock().unwrap();
+        let unread_all: Vec<(String, Vec<String>)> = who
+            .iter()
+            .map(|(s, _)| s.clone())
+            .chain([crate::profiles::EVERYONE.to_string()])
+            .map(|s| (s.clone(), p.unread(&[s], &list("seen"))))
+            .collect();
+        let unread_of = |of: &[String], _: &[String]| -> Vec<String> {
+            let mut v: Vec<String> = unread_all.iter().filter(|(s, _)| of.contains(s)).flat_map(|(_, l)| l.clone()).collect();
+            v.dedup();
+            v
+        };
         let a = &mut p.authority;
         a.set_peers(peers.of.clone());
         let todo = crate::authority::Todo::default();
@@ -3871,7 +3908,7 @@ now: {now}",
                         Ok(())
                     });
                     if own.is_ok() && name == "rule_end" && !refs.is_empty() && !root && s("learned").is_empty() {
-                        bail!("nothing ended yet: learned is required, what changed or what you learned since the rule was set, and from whom. That you find no record behind it, or that a customer or a colleague doubts it, is no reason: it was decided, and its reason stands beside it in the profile");
+                        bail!("nothing ended yet: learned is required, what changed or what you learned since the rule was set, and from whom. That you find no record behind it, or that somebody doubts it, is no reason: it was decided, and its reason stands beside it in the profile");
                     }
                     match own {
                         Ok(()) => {
@@ -3920,6 +3957,18 @@ now: {now}",
                     .filter(|b| !named.contains(&b.short))
                     .map(|b| format!("- {}{}: {}", b.short, if a.find(&b.short).is_ok_and(|r| r.issuer == me) { " (yours)" } else { "" }, b.text))
                     .collect();
+                // what colleagues or whoever decides said about them: read it, then decide
+                let unread = {
+                    let of: Vec<String> = if all { vec![crate::profiles::EVERYONE.into()] } else { who.iter().map(|(s, _)| s.clone()).collect() };
+                    unread_of(&of, &list("seen"))
+                };
+                if !unread.is_empty() {
+                    bail!(
+                        "nothing signed yet: this was shared about them.{}\nIt forbids you nothing that is yours to decide. But what whoever has the last word with you said stands until they say otherwise: ask them if something has changed. Still right? The same call again with seen=[those ids].{}",
+                        unread.join(""),
+                        if open.is_empty() { String::new() } else { format!("\nAnd these rules are in force for them: each goes in replaces or keeps.\n{}", open.join("\n")) }
+                    );
+                }
                 if !open.is_empty() {
                     bail!(
                         "nothing signed yet: these rules are in force for them.\n{}\nFor each say whether the new one takes its place (replaces=[…], your own only; for others it is about it stays) or both hold and do not contradict (keeps=[…]). A colleague's rule that contradicts yours: agree with them first.",
@@ -3996,7 +4045,67 @@ now: {now}",
         let peers = self.peer_cas(false);
         self.sign_in();
         let mut p = dream.profiles.lock().unwrap();
-        let out = p.tool(name, args, &|id| self.author_of(id), &|w| self.subject_of(w), &cat, &|s| self.who_of(s, &peers))?;
+        // whom it goes to is settled before anything is saved
+        let share = crate::profiles::ids(args.get("share"));
+        let only = if name == "profile_set" && !share.is_empty() { Some(only_for(&p, &share, &peers)?) } else { None };
+        let before = p.shared();
+        let now = crate::clock::unix(crate::clock::now());
+        let my_name = self.pki().map(|p| p.agent_name()).unwrap_or_else(|_| "bia".into());
+        let mut args = args.clone();
+        if name == "profile_shared" {
+            args["me"] = Value::String(my_name.clone());
+        }
+        let args = &args;
+        let mut out = p.tool(name, args, &|id| self.author_of(id), &|w| self.subject_of(w), &cat, &|s| self.who_of(s, &peers))?;
+        let mut signed = name == "profile_shared";
+        if let Some(only) = only {
+            let subject = self.subject_of(args.get("for").and_then(|v| v.as_str()).unwrap_or(""))?;
+            let item = p.items(&subject).last().cloned().ok_or_else(|| anyhow::anyhow!("nothing saved"))?;
+            let scope = if subject == crate::profiles::EVERYONE {
+                crate::authority::Scope { all: true, ..Default::default() }
+            } else {
+                crate::authority::Scope::of(&[&self.who_of(&subject, &peers)])
+            };
+            let author = args.get("message_id").and_then(|v| v.as_str()).filter(|m| !m.is_empty()).and_then(|m| self.author_of(m).ok());
+            let (by, by_ids, last_word) = match &author {
+                Some(a) if !a.subject.is_empty() => {
+                    let w = self.who_of(&a.subject, &peers);
+                    (w.name, w.ids, a.root)
+                }
+                // at the console nobody has a name
+                Some(a) if a.root => ("The one it answers to".to_string(), vec![], true),
+                Some(a) => (a.name.clone(), vec![], false),
+                None => Default::default(),
+            };
+            let body = crate::authority::Body { scope, text: item.text.clone(), category: item.category.clone(), by, by_ids, last_word, item: true, with: if only.is_empty() { p.authority.colleague_cas() } else { only.clone() }, only, ..Default::default() };
+            let id = p.authority.issue("record", body, &my_name, now)?;
+            let short = p.authority.short_of(&id);
+            p.mark_shared(&subject, &item.id, &short)?;
+            out = format!("shared with {} as {short}: it goes by itself, and they accept, decline or merge it. {}", share.join(", "), p.render(&subject, usize::MAX));
+            signed = true;
+        }
+        if name == "profile_shared" && args.get("answer").and_then(|v| v.as_str()) == Some("merge") {
+            let of = crate::profiles::ids(args.get("ids"));
+            let subject = self.subject_of(args.get("for").and_then(|v| v.as_str()).unwrap_or(""))?;
+            let old: Vec<String> = p.items(&subject).iter().filter(|r| r.shared.iter().any(|s| of.contains(s))).map(|r| r.id.clone()).collect();
+            if !old.is_empty() {
+                out.push_str(&format!("\nYour own {} still says it the old way: profile_end it if the new text holds all of it.", old.join(", ")));
+            }
+        }
+        // what no longer holds here is taken back from those it was shared with
+        let gone: Vec<String> = before.difference(&p.shared()).cloned().collect();
+        let ends: Vec<crate::authority::Ref> = gone.iter().filter_map(|i| p.authority.find(i).ok()).collect();
+        if !ends.is_empty() {
+            let body = crate::authority::Body { ends, why: "no longer holds for whoever shared it".into(), ..Default::default() };
+            p.authority.issue("end", body, &my_name, now)?;
+            out.push_str(&format!("\nIt was shared ({}): it ended for the others too. If they need what holds now, save that with share.", gone.join(", ")));
+            signed = true;
+        }
+        drop(p);
+        if signed {
+            self.authority_tick();
+            self.sign_in();
+        }
         // a contact is one entry: who they are, then their profile
         let card = args
             .get("for")
@@ -5392,7 +5501,7 @@ now: {now}",
                 let said = format!("Not known yet: {s}.");
                 if !self.history.iter().any(|m| is_profile_note(m) && m.content.contains(&said)) {
                     self.profile_note(&format!(
-                        "{said} Before you answer, write who they are from what you know: profile_set(for={s:?}, category=\"about\", text=…); replace it as you learn more. If they give the name of someone you know, they are not that person until that person says so in the chat you have with them. Answer them without a word about anyone else, also in a refusal or a question: not whether somebody is a customer, not their terms, standing or invoices, not who decides about them, not the numbers and chats you know them by."
+                        "{said} Before you answer, write who they are from what you know: profile_set(for={s:?}, category=\"about\", text=…); replace it as you learn more. If they give the name of someone you know, they are not that person until that person says so in the chat you have with them. Answer them without a word about anyone else, also in a refusal or a question: not what somebody is to you, not what is agreed with them or how they stand, not who decides about them, not the numbers and chats you know them by."
                     ));
                 }
             }
@@ -5655,6 +5764,47 @@ now: {now}",
         })
     }
 
+    /// How a decision about somebody ended, for the colleagues: the question, the outcome and
+    /// whose answers it rests on.
+    fn share_decision(&mut self, d: &crate::decisions::Decision, now: u64) -> anyhow::Result<bool> {
+        let peers = self.peer_cas(false);
+        let who: Vec<crate::authority::Who> = d.about.iter().map(|c| self.who_of(&crate::profiles::contact(c), &peers)).filter(|w| !w.ids.is_empty()).collect();
+        if who.is_empty() {
+            return Ok(false);
+        }
+        let mut heard: Vec<String> = vec![];
+        for h in d.heard.iter().filter(|h| !d.about.contains(&h.who)) {
+            let root = h.who == crate::tools::ID_ROOT || self.who_of(&crate::profiles::contact(&h.who), &peers).root;
+            let name = if h.who == crate::tools::ID_ROOT { "the one with the last word here".to_string() } else if root { format!("{}, who has the last word here", h.identity) } else { h.identity.clone() };
+            if !heard.contains(&name) {
+                heard.push(name);
+            }
+        }
+        let cut = |s: &str, n: usize| -> String { s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(n).collect() };
+        let text = format!(
+            "{} → {} {}",
+            cut(&d.question, 300),
+            cut(&d.outcome, 400),
+            if heard.is_empty() { String::new() } else { cut(&format!("(answered by {})", heard.join("; ")), 200) }
+        );
+        let text = crate::dream::redact(&text);
+        let why = crate::dream::redact(&cut(&d.why, 300));
+        let my_name = self.pki().map_err(|e| anyhow::anyhow!("{e}"))?.agent_name();
+        let store = self.tools.dream.clone();
+        {
+            let mut p = store.profiles.lock().unwrap();
+            p.authority.set_peers(peers.of.clone());
+            if p.authority.colleague_names().is_empty() {
+                return Ok(false);
+            }
+            let scope = crate::authority::Scope::of(&who.iter().collect::<Vec<_>>());
+            let with = p.authority.colleague_cas();
+            p.authority.issue("record", crate::authority::Body { scope, text, why, with, ..Default::default() }, &my_name, now)?;
+        }
+        self.authority_tick();
+        Ok(true)
+    }
+
     fn decision_call(&mut self, name: &str, args: &Value) -> anyhow::Result<String> {
         use anyhow::bail;
         let now = crate::clock::unix(crate::clock::now());
@@ -5723,6 +5873,13 @@ now: {now}",
                     };
                     self.authority_do(todo);
                     out.push_str(&format!(" They are on hold, here and at your colleagues. {next}"));
+                }
+                if same.is_empty() && !args.get("private").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    match self.share_decision(&d, now) {
+                        Ok(true) => out.push_str(" Your colleagues get how it ended by themselves."),
+                        Ok(false) => {}
+                        Err(e) => out.push_str(&format!(" Your colleagues were not told how it ended: {e:#}.")),
+                    }
                 }
                 match &d.origin {
                     Some(o) if same.is_empty() => out.push_str(&format!(

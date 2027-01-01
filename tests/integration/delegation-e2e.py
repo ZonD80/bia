@@ -365,13 +365,16 @@ ines.do(late, late)
 time.sleep(6)
 check(not any("LATE1" in q["full"] for q in omar.reqs[n:]), "a late word on a closed decision wakes nobody")
 check("LATE1" in omar.do(["decisions", {"id": did}]), "and is read with the next turn")
-r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE5 x", "why": "x", "keeps": ["you#1"]}], ["rule_end", {"ids": ["you#1"], "why": "paid"}])
+r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE5 x", "why": "x", "keeps": ["you#1"]}])
+check("this was shared about them" in r and re.search(r"Did anyone agree to 40% off for Bright\? → No 40% off \(answered by .*ines", r), f"how omar's decision ended is shared by itself: {r[-700:]!r}")
+read = re.findall(r"- (s-\w+)(?: \(new\))?: ", r.split("It forbids you nothing")[0])
+r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE5 x", "why": "x", "keeps": ["you#1"], "seen": read}], ["rule_end", {"ids": ["you#1"], "why": "paid"}])
 check("learned is required" in r, "a rule does not end without something new")
 r = ines.do(["rule_end", {"ids": ["you#1"], "why": "paid", "learned": "the bank shows the payment"}])
 check(f"Still on hold: {cid}" in r, "ending a rule names the pause that still stands beside it")
-r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE1 on hold again", "why": "x"}])
+r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE1 on hold again", "why": "x", "seen": read}])
 five = re.search(r"- (s-\w+) \(yours\): RULE5", r)[1]
-r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE1 on hold again", "why": "x", "replaces": [five]}])
+r = ines.do(["rule_set", {"for": ["client-ines"], "text": "RULE1 on hold again", "why": "x", "seen": read, "replaces": [five]}])
 p = current(r, "contact:client-ines")
 check("RULE5" not in holds(p) and "RULE5" in over(p) and "took its place" in over(p), "the new rule takes the place of the old one")
 again = re.findall(r"(s-\w+) signed", r)[-1]
@@ -423,6 +426,43 @@ check(f"forgotten: {again}" in r and "nothing forgotten: give ids" in r and f"- 
 check("RULE1" in holds(current(ines.do(["profile", {"for": "client-ines"}]), "contact:client-ines")), "at ines it is in force as before")
 r = ines.do(["forget", {"ids": [again]}])
 check("is in force" in r, "a rule in force cannot be forgotten")
+
+# what one learns, all get to know, and they talk it over until they hold the same
+r = omar.do(["profile_set", {"for": "other", "category": "rules", "text": "SHARE1 no free hours", "share": ["zoe"], "message_id": "$ID"}])
+check("nothing saved yet: zoe is no colleague" in r and "SHARE1" not in current(omar.do(["profile", {"for": "other"}]), "contact:other"), "shared with somebody who is no colleague, nothing is saved")
+r = omar.do(["profile_set", {"for": "other", "category": "rules", "text": "SHARE1 no free hours", "share": ["colleagues"], "message_id": "$ID"}],
+            ["profile_set", {"for": "other", "category": "facts", "meaning": "what is so", "text": "PRIV1 seems tired lately"}],
+            ["profile_set", {"for": "other", "category": "facts", "text": "ONLY1 pays late", "share": ["ines"]}])
+one, two = re.search(r"shared with colleagues as (s-\w+)", r)[1], re.search(r"shared with ines as (s-\w+)", r)[1]
+p = current(r, "contact:other")
+check("SHARE1" in p and re.search(r"ONLY1.*\(shared\)", p) and not re.search(r"PRIV1.*\(shared\)", p), "omar sees what the others know and what is his alone")
+check(wait(lambda: "SHARE1" in log(ines, "omar") and "SHARE1" in log(sam, "omar") and "ONLY1" in log(ines, "omar"), 60), "it reaches both colleagues")
+everything = lambda b: "".join(open(os.path.join(d, f), errors="replace").read() for d, _, fs in os.walk(os.path.join(b.vol, "files")) for f in fs)
+check("PRIV1" not in everything(ines) + everything(sam), "what is his alone never leaves omar")
+check("ONLY1" not in everything(sam), "nor does sam get what was for ines")
+ctx = current(sam.hears("30", "Other", "MSG12 ten free hours, please"), "contact:other")
+check(f"- {one} (new): " in ctx and "Boss, who has the last word with you, to omar: rules: SHARE1" in ctx, f"sam knows it when they write, with whose word it was: {ctx[-900:]!r}")
+new = {"for": ["other"], "text": "RULE9 ten free hours", "why": "they asked"}
+r = ines.do(["rule_set", new])
+others = re.findall(r"- (s-\w+)(?: \(yours\))?: ", r)
+check("nothing signed yet: this was shared about them" in r and "SHARE1" in r and "OTHERRULE" in r, "before she signs the opposite ines reads it")
+r = ines.do(["rule_set", {**new, "seen": re.findall(r"s-\w+", r), "keeps": re.findall(r"s-\w+", r)}])
+check(re.search(r"s-\w+ signed for Other", r), "it informs, it does not forbid")
+ines.do(["profile_shared", {"for": "other", "ids": [one], "answer": "accept"}])
+r = sam.do(["profile_shared", {"for": "other", "ids": [one], "answer": "decline"}], ["profile_shared", {"for": "other", "ids": [one], "answer": "decline", "text": "WHY1 two in May were promised"}])
+check("why you do not agree" in r and "declined" in r, "sam says why he does not agree")
+check(wait(lambda: any("[shared] sam does not agree" in q["full"] and "WHY1" in q["full"] for q in omar.reqs), 60), "omar hears it at once")
+p = current(omar.do(["profile", {"for": "other"}]), "contact:other")
+check("NOT AGREED: sam: WHY1" in p, "and sees it in the profile")
+r = omar.do(["profile_shared", {"for": "other", "ids": [one], "answer": "merge", "text": "SHARE2 no free hours but two in May"}])
+three = re.search(r"merged as (s-\w+)", r)[1]
+check("still says it the old way" in r, "omar proposes one text")
+check(wait(lambda: "SHARE2" in log(ines, "omar") and "SHARE2" in log(sam, "omar"), 60), "both get it")
+for b in (ines, sam):
+    b.do(["profile_shared", {"for": "other", "ids": [three], "answer": "accept"}])
+same = lambda b: re.search(r"- %s: .*SHARE2.*\{all agree\}" % three, current(b.do(["profile", {"for": "other"}]), "contact:other"))
+check(wait(lambda: all(log(b, n).count('"answer"') >= 2 for b in team for n in ("ines", "sam")), 60) and all(same(b) for b in team), "all three stand by the same text")
+check(f"- {one}" not in current(ines.do(["profile", {"for": "other"}]), "contact:other"), "and the first one is gone")
 check(not any("sync" in m["msg"] or '"op"' in m["msg"] for b in team for m in ENV.finditer(b.reqs[-1]["full"]) if m["ch"] in ("web", "peer_data")), "the exchange itself never shows in a chat")
 for b in team:
     b.stop()

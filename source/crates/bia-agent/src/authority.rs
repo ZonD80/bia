@@ -5,7 +5,10 @@
 //!
 //! *Logs.* What a bia decides under such a right it signs with its CA key and appends to its own
 //! log: `rule`, `delegate`, `end` (its own entries, or those of whoever it delegated to) and
-//! `hold` (somebody put on hold by a decision). Every entry carries the sha256 of the one before it, so
+//! `hold` (somebody put on hold by a decision). `record` needs no right: an entry of a profile
+//! bia shares, or how a decision ended, and by whose word. It tells, and binds nobody. Everyone
+//! who gets it gives an `answer`: accepted, or why not; or merges entries into a new one for the
+//! same people, until all stand by the same text. Every entry carries the sha256 of the one before it, so
 //! a changed, dropped or second version of an entry shows. Anyone may carry a log on; nobody can
 //! alter it. The signed part holds only the salted hash of the text, so a text can be withheld
 //! (`only`) or erased and the log still holds together.
@@ -172,6 +175,31 @@ pub struct Body {
     /// CA fingerprints of the colleagues who may have the text (empty: all colleagues)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub only: Vec<String>,
+    /// record: the category it has in the issuer's profile ("" = how a decision ended)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub category: String,
+    /// record: whose word it was (the program takes it from the message), their ids, and
+    /// whether they had the last word with the issuer
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub last_word: bool,
+    /// record: it stands in the issuer's own profile too
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub item: bool,
+    /// record: CA fingerprints of those asked to stand by it
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<String>,
+    /// record: shared entries this one takes the place of, for whoever accepts it
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub merges: Vec<Ref>,
+    /// answer: to these shared entries
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on: Vec<Ref>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub accept: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -217,6 +245,8 @@ impl Rec {
             b.text = quote(&b.text, if self.kind == "hold" { MAX_BODY } else { crate::profiles::MAX_TEXT });
             b.why = quote(&b.why, crate::profiles::MAX_TEXT);
             b.to_name = clean_name(&b.to_name);
+            b.by = quote(&b.by, 80);
+            b.category = quote(&b.category, 40);
             b.scope.names = b.scope.names.iter().map(|n| quote(n, 80)).collect();
             b
         });
@@ -346,6 +376,25 @@ pub struct Over {
     pub all: bool,
 }
 
+/// What a colleague shared about someone, or how bia's own decision ended. It tells; it binds
+/// nobody.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Noted {
+    pub short: String,
+    pub text: String,
+    pub why: String,
+    /// whose word it was and to whom
+    pub by: String,
+    pub at: u64,
+    pub category: String,
+    /// a colleague's, not answered yet
+    pub new: bool,
+    /// who has not answered yet
+    pub waiting: Vec<String>,
+    /// who does not agree, and why
+    pub against: Vec<(String, String)>,
+}
+
 /// What the program must do after a frame or a tick.
 #[derive(Default, Debug)]
 pub struct Todo {
@@ -379,6 +428,8 @@ pub struct Authority {
     me: Option<Me>,
     /// trusted bias now: name → CA fingerprint
     peers: BTreeMap<String, String>,
+    /// ids of whoever has the last word with this bia
+    roots: BTreeSet<String>,
 }
 
 /// Entries that no longer count.
@@ -413,6 +464,7 @@ impl Authority {
             logs: BTreeMap::new(),
             me: None,
             peers: BTreeMap::new(),
+            roots: Default::default(),
         };
         a.reload();
         a
@@ -510,6 +562,10 @@ impl Authority {
 
     pub fn set_peers(&mut self, peers: BTreeMap<String, String>) {
         self.peers = peers;
+    }
+
+    pub fn set_roots(&mut self, ids: BTreeSet<String>) {
+        self.roots = ids;
     }
 
     fn is_colleague(&self, peer: &str) -> bool {
@@ -827,8 +883,201 @@ impl Authority {
         out
     }
 
-    /// Bia will not be told of these again. Only rules that are over, and only here: the signed
-    /// log stays, for root and for the colleagues.
+    /// What is shared about each, the newest first (`""` = about everyone outside the team).
+    pub fn noted(&self, who: &[(String, Who)], now: u64) -> BTreeMap<String, Vec<Noted>> {
+        let dead = self.dead(now);
+        let mut out: BTreeMap<String, Vec<Noted>> = who
+            .iter()
+            .map(|(s, w)| (s.clone(), self.noted_one(&|b| !b.all && b.names(w), &dead, now)))
+            .collect();
+        out.insert(String::new(), self.noted_one(&|b| b.all, &dead, now));
+        out.retain(|_, v| !v.is_empty());
+        out
+    }
+
+    /// Whose entries and answers count here: bia's own and those of whom it works with (a log
+    /// can come along with somebody else's).
+    fn heard_out(&self, issuer: &str, dead: &Dead, now: u64) -> bool {
+        self.me.as_ref().is_some_and(|m| m.ca == issuer)
+            || self.peers.iter().any(|(p, ca)| ca == issuer && self.is_colleague(p))
+            || self.chain(issuer, &|_| true, false, dead, now, &mut vec![]).is_some()
+    }
+
+    /// The live entries of one kind, of everybody heard here.
+    fn live<'a>(&'a self, kind: &'a str, dead: &'a Dead, now: u64) -> impl Iterator<Item = (Ref, u64, &'a Body)> + 'a {
+        self.logs.iter().filter(move |(i, _)| self.heard_out(i, dead, now)).flat_map(move |(i, log)| {
+            let fork = self.st.forks.get(i).copied().unwrap_or(u64::MAX);
+            log.recs
+                .iter()
+                .filter(move |r| r.kind == kind && r.n < fork)
+                .filter_map(move |r| r.parsed.as_ref().map(|b| (Ref { issuer: i.clone(), n: r.n }, r.at, b)))
+                .filter(move |(r, _, _)| !dead.contains(r))
+        })
+    }
+
+    /// The last answer of each to each shared entry: accepted, or why not.
+    fn answers(&self, dead: &Dead, now: u64) -> BTreeMap<Ref, BTreeMap<String, Option<String>>> {
+        let mut out: BTreeMap<Ref, BTreeMap<String, Option<String>>> = BTreeMap::new();
+        for (r, _, b) in self.live("answer", dead, now) {
+            for on in &b.on {
+                out.entry(on.clone()).or_default().insert(r.issuer.clone(), (!b.accept).then(|| b.text.clone()));
+            }
+        }
+        out
+    }
+
+    fn name_of(&self, ca: &str) -> String {
+        if self.me.as_ref().is_some_and(|m| m.ca == ca) {
+            return "you".into();
+        }
+        self.peers.iter().find(|(_, c)| *c == ca).map(|(p, _)| p.clone()).unwrap_or_else(|| {
+            let l = self.label(ca);
+            if l.is_empty() { "another bia".into() } else { l }
+        })
+    }
+
+    fn noted_one(&self, about: &dyn Fn(&Scope) -> bool, dead: &Dead, now: u64) -> Vec<Noted> {
+        let mine = self.me.as_ref().map(|m| m.ca.as_str()).unwrap_or("");
+        let all: Vec<(Ref, u64, &Body)> = self.live("record", dead, now).collect();
+        let answers = self.answers(dead, now);
+        let said = |r: &Ref| answers.get(r).and_then(|a| a.get(mine));
+        // a merged text takes the place of what it was made from once bia stands by it
+        let gone: BTreeSet<&Ref> = all
+            .iter()
+            .filter(|(m, _, _)| m.issuer == mine || said(m) == Some(&None))
+            .flat_map(|(_, _, b)| &b.merges)
+            .collect();
+        let mut out = vec![];
+        for (r, at, b) in &all {
+            let id = short(&r.issuer, r.n);
+            let replies = answers.get(r);
+            let against: Vec<(String, String)> = replies
+                .into_iter()
+                .flatten()
+                .filter_map(|(who, a)| a.as_ref().map(|why| (self.name_of(who), why.clone())))
+                .collect();
+            if !about(&b.scope)
+                || gone.contains(r)
+                || self.st.forgotten.contains(&id)
+                // what bia itself shared stands in its own profile; here only what is said against it
+                || (r.issuer == mine && b.item && against.is_empty())
+            {
+                continue;
+            }
+            let to = self.label(&r.issuer);
+            let here = b.by_ids.iter().any(|i| self.roots.contains(i)) || (r.issuer == mine && b.last_word);
+            let waiting: Vec<String> = b
+                .with
+                .iter()
+                .filter(|c| **c != r.issuer && !replies.is_some_and(|a| a.contains_key(*c)))
+                .map(|c| self.name_of(c))
+                .collect();
+            out.push(Noted {
+                new: r.issuer != mine && said(r).is_none(),
+                category: b.category.clone(),
+                short: id,
+                text: b.text.clone(),
+                why: plain(&b.why),
+                by: if b.merges.is_empty() {
+                    match (b.by.as_str(), b.last_word) {
+                        ("", _) => to,
+                        (by, _) if here => format!("{by}, who has the last word with you, to {to}"),
+                        (by, true) => format!("{by}, who has the last word with {to}, to {to}"),
+                        (by, false) => format!("{by} to {to}"),
+                    }
+                } else {
+                    format!("{to}, merged from {}", b.merges.iter().map(|m| short(&m.issuer, m.n)).collect::<Vec<_>>().join(", "))
+                },
+                at: *at,
+                waiting,
+                against,
+            });
+        }
+        out.sort_by(|a, b| b.at.cmp(&a.at));
+        out
+    }
+
+    fn shared_entry(&self, id: &str) -> Result<(Ref, &Body)> {
+        let r = self.find(id)?;
+        let b = self.logs[&r.issuer].recs.iter().find(|x| x.n == r.n && x.kind == "record").and_then(|x| x.parsed.as_ref());
+        b.map(|b| (r.clone(), b)).ok_or_else(|| anyhow!("{id} is no shared entry"))
+    }
+
+    /// This bia accepts shared entries, or says why not; everyone who has them hears it.
+    pub fn answer(&mut self, ids: &[String], accept: bool, why: &str, my_name: &str, now: u64) -> Result<()> {
+        let me = self.my_ca()?;
+        let (mut on, mut only): (Vec<Ref>, Vec<String>) = (vec![], vec![]);
+        for id in ids {
+            let (r, b) = self.shared_entry(id)?;
+            if r.issuer == me {
+                bail!("{id} is your own: end it, or merge it with what they say");
+            }
+            // those who cannot read the entry do not read what is said of it either
+            only.extend(b.only.iter().cloned());
+            if !b.only.is_empty() {
+                only.push(r.issuer.clone());
+            }
+            on.push(r);
+        }
+        only.sort();
+        only.dedup();
+        self.issue("answer", Body { on, accept, text: why.into(), only, ..Default::default() }, my_name, now)?;
+        Ok(())
+    }
+
+    /// One text in place of several, for everyone who may read all of them. Ok: its id, and how
+    /// many versions led to it.
+    pub fn merge(&mut self, ids: &[String], text: &str, category: &str, my_name: &str, now: u64) -> Result<(String, usize)> {
+        let me = self.my_ca()?;
+        let (mut merges, mut scope): (Vec<Ref>, Option<Scope>) = (vec![], None);
+        let mut with: BTreeSet<String> = Default::default();
+        let mut may: Option<BTreeSet<String>> = None;
+        for id in ids {
+            let (r, b) = self.shared_entry(id)?;
+            if scope.as_ref().is_some_and(|s| s.all != b.scope.all || !(s.all || s.ids.iter().any(|i| b.scope.ids.contains(i)))) {
+                bail!("they are about different people: merge only what is about the same one");
+            }
+            scope.get_or_insert_with(|| b.scope.clone());
+            with.extend(b.with.iter().cloned().chain([r.issuer.clone()]));
+            if !b.only.is_empty() {
+                let these: BTreeSet<String> = b.only.iter().cloned().chain([r.issuer.clone()]).collect();
+                may = Some(may.map_or(these.clone(), |m| m.intersection(&these).cloned().collect()));
+            }
+            merges.push(r);
+        }
+        if let Some(m) = &may {
+            with.retain(|c| m.contains(c));
+        }
+        with.remove(&me);
+        let round = merges.iter().map(|m| self.versions(m, 0)).max().unwrap_or(0) + 1;
+        let body = Body {
+            scope: scope.ok_or_else(|| anyhow!("ids is required"))?,
+            text: text.into(),
+            category: category.into(),
+            merges,
+            only: if may.is_some() { with.iter().cloned().chain([me]).collect() } else { vec![] },
+            with: with.into_iter().collect(),
+            ..Default::default()
+        };
+        let id = self.issue("record", body, my_name, now)?;
+        Ok((self.short_of(&id), round))
+    }
+
+    fn versions(&self, r: &Ref, depth: usize) -> usize {
+        let b = self.logs.get(&r.issuer).and_then(|l| l.recs.iter().find(|x| x.n == r.n)).and_then(|x| x.parsed.as_ref());
+        match b {
+            Some(b) if depth < 20 && !b.merges.is_empty() => 1 + b.merges.iter().map(|m| self.versions(m, depth + 1)).max().unwrap_or(0),
+            _ => 0,
+        }
+    }
+
+    /// CA keys of everyone something is shared with when it goes to all.
+    pub fn colleague_cas(&self) -> Vec<String> {
+        self.colleague_names().iter().filter_map(|n| self.peers.get(n).cloned()).collect()
+    }
+
+    /// Bia will not be told of these again. Only rules that are over, or what was shared, and
+    /// only here: the signed log stays, for root and for the colleagues.
     pub fn forget(&mut self, ids: &[String], now: u64) -> Result<Vec<String>> {
         let dead = self.dead(now);
         let mut out = vec![];
@@ -836,6 +1085,10 @@ impl Authority {
             let r = self.find(id)?;
             let id = short(&r.issuer, r.n);
             let log = &self.logs[&r.issuer];
+            if log.recs.iter().any(|x| x.n == r.n && x.kind == "record") {
+                out.push(id);
+                continue;
+            }
             let b = log.recs.iter().find(|x| x.n == r.n && x.kind == "rule").and_then(|x| x.parsed.as_ref());
             let Some(b) = b else { bail!("{id} is no rule") };
             let fork = self.st.forks.get(&r.issuer).copied().unwrap_or(u64::MAX);
@@ -1350,6 +1603,19 @@ impl Authority {
             r.via = peer.into();
             r.got = now;
             r.read();
+            // somebody does not stand by what this bia shared: the two settle it now
+            if let Some(b) = r.parsed.as_ref().filter(|b| r.kind == "answer" && !b.accept && colleague) {
+                let me = self.me.as_ref().map(|m| m.ca.clone()).unwrap_or_default();
+                for on in b.on.iter().filter(|o| o.issuer == me) {
+                    let what = self.logs.get(&me).and_then(|l| l.recs.iter().find(|x| x.n == on.n)).and_then(|x| x.parsed.as_ref());
+                    if let Some(w) = what {
+                        t.tell.push(format!(
+                            "[shared] {} does not agree with {} that you shared about {} (\"{}\"): {}. If they are right, end or merge it (profile_shared, answer=merge: one text you both can stand by). If not, say so to them. Not agreed by the third version: ask whoever has the last word.",
+                            clean_name(&name), short(&me, on.n), w.scope.say(), w.text, b.text
+                        ));
+                    }
+                }
+            }
             let l = self.logs.get_mut(&issuer).expect("known");
             if !mine {
                 l.name = name.clone();
@@ -1601,6 +1867,18 @@ impl Authority {
                         "ended {}: {}",
                         b.ends.iter().map(|e| format!("{}#{}", self.label(&e.issuer), e.n)).chain(b.lifts.iter().map(|p| format!("the pause of {p}"))).collect::<Vec<_>>().join(", "),
                         b.why
+                    ),
+                    (Some(b), "record") => format!(
+                        "shared about {}{}: {}",
+                        b.scope.say(),
+                        if b.by.is_empty() { String::new() } else { format!(", by {}'s word", b.by) },
+                        b.text
+                    ),
+                    (Some(b), "answer") => format!(
+                        "{} {}{}",
+                        if b.accept { "accepted" } else { "did not agree with" },
+                        b.on.iter().map(|o| short(&o.issuer, o.n)).collect::<Vec<_>>().join(", "),
+                        if b.text.is_empty() { String::new() } else { format!(": {}", b.text) }
                     ),
                     (Some(b), _) => format!("hold of {}: {}", b.scope.say(), quote(&b.text, 300)),
                 };
@@ -2212,6 +2490,69 @@ mod tests {
         n.a("ines").issue("rule", new(both, "all paid", vec![h.n]), "ines", T + 3).unwrap();
         n.settle(T + 3);
         assert_eq!(n.sees("omar", &cust(2), T + 4), ["all paid"]);
+    }
+
+    #[test]
+    fn what_is_shared_reaches_every_colleague_and_binds_nobody() {
+        let mut n = company("record");
+        let with = vec![n.ca["ines"].clone(), n.ca["sam"].clone()];
+        let note = |text: &str| Body {
+            scope: Scope::of(&[&cust(2).1]),
+            text: text.into(),
+            category: "facts".into(),
+            by: "Robin".into(),
+            by_ids: vec!["telegram:9".into()],
+            last_word: true,
+            item: true,
+            with: with.clone(),
+            ..Default::default()
+        };
+        // omar has no right at all, and needs none
+        n.a("omar").set_colleagues(&["ines".into(), "sam".into()], &[]).unwrap();
+        n.a("sam").set_colleagues(&["omar".into()], &[]).unwrap();
+        n.a("omar").issue("record", note("no free hours"), "omar", T + 1).unwrap();
+        n.settle(T + 2);
+        let got = |n: &Net, at: &str, w: u32| n.of[at].noted(&[cust(w)], T + 9).remove(&cust(w).0).unwrap_or_default();
+        let g = got(&n, "ines", 2);
+        assert_eq!((g.len(), g[0].text.as_str()), (1, "no free hours"));
+        assert_eq!(g[0].by, "Robin, who has the last word with omar, to omar");
+        n.a("ines").set_roots(["telegram:9".to_string()].into());
+        assert_eq!(got(&n, "ines", 2)[0].by, "Robin, who has the last word with you, to omar");
+        assert!(got(&n, "omar", 2).is_empty(), "his own stands in his profile");
+        assert!(got(&n, "ines", 2)[0].new);
+        let id = got(&n, "ines", 2)[0].short.clone();
+        assert_eq!(got(&n, "ines", 2)[0].waiting, ["you", "sam"]);
+        n.a("ines").answer(&[id.clone()], true, "", "ines", T + 3).unwrap();
+        assert!(!got(&n, "ines", 2)[0].new);
+        // sam objects: omar hears it, and both stand by one text in the end
+        n.settle(T + 3);
+        n.a("sam").answer(&[id.clone()], false, "two hours were fine", "sam", T + 3).unwrap();
+        n.settle(T + 4);
+        assert!(n.told.iter().any(|(w, t)| w == "omar" && t.contains("sam does not agree") && t.contains("two hours were fine")));
+        assert_eq!(got(&n, "omar", 2)[0].against, [("sam".to_string(), "two hours were fine".to_string())]);
+        let (m, round) = n.a("omar").merge(&[id.clone()], "no free hours but the two in May", "facts", "omar", T + 5).unwrap();
+        assert_eq!(round, 1);
+        n.settle(T + 6);
+        let texts = |n: &Net, at: &str| got(n, at, 2).iter().map(|x| x.text.clone()).collect::<Vec<_>>();
+        assert_eq!(texts(&n, "omar"), ["no free hours but the two in May"]);
+        assert_eq!(texts(&n, "ines").len(), 2, "the first one stays until she accepts the new one");
+        n.a("ines").answer(&[m.clone()], true, "", "ines", T + 6).unwrap();
+        n.a("sam").answer(&[m.clone()], true, "", "sam", T + 6).unwrap();
+        n.settle(T + 7);
+        for at in ["omar", "ines", "sam"] {
+            let g = got(&n, at, 2);
+            assert!(g.len() == 1 && g[0].short == m && g[0].waiting.is_empty() && g[0].against.is_empty() && !g[0].new, "{at}: {g:?}");
+        }
+        assert!(got(&n, "ines", 1).is_empty() && n.sees("ines", &cust(2), T + 3).is_empty(), "nobody else, and no rule");
+        // ines may still set the rule: it informs
+        n.rule("ines", &cust(2), "four free hours", T + 4).unwrap();
+        // zed is no colleague: his log may come along, his word does not count
+        n.a("zed").issue("record", note("ZED"), "zed", T + 4).unwrap();
+        let f = n.of["zed"].logs.values().next().unwrap().clone();
+        n.a("ines").logs.insert(f.issuer.clone(), f);
+        assert_eq!(got(&n, "ines", 2).len(), 1);
+        n.a("sam").forget(&[m], T + 8).unwrap();
+        assert!(got(&n, "sam", 2).is_empty() && got(&n, "ines", 2).len() == 1);
     }
 
     #[test]
