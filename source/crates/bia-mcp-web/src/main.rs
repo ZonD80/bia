@@ -27,6 +27,7 @@ mod phone;
 mod pki;
 mod pty;
 mod push;
+mod roompage;
 mod server;
 mod session;
 mod shares;
@@ -86,6 +87,7 @@ fn main() {
     brain::init(&files, bus.clone());
     phone::init(&files, bus.clone());
     shares::init(&files, bus.clone());
+    roompage::init(&files, bus.clone());
     on_terminate(files.clone());
     let b = bus.clone();
     Server::new("web", env!("CARGO_PKG_VERSION"))
@@ -245,6 +247,9 @@ fn main() {
         .tool("peer_data", "The agent's own data for another bia (signed rules).",
             obj(json!({"peer": {"type": "string"}, "data": {"type": "object"}}), &["peer", "data"]),
             link::tool_data)
+        .tool("room_page", "The agent's own: the page of a person in a room of bias.",
+            obj(json!({"link": {"type": "string"}, "new": {"type": "boolean"}, "page": {"type": "object"}}), &["link", "page"]),
+            roompage::tool_page)
         .tool("peer_root", "Root's link controls (console /peer, web Settings): action list|connect|disconnect|ban|unban.",
             obj(json!({"action": {"type": "string"}, "peer": {"type": "string"}, "reason": {"type": "string", "description": "for disconnect: what the other bia is told"}}), &["action"]),
             link::tool_root)

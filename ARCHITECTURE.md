@@ -442,6 +442,14 @@ chooses `room_next(pass)`, `room_wait` or `room_close`; the program never goes o
 A result agreed by all who answered closes the room and becomes a `record` of the host, which those who agreed
 accept by themselves (`Authority::stand_by`); `private` limits it to the room.
 
+`room_invite`, between two rounds: an opinion (`room_ask`/`room_opinion` with a bia, signed by both; no round is
+counted) or, with `member`, a vote round. Each yes is signed over the newcomer's id; the grown roster carries all of
+them, the newcomer's own join and the roster before it, and every member checks each step, so the host cannot let
+anybody in alone. People and outside agents have the id `link:…`: their page is `/r/<secret>` (bia-mcp-web
+`roompage.rs`, `web/room.html`; `bia-bridge room`). The first POST `/open` takes the link, so previews do not. The
+agent puts pages up with `room_page` and gets `room_web` events, repeated until the page it puts up no longer asks.
+What they say is signed by the host for them and shown to the others as passed on by the host.
+
 Decisions (`decisions.rs`, `Repl::decision_call`, state/decisions.json): what the model cannot settle from what
 it knows. `decision_open` on a message, `say(decision, pass_on)` to ask, `decision_set`, `decision_close`,
 `decisions`. The model asks, judges and decides; the program keeps the record, links each answer to its

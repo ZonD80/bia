@@ -28,12 +28,19 @@ threads = [threading.Thread(target=b.do, args=(["colleagues_set", {"add": m, "me
 got = lambda b, text: any(text in q["full"] for q in b.reqs)
 gets = lambda b, text, secs=40: wait(lambda: got(b, text), secs)
 files = lambda b: "".join(open(os.path.join(d, f), errors="replace").read() for d, _, fs in os.walk(os.path.join(b.vol, "files")) for f in fs)
+def opened(r):
+    m = re.search(r"(R-\w{8}): omar, sam invited", r)
+    if not m:
+        raise SystemExit(f"FAIL no room: {r[-1500:]}")
+    return m[1]
+
+
 profile = lambda b: current(b.do(["profile", {"for": "other"}]), "contact:other")
 
 r = ines.do(["room_open", {"topic": "TOPIC1", "message": "ASK1 what did Other get?", "with": ["zoe"], "for": ["other"]}])
 check("zoe is no colleague" in r, "only colleagues are invited")
 r = ines.do(["room_open", {"topic": "TOPIC1", "message": "ASK1 what did Other get?", "with": ["omar", "sam"], "for": ["other"]}])
-rid = re.search(r"(R-\w{8}): omar, sam invited", r)[1]
+rid = opened(r)
 check(gets(omar, f"[room {rid}] ines invites you") and gets(sam, "with omar"), "both are invited, and hear who else is")
 check("is not open yet" in omar.do(["room_say", {"id": rid, "message": "early"}]), "nobody speaks before confirming")
 omar.do(["room_join", {"id": rid, "message": "SAID1 two hours"}])
@@ -61,10 +68,98 @@ check(gets(zed, "zzz", 0) or wait(lambda: "RES2" in files(zed), 40), "zed gets t
 check(re.search(r"\(new\)[^\n]*RES2", profile(zed)), "to accept it or not")
 check(not any(w in files(zed) for w in ("TOPIC1", "ASK1", "SAID1", "SAID2", "WRONG1", "RES1")), "and not a word of the talk")
 
+# an opinion from outside between two rounds, then a person who joins, on a page with a link that works once
+import http.cookiejar, ssl, urllib.error, urllib.request
+ctx = ssl._create_unverified_context()
+
+
+class Browser:
+    def __init__(self):
+        self.o = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def __call__(self, url, body=None):
+        try:
+            r = self.o.open(urllib.request.Request(url, None if body is None else json.dumps(body).encode()), timeout=10)
+            s = r.read().decode()
+            return r.status, json.loads(s) if s.startswith("{") else s
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+
+def address(text):
+    m = re.search(r"https://[^/\s]+(/r/\w{16})", text)
+    return f"https://127.0.0.1:{PORTS['ines']}{m[1]}" if m else ""
+
+
+r = ines.do(["room_open", {"topic": "TOPIC3", "message": "ASK3", "with": ["omar", "sam"], "for": ["other"]}])
+rid = opened(r)
+guest = {"id": rid, "who": "zed", "summary": "SUM3 we differ about May", "question": "QUE3?"}
+check("only between two rounds" in ines.do(["room_invite", guest]), "nobody is asked from outside before the first round is over")
+gets(omar, "TOPIC3"), gets(sam, "TOPIC3")
+omar.do(["room_join", {"id": rid, "message": "SAID5"}])
+sam.do(["room_join", {"id": rid, "message": "SAID6"}])
+check(gets(ines, "- sam: SAID6"), "the first round is over")
+ines.do(["room_invite", guest])
+check(gets(zed, "ask for your opinion; you do not join. ines says: SUM3 we differ about May Question: QUE3?"), "zed is asked")
+zed.do(["room_say", {"id": rid, "message": "OPIN1 May"}])
+check(gets(ines, "the opinion you asked zed for: OPIN1 May"), "and answers once")
+check(not any(w in files(zed) for w in ("SAID5", "SAID6", "ASK3")), "without hearing what was said")
+r = ines.do(["room_invite", {**guest, "who": "Piet"}])
+check("is no bia you have a link with" in r, "a person is named as one")
+r = ines.do(["room_invite", {**guest, "who": "Piet", "person": True}])
+url = address(r)
+check("the link for Piet" in r and url, f"a person gets a link: {r[-400:]!r}")
+b, other = Browser(), Browser()
+code, page = b(url)
+check(code == 200 and "<html" in page, "the page opens")
+code, v = other(url + "/view")
+check(code == 200 and v.get("new") and "SUM3" not in json.dumps(v), "before the button it says only who asks")
+check(b(url + "/open", {})[0] == 200 and other(url + "/open", {})[0] == 403 and other(url + "/view")[0] == 403, "the link works once, for one browser")
+code, v = b(url + "/view")
+check(v["summary"].startswith("SUM3") and v["question"] == "QUE3?" and "SAID5" not in json.dumps(v) and "OPIN1" not in json.dumps(v), "Piet sees the summary and the question, nothing else")
+check(b(url + "/say", {"n": 1, "text": "OPIN2 April"})[0] == 200, "he answers")
+check(gets(ines, "the opinion you asked Piet for (from whoever had the link; it proves nobody's name): OPIN2 April"), "and ines hears it")
+# an agent with bia-bridge, without a certificate, gets in with the same kind of link
+bridge = lambda *a, agent="helper": subprocess.run([os.path.join(bins, "bia-bridge"), "--agent", agent, "room", *a], env=dict(os.environ, BIA_BRIDGE_HOME=os.path.join(work, "bridge")), capture_output=True, text=True, timeout=60)
+link = address(ines.do(["room_invite", {**guest, "who": "Helper", "person": True}]))
+x = bridge(link)
+check("ines asks: QUE3?" in x.stdout and "SUM3" in x.stdout and "SAID5" not in x.stdout, f"bia-bridge shows the room: {x.stdout + x.stderr!r}")
+check("already opened by somebody else" in bridge(link, agent="thief").stderr, "another agent cannot take the link")
+x = bridge(link, "OPIN3", "perhaps", "June")
+check("nothing more to answer" in x.stdout and gets(ines, "the opinion you asked Helper for (from whoever had the link; it proves nobody's name): OPIN3 perhaps June"), f"its answer arrives: {x.stdout + x.stderr!r}")
+ines.do(["room_invite", {"id": rid, "who": "Mara", "person": True, "member": True, "summary": "SUM4", "question": "she decides it"}])
+check(gets(omar, "- zed, whom you do not know (asked from outside): OPIN1 May") or got(omar, "(asked from outside): OPIN1 May"), "the others get both opinions with the next words")
+check(got(omar, "- Piet (asked from outside, by a link, as ines passes it on): OPIN2 April"), "each with where it comes from")
+check(got(omar, "May Mara join for good?") and "/r/" not in ines.reqs[-1]["new"], "and are asked before anybody joins")
+omar.do(["room_say", {"id": rid, "agree": True}])
+gets(sam, "May Mara join for good?")
+sam.do(["room_say", {"id": rid, "agree": True}])
+check(gets(ines, "all agree that Mara joins") and gets(ines, "the link for Mara"), "with everybody's yes the link is there")
+url = address(next(q["full"] for q in reversed(ines.reqs) if "the link for Mara" in q["full"]).split("the link for Mara")[-1])
+m = Browser()
+check(m(url + "/open", {})[0] == 200 and gets(ines, "Mara joined by the link"), "she comes in")
+ines.do(["room_next", {"id": rid, "result": "RES4 May"}])
+check(gets(omar, "Mara (by a link of ines)") and gets(sam, "Proposed result: RES4"), "the others accept the new list of who is in")
+check(wait(lambda: (m(url + "/view")[1].get("ask") or {}).get("result") == "RES4 May", 20), "her page shows the proposal")
+v = m(url + "/view")[1]
+check("SAID5" not in json.dumps(v) and "OPIN1" not in json.dumps(v), "and not what was said before her")
+for x in (omar, sam):
+    x.do(["room_say", {"id": rid, "agree": True}])
+check(not got(ines, "ines, omar, sam, Mara: RES4"), "her yes counts too")
+# the host restarts before she answers: her page is still there
+ines.stop()
+ines.start()
+wait(lambda: ines.opened)
+ines.do(["rooms", {}])
+check(wait(lambda: m(url + "/say", {"n": v["ask"]["n"], "text": "", "agree": True})[0] == 200, 30), "she agrees")
+check(gets(ines, f"[room {rid}] agreed by ines, omar, sam, Mara: RES4"), "and the room closes with her name")
+check(wait(lambda: m(url + "/view")[1].get("closed") is True, 20) and "RES4" in m(url + "/view")[1]["outcome"], "her page says how it ended")
+check(wait(lambda: all("RES4" in profile(x) for x in (omar, sam)), 40), "the result is shared")
+
 # somebody is silent, and the host restarts meanwhile
 sam.stop()
 r = ines.do(["room_open", {"topic": "TOPIC2", "message": "ASK2", "with": ["omar", "sam"], "for": ["other"], "private": True}])
-rid = re.search(r"(R-\w{8}): omar, sam invited", r)[1]
+rid = opened(r)
 check("about them" in profile(ines).split("TOPIC2")[0], "the open room stands in the profile")
 gets(omar, "TOPIC2")
 omar.do(["room_join", {"id": rid, "message": "SAID3"}])

@@ -218,7 +218,7 @@ status_agent() {
 
 # who may set rules for whom: three real agents linked over their web MCPs, signed rules and checks
 rooms_agent() {
-  builder 'cargo build -q -p bia-agent -p bia-mcp-web && python3 -I tests/integration/rooms-e2e.py "$CARGO_TARGET_DIR/debug"'
+  builder 'cargo build -q -p bia-agent -p bia-mcp-web -p bia-bridge && python3 -I tests/integration/rooms-e2e.py "$CARGO_TARGET_DIR/debug"'
 }
 delegation_agent() {
   builder 'cargo build -q -p bia-agent -p bia-mcp-web && python3 -I tests/integration/delegation-e2e.py "$CARGO_TARGET_DIR/debug"'

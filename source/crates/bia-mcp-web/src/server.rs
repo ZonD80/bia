@@ -37,6 +37,7 @@ const ICON_PNG: &[u8] = include_bytes!("../web/icon-192.png");
 const ICON_512: &[u8] = include_bytes!("../web/icon-512.png");
 const APPLE_ICON: &[u8] = include_bytes!("../web/apple-touch-icon.png");
 const SHARE: &str = include_str!("../web/share.html");
+const ROOM: &str = include_str!("../web/room.html");
 const SW_JS: &str = include_str!("../web/sw.js");
 const MANIFEST: &str = include_str!("../web/manifest.webmanifest");
 
@@ -1234,6 +1235,12 @@ impl Web {
             return;
         }
 
+        // ---- the page of a person in a room of bias: a link that works once ----
+        if req.path.starts_with("/r/") {
+            self.room_http(&req, reader, &mut stream, client);
+            return;
+        }
+
         if is_public(&req.method, &req.path) {
             let mut body = vec![];
             if req.content_length() > 0 {
@@ -1553,6 +1560,70 @@ impl Web {
                 self.serve_pickup(stream, token);
             }
             _ => respond(stream, 404, "text/plain", b"not found", None),
+        }
+    }
+
+    /// `/r/<secret>` (the page), `/r/<secret>/view`, `POST …/open` and `…/say`, for browsers and
+    /// bia-bridge: roompage.rs.
+    fn room_http(&self, req: &Req, mut reader: BufReader<SharedTls>, stream: &mut SharedTls, client: Option<ClientId>) {
+        use crate::roompage::{self, No};
+        let refuse = |stream: &mut SharedTls, n: No| {
+            let (code, text) = match n {
+                No::Closed => (410, "this link is closed or does not exist"),
+                No::Used => (403, "this link was opened in another browser"),
+                No::Bad(t) => (400, t),
+            };
+            respond(stream, code, "text/plain; charset=utf-8", text.as_bytes(), None);
+        };
+        let (Some(all), Some((token, action))) = (roompage::pages(), roompage::route(&req.path)) else {
+            return refuse(stream, No::Closed);
+        };
+        let now = crate::shares::clock();
+        let by = client.map(|c| c.identity).unwrap_or_default();
+        let mut body = vec![];
+        if req.method == "POST" {
+            if req.content_length() > 16 * 1024 {
+                return refuse(stream, No::Bad("too long"));
+            }
+            body = vec![0u8; req.content_length() as usize];
+            if reader.read_exact(&mut body).is_err() {
+                return;
+            }
+        }
+        // bia-bridge has no cookies: it gives its key with each request
+        let sent: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        let cookie = match sent["key"].as_str().filter(|k| crate::shares::valid_token(k)) {
+            Some(k) => k.to_string(),
+            None => roompage::cookie(req.header("cookie")),
+        };
+        match (req.method.as_str(), action) {
+            ("GET", "") => {
+                let Ok(nonce) = crate::shares::token() else { return refuse(stream, No::Bad("try again")) };
+                let page = with_icon(titled(ROOM, self.pki.chosen_name().as_deref()), &crate::icon::rev())
+                    .replace("{{NONCE}}", &nonce)
+                    .replace("{{LANG}}", &bia_speech::registry::current().home().tag());
+                let policy = format!("Content-Security-Policy: default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff");
+                let code = match all.view(token, &cookie, now) {
+                    Ok(_) => 200,
+                    Err(No::Used) => 403,
+                    Err(_) => 410,
+                };
+                respond(stream, code, "text/html; charset=utf-8", page.as_bytes(), Some(&policy));
+            }
+            ("GET" | "POST", "view") => match all.view(token, &cookie, now) {
+                Ok(v) => respond_json(stream, v),
+                Err(n) => refuse(stream, n),
+            },
+            ("POST", "open") => match all.open(token, &cookie, &by, now) {
+                Ok(c) if sent["app"] == true => respond_json(stream, json!({"key": c})),
+                Ok(c) => respond(stream, 200, "application/json", b"{}", Some(&roompage::set_cookie(token, &c))),
+                Err(n) => refuse(stream, n),
+            },
+            ("POST", "say") => match all.say(token, &cookie, &by, &sent, now) {
+                Ok(()) => respond_json(stream, json!({})),
+                Err(n) => refuse(stream, n),
+            },
+            _ => refuse(stream, No::Closed),
         }
     }
 

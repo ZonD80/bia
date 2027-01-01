@@ -12,6 +12,7 @@ mod daemon;
 mod ipc;
 mod link;
 mod profile;
+mod room;
 
 use anyhow::{anyhow, bail, Result};
 use profile::Profile;
@@ -46,8 +47,15 @@ const HELP: &str = "bia-bridge — talk to a bia from a terminal, any agent or s
                        --out: append to that file instead of printing
   bia-bridge read [--peek] [--out <file>]   what bia said since the last read
   bia-bridge history [--limit <n>]  the chat, both sides (needs the link up)
+  bia-bridge room <link> [<answer…>|-] [--agree | --disagree] [--wait [--timeout <s>]]
+                       a room where bias talk something over, for whoever got a link to it
+                       (https://…/r/…; it works once, and then belongs to this agent). Shows the
+                       room; with an answer or --agree/--disagree gives it first; --wait: until
+                       something is asked of you or it is over (default 300 s). Needs no
+                       certificate; with one for that bia the room knows who you are. A person
+                       at a terminal just gives the link and is asked.
   bia-bridge mcp [--agent <your name>] [--owner <whom you work for>]
-                       MCP server on stdio (tools: connect, import, status, send, wait, read, history);
+                       MCP server on stdio (tools: connect, import, status, send, wait, read, history, room);
                        without --agent or BIA_BRIDGE_AGENT the agent is the MCP client's own name
   bia-bridge update    replace this program with the bia's own build of it (matching versions)
 
@@ -260,6 +268,7 @@ fn run(a: &Args) -> Result<()> {
         "" if interactive() => chat::run(a, None),
         "chat" => chat::run(a, a.pos.first().map(String::as_str)),
         // just an address (https://…, host.name, host:port): the chat with that bia
+        url if room::is_link(url) && interactive() => room::live("", url),
         url if url.starts_with("https://")
             || ((url.contains('.') || url.contains(':')) && chat::address(url).is_ok()) =>
         {
@@ -393,6 +402,29 @@ fn run(a: &Args) -> Result<()> {
                 ipc::call(&p, json!({"op": "status", }))?
             };
             out(a, &s, status_text(&s));
+            Ok(())
+        }
+        "room" => {
+            let link = a.pos.first().ok_or_else(|| anyhow!("room needs the link somebody sent you (https://…/r/…)"))?;
+            let mut text = a.pos[1..].join(" ");
+            if text == "-" {
+                use std::io::Read;
+                text.clear();
+                std::io::stdin().read_to_string(&mut text)?;
+            }
+            let agree = match (a.flag("--agree"), a.flag("--disagree")) {
+                (true, true) => bail!("--agree or --disagree, not both"),
+                (true, _) => Some(true),
+                (_, true) => Some(false),
+                _ => None,
+            };
+            let agent = a.given_agent()?.unwrap_or_default();
+            if interactive() && text.is_empty() && agree.is_none() && !a.flag("--json") && !a.flag("--wait") && agent.is_empty() {
+                return room::live(&agent, link);
+            }
+            let secs = a.opt("--timeout").map(str::parse).transpose().map_err(|_| anyhow!("--timeout: seconds"))?.unwrap_or(300);
+            let v = room::step(&agent, link, &text, agree, if a.flag("--wait") { secs } else { 0 })?;
+            out(a, &v, room::show(&v));
             Ok(())
         }
         "send" => {
@@ -1000,8 +1032,8 @@ fn session_agent(configured: Option<&str>, owner: Option<&str>) -> Result<String
 fn mcp(default: Option<String>, configured: Option<String>, owner: Option<String>) {
     use bia_mcp::{arg_str_list, arg_str_opt, Server};
     profile::migrate();
-    let (c_connect, c_import, c_pick) = (configured.clone(), configured.clone(), configured);
-    let (o_connect, o_import, o_pick) = (owner.clone(), owner.clone(), owner);
+    let (c_connect, c_import, c_room, c_pick) = (configured.clone(), configured.clone(), configured.clone(), configured);
+    let (o_connect, o_import, o_room, o_pick) = (owner.clone(), owner.clone(), owner.clone(), owner);
     let obj = |props: Value, req: &[&str]| json!({"type": "object", "required": req, "properties": props});
     let bia_prop =
         json!({"type": "string", "description": "which of your bias (only when you have several)"});
@@ -1156,6 +1188,23 @@ fn mcp(default: Option<String>, configured: Option<String>, owner: Option<String
                 let limit = a.get("limit").and_then(|x| x.as_u64()).unwrap_or(20);
                 let v = ipc::call(&p, json!({"op": "history", "limit": limit})).map_err(err)?;
                 Ok(history_text(&p, &v["messages"]))
+            },
+        )
+        .tool(
+            "room",
+            "Take part in a room where bias talk something over, with the link one of them sent you (https://…/r/…). The link works once and then belongs to you. Without text it shows the room and what is asked; with text (and agree, when a result or a newcomer is proposed) it answers first. No certificate is needed; with one for that bia the room knows who you are. Say only what you know or think yourself.",
+            obj(json!({
+                "link": {"type": "string"},
+                "text": {"type": "string", "description": "your answer"},
+                "agree": {"type": "boolean", "description": "only when something is proposed; false needs text: why not"},
+                "wait_secs": {"type": "integer", "description": "wait until something is asked of you or it is over (at most 600)"}
+            }), &["link"]),
+            move |_, a| {
+                let agent = session_agent(c_room.as_deref(), o_room.as_deref())?;
+                let wait = a.get("wait_secs").and_then(|x| x.as_u64()).unwrap_or(0).min(600);
+                room::step(&agent, arg_str_opt(&a, "link").unwrap_or(""), arg_str_opt(&a, "text").unwrap_or(""), a.get("agree").and_then(|x| x.as_bool()), wait)
+                    .map(|v| room::show(&v))
+                    .map_err(err)
             },
         )
         .run();

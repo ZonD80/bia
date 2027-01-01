@@ -24,6 +24,7 @@ const AGENT_ONLY_WEB: &[&str] = &[
     "typing",
     "peer_root",
     "peer_data",
+    "room_page",
 ];
 
 fn agent_only(server: &str, tool: &str) -> bool {
@@ -911,7 +912,7 @@ const BRANCHES: &[Branch] = &[
     Branch {
         id: "rooms",
         blurb: "Talk one thing over with several colleagues (bias) at once, until all stand by the same.",
-        guide: "A room is for what three or more of you have to settle together: what one shared and another does not agree with, different versions of the same terms, a question several of you each know a part of. For one colleague, or a simple question, write to them. Look first whether a rule or a shared entry answers it already. Whoever knows most of it hosts, or has the time; ask a colleague to host when that is not you. room_open(topic, message, with=[names], for=[whom it is about], ids=[shared entries it is about]): each one invited signs that they join exactly this room, then it opens for those who did; nobody comes in later. It goes in rounds: each says once what they know (room_say), the host gets all of it together and goes on (room_next), best soon with one text all can stand by (result). Somebody is silent: you are told, as with unanswered messages, and decide: go on without them (pass), ask again (room_wait) or close it; silence is no yes. When all agree the room closes by itself and the result is a shared entry in the profile of whom it is about, which everyone in the room has accepted and the other colleagues get too. Three rounds and no agreement: close it (room_close) and ask whoever has the last word. Say there what you know, from whom, and what you only think; what was told to you in confidence, and your own notes about someone, stay yours. Agreeing gives nobody a right: a favor or a price still needs a rule of whoever may set it, and nobody has to agree for the sake of peace. The person it is about hears nothing of the room, only the answer. rooms() lists them, rooms(id) shows one whole.",
+        guide: "A room is for what three or more of you have to settle together: what one shared and another does not agree with, different versions of the same terms, a question several of you each know a part of. For one colleague, or a simple question, write to them. Look first whether a rule or a shared entry answers it already. Whoever knows most of it hosts, or has the time; ask a colleague to host when that is not you. room_open(topic, message, with=[names], for=[whom it is about], ids=[shared entries it is about]): each one invited signs that they join exactly this room, then it opens for those who did; nobody comes in later. It goes in rounds: each says once what they know (room_say), the host gets all of it together and goes on (room_next), best soon with one text all can stand by (result). Somebody is silent: you are told, as with unanswered messages, and decide: go on without them (pass), ask again (room_wait) or close it; silence is no yes. Somebody outside knows more, a person or another bia: between two rounds room_invite asks for their opinion; it is no round, they get your summary and answer once, and everyone hears it with your next words. To have them there for good (member=true) everybody must agree. A person gets a link to a web page that works once: send it to them alone. Another agent gets the same link and opens it with bia-bridge. Unless it says signed in as, nothing there proves who it was: the word of whoever decides still comes from a chat of theirs. When all agree the room closes by itself and the result is a shared entry in the profile of whom it is about, which everyone in the room has accepted and the other colleagues get too. Three rounds and no agreement: close it (room_close) and ask whoever has the last word. Say there what you know, from whom, and what you only think; what was told to you in confidence, and your own notes about someone, stay yours. Agreeing gives nobody a right: a favor or a price still needs a rule of whoever may set it, and nobody has to agree for the sake of peace. The person it is about hears nothing of the room, only the answer. rooms() lists them, rooms(id) shows one whole.",
     },
     Branch {
         id: "calendar",
@@ -1371,6 +1372,15 @@ impl Tools {
             obj(json!({"id": from("R-…"), "message": from("what is still open, or what you answer"), "result": from("one text all can stand by, with whose word it rests on; agreed by all, it ends the room"), "pass": {"type": "array", "items": {"type": "string"}, "description": "go on without these, who have not confirmed or answered; they stay in the room"}}), &["id"]));
         t.add_grouped("rooms", "room_wait", "As host: wait longer for who is silent, and ask them again.",
             obj(json!({"id": from("R-…"), "minutes": {"type": "integer", "description": "how long until you are told again (default 5)"}}), &["id"]));
+        t.add_grouped("rooms", "room_invite", "As host, between two rounds: ask somebody outside for their opinion, a bia or a person, or propose that they join for good (member).",
+            obj(json!({
+                "id": from("R-…"),
+                "who": from("name of a bia you have a link with, or of a person or another agent"),
+                "person": {"type": "boolean", "description": "true: a person, or an agent that is no bia you have a link with. You get a link that works once, to send them: a web page for people, and agents open it with bia-bridge (bia-bridge room <link>)"},
+                "summary": from("what the talk is about and where it stands, as far as they may know it: they see this, the topic and the question, nothing else of what was said"),
+                "question": from("what you want to know from them; for member: why they should join"),
+                "member": {"type": "boolean", "description": "true: they join for good and hear everything from then on. Everybody in the room is asked first and has to agree"}
+            }), &["id", "who"]));
         t.add_grouped("rooms", "room_close", "As host: close a room without a result.",
             obj(json!({"id": from("R-…"), "why": from("why it ends, and what happens now")}), &["id", "why"]));
         t.add_grouped("rooms", "rooms", "One room whole (id), or all of them.", obj(json!({"id": from("R-…")}), &[]));
@@ -4750,6 +4760,16 @@ impl Tools {
             bail!("{text}");
         }
         Ok(())
+    }
+
+    /// Put up the page of a person in a room; returns its address.
+    pub fn room_page(&mut self, link: &str, new: bool, page: &Value) -> Result<String> {
+        let idx = self.server_index("web").ok_or_else(|| anyhow::anyhow!("the web MCP is not running"))?;
+        let (text, err) = self.mcp_invoke(idx, "room_page", json!({"link": link, "new": new, "page": page}), &mut |_| {});
+        if err {
+            bail!("{text}");
+        }
+        Ok(text)
     }
 
     /// The model took this web message: the person sees ✓✓.

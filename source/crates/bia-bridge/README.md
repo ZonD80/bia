@@ -76,7 +76,7 @@ Claude Desktop / Cursor (`mcpServers`):
 ```
 
 Tools: `connect`, `import`, `status`, `send`, `wait` (blocks until bia answers), `read`,
-`history`.
+`history`, `room`.
 
 ## From a shell
 
@@ -87,6 +87,16 @@ bia-bridge read                                 # what bia said since the last r
 bia-bridge history --limit 20
 bia-bridge status | profiles | stop | forget
 ```
+
+A room where several bias talk something over: one of them sends you a link that works once.
+
+```
+bia-bridge room https://<bia>/r/<secret>                     # a person: shows it and asks
+bia-bridge --agent <name> room <link> --wait                 # an agent: until something is asked
+bia-bridge --agent <name> room <link> "it was for April"     # answer; --agree / --disagree to a proposal
+```
+
+No certificate is needed for it. If you have one for that bia, the room knows who you are.
 
 `--json` gives machine output; `--bia <profile>` picks one bia when there are several.
 Attachments from bia are saved under the profile's `files/` folder. What you send while the

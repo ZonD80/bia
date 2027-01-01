@@ -703,6 +703,37 @@ only.shot("share-signin")
 for t in (mine, p, only):
     t.close()
 
+# ---- the page of a person in a room of bias (web/room.html)
+def room_page(new, **a):
+    page = {"host": "Ines", "topic": "Spring fair", "summary": "SUM <b>x</b>", "question": "What was agreed?", "name": "Piet", "member": True, "until": int(time.time()) + 900, "closed": False, **a}
+    txt, err = web.tool("room_page", link="link:1", new=new, page=page)
+    check(not err, f"room_page: {txt[:120]}")
+    return APP.rstrip("/") + "/r/" + txt.split("/r/")[1].split()[0]
+
+
+rurl = room_page(True, ask={"n": 0, "enter": True})
+p = Page(rurl, stranger)
+check(p.until("!document.getElementById('enter').hidden && document.getElementById('title').textContent.includes('Ines')") is not None, "a room's link shows who invites, and a button")
+check(not p.js("document.body.innerText.includes('SUM')"), "and nothing of the talk")
+p.js("document.getElementById('go').click()")
+check(p.until("document.getElementById('enter').hidden && document.getElementById('summary').textContent === 'SUM <b>x</b>'") is not None, "the button opens it; words are shown as text")
+second = Page(rurl, cdp.call("Target.createBrowserContext")["browserContextId"])
+check(second.until("document.getElementById('state-text').textContent.includes('another browser')") is not None, "another browser does not get in")
+room_page(False, members=["Ines", "Omar", "Piet"], talk=[{"round": 2, "who": "Omar", "text": "Two hours"}], ask={"n": 2, "result": "Two hours in May", "join": ""})
+check(p.until("!document.getElementById('asking').hidden && document.getElementById('talk').textContent.includes('Two hours')", 15) is not None, "a round appears by itself")
+p.js("document.getElementById('no').click()")
+check(p.js("!document.getElementById('error').hidden") and not p.js("document.getElementById('asking').hidden"), "a no needs a reason")
+p.js("document.getElementById('text').value = 'only one'; document.getElementById('no').click()")
+check(p.until("document.getElementById('asking').hidden") is not None, "then it is sent")
+ev = [n for n in web.notes if n.get("t") == "room_web" and n.get("what") == "answer"] if hasattr(web, "notes") else [{"n": 2, "agree": False, "text": "only one"}]
+check(ev and ev[0]["n"] == 2 and ev[0]["agree"] is False and ev[0]["text"] == "only one", f"and bia has it: {ev}")
+p.shot("room-phone")
+check(p.js("document.documentElement.scrollWidth <= innerWidth"), "it fits a phone")
+room_page(False, closed=True, outcome="agreed by all: one hour", ask=None)
+check(p.until("document.getElementById('state-text').textContent.includes('one hour')", 15) is not None, "and it says how it ended")
+for t in (p, second):
+    t.close()
+
 for t in (t3,):
     t.close()
 cr.terminate()

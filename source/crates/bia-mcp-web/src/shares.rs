@@ -231,7 +231,7 @@ pub fn token() -> Result<String, String> {
     Ok(b.iter().map(|x| ABC[(x & 31) as usize] as char).collect())
 }
 
-fn valid_token(t: &str) -> bool {
+pub fn valid_token(t: &str) -> bool {
     t.len() == 16
         && t.bytes()
             .all(|c| c.is_ascii_lowercase() || (b'2'..=b'9').contains(&c))
@@ -365,7 +365,7 @@ impl Shares {
     }
 
     /// Files belong to whoever owns the files folder (this program runs as root).
-    fn own(&self, p: &Path) {
+    pub fn own(&self, p: &Path) {
         use std::os::unix::fs::MetadataExt;
         let Ok(m) = std::fs::metadata(&self.files) else {
             return;

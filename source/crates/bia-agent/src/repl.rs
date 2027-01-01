@@ -3722,6 +3722,15 @@ now: {now}",
     /// Another bia's program wrote to this one.
     fn authority_frame(&mut self, text: &str) {
         let Ok(v) = serde_json::from_str::<Value>(text) else { return };
+        // a person did something on the page of a room
+        if v["t"] == "room_web" {
+            let now = crate::clock::unix(crate::clock::now());
+            let did = self.pki().map_err(|e| anyhow::anyhow!("{e}")).and_then(|pki| self.tools.rooms.on_page(&pki, &v, now));
+            return match did {
+                Ok(d) => self.room_do(d),
+                Err(e) => self.log("system", &format!("page of a room: {e:#}")),
+            };
+        }
         let peers = self.peer_cas(true);
         if v["data"]["op"].as_str().is_some_and(|o| o.starts_with("room_")) {
             return self.room_frame(v["peer"].as_str().unwrap_or(""), &v["data"], &peers);
@@ -5864,6 +5873,8 @@ now: {now}",
                 self.room_do(d);
             }
         }
+        // a page that could not be changed when it should have been
+        self.room_pages(false);
         // results bia agreed to in a room arrive as shared entries: nothing left to ask it
         let agreed = self.tools.rooms.agreed();
         if agreed.is_empty() {
@@ -5892,7 +5903,11 @@ now: {now}",
                 });
             }
         }
-        self.authority_do(d.todo);
+        let links: Vec<String> = d.links.iter().map(|l| self.room_link(l)).collect();
+        let mut todo = d.todo;
+        todo.tell.extend(links);
+        self.room_pages(false);
+        self.authority_do(todo);
     }
 
     /// What all in a room agreed to, as a shared entry of its host.
@@ -5908,7 +5923,7 @@ now: {now}",
             let mut p = store.profiles.lock().unwrap();
             p.authority.set_peers(peers.of.clone());
             if a.entries.is_empty() {
-                let in_it: Vec<String> = a.members.iter().filter(|c| **c != peers.me).cloned().collect();
+                let in_it: Vec<String> = a.members.iter().filter(|c| **c != peers.me && !c.starts_with(crate::rooms::LINK)).cloned().collect();
                 let (with, only) = if a.private { (in_it.clone(), in_it) } else { (p.authority.colleague_cas(), vec![]) };
                 let why = format!("agreed in a room by {}", a.names.join(", "));
                 let body = crate::authority::Body { scope: a.about.clone(), text: a.text.clone(), why, with, only, ..Default::default() };
@@ -5948,8 +5963,8 @@ now: {now}",
                         v if v.is_empty() && !list("with").is_empty() => p.authority.colleague_cas(),
                         v => v,
                     };
-                    cas.sort();
-                    cas.dedup();
+                    let mut had = std::collections::BTreeSet::new();
+                    cas.retain(|c| had.insert(c.clone()));
                     if let Some(n) = p.authority.kept_from(&entries, &cas)? {
                         bail!("not opened: one of these entries was not shared with {n}. Invite only who has it, or leave it out of ids");
                     }
@@ -5976,13 +5991,66 @@ now: {now}",
             "room_join" => self.tools.rooms.join(&pki, &id, &s("refuse"), &s("message"))?,
             "room_say" => self.tools.rooms.say(&pki, &id, &s("message"), args.get("agree").and_then(|v| v.as_bool()))?,
             "room_next" => self.tools.rooms.next(&pki, &id, &s("message"), &s("result"), &crate::profiles::ids(args.get("pass")), now)?,
-            "room_wait" => self.tools.rooms.wait(&id, args.get("minutes").and_then(|v| v.as_u64()).unwrap_or(5), now)?,
+            "room_wait" => self.tools.rooms.wait(&pki, &id, args.get("minutes").and_then(|v| v.as_u64()).unwrap_or(5), now)?,
+            "room_invite" => {
+                let peers = self.peer_cas(true);
+                let who = s("who");
+                let person = args.get("person").and_then(|v| v.as_bool()).unwrap_or(false);
+                let member = args.get("member").and_then(|v| v.as_bool()).unwrap_or(false);
+                let bia = peers.of.iter().find(|(n, _)| !person && n.eq_ignore_ascii_case(&who)).map(|(n, c)| (n.clone(), c.clone()));
+                if let Some((name, ca)) = bia.as_ref().filter(|_| member) {
+                    let p = self.tools.dream.profiles.lock().unwrap();
+                    if !p.authority.colleague_names().contains(name) {
+                        bail!("{name} is no colleague: ask for an opinion (without member)");
+                    }
+                    if let Some(n) = p.authority.kept_from(&self.tools.rooms.entries(&id), std::slice::from_ref(ca))? {
+                        bail!("an entry this room is about was not shared with {n}: ask for an opinion (without member)");
+                    }
+                }
+                if bia.is_none() && !person {
+                    bail!("{who} is no bia you have a link with ({}). For a person or another agent: person=true, they get a link", peers.of.keys().cloned().collect::<Vec<_>>().join(", "));
+                }
+                let (name, ca) = bia.unwrap_or((who, String::new()));
+                self.tools.rooms.invite(&pki, &id, &ca, &name, member, &s("summary"), &s("question"), now)?
+            }
             "room_close" => self.tools.rooms.end(&pki, &id, &s("why"))?,
             "rooms" => (self.tools.rooms.list(&id)?, Default::default()),
             _ => bail!("unknown function {name}"),
         };
+        let mut did = did;
+        let mut out = out;
+        // first: putting up the other pages must not take the new link away
+        for l in std::mem::take(&mut did.links) {
+            out.push_str(&format!("\n{}", self.room_link(&l)));
+        }
         self.room_do(did);
         Ok(out)
+    }
+
+    /// Bring the pages of persons in rooms up to date; those without a link yet only when the
+    /// model is there to get it (`links`). Returns the new links: (link id, address).
+    fn room_pages(&mut self, links: bool) -> Vec<(String, String)> {
+        let mut out = vec![];
+        for (link, new, page) in self.tools.rooms.pages().into_iter().filter(|(_, new, _)| links || !new) {
+            match self.tools.room_page(&link, new, &page) {
+                Ok(s) => {
+                    self.tools.rooms.page_is_up(&link, &page);
+                    if new {
+                        out.push((link, s));
+                    }
+                }
+                Err(e) => self.log("system", &format!("page of a room not up to date: {e:#}")),
+            }
+        }
+        out
+    }
+
+    /// The link of a person, for the model to pass on.
+    fn room_link(&mut self, (room, link, name): &(String, String, String)) -> String {
+        match self.room_pages(true).into_iter().find(|(l, _)| l == link) {
+            Some((_, s)) => format!("[room {room}] the link for {name}: {s}\nSend it to {name} alone, in a chat you know to be theirs, unchanged, with a word about what it is for. It works once: whoever opens it first is the one who takes part. Lost, or opened by somebody else: room_invite with the same name makes a new one."),
+            None => format!("[room {room}] no link for {name}: the web server is not running (web_status). Call room_invite with the same name again when it is."),
+        }
     }
 
     fn decision_call(&mut self, name: &str, args: &Value) -> anyhow::Result<String> {

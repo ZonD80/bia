@@ -564,7 +564,7 @@ fn dispatch(sh: &Shared, v: Value) {
             return;
         }
         // another bia's program to ours (authority.rs): only the web MCP knows who it is
-        if let Some(d) = v.pointer("/params/data").filter(|d| d["t"] == "peer_data" && sh.name == "web") {
+        if let Some(d) = v.pointer("/params/data").filter(|d| (d["t"] == "peer_data" || d["t"] == "room_web") && sh.name == "web") {
             sh.con.push_inbound(Inbound {
                 identity: crate::tools::ID_SYSTEM.into(),
                 channel: crate::authority::CH_PEER_DATA.into(),

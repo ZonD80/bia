@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>bia · room</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style nonce="{{NONCE}}">
+:root { --bg: #0e1621; --panel: #17212b; --line: #243140; --txt: #f5f5f5; --dim: #8e9fb1; --acc: #5288c1; --acc-txt: #fff; --err: #e5534b; color-scheme: dark; }
+@media (prefers-color-scheme: light) { :root { --bg: #f1f3f5; --panel: #fff; --line: #dfe1e5; --txt: #111; --dim: #666c72; --acc: #2b7fd4; color-scheme: light; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--txt); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
+h1 { font-size: 22px; margin: 0 0 4px; overflow-wrap: anywhere; }
+h2 { font-size: 15px; margin: 0 0 6px; }
+p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.dim { color: var(--dim); font-size: 14px; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; margin-top: 20px; padding: 14px 16px; }
+#talk { list-style: none; margin: 0; padding: 0; }
+#talk li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#talk li:first-child { border-top: 0; padding-top: 0; }
+#talk li:last-child { padding-bottom: 0; }
+label { display: block; font-weight: 600; margin-bottom: 8px; overflow-wrap: anywhere; }
+textarea { width: 100%; min-height: 110px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--txt); font: inherit; resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.btn { min-height: 44px; padding: 0 18px; border: 1px solid var(--acc); border-radius: 10px; background: var(--acc); color: var(--acc-txt); font: inherit; cursor: pointer; }
+.btn.plain { background: transparent; color: var(--txt); border-color: var(--line); }
+.btn:disabled { opacity: .6; cursor: default; }
+.btn:focus-visible, textarea:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.err { color: var(--err); margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p id="sub" class="dim"></p>
+  <section id="enter" hidden><p id="enter-text"></p><div class="row"><button id="go" class="btn" type="button"></button></div></section>
+  <section id="about" hidden><h2 id="about-title"></h2><p id="summary"></p></section>
+  <section id="talking" hidden><ul id="talk" aria-live="polite"></ul></section>
+  <section id="asking" hidden>
+    <label id="question" for="text"></label>
+    <textarea id="text" maxlength="1500"></textarea>
+    <div class="row"><button id="yes" class="btn" type="button"></button><button id="no" class="btn plain" type="button"></button></div>
+  </section>
+  <section id="state" hidden><p id="state-text" role="status"></p></section>
+  <p id="error" class="err" role="alert" hidden></p>
+  <noscript>This page needs JavaScript.</noscript>
+</main>
+<script nonce="{{NONCE}}">
+'use strict';
+const TEXT = {
+  en: { INVITES: '{host} asks for your opinion', INVITES_IN: '{host} invites you to a conversation', ONCE: 'This link works once, and only in the browser where you open it now. Keep this page open until you are done.', OPEN: 'Open', JOIN: 'Join', ABOUT: 'What it is about', UNTIL: 'Open until {time}', IN_IT: 'In it: {names}', ANSWER: 'Your answer', RESULT: '{host} proposes this result: {text}', JOINS: 'May {name} join the conversation?', SEND: 'Send', AGREE: 'I agree', DISAGREE: 'I do not agree', WHY: 'Please write why you do not agree.', WRITE: 'Please write something first.', THANKS: 'Thank you, your answer was sent. You can close this page.', SENT: 'Sent. You see here when it goes on.', WAITING: 'You are in. You see here when it is your turn.', ENDED: 'The conversation is over.', OUTCOME: 'The conversation is over: {text}', CLOSED: 'This link is closed or does not exist.', USED: 'This link was already opened in another browser. If that was not you, tell {host}; you can get a new one.', USED_ANY: 'This link was already opened in another browser. If that was not you, tell whoever sent it; you can get a new one.', OFFLINE: 'No connection. Trying again…', FAILED: 'Not sent. Try again.' },
+  es: { INVITES: '{host} te pide tu opinión', INVITES_IN: '{host} te invita a una conversación', ONCE: 'Este enlace funciona una sola vez y solo en el navegador donde lo abras ahora. Deja esta página abierta hasta terminar.', OPEN: 'Abrir', JOIN: 'Entrar', ABOUT: 'De qué se trata', UNTIL: 'Abierto hasta {time}', IN_IT: 'Participan: {names}', ANSWER: 'Tu respuesta', RESULT: '{host} propone este resultado: {text}', JOINS: '¿Puede {name} unirse a la conversación?', SEND: 'Enviar', AGREE: 'Estoy de acuerdo', DISAGREE: 'No estoy de acuerdo', WHY: 'Escribe por qué no estás de acuerdo.', WRITE: 'Escribe algo primero.', THANKS: 'Gracias, tu respuesta se ha enviado. Puedes cerrar esta página.', SENT: 'Enviado. Aquí verás cuándo continúa.', WAITING: 'Ya estás dentro. Aquí verás cuándo te toca.', ENDED: 'La conversación ha terminado.', OUTCOME: 'La conversación ha terminado: {text}', CLOSED: 'Este enlace está cerrado o no existe.', USED: 'Este enlace ya se abrió en otro navegador. Si no fuiste tú, avisa a {host}; puedes recibir uno nuevo.', USED_ANY: 'Este enlace ya se abrió en otro navegador. Si no fuiste tú, avisa a quien te lo envió; puedes recibir uno nuevo.', OFFLINE: 'Sin conexión. Reintentando…', FAILED: 'No se ha enviado. Inténtalo de nuevo.' },
+  ca: { INVITES: '{host} et demana l’opinió', INVITES_IN: '{host} et convida a una conversa', ONCE: 'Aquest enllaç funciona una sola vegada i només al navegador on l’obris ara. Deixa aquesta pàgina oberta fins que acabis.', OPEN: 'Obre', JOIN: 'Entra', ABOUT: 'De què es tracta', UNTIL: 'Obert fins a {time}', IN_IT: 'Hi participen: {names}', ANSWER: 'La teva resposta', RESULT: '{host} proposa aquest resultat: {text}', JOINS: 'Pot {name} unir-se a la conversa?', SEND: 'Envia', AGREE: 'Hi estic d’acord', DISAGREE: 'No hi estic d’acord', WHY: 'Escriu per què no hi estàs d’acord.', WRITE: 'Escriu alguna cosa primer.', THANKS: 'Gràcies, la teva resposta s’ha enviat. Pots tancar aquesta pàgina.', SENT: 'Enviat. Aquí veuràs quan continua.', WAITING: 'Ja hi ets. Aquí veuràs quan et toca.', ENDED: 'La conversa s’ha acabat.', OUTCOME: 'La conversa s’ha acabat: {text}', CLOSED: 'Aquest enllaç està tancat o no existeix.', USED: 'Aquest enllaç ja s’ha obert en un altre navegador. Si no has estat tu, avisa {host}; en pots rebre un de nou.', USED_ANY: 'Aquest enllaç ja s’ha obert en un altre navegador. Si no has estat tu, avisa qui te l’ha enviat; en pots rebre un de nou.', OFFLINE: 'Sense connexió. Tornant-ho a provar…', FAILED: 'No s’ha enviat. Torna-ho a provar.' },
+};
+const lang = [...(navigator.languages || []), '{{LANG}}'].map(l => l.slice(0, 2)).find(l => TEXT[l]) || 'en';
+document.documentElement.lang = lang;
+const t = (k, v = {}) => TEXT[lang][k].replace(/\{(\w+)\}/g, (_, n) => v[n]);
+const $ = id => document.getElementById(id);
+const base = location.pathname.split('/').slice(0, 3).join('/');
+let stop = false, drawn = '', asked = null, host = '', busy = false;
+
+function only(...ids) { for (const id of ['enter', 'about', 'talking', 'asking', 'state']) $(id).hidden = !ids.includes(id); }
+function error(text) { $('error').hidden = !text; $('error').textContent = text || ''; }
+function ended(text) { stop = true; only('state'); $('title').textContent = ''; $('sub').textContent = ''; $('state-text').textContent = text; error(''); }
+
+function draw(v) {
+  error('');
+  const now = JSON.stringify(v);
+  // redrawing under a finger, or while somebody types, loses what they do
+  if (now === drawn) return;
+  drawn = now;
+  host = v.host || 'bia';
+  if (v.new) {
+    $('title').textContent = t(v.member ? 'INVITES_IN' : 'INVITES', { host });
+    $('enter-text').textContent = t('ONCE');
+    $('go').textContent = t(v.member ? 'JOIN' : 'OPEN');
+    return only('enter');
+  }
+  $('title').textContent = v.topic;
+  const time = new Date(v.until * 1000).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
+  $('sub').textContent = [!v.closed && t('UNTIL', { time }), v.members && t('IN_IT', { names: v.members.join(', ') })].filter(Boolean).join(' · ');
+  $('about-title').textContent = t('ABOUT');
+  $('summary').textContent = v.summary;
+  const talk = v.talk || [];
+  $('talk').replaceChildren(...talk.map(l => {
+    const li = document.createElement('li'), who = document.createElement('div'), what = document.createElement('p');
+    who.className = 'dim';
+    who.textContent = l.who;
+    what.textContent = l.text;
+    li.append(who, what);
+    return li;
+  }));
+  const ask = !v.closed && !v.sent && v.ask && !v.ask.enter ? v.ask : null;
+  if (ask && asked !== ask.n) { $('text').value = ''; asked = ask.n; }
+  if (ask) {
+    const choice = ask.result || ask.join;
+    $('question').textContent = ask.result ? t('RESULT', { host, text: ask.result }) : ask.join ? t('JOINS', { name: ask.join }) : v.member ? t('ANSWER') : v.question;
+    $('yes').textContent = t(choice ? 'AGREE' : 'SEND');
+    $('no').textContent = t('DISAGREE');
+    $('no').hidden = !choice;
+  } else {
+    asked = null;
+    $('state-text').textContent = v.closed ? (v.outcome ? t('OUTCOME', { text: v.outcome }) : v.member ? t('ENDED') : t('THANKS'))
+      : !v.member ? t('THANKS') : v.sent && !(v.ask && v.ask.enter) ? t('SENT') : t('WAITING');
+  }
+  only('about', ...(talk.length ? ['talking'] : []), ask ? 'asking' : 'state');
+  if (v.closed) stop = true;
+}
+
+async function call(path, body) {
+  const r = await fetch(base + path, { cache: 'no-store', credentials: 'same-origin', ...(body ? { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}) });
+  if (r.status === 410) { ended(t('CLOSED')); return null; }
+  if (r.status === 403) { ended(host ? t('USED', { host }) : t('USED_ANY')); return null; }
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function refresh() {
+  if (stop || busy) return;
+  try { const v = await call('/view'); if (v && !busy) draw(v); } catch { if (!stop) error(t('OFFLINE')); }
+}
+async function act(path, body) {
+  if (busy) return;
+  busy = true;
+  for (const b of document.querySelectorAll('button')) b.disabled = true;
+  let ok = true;
+  try { ok = await call(path, body); } catch { error(t('FAILED')); ok = false; }
+  busy = false;
+  for (const b of document.querySelectorAll('button')) b.disabled = false;
+  if (ok) { await refresh(); }
+}
+$('go').onclick = () => act('/open', {});
+function answer(agree) {
+  const text = $('text').value.trim(), choice = !$('no').hidden;
+  if (choice && !agree && !text) { error(t('WHY')); return $('text').focus(); }
+  if (!choice && !text) { error(t('WRITE')); return $('text').focus(); }
+  act('/say', { n: asked, text, agree: choice ? agree : null });
+}
+$('yes').onclick = () => answer(true);
+$('no').onclick = () => answer(false);
+(async () => { await refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 3000); document.addEventListener('visibilitychange', refresh); })();
+</script>
+</body>
+</html>

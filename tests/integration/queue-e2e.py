@@ -99,6 +99,10 @@ class LLM(BaseHTTPRequestHandler):
                    "cut": "[cut:" in new and "MSG-LONG" in new, "chars": len(all_text)}
             open(reqlog, "a").write(json.dumps(rec) + "\n")
             call = None
+            # where the small context is full by then depends on the length of the prompt: told
+            # that there is no room, it asks again at the next notice
+            if "no room in your context for them now" in new and state_m["took"] and not rec["took"]:
+                state_m["took"] = False
             if not reflect:
                 if not state_m["enabled"] and "booted" in all_text:
                     # MCPs start on request: open the (fake) telegram bus

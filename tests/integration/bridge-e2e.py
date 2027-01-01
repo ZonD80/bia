@@ -121,6 +121,21 @@ check(os.path.exists(f"{home}/claude/home/cert.pem"), "certificate stored")
 rc, out = br("read")
 check("approved this client as claude" in out and "welcome, claude" in out, f"approval note with the owner's message: {out}")
 
+# ---- a room of bias, by a link: signed in with the certificate this agent has for that bia
+page = {"host": "home", "topic": "T", "summary": "SUM", "question": "QUE?", "member": False, "until": int(time.time()) + 600, "closed": False, "ask": {"n": 1}}
+def room_events():
+    return [n for n in web.notes if n.get("t") == "room_web"]
+for who, name in (("claude", "claude"), ("nobody", "")):
+    txt, err = web.tool("room_page", link="link:" + who, new=True, page=page)
+    link = URL + "/r/" + txt.split("/r/")[1].split()[0]
+    rc, out = br("room", link, agent=who)
+    check(rc == 0 and "QUE?" in out, f"{who} opens the room: {out[:200]}")
+    rc, out = br("room", link, "my answer", agent=who)
+    e = [x for x in room_events() if x["link"] == "link:" + who and x.get("text") == "my answer"]
+    check(rc == 0 and e and e[0]["as"] == name, f"the bia knows who it was, or that it does not: {e}")
+rc, out = br("room", link, "twice", agent="nobody")
+check(rc != 0 and "nothing is asked of you now" in out, f"one answer: {out[:200]}")
+
 # ---- messages both ways
 rc, out = br("send", "hello", "bia")
 check(rc == 0 and "message id" in out, f"send: {out}")
