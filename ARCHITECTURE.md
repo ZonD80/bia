@@ -442,6 +442,12 @@ chooses `room_next(pass)`, `room_wait` or `room_close`; the program never goes o
 A result agreed by all who answered closes the room and becomes a `record` of the host, which those who agreed
 accept by themselves (`Authority::stand_by`); `private` limits it to the room.
 
+Every change to a profile (also a signed rule and a closed decision) returns the whole profile as it is after signing
+and sharing, and an offer to put it in order (`Profiles::whole`, `tidy`); `profile_rewrite` returns it without the
+offer. `profile_set` with `share` may name shared entries in `replaces`: the new record has them in `merges`. After a
+rewrite, entries whose text differs from what was shared go out anew to the same people (`Authority::reword`) and the
+old records end. Entries kept private never merge with shared ones in a rewrite.
+
 `room_invite`, between two rounds: an opinion (`room_ask`/`room_opinion` with a bia, signed by both; no round is
 counted) or, with `member`, a vote round. Each yes is signed over the newcomer's id; the grown roster carries all of
 them, the newcomer's own join and the roster before it, and every member checks each step, so the host cannot let

@@ -4051,7 +4051,7 @@ now: {now}",
         if matches!(name, "rule_set" | "rule_end") {
             for (subject, _) in who.iter().take(3) {
                 let p = store.profiles.lock().unwrap();
-                out.push_str(&format!("\n{}", p.render(subject, 6_000)));
+                out.push_str(&format!("\n{}{}", p.render(subject, usize::MAX), p.tidy(subject)));
             }
         }
         Ok(out)
@@ -4087,12 +4087,35 @@ now: {now}",
         // whom it goes to is settled before anything is saved
         let share = crate::profiles::ids(args.get("share"));
         let only = if name == "profile_set" && !share.is_empty() { Some(only_for(&p, &share, &peers)?) } else { None };
+        // one text in place of several: also of what colleagues shared
+        let replaces = crate::profiles::ids(args.get("replaces"));
+        let (mut merged, mut own): (Vec<String>, Vec<String>) = (vec![], vec![]);
+        for i in &replaces {
+            let shared = name == "profile_set" && crate::authority::signed_id(i) && p.authority.shared_text(i).is_some();
+            if shared { merged.push(i.clone()) } else { own.push(i.clone()) }
+        }
+        if !merged.is_empty() {
+            let subject = self.subject_of(args.get("for").and_then(|v| v.as_str()).unwrap_or(""))?;
+            if let Some(i) = merged.iter().find(|i| !p.is_noted(&subject, i)) {
+                anyhow::bail!("nothing saved yet: {i} is not among what is shared about {subject} now");
+            }
+            let Some(only) = &only else {
+                anyhow::bail!("nothing saved yet: those you work with have {} too. Add share, so that they get the new text, or leave them out of replaces; forget(ids) is for what matters to nobody any more", merged.join(", "));
+            };
+            let to = if only.is_empty() { p.authority.colleague_cas() } else { only.clone() };
+            if let Some(w) = p.authority.kept_from(&merged, &to)? {
+                anyhow::bail!("nothing saved yet: {w} was not given all of {}. Share the new text only with who has them", merged.join(", "));
+            }
+        }
         let before = p.shared();
         let now = crate::clock::unix(crate::clock::now());
         let my_name = self.pki().map(|p| p.agent_name()).unwrap_or_else(|_| "bia".into());
         let mut args = args.clone();
         if name == "profile_shared" {
             args["me"] = Value::String(my_name.clone());
+        }
+        if !merged.is_empty() {
+            args["replaces"] = serde_json::json!(own);
         }
         let args = &args;
         let mut out = p.tool(name, args, &|id| self.author_of(id), &|w| self.subject_of(w), &cat, &|s| self.who_of(s, &peers))?;
@@ -4116,11 +4139,11 @@ now: {now}",
                 Some(a) => (a.name.clone(), vec![], false),
                 None => Default::default(),
             };
-            let body = crate::authority::Body { scope, text: item.text.clone(), category: item.category.clone(), by, by_ids, last_word, item: true, with: if only.is_empty() { p.authority.colleague_cas() } else { only.clone() }, only, ..Default::default() };
+            let body = crate::authority::Body { scope, text: item.text.clone(), category: item.category.clone(), by, by_ids, last_word, item: true, with: if only.is_empty() { p.authority.colleague_cas() } else { only.clone() }, only, merges: merged.iter().map(|i| p.authority.find(i)).collect::<anyhow::Result<_>>()?, ..Default::default() };
             let id = p.authority.issue("record", body, &my_name, now)?;
             let short = p.authority.short_of(&id);
             p.mark_shared(&subject, &item.id, &short)?;
-            out = format!("shared with {} as {short}: it goes by itself, and they accept, decline or merge it. {}", share.join(", "), p.render(&subject, usize::MAX));
+            out = format!("shared with {} as {short}: it goes by itself, and they accept, decline or merge it.", share.join(", "));
             signed = true;
         }
         if name == "profile_shared" && args.get("answer").and_then(|v| v.as_str()) == Some("merge") {
@@ -4131,9 +4154,28 @@ now: {now}",
                 out.push_str(&format!("\nYour own {} still says it the old way: profile_end it if the new text holds all of it.", old.join(", ")));
             }
         }
+        // tidied here: who has an entry gets the new wording, in place of the old
+        if name == "profile_rewrite" {
+            let mut again = vec![];
+            for (subject, r) in p.reworded() {
+                let short = p.authority.reword(&r.shared, &r.text, &r.category, &my_name, now)?;
+                p.reshared(&subject, &r.id, &short)?;
+                again.push(short);
+            }
+            if !again.is_empty() {
+                let now_shared = p.shared();
+                let ends: Vec<crate::authority::Ref> = before.difference(&now_shared).filter_map(|i| p.authority.find(i).ok()).collect();
+                if !ends.is_empty() {
+                    let body = crate::authority::Body { ends, why: "said anew by whoever shared it".into(), ..Default::default() };
+                    p.authority.issue("end", body, &my_name, now)?;
+                }
+                out.push_str(&format!("\nWho had the shared ones gets the new wording by itself, in place of the old ({}).", again.join(", ")));
+                signed = true;
+            }
+        }
         // what no longer holds here is taken back from those it was shared with
         let gone: Vec<String> = before.difference(&p.shared()).cloned().collect();
-        let ends: Vec<crate::authority::Ref> = gone.iter().filter_map(|i| p.authority.find(i).ok()).collect();
+        let ends: Vec<crate::authority::Ref> = gone.iter().filter(|i| p.authority.shared_live(i, now)).filter_map(|i| p.authority.find(i).ok()).collect();
         if !ends.is_empty() {
             let body = crate::authority::Body { ends, why: "no longer holds for whoever shared it".into(), ..Default::default() };
             p.authority.issue("end", body, &my_name, now)?;
@@ -4144,6 +4186,10 @@ now: {now}",
         if signed {
             self.authority_tick();
             self.sign_in();
+        }
+        if name != "profile" {
+            let subject = self.subject_of(args.get("for").and_then(|v| v.as_str()).unwrap_or(""))?;
+            out.push_str(&format!("\n{}", dream.profiles.lock().unwrap().whole(name, &subject)));
         }
         // a contact is one entry: who they are, then their profile
         let card = args
@@ -6124,7 +6170,7 @@ now: {now}",
                 }
                 if same.is_empty() && !args.get("private").and_then(|v| v.as_bool()).unwrap_or(false) {
                     match self.share_decision(&d, now) {
-                        Ok(true) => out.push_str(" Your colleagues get how it ended by themselves."),
+                        Ok(true) => out.push_str(" Your colleagues get how it ended by themselves: no need to share it once more."),
                         Ok(false) => {}
                         Err(e) => out.push_str(&format!(" Your colleagues were not told how it ended: {e:#}.")),
                     }
@@ -6137,6 +6183,13 @@ now: {now}",
                     Some(o) => out.push_str(&format!(" {} still waits for the answer from you.", o.identity)),
                     None => {}
                 }
+                self.sign_in();
+                let p = self.tools.dream.profiles.lock().unwrap();
+                for c in d.about.iter().take(3) {
+                    let subject = crate::profiles::contact(c);
+                    out.push_str(&format!("\n{}{}", p.render(&subject, usize::MAX), p.tidy(&subject)));
+                }
+                drop(p);
                 out
             }
             "decisions" if !id.is_empty() => match self.tools.decisions.get(&id) {

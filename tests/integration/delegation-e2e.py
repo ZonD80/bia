@@ -231,6 +231,30 @@ for b in (ines, sam):
 same = lambda b: re.search(r"- %s: .*SHARE2.*\{all agree\}" % three, current(b.do(["profile", {"for": "other"}]), "contact:other"))
 check(wait(lambda: all(log(b, n).count('"answer"') >= 2 for b in team for n in ("ines", "sam")), 60) and all(same(b) for b in team), "all three stand by the same text")
 check(f"- {one}" not in current(ines.do(["profile", {"for": "other"}]), "contact:other"), "and the first one is gone")
+# one fact, one entry: every change puts the whole in order, also what others shared
+r = ines.do(["profile_set", {"for": "other", "category": "facts", "meaning": "what is so", "text": "TWICE1 asked omar for free hours", "share": ["colleagues"]}])
+check("shared with colleagues as" in r, f"ines shares one more: {r[-600:]!r}")
+four = re.search(r"shared with colleagues as (s-\w+)", r)[1]
+check("one fact, one entry" in r, "after a change she gets the whole, and may put it in order")
+check(wait(lambda: "TWICE1" in log(sam, "ines") and "TWICE1" in log(omar, "ines"), 60), "the others have it")
+once = {"for": "other", "category": "facts", "meaning": "what is so", "text": "TWICE2 asks everybody for free hours", "replaces": [four, three]}
+r = sam.do(["profile_set", once])
+check("nothing saved yet" in r and "Add share" in r, "what others have is not replaced for him alone")
+r = sam.do(["profile_set", {**once, "share": ["colleagues"]}])
+five = re.search(r"shared with colleagues as (s-\w+)", r)[1]
+p = current(r, "contact:other")
+check("TWICE2" in p and "TWICE1" not in p and "SHARE2" not in p, "one text in place of two")
+check(wait(lambda: "TWICE2" in log(ines, "sam") and "TWICE2" in log(omar, "sam"), 60), "it goes to both")
+r = omar.do(["profile_shared", {"for": "other", "ids": [five], "answer": "accept"}])
+p = current(r, "contact:other")
+check("TWICE2" in p and "TWICE1" not in p and "SHARE2" not in p, f"with his yes it takes the place of both for omar: {p[-900:]!r}")
+p = current(sam.do(["profile", {"for": "other"}]), "contact:other")
+mine, rest = re.search(r"- (\w+): TWICE2", p)[1], [i for i in re.findall(r"\n- ([pr]\d+)\b", p)]
+r = sam.do(["profile_rewrite", {"for": "other", "items": [{"from": [i], **({"text": "TWICE3 always asks for free hours"} if i == mine else {})} for i in rest]}])
+check("gets the new wording by itself" in r and "one fact, one entry" not in r and "it ended for the others too" not in r, f"tidied, the new wording goes out: {r[-700:]!r}")
+check(wait(lambda: "TWICE3" in log(omar, "sam"), 60), "omar has it")
+p = current(omar.do(["profile", {"for": "other"}]), "contact:other")
+check("TWICE3" in p and "TWICE2" not in p, "in place of the old one")
 check(not any("sync" in m["msg"] or '"op"' in m["msg"] for b in team for m in ENV.finditer(b.reqs[-1]["full"]) if m["ch"] in ("web", "peer_data")), "the exchange itself never shows in a chat")
 for b in team:
     b.stop()

@@ -710,6 +710,39 @@ impl Profiles {
         self.save(subject, "shared", "bia", &format!("{id} shared as {short}"), items)
     }
 
+    /// Under the whole profile after each change: bia may put it in order now, if it thinks that
+    /// it needs it. Not after profile_rewrite, which is that.
+    pub fn tidy(&self, subject: &str) -> &'static str {
+        let own = self.items(subject).iter().filter(|r| self.counts(r) && !self.inherited(subject, r)).count();
+        if own + self.noted.get(subject).map_or(0, Vec::len) < 2 {
+            return "";
+        }
+        "\nThis is all of it now. If you think it needs it, put it in order: one fact, one entry. What says the same becomes one, what the change made wrong or pointless goes, everything else stays as it is. Your own entries: profile_rewrite. If shared ones (s-…) are among them: one text in place of all of them, profile_set(…, replaces=[their ids], share=…). Signed rules stay. It is fine as it is: go on."
+    }
+
+    /// Own entries reworded since they were shared: (subject, entry).
+    pub fn reworded(&self) -> Vec<(String, Item)> {
+        self.latest
+            .iter()
+            .flat_map(|(s, v)| v.items.iter().map(move |r| (s.clone(), r.clone())))
+            .filter(|(_, r)| r.shared.iter().any(|i| self.authority.shared_text(i).is_some_and(|t| t != r.text)))
+            .collect()
+    }
+
+    /// The entry with this id is shared as `short` now, and no longer as anything before.
+    pub fn reshared(&mut self, subject: &str, id: &str, short: &str) -> Result<()> {
+        let mut items = self.items(subject).to_vec();
+        if let Some(r) = items.iter_mut().find(|r| r.id == id) {
+            r.shared = vec![short.into()];
+        }
+        self.save(subject, "shared", "bia", &format!("{id} shared again as {short}"), items)
+    }
+
+    /// Whether this is listed as shared about them now.
+    pub fn is_noted(&self, subject: &str, short: &str) -> bool {
+        self.noted.get(subject).is_some_and(|h| h.iter().any(|n| n.short == short))
+    }
+
     /// Everything shared from entries that hold now.
     pub fn shared(&self) -> std::collections::BTreeSet<String> {
         self.latest.values().flat_map(|v| &v.items).flat_map(|r| r.shared.clone()).collect()
@@ -902,7 +935,10 @@ impl Profiles {
             if rule && src.iter().any(|r| r.by != first.by || r.root != first.root || r.grant != first.grant) {
                 bail!("{} were set by different people: do not merge them", from.join(", "));
             }
-            let text = one_line(str_of(item, "text"));
+            if src.iter().any(|r| r.shared.is_empty()) && src.iter().any(|r| !r.shared.is_empty()) {
+                bail!("{}: those you work with know only the ones marked shared, the others are yours alone. Keep them apart, or save one text for all with profile_set(replaces=[…], share=…)", from.join(", "));
+            }
+            let text = one_line(&crate::dream::redact(str_of(item, "text")));
             let text = if text.is_empty() && src.len() == 1 { first.text.clone() } else { text };
             if text.is_empty() || text.chars().count() > first.text.chars().count().max(MAX_TEXT) {
                 bail!("text is required for each item, at most {MAX_TEXT} characters");
@@ -1277,7 +1313,16 @@ impl Profiles {
             }
             _ => bail!("unknown profile function {name}"),
         };
-        let mut out = format!("{done}. {}", self.render(&subject, usize::MAX));
+        Ok(format!("{done}."))
+    }
+
+    /// What follows every change, once all of it is signed and shared: the whole profile as it
+    /// is now, and that bia may put it in order.
+    pub fn whole(&self, name: &str, subject: &str) -> String {
+        let mut out = self.render(subject, usize::MAX);
+        if name != "profile_rewrite" {
+            out.push_str(self.tidy(subject));
+        }
         let own = self.own();
         if subject == EVERYONE && name != "profile_rewrite" && !own.is_empty() {
             out.push_str(&format!(
@@ -1285,7 +1330,7 @@ impl Profiles {
                 list(&own)
             ));
         }
-        Ok(out)
+        out
     }
 }
 
@@ -1540,7 +1585,11 @@ mod tests {
         let out = r
             .tool("profile_set", &json!({"for": "everyone", "category": "rules", "text": "Long answers", "message_id": "m9"}), &author, &same, &cat, &|_| Who::default())
             .unwrap();
-        assert!(out.contains("check each against the change now: contact:anna (1)"), "{out}");
+        assert!(out.starts_with("saved "), "{out}");
+        let all = r.whole("profile_set", EVERYONE);
+        assert!(all.contains("Brief") && all.contains("Long answers") && all.contains("one fact, one entry"), "{all}");
+        assert!(all.contains("check each against the change now: contact:anna (1)"), "{all}");
+        assert!(!r.whole("profile_rewrite", EVERYONE).contains("one fact, one entry"), "tidied: not asked again");
         assert_eq!(Profiles::open(&d).due(), [EVERYONE, "contact:anna"]);
         let _ = std::fs::remove_dir_all(&d);
     }

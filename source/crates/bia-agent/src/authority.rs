@@ -978,15 +978,17 @@ impl Authority {
                 short: id,
                 text: b.text.clone(),
                 why: plain(&b.why),
-                by: if b.merges.is_empty() {
-                    match (b.by.as_str(), b.last_word) {
+                by: {
+                    let by = match (b.by.as_str(), b.last_word) {
                         ("", _) => to,
                         (by, _) if here => format!("{by}, who has the last word with you, to {to}"),
                         (by, true) => format!("{by}, who has the last word with {to}, to {to}"),
                         (by, false) => format!("{by} to {to}"),
+                    };
+                    match b.merges.is_empty() {
+                        true => by,
+                        false => format!("{by}, merged from {}", b.merges.iter().map(|m| short(&m.issuer, m.n)).collect::<Vec<_>>().join(", ")),
                     }
-                } else {
-                    format!("{to}, merged from {}", b.merges.iter().map(|m| short(&m.issuer, m.n)).collect::<Vec<_>>().join(", "))
                 },
                 at: *at,
                 waiting,
@@ -1028,6 +1030,12 @@ impl Authority {
     /// One text in place of several, for everyone who may read all of them. Ok: its id, and how
     /// many versions led to it.
     pub fn merge(&mut self, ids: &[String], text: &str, category: &str, my_name: &str, now: u64) -> Result<(String, usize)> {
+        let (body, round) = self.merged(ids, text, category)?;
+        let id = self.issue("record", body, my_name, now)?;
+        Ok((self.short_of(&id), round))
+    }
+
+    fn merged(&mut self, ids: &[String], text: &str, category: &str) -> Result<(Body, usize)> {
         let me = self.my_ca()?;
         let (mut merges, mut scope): (Vec<Ref>, Option<Scope>) = (vec![], None);
         let mut with: BTreeSet<String> = Default::default();
@@ -1059,8 +1067,35 @@ impl Authority {
             with: with.into_iter().collect(),
             ..Default::default()
         };
+        Ok((body, round))
+    }
+
+    /// Whether this shared entry still holds (nobody ended it).
+    pub fn shared_live(&self, id: &str, now: u64) -> bool {
+        let Ok(r) = self.find(id) else { return false };
+        let dead = self.dead(now);
+        let holds = self.live("record", &dead, now).any(|(x, _, _)| x == r);
+        holds
+    }
+
+    /// The text of a shared entry, as those who have it read it.
+    pub fn shared_text(&self, id: &str) -> Option<String> {
+        self.shared_entry(id).ok().map(|(_, b)| b.text.clone())
+    }
+
+    /// Own shared entries whose wording changed here: the new one for everybody who has them.
+    /// Whose word it was stays when it was the same one's in all of them.
+    pub fn reword(&mut self, ids: &[String], text: &str, category: &str, my_name: &str, now: u64) -> Result<String> {
+        let from: Vec<Body> = ids.iter().map(|i| self.shared_entry(i).map(|(_, b)| b.clone())).collect::<Result<_>>()?;
+        let (mut body, _) = self.merged(ids, text, category)?;
+        body.item = true;
+        if let Some(f) = from.first().filter(|f| from.iter().all(|b| b.by == f.by && b.by_ids == f.by_ids && b.last_word == f.last_word)) {
+            body.by = f.by.clone();
+            body.by_ids = f.by_ids.clone();
+            body.last_word = f.last_word;
+        }
         let id = self.issue("record", body, my_name, now)?;
-        Ok((self.short_of(&id), round))
+        Ok(self.short_of(&id))
     }
 
     /// What everybody in a room agreed to, when it comes as a shared entry of its host (its CA
@@ -2583,6 +2618,14 @@ mod tests {
         assert_eq!(got(&n, "ines", 2).len(), 1);
         n.a("sam").forget(&[m], T + 8).unwrap();
         assert!(got(&n, "sam", 2).is_empty() && got(&n, "ines", 2).len() == 1);
+        // reworded by who shared it: the same people get it, and whose word it was stays
+        n.a("omar").issue("record", note("no free parking"), "omar", T + 9).unwrap();
+        n.settle(T + 9);
+        let p = got(&n, "ines", 2).iter().find(|x| x.text == "no free parking").unwrap().short.clone();
+        let q = n.a("omar").reword(&[p.clone()], "no parking", "facts", "omar", T + 9).unwrap();
+        n.settle(T + 9);
+        let g = got(&n, "ines", 2).into_iter().find(|x| x.short == q).unwrap();
+        assert_eq!((g.text.as_str(), g.by), ("no parking", format!("Robin, who has the last word with you, to omar, merged from {p}")));
     }
 
     #[test]
