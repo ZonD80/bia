@@ -38,20 +38,22 @@ do_images() {
       cat source/os/overlay/etc/systemd/system/bia.service > /mnt/r/etc/systemd/system/bia.service
       umount /mnt/r'
   cargo build --release -q -p bia-deploy
-  rm -f "$ME/stick.img"
-  target/release/bia-deploy image --root "$ME/root.img" --esp source/flash --kern "dist/$ARCH" --arch "$ARCH" --out "$ME/stick.img"
-  truncate -s $(( ${STICK_GB:-12} << 30 )) "$ME/stick.img"
+  rm -f "$ME/fresh.img"
+  target/release/bia-deploy image --root "$ME/root.img" --esp source/flash --kern "dist/$ARCH" --arch "$ARCH" --out "$ME/fresh.img"
+  truncate -s $(( ${STICK_GB:-12} << 30 )) "$ME/fresh.img"
   rm -f "$ME/root.img"
 }
 
-do_run() { ARCH=$ARCH LE=$ME python3 "$ROOT/tests/e2e/mem-qemu-drive.py"; }
+# every scenario starts from a copy of the image as built: what one leaves on the disk (its model's
+# address, its chat) must not be there for the next
+fresh() { rm -f "$1"; cp -c "$ME/fresh.img" "$1" 2>/dev/null || cp "$ME/fresh.img" "$1"; }
 
-do_calls() { ARCH=$ARCH LE=$ME python3 "$ROOT/tests/e2e/text-calls-drive.py"; }
+do_run() { fresh "$ME/stick.img"; ARCH=$ARCH LE=$ME python3 "$ROOT/tests/e2e/mem-qemu-drive.py"; }
+
+do_calls() { fresh "$ME/stick.img"; ARCH=$ARCH LE=$ME python3 "$ROOT/tests/e2e/text-calls-drive.py"; }
 
 do_console() {
-  # on a copy: the stick stays as built, for the other scenarios and the next run
-  rm -f "$ME/console.img"
-  cp -c "$ME/stick.img" "$ME/console.img" 2>/dev/null || cp "$ME/stick.img" "$ME/console.img"
+  fresh "$ME/console.img"
   local rc=0
   ARCH=$ARCH LE=$ME python3 "$ROOT/tests/e2e/console-drive.py" || rc=$?
   rm -f "$ME/console.img"
