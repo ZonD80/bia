@@ -91,7 +91,8 @@ max_py() {
   du -sh "$dest"
 }
 
-# agent-wechat's daemon for the wechat MCP: the release binary, pinned by hash (the test stage in
+# agent-wechat's daemon for the wechat MCP: the release binary, pinned by hash, from our own
+# release wx-<version> (the project removed its downloads on 2026-12-30; the test stage in
 # tests/run-all.sh builds its simulator from the same tag, WX_VERSION).
 WX_VERSION=v4.13.0
 wx_bin() {
@@ -106,7 +107,7 @@ wx_bin() {
   fi
   echo "== wx $WX_VERSION for $RARCH"
   mkdir -p "$(dirname "$dest")"
-  curl -fsSL --retry 3 -o "$dest.part" "https://github.com/thisnick/agent-wechat/releases/download/$WX_VERSION/$name"
+  curl -fsSL --retry 3 -o "$dest.part" "https://github.com/ZonD80/bia/releases/download/wx-$WX_VERSION/$name"
   echo "$sum  $dest.part" | sha256sum -c --quiet || { rm -f "$dest.part"; echo "wx $WX_VERSION: wrong checksum" >&2; exit 1; }
   chmod 755 "$dest.part"
   mv "$dest.part" "$dest"
