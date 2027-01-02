@@ -1699,7 +1699,7 @@ impl Authority {
                     let what = self.logs.get(&me).and_then(|l| l.recs.iter().find(|x| x.n == on.n)).and_then(|x| x.parsed.as_ref());
                     if let Some(w) = what {
                         t.tell.push(format!(
-                            "[shared] {} does not agree with {} that you shared about {} (\"{}\"): {}. If they are right, end or merge it (profile_shared, answer=merge: one text you both can stand by). If not, say so to them. When more of you know this person, settle the new text together before anyone sends it (room_open, ids=[the entry], with=[those of them it concerns]). Not agreed by the third version: ask whoever has the last word.",
+                            "[shared] {} does not agree with {} that you shared about {} (\"{}\"): {}. If they are right, end or merge it (profile_shared, answer=merge: one text you both can stand by). If not, say so to them. When more of you know this person, settle the new text together before anyone sends it: in the room that is open on the matter (rooms), or if there is none, in a new one (room_open, ids=[the entry], with=[those of them it concerns]). Not agreed by the third version: ask whoever has the last word.",
                             clean_name(&name), short(&me, on.n), w.scope.say(), w.text, b.text
                         ));
                     }

@@ -1100,7 +1100,7 @@ const BOOT_BATCH: &str = "\nThat instruction is for this notice only. Messages d
 fn with_home_language(mut prompt: String) -> String {
     let home = bia_speech::registry::current().home();
     if home.code != "en" || home.region.is_some() {
-        prompt.push_str(&format!("\n{}", home_language_line(&home)));
+        prompt.push_str(&format!("\n\n# Language\n{}", home_language_line(&home)));
     }
     prompt
 }
@@ -1111,9 +1111,9 @@ fn home_language_line(home: &bia_speech::langs::Lang) -> String {
     match &home.region {
         Some(r) => {
             let country = bia_speech::langs::region_name(r);
-            format!("Your owner's language is {name} as written in {country} ({tag}): write to root, on console and web, and in boot replies in it, with {country}'s words, spelling, grammar and forms of address, never another country's; answer anyone else in the language and variety they write in.")
+            format!("Root's language is {name} as written in {country} ({tag}): write to root, on console and web, and in boot replies in it, with {country}'s words, spelling, grammar and forms of address, never another country's; answer anyone else in the language and variety they write in.")
         }
-        None => format!("Your owner's language is {name} ({tag}): write to root, on console and web, and in boot replies in {name}; answer anyone else in the language and variety they write in."),
+        None => format!("Root's language is {name} ({tag}): write to root, on console and web, and in boot replies in {name}; answer anyone else in the language and variety they write in."),
     }
 }
 
